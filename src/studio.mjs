@@ -16,7 +16,7 @@ import { ask, generate, settings } from './make.mjs';
 import { editFilm, mark, masterTrack, measure, MEASURED, needFfmpeg } from './media.mjs';
 import { ignoredSettings, isMedia } from './rules.mjs';
 import {
-  approvalState, filmPrompts, filmSeconds, framesFor, judge, judgeFinal, keyOf, lastTake, musicPrompt, nextTake, placeLines, plain, plainLines, planIn, productionProblems,
+  approvalState, filmPrompts, filmSeconds, framesFor, judge, judgeFinal, keyOf, lastTake, levelOf, musicPrompt, nextTake, placeLines, plain, plainLines, planIn, productionProblems,
   rankTakes, refusals, renderSize, reportOf, seedFor, sha256, srt, timeline, withDefaults, wordCheck, wordErrors,
 } from './studio-rules.mjs';
 
@@ -357,7 +357,7 @@ const film = async (p) => {
   const starts = plan.shots.map((_, i) => placeLines(cuts[i].seconds, voices.filter((_v, j) => lines[j].shot === i).map((v) => v.measures.seconds)));
   const long = starts.flatMap((s, i) => (s ? [] : [`shot ${i + 1}: its voices last ${voices.filter((_v, j) => lines[j].shot === i).reduce((t, v) => t + v.measures.seconds, 0).toFixed(1)} s, the shot ${plan.shots[i].seconds} s`]));
   if (long.length > 0) stop(`the dialogue does not fit:\n${long.map((l) => `  - ${l}`).join('\n')}\nMake these shots longer or their lines shorter in ${PLAN}, then approve it again`);
-  const spoken = voices.map((v, j) => ({ file: v.path, seconds: v.measures.seconds, loudness: v.measures.loudness, start: cuts[lines[j].shot].start + starts[lines[j].shot][lines.slice(0, j).filter((l) => l.shot === lines[j].shot).length] }));
+  const spoken = voices.map((v, j) => ({ file: v.path, seconds: v.measures.seconds, loudness: levelOf(v.measures), start: cuts[lines[j].shot].start + starts[lines[j].shot][lines.slice(0, j).filter((l) => l.shot === lines[j].shot).length] }));
 
   const loud = plan.shots.map((s, i) => ({ ...s, i })).filter((s) => s.sound);
   const sounds = loud.length === 0 ? [] : await fulfil(loud.map((s) => ({ label: `shot ${s.i + 1}, sound`, model: needed('sound'), prompt: plain(s.sound), seed: s.seed ?? plan.seed, settings: { seconds: Math.ceil(cuts[s.i].seconds) }, wanted: { seconds: cuts[s.i].seconds } })));
@@ -398,7 +398,7 @@ const film = async (p) => {
 
   const cues = spoken.map((v, j) => ({ start: v.start, end: Math.min(v.start + v.seconds + 0.3, spoken[j + 1]?.start ?? total), text: lines[j].line }));
   const subtitles = cues.length > 0 ? srt(cues) : null;
-  const placed = { voices: spoken, sounds: sounds.map((s, j) => ({ file: s.path, start: cuts[loud[j].i].start, seconds: Math.min(cuts[loud[j].i].seconds, s.measures.seconds), loudness: s.measures.loudness })), music: music && { file: music.path, loudness: music.measures.loudness } };
+  const placed = { voices: spoken, sounds: sounds.map((s, j) => ({ file: s.path, start: cuts[loud[j].i].start, seconds: Math.min(cuts[loud[j].i].seconds, s.measures.seconds), loudness: levelOf(s.measures) })), music: music && { file: music.path, loudness: music.measures.loudness } };
   const title = plain(plan.title); const { loudness } = plan.limits; const silent = placed.voices.length + placed.sounds.length === 0 && !music;
   const items = [...voices, ...sounds, ...(music ? [music] : []), ...references, ...clips];
   const without = ({ file, ...x }) => x;

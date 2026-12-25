@@ -5,7 +5,7 @@ import { commandFor } from '../src/make.mjs';
 import { concatList, markPicture, mixGraph, readBlack, readFrozen, readLevels, readProbe, readSilence } from '../src/media.mjs';
 import { formatOf, ignoredSettings } from '../src/rules.mjs';
 import {
-  approvalState, framesFor, judge, judgeFinal, lastTake, nextTake, placeLines, plain, planIn, productionProblems, rankTakes, refusals, renderSize, reportOf, srt, timeline, wordCheck, wordErrors,
+  approvalState, framesFor, judge, judgeFinal, lastTake, levelOf, nextTake, placeLines, plain, planIn, productionProblems, rankTakes, refusals, renderSize, reportOf, srt, timeline, wordCheck, wordErrors,
 } from '../src/studio-rules.mjs';
 
 const shot = (more = {}) => ({ seconds: 5, image: 'a quay', motion: 'waves', ...more });
@@ -79,7 +79,7 @@ test('words that differ are counted; accents matter, case and punctuation do not
   assert.deepEqual(wordCheck({ language: 'fr', limit: 0.3 }), []);
 });
 
-const m = (more = {}) => ({ errors: '', seconds: 5, video: null, audio: { rate: 48000, channels: 2, seconds: 5 }, subtitles: 0, marked: true, black: [], frozen: [], silence: [], loudness: -14, peak: -1.5, flat: 0, peaks: 0, ...more });
+const m = (more = {}) => ({ errors: '', seconds: 5, video: null, audio: { rate: 48000, channels: 2, seconds: 5 }, subtitles: 0, marked: true, black: [], frozen: [], silence: [], loudness: -14, peak: -1.5, top: -1.6, flat: 0, peaks: 0, ...more });
 test('a measure outside its limits is a refusal', () => {
   const picture = { width: 128, height: 64, fps: 24, seconds: 5 }; const asked = { ...picture, seconds: 5 };
   const bad = (kind, measure, wanted) => refusals(judge(kind, m(measure), wanted)).map((r) => r.split(':')[0]);
@@ -89,7 +89,7 @@ test('a measure outside its limits is a refusal', () => {
   assert.deepEqual(bad('video', { video: null }, asked), ['picture']);
   assert.deepEqual(bad('voice', { silence: [{ start: 0, seconds: 5 }], loudness: null }), ['sound']);
   assert.deepEqual(bad('voice', { audio: null }), ['sound']);
-  assert.deepEqual(bad('music', { flat: 10, peaks: 0.01 }, { seconds: 5, told: true }), ['clipping']);
+  assert.deepEqual(bad('music', { flat: 10, peaks: 0.01, top: 0 }, { seconds: 5, told: true }), ['clipping']);
   assert.deepEqual(bad('music', { seconds: 60 }, { seconds: 100, told: true }), ['length']);
   assert.deepEqual(bad('music', { seconds: 60 }, { seconds: 100, told: false }), []);
   assert.deepEqual(bad('music', { errors: 'broken' }, { seconds: 5 }), ['reads to the end']);
@@ -100,6 +100,13 @@ test('a measure outside its limits is a refusal', () => {
   assert.deepEqual(judgeFinal('music', m({ loudness: -20 }), wanted).filter((c) => c.name === 'loudness').map((c) => c.state), ['note']);
   assert.deepEqual(refusals(judgeFinal('music', m({ loudness: null }), wanted)), ['loudness: not measurable for -14 asked']);
   assert.deepEqual(refusals(judgeFinal('film', m({ video: { ...picture, fps: 25 }, loudness: -11, peak: 0.4, marked: false }), wanted)).map((r) => r.split(':')[0]), ['streams', 'format', 'loudness', 'true peak', 'marking']);
+});
+test('a sound too short to be measured gets its level from its peak', () => {
+  assert.equal(levelOf(m({ loudness: -20 })), -20);
+  assert.equal(levelOf(m({ loudness: null, top: -18 })), -30);
+  assert.equal(levelOf(m({ loudness: null, top: null })), null);
+  // Longer than that, no loudness means nothing was heard.
+  assert.equal(refusals(judge('voice', m({ loudness: null }))).length, 1);
 });
 test('tries are bounded, and an interruption gives no more of them', () => {
   assert.equal(nextTake([]), 0); assert.equal(nextTake([{ n: 0 }, { n: 2 }]), 1);
@@ -120,9 +127,9 @@ test('what ffmpeg says is read, and what it does not say stays unknown', () => {
   assert.deepEqual(readBlack('[blackdetect @ 0x1] black_start:1.5 black_end:2 black_duration:0.5'), [{ start: 1.5, seconds: 0.5 }]);
   assert.deepEqual(readFrozen('lavfi.freezedetect.freeze_start: 1\nlavfi.freezedetect.freeze_duration: 1\nlavfi.freezedetect.freeze_end: 2\nlavfi.freezedetect.freeze_start: 4', 6), [{ start: 1, seconds: 1 }, { start: 4, seconds: 2 }]);
   assert.deepEqual(readSilence('silence_start: -0.002\nsilence_end: 1 | silence_duration: 1.002', 6), [{ start: 0, seconds: 1 }]);
-  const levels = readLevels('  I: -30.0 LUFS\n[Parsed_astats_2 @ 0x1] Flat factor: 2.5\n[Parsed_astats_2 @ 0x1] Peak count: 50.000000\n[x] Abs Peak count: 9\n[x] Number of samples: 1000\n  Integrated loudness:\n    I:         -14.2 LUFS\n  True peak:\n    Peak:       -1.1 dBFS');
-  assert.deepEqual(levels, { loudness: -14.2, peak: -1.1, flat: 2.5, peaks: 0.05 });
-  assert.deepEqual(readLevels('    I:         -70.0 LUFS\n    Peak:       -inf dBFS'), { loudness: null, peak: null, flat: 0, peaks: 0 });
+  const levels = readLevels('  I: -30.0 LUFS\n[Parsed_astats_2 @ 0x1] Peak level dB: -3.500000\n[Parsed_astats_2 @ 0x1] Flat factor: 2.5\n[Parsed_astats_2 @ 0x1] Peak count: 50.000000\n[x] Abs Peak count: 9\n[x] Number of samples: 1000\n  Integrated loudness:\n    I:         -14.2 LUFS\n  True peak:\n    Peak:       -1.1 dBFS');
+  assert.deepEqual(levels, { loudness: -14.2, peak: -1.1, top: -3.5, flat: 2.5, peaks: 0.05 });
+  assert.deepEqual(readLevels('    I:         -70.0 LUFS\n    Peak:       -inf dBFS'), { loudness: null, peak: null, top: null, flat: 0, peaks: 0 });
   const probe = readProbe(JSON.stringify({ format: { duration: '2.5', tags: { comment: 'trainedAlgorithmicMedia' } }, streams: [{ codec_type: 'video', width: 4, height: 2, avg_frame_rate: '24000/1001', nb_read_frames: '60' }] }));
   assert.deepEqual(probe, { seconds: 2.5, subtitles: 0, marked: true, video: { width: 4, height: 2, fps: 23.976, seconds: 2.502 }, audio: null });
   // The pictures decoded, not the length of the file: a sound may last longer.

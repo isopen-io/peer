@@ -56,7 +56,7 @@ export const readLevels = (text) => {
   const loudness = last(/\bI:\s+(\S+) LUFS/g); const samples = last(/Number of samples: (\S+)/g);
   return {
     // -70 is what the meter shows when it never heard anything loud enough to measure.
-    loudness: loudness === null || loudness <= -70 ? null : loudness, peak: last(/\bPeak:\s+(\S+) dBFS/g),
+    loudness: loudness === null || loudness <= -70 ? null : loudness, peak: last(/\bPeak:\s+(\S+) dBFS/g), top: last(/Peak level dB: (\S+)/g),
     flat: last(/Flat factor: (\S+)/g) ?? 0, peaks: samples ? (last(/[^s] Peak count: (\S+)/g) ?? 0) / samples : 0,
   };
 };
@@ -65,7 +65,7 @@ export const readLevels = (text) => {
 export const MEASURED = 2;
 export const measure = (file) => {
   const info = child('ffprobe', ['-v', 'error', '-count_frames', '-show_streams', '-show_format', '-of', 'json', file]);
-  const nothing = { by: MEASURED, errors: '', seconds: 0, video: null, audio: null, subtitles: 0, marked: false, black: [], frozen: [], silence: [], loudness: null, peak: null, flat: 0, peaks: 0 };
+  const nothing = { by: MEASURED, errors: '', seconds: 0, video: null, audio: null, subtitles: 0, marked: false, black: [], frozen: [], silence: [], loudness: null, peak: null, top: null, flat: 0, peaks: 0 };
   let probe;
   try { probe = readProbe(info.raw); } catch { return { ...nothing, errors: 'not a readable file' }; }
   if (!probe.video && !probe.audio) return { ...nothing, errors: info.output.trim().slice(-300) || 'neither picture nor sound' };

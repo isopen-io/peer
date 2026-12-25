@@ -8,7 +8,8 @@ import { after, test } from 'node:test';
 
 const home = mkdtempSync(join(tmpdir(), 'peer-studio-'));
 process.env.PEER_HOME = home;
-const { MACHINE_FILE, setValue, removeValue } = await import('../src/config.mjs');
+const { MACHINE_FILE, Stop, setValue, removeValue } = await import('../src/config.mjs');
+const { commandFor } = await import('../src/make.mjs');
 const { editFilm, mark, masterTrack, measure, mixGraph } = await import('../src/media.mjs');
 const { approve, newProduction, produce } = await import('../src/studio.mjs');
 const { judge, refusals } = await import('../src/studio-rules.mjs');
@@ -28,7 +29,7 @@ const ff = (...a) => { const r = spawnSync('ffmpeg', ['-v', 'error', '-y', ...a,
 const s = Number(o.seconds ?? 1); const hum = 200 + (Number(seed) % 7) * 60; const silent = prompt.includes('ALWAYS') || (prompt.includes('SILENT') && Number(seed) < 1000) || existsSync(${JSON.stringify(join(home, 'mute'))});
 if (kind === 'image') ff('-f', 'lavfi', '-i', 'testsrc=size=' + o.size, '-frames:v', '1');
 if (kind === 'video') ff('-f', 'lavfi', '-i', (prompt.includes('STILL') ? 'color=red' : 'testsrc') + ':size='.replace(':', prompt.includes('STILL') ? ':' : '=') + o.size + ':rate=' + o.fps, '-frames:v', o.frames, '-pix_fmt', 'yuv420p');
-if (kind === 'voice') ff('-f', 'lavfi', '-i', 'sine=frequency=' + (hum + 400) + ':duration=0.9' + (silent ? ',volume=0' : ''));
+if (kind === 'voice') ff('-f', 'lavfi', '-i', 'sine=frequency=' + (hum + 400) + ':duration=' + (prompt.includes('BRIEF') ? 0.2 : 0.9) + (silent ? ',volume=0' : ''));
 if (kind === 'sound') ff('-f', 'lavfi', '-i', 'anoisesrc=color=pink:amplitude=0.2:duration=' + s);
 if (kind === 'music') ff('-f', 'lavfi', '-i', 'sine=frequency=' + hum + ':duration=' + s + (silent ? ',volume=0' : ',tremolo=f=2:d=0.4'));
 if (kind === 'stems') { copyFileSync(o.audio, out); copyFileSync(o.audio, out.replace('result', 'vo cals')); rmSync(out); copyFileSync(o.audio, out.replace('result', 'drums')); }
@@ -291,6 +292,22 @@ test('the approved take stays when the ranking changes', { skip, timeout: 60_000
   writeFileSync(join(home, 'mute'), String(take));
   await assert.rejects(produce(folder), new RegExp(`take ${take}, which you chose, no longer passes its checks`));
   rmSync(join(home, 'mute'));
+});
+
+test('a sound too short for a loudness is judged by its peak', { skip, timeout: 60_000 }, async () => {
+  const plan = (line) => ({ ...FILM, music: undefined, limits: { tries: 1 }, shots: [{ seconds: 1, image: 'x', motion: 'y', dialogue: [{ speaker: 'Ana', line }] }] });
+  const folder = place('brief', plan('BRIEF oui')); approve(folder); await produce(folder);
+  assert.match(readFileSync(join(folder, 'report.md'), 'utf8'), /0\.2 s, too short for a loudness; highest sample -\d/);
+  const mute = place('brief-mute', plan('BRIEF ALWAYS')); approve(mute);
+  await assert.rejects(produce(mute), /sound: 0\.2 s, too short for a loudness; highest sample not measurable/);
+});
+
+test('flat tops are clipping only near full scale', { skip }, () => {
+  const heard = (source) => { const f = join(home, 'tone.wav'); assert.equal(spawnSync('ffmpeg', ['-y', '-f', 'lavfi', '-i', source, f]).status, 0); return judge('voice', measure(f)).find((c) => c.name === 'clipping').state; };
+  assert.equal(heard('sine=frequency=50:duration=1'), 'note');
+  assert.equal(heard("aevalsrc='0.1*sgn(sin(1256*t))':d=1"), 'note');
+  assert.equal(heard('sine=frequency=200:duration=1,volume=30dB'), 'failed');
+  assert.equal(heard('sine=frequency=2000:duration=1'), 'passed');
 });
 
 test('a killed run goes on where it was', { skip, timeout: 60_000 }, async () => {

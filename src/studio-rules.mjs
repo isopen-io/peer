@@ -145,9 +145,17 @@ const sum = (spans) => spans.reduce((t, s) => t + s.seconds, 0);
 const s1 = (n) => `${n.toFixed(1)} s`;
 const db = (n, unit) => (n === null ? 'not measurable' : `${n.toFixed(1)} ${unit}`);
 const readable = (m) => check('reads to the end', m.errors === '', m.errors === '' ? 'decoded without error' : m.errors);
-const audible = (m) => (m.audio ? check('sound', sum(m.silence) < m.seconds * 0.95 && m.loudness !== null, `${s1(sum(m.silence))} of silence in ${s1(m.seconds)}`) : check('sound', false, 'no audio stream'));
-// Flat tops at the highest level, more than now and then, are a clipped signal, whatever its volume was lowered to afterwards.
-const clipped = (m) => check('clipping', !(m.flat > 1 && m.peaks > 0.001), `${(m.peaks * 100).toFixed(2)} % of samples at the highest level, flat factor ${m.flat.toFixed(1)}`);
+// EBU R128 measures blocks of 0.4 s: a shorter sound has no loudness, however loud it is.
+const brief = (m) => m.loudness === null && m.seconds < 0.5;
+// What the mix starts from. The highest sample of a voice stands about 12 dB above its loudness.
+export const levelOf = (m) => m.loudness ?? (m.top === null ? null : m.top - 12);
+const audible = (m) => (m.audio && brief(m) ? check('sound', m.top !== null && m.top > -50, `${s1(m.seconds)}, too short for a loudness; highest sample ${db(m.top, 'dBFS')}`) : m.audio ? check('sound', sum(m.silence) < m.seconds * 0.95 && m.loudness !== null, `${s1(sum(m.silence))} of silence in ${s1(m.seconds)}`) : check('sound', false, 'no audio stream'));
+// Flat tops, more than now and then, are clipping where the scale ends. Lower, a square wave and a clean low tone have them too: the listener decides.
+const clipped = (m) => {
+  const detail = `${(m.peaks * 100).toFixed(2)} % of samples at the highest level, ${db(m.top, 'dBFS')}, flat factor ${m.flat.toFixed(1)}`;
+  const flat = m.flat > 1 && m.peaks > 0.001;
+  return flat && (m.top === null || m.top < -0.1) ? note('clipping', `${detail}: a low tone, or clipped before its volume was lowered; yours to judge`) : check('clipping', !flat, detail);
+};
 
 export const wordCheck = ({ written, heard, language: lang, limit }) => {
   if (written === undefined) return [];

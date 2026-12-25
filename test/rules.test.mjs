@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  assertsFailure, branchName, escapingLines, filesFor, fill, flowProblems, hooksFor, isTest, lostNetwork, matches, missingReview, newFailures, nextStep, notReady, overBudget, protectedPaths,
-  readAcceptance, readReview, sensitiveReasons, sequence, signatures, taskOrder, taskToResume, zonesOf,
+  assertsFailure, branchName, escapingLines, filesFor, fill, flowProblems, hooksFor, isTest, journalEntry, journalProblems, lostNetwork, matches, missingReview, newFailures, nextStep, notReady, overBudget, placeholdersIn, protectedPaths,
+  readAcceptance, readReview, resumeBrief, sensitiveReasons, sequence, signatures, taskOrder, taskToResume, zonesOf,
 } from '../src/rules.mjs';
 import { MACHINE_DEFAULTS, PROJECT_DEFAULTS } from '../src/config.mjs';
 
@@ -196,4 +196,33 @@ test('a colour code in a suspicious line is evidence too', () =>
 test('an installation that lost the network is told apart from a broken project', () => {
   assert.ok(lostNetwork('error: failed to download typescript@6.0.3: Fail')); assert.ok(lostNetwork('x\nTIMED OUT (silent for 15 min)'));
   assert.ok(!lostNetwork('error: lockfile had changes, but lockfile is frozen'));
+});
+
+const firstEntry = journalEntry('2026-12-25T10:00:00.000Z', 'step-done', { step: 'plan', kind: 'plan' }, null);
+const secondEntry = journalEntry('2026-12-25T10:01:00.000Z', 'step-done', { step: 'test', kind: 'test' }, firstEntry.hash);
+const chain = [
+  firstEntry,
+  secondEntry,
+  journalEntry('2026-12-25T10:02:00.000Z', 'cut', { step: 'code', kind: 'code' }, secondEntry.hash),
+];
+
+test('a journal entry chains on the previous hash and carries no transcript', () => {
+  assert.equal(chain[0].prev, 'genesis');
+  assert.match(chain[0].hash, /^[0-9a-f]{64}$/);
+  assert.equal(chain[1].prev, chain[0].hash);
+  assert.equal('text' in chain[0], false);
+  assert.equal(chain[0].facts.step, 'plan');
+});
+
+test('a tampered journal entry is detected', () => {
+  const broken = [...chain, journalEntry('2026-12-25T10:03:00.000Z', 'cut', { step: 'code' }, chain[2].hash)];
+  assert.deepEqual(journalProblems(broken), []);
+  assert.match(journalProblems([{ ...broken[0], facts: { step: 'test' } }, ...broken.slice(1)]).join(' '), /hash/);
+});
+
+test('the resume brief names the last done step, the current step and the last cut, without transcript text', () => {
+  const brief = resumeBrief(chain, { number: 12, stage: 'code', branch: 'peer/12' });
+  assert.match(brief, /#12/); assert.match(brief, /last done: test/); assert.match(brief, /now: code/);
+  assert.match(brief, /branch peer\/12/); assert.match(brief, /last cut: code/);
+  assert.doesNotMatch(brief, /VERDICT|Bonjour/);
 });

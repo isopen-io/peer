@@ -19,7 +19,7 @@ import {
 } from './host.mjs';
 import { requestIssue } from './requests.mjs';
 import {
-  assertsFailure, branchName, decidedIn, dependsOn, draftDependencies, draftProblems, fill, formatOf, hooksFor, imagesIn, interrupted, isMedia, isRequest, linkDependencies, placeholdersIn, readRequirements, kindOf, matches, missingReview, nameOf, nextStep, notReady, partOf, protectedPaths, readReview, reasonFor, unannounced, sensitiveReasons, sequence, signatures, trailer,
+  assertsFailure, branchName, decidedIn, dependsOn, draftDependencies, draftProblems, fill, formatOf, hooksFor, imagesIn, interrupted, isMedia, isRequest, journalEntry, journalProblems, linkDependencies, placeholdersIn, readRequirements, kindOf, matches, missingReview, nameOf, nextStep, notReady, partOf, protectedPaths, readReview, reasonFor, resumeBrief, unannounced, sensitiveReasons, sequence, signatures, trailer,
 } from './rules.mjs';
 
 // A step's own prompt comes from this machine (absolute path) or from the project's base branch.
@@ -31,6 +31,20 @@ const promptOf = (step) => {
 const VERDICTS = {
   review: 'Change no file. Finish with ONE line, and nothing after it:\nVERDICT: {"accepted":true or false,"findings":[{"severity":"blocking|minor","where":"path:line","text":"…"}]}',
   acceptance: 'Drive the screen with `__SCREEN__ read|tap|type|…` only. Finish with ONE line, and nothing after it:\nVERDICT: {"criteria":[{"criterion":"…","state":"proven|false|unverifiable","seen":"what the screen showed"}]}',
+};
+// The journal: facts about a task, hash-chained, in the task folder. It is read only to rebuild a brief
+// for a fresh agent; nothing of a session's words is kept in it.
+const journalFile = (number) => join(taskFolder(number), 'journal.jsonl');
+const readJournal = (number) => {
+  const f = journalFile(number);
+  return existsSync(f) ? readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
+};
+const appendJournal = (number, type, facts) => {
+  const entries = readJournal(number);
+  const entry = journalEntry(new Date().toISOString(), type, facts, entries.at(-1)?.hash ?? null);
+  if (journalProblems([...entries, entry]).length > 0) hostFailure('the journal chain broke: refusing to append');
+  writeFileSync(journalFile(number), `${JSON.stringify(entry)}\n`, { flag: 'a' });
+  return entry;
 };
 // The plan is all that passes from one session to the next: an agent leaves no word for the one that will judge it.
 const handOver = (number) => {
@@ -167,7 +181,8 @@ export const ask = async (task, step, more = '', holes = {}) => {
     // A call that was cut is not a task that failed: the files are still there, and the work goes on.
     if (call >= CALLS) stop(`the model was cut ${CALLS} times during "${stage}": the task may be too large, split the issue`);
     say(`${stage}: the call was cut, I start it again`);
-    resume = 'Your previous session on this stage was cut before its end. What you wrote is still in the working tree: read `git status` and `git diff` first, then finish. Do not start over.';
+    appendJournal(issue.number, 'cut', { step: stage, kind: kindOf(step) });
+    resume = `${resumeBrief(readJournal(issue.number), { number: issue.number, stage, branch: task.branch })}\n\nYour previous session on this stage was cut before its end. What you wrote is still in the working tree: read \`git status\` and \`git diff\` first, then finish. Do not start over.`;
   }
 };
 
@@ -798,6 +813,7 @@ export const advance = async (task, issue, branch, approved, until, between) => 
     const result = await kinds[kind]({ ...task, issue, branch, approved }, step);
     await runHooks('after', { number, branch, step: step?.step, kind, agent: step?.agent });
     task = writeTask(number, { ...task, branch, approved, ...result });
+    appendJournal(number, 'step-done', { step: step?.step ?? task.stage, kind, branch });
   }
   return task;
 };

@@ -54,6 +54,18 @@ flow:
   - { step: review, agent: reviewer, tries: 3 }
   - { step: acceptance, agent: reviewer, tries: 3 }
 
+# Your own commands, run on this machine in the working tree around a flow step: before the step, after it.
+# A hook with no selector runs for every step; step, kind and agent narrow it. {issue} {branch} {step} {kind} {agent} are replaced.
+# A repository cannot grant itself one. A hook that fails stops the task and is played again.
+# hooks:
+#   before:
+#     - run: "echo starting {step} for #{issue} on {branch}"
+#     - run: "make lint"        # only when a review is about to run
+#       kind: review
+#   after:
+#     - run: "peer notify done #{issue}"
+#       step: code
+
 # What Peer may do alone.
 pick: label                   # label: only issues you labelled · auto: any ready issue it can check
 merge: draft                  # draft: you merge · auto: it merges what is proven and not sensitive

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  assertsFailure, branchName, escapingLines, filesFor, fill, flowProblems, isTest, lostNetwork, matches, missingReview, newFailures, nextStep, notReady, overBudget, protectedPaths,
-  readAcceptance, readReview, sensitiveReasons, sequence, signatures, taskOrder, taskToResume, zonesOf,
+  assertsFailure, branchName, escapingLines, filesFor, fill, flowProblems, hooksFor, isTest, journalEntry, journalProblems, lostNetwork, matches, missingReview, newFailures, nextStep, notReady, overBudget, placeholdersIn, protectedPaths,
+  readAcceptance, readReview, resumeBrief, sensitiveReasons, sequence, signatures, taskOrder, taskToResume, zonesOf,
 } from '../src/rules.mjs';
 import { MACHINE_DEFAULTS, PROJECT_DEFAULTS } from '../src/config.mjs';
 
@@ -136,6 +136,27 @@ test('a flow that cannot work is refused', () => {
 });
 test('a step removed from the flow sends the task back to its code, never to the start', () =>
   assert.equal(nextStep([{ step: 'code' }, { step: 'review' }], 'security'), 'code'));
+test('hooks run for every step unless a selector narrows them, and every selector must match', () => {
+  const hooks = {
+    before: [
+      { run: 'always' }, { run: 'this step', step: 'code' }, { run: 'this kind', kind: 'review' },
+      { run: 'this agent', agent: 'builder' }, { run: 'all three', step: 'code', kind: 'code', agent: 'builder' },
+      { run: 'wrong agent', step: 'code', kind: 'code', agent: 'reviewer' },
+    ],
+    after: [{ run: 'after code', kind: 'code' }, { run: 'after everything' }],
+  };
+  assert.deepEqual(hooksFor(hooks, { step: 'code', kind: 'code', agent: 'builder' }).before.map((h) => h.run),
+    ['always', 'this step', 'this agent', 'all three']);
+  assert.deepEqual(hooksFor(hooks, { step: 'review', kind: 'review', agent: 'reviewer' }).before.map((h) => h.run), ['always', 'this kind']);
+  assert.deepEqual(hooksFor(hooks, { step: 'plan', kind: 'plan', agent: 'researcher' }).before.map((h) => h.run), ['always']);
+  assert.deepEqual(hooksFor(hooks, { step: 'code', kind: 'code', agent: 'builder' }).after.map((h) => h.run), ['after code', 'after everything']);
+  assert.deepEqual(hooksFor(hooks, { step: 'plan', kind: 'plan', agent: 'researcher' }).after.map((h) => h.run), ['after everything']);
+});
+test('no hooks configured means no hooks run', () => {
+  assert.deepEqual(hooksFor({}, { step: 'code', kind: 'code', agent: 'builder' }), { before: [], after: [] });
+  assert.deepEqual(hooksFor(undefined, { step: 'code', kind: 'code', agent: 'builder' }), { before: [], after: [] });
+  assert.deepEqual(hooksFor({ before: [{ run: 'x', agent: 'builder' }] }, { step: 'code', kind: 'code' }), { before: [], after: [] });
+});
 test('a review added or refused is still owed before a pull request', () => {
   const own = [{ step: 'code' }, { step: 'review' }, { step: 'security', kind: 'review', when: ['api/**'] }];
   assert.equal(missingReview(own, { review: true }, ['web/a.ts']), undefined);
@@ -175,4 +196,33 @@ test('a colour code in a suspicious line is evidence too', () =>
 test('an installation that lost the network is told apart from a broken project', () => {
   assert.ok(lostNetwork('error: failed to download typescript@6.0.3: Fail')); assert.ok(lostNetwork('x\nTIMED OUT (silent for 15 min)'));
   assert.ok(!lostNetwork('error: lockfile had changes, but lockfile is frozen'));
+});
+
+const firstEntry = journalEntry('2026-12-25T10:00:00.000Z', 'step-done', { step: 'plan', kind: 'plan' }, null);
+const secondEntry = journalEntry('2026-12-25T10:01:00.000Z', 'step-done', { step: 'test', kind: 'test' }, firstEntry.hash);
+const chain = [
+  firstEntry,
+  secondEntry,
+  journalEntry('2026-12-25T10:02:00.000Z', 'cut', { step: 'code', kind: 'code' }, secondEntry.hash),
+];
+
+test('a journal entry chains on the previous hash and carries no transcript', () => {
+  assert.equal(chain[0].prev, 'genesis');
+  assert.match(chain[0].hash, /^[0-9a-f]{64}$/);
+  assert.equal(chain[1].prev, chain[0].hash);
+  assert.equal('text' in chain[0], false);
+  assert.equal(chain[0].facts.step, 'plan');
+});
+
+test('a tampered journal entry is detected', () => {
+  const broken = [...chain, journalEntry('2026-12-25T10:03:00.000Z', 'cut', { step: 'code' }, chain[2].hash)];
+  assert.deepEqual(journalProblems(broken), []);
+  assert.match(journalProblems([{ ...broken[0], facts: { step: 'test' } }, ...broken.slice(1)]).join(' '), /hash/);
+});
+
+test('the resume brief names the last done step, the current step and the last cut, without transcript text', () => {
+  const brief = resumeBrief(chain, { number: 12, stage: 'code', branch: 'peer/12' });
+  assert.match(brief, /#12/); assert.match(brief, /last done: test/); assert.match(brief, /now: code/);
+  assert.match(brief, /branch peer\/12/); assert.match(brief, /last cut: code/);
+  assert.doesNotMatch(brief, /VERDICT|Bonjour/);
 });

@@ -119,6 +119,7 @@ const TOPICS = {
     models     the models you may choose, by name, and "use", which one serves each kind of work
     agents     who works: tool, model, right to edit, web, forbidden commands, MCP servers, own instructions
     flow       the steps, their order, the agent and the prompt of each, how many tries
+    hooks      your own commands on this machine, run in the working tree before or after a step, narrowed by step, kind or agent
     pick       auto: any ready issue Peer can check by itself · label: only the ones you labelled
     merge      draft: you merge · auto: Peer merges what is proven and not sensitive
     questions  ask: a product choice waits for you · decide: Peer takes the safest one, says so, and leaves you the merge

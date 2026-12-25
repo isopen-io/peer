@@ -1,0 +1,51 @@
+# 03 — Fleet: several machines, one claim per task, big models where they fit
+
+## Goal
+
+Add machines without adding confusion. One task, one claim, one writer —
+but the fleet may hold several models and run several tasks at once.
+
+## Today (measured)
+
+- Everything is single-machine: `HOME` (`~/.peer`), `alone` PID lock in
+  `src/host.mjs`, `PORTS` fixed (8130/8140/8150), LaunchAgents in
+  `src/services.mjs`, model catalogue entries already support `url`
+  (remote server = a catalogue entry, not a new mechanism).
+- Claim is by push: `ready` stage claims the task before work starts.
+  The clone is never edited; work happens in work trees.
+
+## Design
+
+1. **Fleet registry.** `peer.yaml` gains `fleet: [name, role, models]`.
+   Roles: `writer` (may claim tasks), `bench` (read-only replay),
+   `model` (serves a big model, no tasks). A machine with a big model
+   serves it; other machines use it as a catalogue entry with `url`.
+2. **Claim is still the push.** The claim stays git-based (a pushed
+   branch + `task.json` in the shared state). Two machines racing on one
+   issue resolve exactly as today: the loser sees the pushed claim and
+   moves on. No new coordination service, no lock server.
+3. **Work distribution.** `loop` picks from `candidates()` as today, but
+   only among unclaimed issues; a `model`-role machine never claims.
+   Big-model reviews (the `review` steps) may be routed to the machine
+   serving the big model via its catalogue `url`.
+4. **State stays local per machine** (`~/.peer` per host); only git and
+   GitHub are shared. A machine joining or leaving changes nothing for
+   the others.
+
+## Tiers
+
+- Profiles 24/48: `fleet` absent → exactly today's behaviour.
+- Profiles 96+ / 128+: 2+ machines, one `model` role, writers claim
+  independently.
+
+## Proof
+
+- `test/fleet.test.mjs`: claim race — two simulated claimants, one wins,
+  the loser picks the next candidate.
+- `peer doctor` lists fleet roles and which machine serves each model.
+
+## Done when
+
+Two machines run `peer loop` against the same repository and never work
+the same issue twice, while a 128 GB machine serves the big model for
+both.

@@ -3,6 +3,7 @@
 // The model is not held by what it reads but by what these functions refuse.
 // Each one fails closed: whatever it cannot read is a refusal.
 
+import { createHash } from 'node:crypto';
 import { deflateSync, crc32 } from 'node:zlib';
 
 const TEAM = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
@@ -357,6 +358,41 @@ export const flowProblems = (flow, agents) => {
 export const sequence = (flow) => [
   'ready', ...flow.filter((s) => kindOf(s) !== 'acceptance').map((s) => s.step), 'merge', ...flow.filter((s) => kindOf(s) === 'acceptance').map((s) => s.step), 'pr',
 ];
+// A hook without a selector runs for every step; with one, every selector must match the step that is about to run.
+export const hooksFor = (hooks = {}, { step, kind, agent } = {}) => {
+  const runs = (list) => (list ?? []).filter((h) => (h.step === undefined || h.step === step) && (h.kind === undefined || h.kind === kind) && (h.agent === undefined || h.agent === agent));
+  return { before: runs(hooks.before), after: runs(hooks.after) };
+};
+// --- the journal: facts about a task, chained, never a transcript ----------------------------------
+// One entry per fact worth resuming from: a step finished, a call cut short. No model text is stored;
+// the brief below is rebuilt from the chain and the task state, so a relaunch reads facts, not a replay.
+const stableStringify = (v) => Array.isArray(v) ? `[${v.map(stableStringify).join(',')}]`
+  : v && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stableStringify(v[k])}`).join(',')}}`
+  : JSON.stringify(v);
+export const journalEntry = (at, type, facts = {}, prev = null) => {
+  const before = prev ?? 'genesis';
+  const hash = createHash('sha256').update(`${before}\n${at}\n${type}\n${stableStringify(facts)}`).digest('hex');
+  return { at, type, facts, prev: before, hash };
+};
+export const journalProblems = (entries = []) => entries.flatMap((entry, i) => {
+  const expectedPrev = i === 0 ? 'genesis' : entries[i - 1].hash;
+  const recomputed = journalEntry(entry.at, entry.type, entry.facts, i === 0 ? null : entries[i - 1].hash).hash;
+  return [
+    ...(entry.prev !== expectedPrev ? [`entry ${i}: prev hash does not chain`] : []),
+    ...(entry.hash !== recomputed ? [`entry ${i}: hash does not match its facts`] : []),
+  ];
+});
+export const resumeBrief = (entries = [], task = {}) => {
+  const done = [...entries].reverse().find((e) => e.type === 'step-done');
+  const cut = [...entries].reverse().find((e) => e.type === 'cut');
+  return [
+    `Resume #${task.number ?? '?'} — branch ${task.branch ?? 'unknown'} — now: ${task.stage ?? 'unknown'}`,
+    `last done: ${done?.facts?.step ?? 'none'}`,
+    ...(cut ? [`last cut: ${cut.facts?.step ?? 'unknown'}`] : []),
+    `entries: ${entries.length}`,
+  ].join('\n');
+};
+
 // `when` skips a step that no changed file concerns. Before the code exists, nothing is skipped.
 // The first review of the flow that has not accepted this code. Without its word, there is no pull request.
 export const missingReview = (flow, accepted = {}, paths = []) =>

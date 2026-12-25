@@ -692,7 +692,7 @@ export const kinds = {
       '## Left for a human', '- Read the change, and look at the screen when it touches an interface.',
       ...Object.entries(task.corrected ?? {}).map(([p, c]) => `- Test corrected while writing the code, then proven again: \`${p}\`. Reason given by the model: ${shown(reasonFor(p, c.why))}`),
       ...(decided ? [`- Choices made without you, to confirm: ${shown(decided)}`] : decided === null && questions === 'decide' ? ['- The plan does not say which choices it made without you: read it.'] : []),
-      ...(plan === '' || surprises.length === 0 ? [] : [`- Changed although the plan does not name them, ask why: ${surprises.slice(0, 20).map((p) => `\`${p}\``).join(', ')}${surprises.length > 20 ? `, and ${surprises.length - 20} more` : ''}`]),
+      ...(plan === '' || surprises.length === 0 ? [] : [`- Changed although the plan does not name them, ask why: ${surprises.slice(0, 20).map(shown).join(', ')}${surprises.length > 20 ? `, and ${surprises.length - 20} more` : ''}`]),
       ...touched.map((p) => `- Existing test changed, to review: \`${p}\``),
       ...findings.map((f) => `- Minor finding: ${f.where ?? ''} ${f.text ?? ''}`), '',
       ...(isRequest(number) ? ['<details><summary>What was asked for</summary>\n', task.issue.body.slice(0, 20_000), '\n</details>', ''] : []),

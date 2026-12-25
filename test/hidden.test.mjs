@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { ACCEPT, agents, CHEAT, deliver, examiner, file, go, host, issueOf, LIST, put, RIGHT, seen, sh, spec, VISIBLE, world } from './scene.mjs';
+import { ACCEPT, agents, CHEAT, deliver, examiner, file, go, host, issueOf, LIST, origin, put, RIGHT, seen, sh, spec, VISIBLE, world } from './scene.mjs';
 
 const { git, taskFolder, writeTask } = host;
 const { kinds, tidy } = await import('../src/pipeline.mjs');
@@ -80,4 +80,10 @@ test('a near test that the quick command cannot play blames nobody', async () =>
   assert.equal((await go(9, { ...task, base })).stage, 'review');
   assert.ok(!readFileSync(join(taskFolder(9), 'checks.log'), 'utf8').includes('not ok'));
   assert.match(readFileSync(join(taskFolder(9), 'checks.log'), 'utf8'), /No tests found/);
+});
+
+test('a file name cannot write in the pull request', async () => {
+  const { checkShape } = await import('../src/checks.mjs');
+  origin('names');
+  for (const name of ['src/a`b.mjs', 'src/a\u202eb.mjs', 'src/a\nb.mjs', 'src/-a.mjs']) assert.throws(() => checkShape('HEAD', [name]), /file names refused/, name);
 });

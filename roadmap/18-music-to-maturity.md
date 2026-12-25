@@ -1,0 +1,27 @@
+# 18 — Music to maturity: judged by ears, with calibrated checks
+
+## Today (read in the code)
+
+The whole chain exists: plan, takes, checks, mastering, stems, provenance.
+Its limits are guesses (`word_errors` 0.5). Tempo and key are asked for and
+never verified. No real track has been made.
+
+## Design
+
+1. `peer bench music`: 20 fixed briefs (10 sung, of which 5 in French; 10
+   instrumental), one track each. The page of results hides the model and the
+   settings; the person answers keep, redo or unusable.
+2. **Calibrate** `word_errors` on the 10 songs: the threshold is the one that
+   best separates words the person understood from those they did not.
+3. **Verify** tempo and key by a measure, as notes until they are shown
+   reliable: a note never refuses a track.
+4. Compare the default with a second model of the catalogue on the same briefs.
+   Every model stays replaceable.
+
+## Done when
+
+- At least 15 of the 20 tracks are "keep", in blind listening. With 20 briefs
+  that means a true rate between 53 % and 89 %, 19 times out of 20: enough to
+  leave the prototype stage, not to claim a quality rate.
+- The threshold of words comes from the measures and its table is in
+  `docs/studio.md`.

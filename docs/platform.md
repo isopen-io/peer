@@ -74,6 +74,8 @@ It is one entry of the catalogue with a `url`. Start it with `COLI_API_KEY=local
 
 ## Plan
 
+The lots below say what each branch still needs. Their order, their decisions and how each one is proven are in the [roadmap](../roadmap/README.md).
+
 | Lot | Content | Done when |
 |---|---|---|
 | 1. Measure | tool built (`peer bench`); to do on the Mac: 30 to 50 closed issues played again, settings of Muse, real speeds on the Mac | a reference success rate exists, over 3 passes |

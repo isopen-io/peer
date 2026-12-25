@@ -88,9 +88,9 @@ const projectShape = shape({
     servers: mapOf(shape({ url: text, health: text, read_only: flag }, ['url'])), server: text,
     account: shape({ username: text, keychain: text, register: shape({ url: text, body: mapOf(text) }, ['url', 'body']) }, ['username', 'keychain']),
     targets: mapOf(shape({
-      driver: one('browser', 'simulator'), platform: text, when: patterns, start: text, env: mapOf(text), build: text, bundle_id: text,
+      driver: one('browser', 'simulator', 'android'), platform: text, devices: mapOf(text), package: text, activity: text, adb: text, when: patterns, start: text, env: mapOf(text), build: text, bundle_id: text,
       simulators: mapOf(text), before: text, locale: text, viewport: list(number), ready: words, signed_in: words, sign_in: list(step),
-    }, ['driver', 'when', 'start'])),
+    }, ['driver', 'when'])),
     unsupported: list(shape({ platform: text, when: patterns }, ['platform', 'when'])),
   }),
 });
@@ -275,6 +275,9 @@ const checkProject = (raw, at) => {
     ...projectShape(raw, at),
     ...Object.entries(zones).flatMap(([z, v]) => (Array.isArray(v?.affects) ? v.affects : []).filter((a) => !Object.hasOwn(zones, a)).map((a) => `zones.${z}.affects: "${a}" is not a zone`)),
     ...(raw?.acceptance?.targets && !Object.hasOwn(servers, server ?? '') ? ['acceptance.server: name one of acceptance.servers'] : []),
+    // Android can open an installed application by its name; the others need a command.
+    ...Object.entries(isMap(raw?.acceptance?.targets) ? raw.acceptance.targets : {}).filter(([, t]) => isMap(t) && !t.start && !(t.driver === 'android' && t.package))
+      .map(([n, t]) => `acceptance.targets.${n}.start: missing${t.driver === 'android' ? ', or give "package"' : ''}`),
     ...(servers[server]?.read_only ? ['acceptance.server: a read-only server cannot receive tests'] : []),
   ];
 };

@@ -121,6 +121,8 @@ peer models try qwen4-35b                                 # download it and chec
 peer make image "a lighthouse at dawn" -p shop            # one file, with its provenance
 ```
 
+`peer models test all` runs one small job with each model in use, and says whether it works on your machine, how fast, and with how much memory for a generator.
+
 Generators are programs you install yourself; `peer models` gives the command and the licence. [Where the platform is going](docs/platform.md) covers music and film.
 
 ### Films and music
@@ -172,8 +174,8 @@ The sandbox limits mistakes and ordinary prompt injection. It is not a guarantee
 ## Limits today
 
 - macOS on Apple Silicon only.
-- The default model reads text, not images. It uses the screen through the names and positions of its elements.
-- Android has no acceptance test on screen yet.
+- In a web or Android acceptance test the default model looks at pictures of the screen; on the iOS simulator it only reads the names and positions of its elements.
+- The Android acceptance test has not been run on a real device yet.
 - One task at a time, and one heavy model in memory at a time.
 - `peer make` makes one file at a time; no task calls it. The generators have not been run by Peer's authors yet, alone or through `peer produce`: their commands come from each project's documentation.
 

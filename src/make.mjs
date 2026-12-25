@@ -102,15 +102,3 @@ export const tryModel = async (name) => {
   if (!(await serve(textAgent(all, name), { minutes: 240 }))) stop('the model does not answer: "peer logs engine"');
   say(`${name} answers`);
 };
-
-export const listModels = () => {
-  const m = machine();
-  const chosen = (use) => MODEL_KINDS.filter((k) => use?.[k]).map((k) => `${k} ${use[k]}`).join(' · ');
-  console.log(`${DEFAULT_MODEL.padEnd(16)}${'text'.padEnd(12)}${m.engine.model}`);
-  Object.entries(m.models).forEach(([name, x]) => console.log(`${name.padEnd(16)}${x.kind.padEnd(12)}${x.model ?? x.run.split('\n')[0].slice(0, 80)}${x.license ? `\n${' '.repeat(28)}${x.license}` : ''}${x.install ? `\n${' '.repeat(28)}install: ${x.install}` : ''}`));
-  console.log(`\nused everywhere   ${chosen(m.use)}`);
-  Object.entries(m.projects).forEach(([name, p]) => {
-    if (p.use) console.log(`${name}   ${chosen(p.use)}`);
-    (p.parts ?? []).forEach((x) => console.log(`${name}, ${x.part}   ${chosen(x.use) || 'its own agents'}`));
-  });
-};

@@ -29,7 +29,7 @@ export const COMMANDS = {
     api: ['', 'The same conversation for your own programs, over HTTP on this machine: how to turn it on and use it'],
   },
   Models: {
-    models: ['[try <name>]', 'The models you may choose, and where each is used. try loads a text model and downloads it the first time'],
+    models: ['[try <name> | test <name> | test all]', 'This machine, the models you may choose, where each is used, and what each was measured to do here. try loads a text model and downloads it the first time. test runs one small job and keeps its time and memory; all takes the models in use'],
     make: ['<kind> "<description>" [--part <part>] [--model <name>] [--out <file>] [--seed <n>] [--lyrics <file>]', 'Make an image, video, music, sound, voice, 3d or diagram on this Mac, with the model chosen for it'],
   },
   Studio: {
@@ -75,6 +75,7 @@ const TOPICS = {
   One text model is in memory at a time: Peer changes it between two steps, and frees it while a generator works.
 
     peer models try qwen4-35b                        download it now rather than during a task
+    peer models test all                             one small job for each model in use: does it work here, how fast
     peer config set projects.shop.use.text qwen4-35b
     peer make image "a lighthouse at dawn" -p shop --part web
 

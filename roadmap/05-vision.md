@@ -11,9 +11,11 @@ back to the accessibility tree when it cannot.
   turns it off; remote entries declare `vision`); the provider template
   advertises `input: ['text', 'image']` when vision is on.
 - `tools/screen.mjs` + drivers (`browser`, simulator, `android`) expose
-  `shot` (screenshot) and `tree` (accessibility dump) over TCP, but
-  acceptance steps only ever consume the tree (`playSteps`).
-- Nothing sends a screenshot to the model; `shot` exists for humans.
+  `shot` (screenshot) and `tree` (accessibility dump) over TCP.
+- Partly done: in the browser and on Android, `accept()` tells a model that
+  sees to take a `shot` of each changed screen and to open it (`LOOK`).
+- Left: the simulator, a trace that it did look, and a model that cannot see
+  being recorded as such rather than passing silently.
 
 ## Design
 

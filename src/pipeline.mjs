@@ -5,9 +5,9 @@
 // peer.yaml orders the steps between brackets and says which agent plays them.
 // Each stage is judged by a program, and its result is written down: an interruption resumes where it was.
 
-import { existsSync, lstatSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { accept, testSimulator, touchesScreen } from './acceptance.mjs';
 import { bringsDependencies, checkShape, judge, regenerate, separate, startFresh, testChecks, zonesTouched } from './checks.mjs';
 import { hostFailure, stop } from './config.mjs';
@@ -50,6 +50,9 @@ const changes = () => {
 };
 const since = (base) => gitList('diff', '--name-only', '-z', '--no-renames', `${base}...HEAD`);
 const restore = (paths) => paths.forEach((p) => {
+  // A folder of the path may have become a link: what it leads to is not ours to remove.
+  const folder = dirname(join(P.work, p));
+  if (existsSync(folder) && realpathSync(folder) !== join(realpathSync(P.work), relative(P.work, folder))) stop(`${dirname(p)} was replaced by a link`);
   if (tryGit('cat-file', '-e', `HEAD:${p}`).code === 0) git('checkout', '-q', 'HEAD', '--', p);
   else rmSync(join(P.work, p), { force: true, recursive: true });
 });
@@ -222,13 +225,21 @@ const kinds = {
       if (runs.length === 0) { feedback = 'Peer found no new or changed test file.'; continue; }
       // File by file: one that already passes proves nothing and leaves, without taking the good ones with it.
       const state = {};
+      const contents = () => tests.map((f) => (lstatSync(join(P.work, f), { throwIfNoEntry: false })?.isFile() ? readFileSync(join(P.work, f), 'base64') : null)).join('|');
+      const written = contents();
       for (const file of tests) {
         for (const t of testChecks([file])) {
           const r = await check(t.shell, { cwd: t.cwd, trace: join(taskFolder(number), 'red.log') });
           if (r.code === 75) hostFailure('the build lock stayed taken for 90 minutes');
-          state[file] = r.code === 0 ? 'passes' : interrupted(r) || signatures(r.output).length === 0 ? `gives no readable failure:\n${r.output.trim().slice(-1500)}` : assertsFailure(r.output) ? 'fails' : 'fails only because a file is missing';
+          const verdict = r.code === 0 ? 'passes' : interrupted(r) || signatures(r.output).length === 0 ? `gives no readable failure:\n${r.output.trim().slice(-1500)}` : assertsFailure(r.output) ? 'fails' : 'fails only because a file is missing';
+          // Two zones may play the same file: it is proven only if both say so.
+          if (!state[file] || state[file] === 'fails') state[file] = verdict;
         }
       }
+      // The proof is about what was played: nothing still runs, and the files are the same.
+      reapOrphans();
+      if (contents() !== written) { feedback = 'These tests change their own files while they run: a test never writes in the source tree.'; continue; }
+      restore(changes().filter((p) => !tests.includes(p)));
       const these = (...states) => tests.filter((f) => states.includes(state[f]));
       const silent = tests.filter((f) => state[f]?.startsWith('gives'));
       if (silent.length > 0) { feedback = `These tests prove nothing:\n${silent.map((f) => `${f} ${state[f]}`).join('\n\n')}`; continue; }

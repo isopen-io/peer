@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse, parseDocument } from 'yaml';
 import { BUILT_IN } from './agents.mjs';
-import { chooseAgents, DEFAULT_MODEL, flowProblems, MODEL_KINDS, toRegExp } from './rules.mjs';
+import { chooseAgents, DEFAULT_MODEL, flowProblems, MODEL_KINDS, PLACEHOLDERS, placeholdersIn, SETTINGS, toRegExp } from './rules.mjs';
 
 export const HOME = process.env.PEER_HOME ?? join(homedir(), '.peer');
 export const MACHINE_FILE = join(HOME, 'peer.yaml');
@@ -44,6 +44,7 @@ const shape = (spec, required = []) => (v, at) => {
 const pattern = (v, at) => { if (typeof v !== 'string') return [`${at}: expected a pattern`]; try { toRegExp(v); return []; } catch (e) { return [`${at}: ${e.message}`]; } };
 const patterns = list(pattern);
 const words = list(text);
+export const schema = { shape, list };
 
 const server = shape({ command: words, env: mapOf(text), url: text, headers: mapOf(text) });
 const agents = mapOf(shape({ tool: text, model: text, url: text, context: number, edit: flag, web: flag, deny_commands: words, mcp: mapOf(server), instructions: text, env: mapOf(text) }));
@@ -54,7 +55,7 @@ const POLICY = { agents, use, flow, pick: one('auto', 'label'), merge: one('draf
 const machineShape = shape({
   ...POLICY,
   tools: mapOf(shape({ run: text, env: mapOf(text), read: words }, ['run'])),
-  models: mapOf(shape({ kind: one(...MODEL_KINDS), model: text, url: text, context: number, memory: text, serve: text, run: text, config: text, file: text, install: text, license: text }, ['kind'])),
+  models: mapOf(shape({ kind: one(...MODEL_KINDS), model: text, url: text, context: number, memory: text, serve: text, run: text, with_image: text, options: words, voices: mapOf(text), config: text, file: text, install: text, license: text }, ['kind'])),
   engine: shape({ model: text, port: number, context: number, memory: text, serve: text }),
   limits: shape({
     open_prs: number, free_disk_gb: number, battery_percent: number,
@@ -105,25 +106,42 @@ export const MACHINE_DEFAULTS = {
     'flux2-klein': {
       kind: 'image', model: 'flux2-klein-4b', file: 'png', license: 'Apache 2.0', install: 'uv tool install --upgrade mflux',
       run: 'mflux-generate-flux2 --model {model} --steps 4 --seed {seed} --prompt {prompt} --output {out}',
+      with_image: 'mflux-generate-flux2-edit --model {model} --steps 4 --seed {seed} --image-paths {image} --prompt {prompt} --output {out}',
+      options: ['--width {width} --height {height}'],
     },
     'ltx-2.5': {
       kind: 'video', model: 'dgrauet/ltx-2.5-mlx-q8', file: 'mp4', license: 'LTX-2 community: free under 10 million dollars of yearly revenue',
       install: 'git clone https://github.com/dgrauet/ltx-2-mlx ~/ltx-2-mlx && cd ~/ltx-2-mlx && uv sync --all-extras',
       run: '~/ltx-2-mlx/.venv/bin/ltx-2-mlx generate --distilled --low-ram --model {model} --frame-rate 24 --seed {seed} --prompt {prompt} --output {out}',
+      with_image: '~/ltx-2-mlx/.venv/bin/ltx-2-mlx generate --distilled --low-ram --model {model} --frame-rate 24 --seed {seed} --image {image} 0 1.0 --prompt {prompt} --output {out}',
+      options: ['--width {width} --height {height}', '--frames {frames}', '--frame-rate {fps}'],
     },
     'ace-step': {
       kind: 'music', file: 'flac', license: 'MIT', install: 'git clone https://github.com/ace-step/ACE-Step-1.5 ~/ACE-Step-1.5 && cd ~/ACE-Step-1.5 && uv sync',
       run: 'cd ~/ACE-Step-1.5 && uv run python cli.py --config {config}',
       config: 'caption = {prompt}\nlyrics = {lyrics}\nseed = {seed}\nsave_dir = {folder}\naudio_format = "flac"\nbatch_size = 1\nthinking = false\n',
+      options: ['duration = {seconds}', 'bpm = {bpm}', 'keyscale = {key}', 'vocal_language = {language}'],
     },
     'stable-audio': {
       kind: 'sound', file: 'wav', license: 'Stability AI community: free under 1 million dollars of yearly revenue', install: 'git clone https://github.com/Stability-AI/stable-audio-3 ~/stable-audio-3 && cd ~/stable-audio-3/optimized/mlx && ./install.sh',
       run: 'cd ~/stable-audio-3/optimized/mlx && ./sa3 --dit sm-sfx --decoder same-s --seed {seed} --prompt {prompt} --out {out}',
+      options: ['--seconds {seconds}'],
     },
     'qwen3-tts': {
       kind: 'voice', model: 'mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit', file: 'wav', license: 'Apache 2.0', install: 'uv tool install --force mlx-audio --prerelease=allow',
       run: 'mlx_audio.tts.generate --model {model} --voice Vivian --join_audio --output_path {folder} --file_prefix voice --text {prompt}',
+      options: ['--voice {voice}', '--lang_code {language_name}'],
+      voices: {
+        Vivian: 'young woman, bright', Serena: 'young woman, warm and gentle', Uncle_Fu: 'older man, low and mellow', Dylan: 'young man, clear', Eric: 'man, lively, slightly husky',
+        Ryan: 'man, dynamic', Aiden: 'man, sunny, American', Ono_Anna: 'young woman, playful, Japanese', Sohee: 'woman, warm, Korean',
+      },
     },
+    // Not used until you ask: peer config set use.transcript whisper, peer config set use.stems demucs.
+    whisper: {
+      kind: 'transcript', model: 'mlx-community/whisper-large-v3-turbo', file: 'txt', install: 'uv tool install --force mlx-audio --prerelease=allow',
+      run: 'mlx_audio.stt.generate --model {model} --audio {audio} --output-path {folder}/transcript --format txt', options: ['--language {language}'],
+    },
+    demucs: { kind: 'stems', file: 'wav', license: 'MIT', install: 'brew install uv', run: 'uvx demucs --out {folder} {audio}' },
   },
   use: { text: 'default', image: 'flux2-klein', video: 'ltx-2.5', music: 'ace-step', sound: 'stable-audio', voice: 'qwen3-tts', diagram: 'default' },
   engine: {
@@ -206,6 +224,8 @@ const checkMachine = (raw, at) => {
       ...(n === DEFAULT_MODEL || !/^[a-z0-9][a-z0-9.-]*$/.test(n) ? [`models.${n}: choose another name (lower-case letters, digits, dots, dashes; not "${DEFAULT_MODEL}")`] : []),
       ...(m?.kind === 'text' && !m.model ? [`models.${n}.model: missing`] : []),
       ...(MODEL_KINDS.includes(m?.kind) && m.kind !== 'text' ? ['run', 'file'].filter((k) => !m[k]).map((k) => `models.${n}.${k}: missing, a ${m.kind} model is a command that writes a file`) : []),
+      ...(m?.kind === 'text' ? [] : [['run', m?.run], ['with_image', m?.with_image], ['config', m?.config], ...(Array.isArray(m?.options) ? m.options : []).map((o, i) => [`options[${i}]`, o])]
+        .flatMap(([k, t]) => (typeof t === 'string' ? placeholdersIn(t) : []).filter((p) => ![...PLACEHOLDERS, ...SETTINGS].includes(p)).map((p) => `models.${n}.${k}: unknown placeholder {${p}} (known: ${[...PLACEHOLDERS, ...SETTINGS].join(', ')})`))),
       ...(typeof m?.file === 'string' && !/^[a-z0-9]+$/.test(m.file) ? [`models.${n}.file: expected an extension, such as png`] : []),
     ]),
     ...names.filter((n) => !/^[a-z0-9][a-z0-9-]*$/.test(n)).map((n) => `projects.${n}: use lower-case letters, digits and dashes`),

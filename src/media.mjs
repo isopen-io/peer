@@ -1,0 +1,154 @@
+// SOUND AND PICTURES, measured and assembled by ffmpeg.
+//
+// Every argument is a number, a name Peer chose or an absolute path. No word written by a model reaches a filter.
+
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { extname, join } from 'node:path';
+import { crc32 } from 'node:zlib';
+import { hostFailure, stop } from './config.mjs';
+import { run } from './host.mjs';
+import { formatOf } from './rules.mjs';
+
+const HOUR = 3_600_000;
+// Read by people and by programs: the second half is the IPTC term for media made by a trained model.
+export const MARK = 'AI-generated content. digitalSourceType=http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia';
+
+export const needFfmpeg = () => ['ffmpeg', 'ffprobe'].forEach((p) => { if (run(p, ['-version']).code !== 0) stop(`${p} is missing: brew install ffmpeg`); });
+const ffmpeg = (args, { cwd } = {}) => {
+  const r = run('ffmpeg', ['-hide_banner', '-nostdin', '-v', 'error', '-y', ...args], { cwd, timeout: HOUR });
+  if (r.code !== 0) hostFailure(`ffmpeg: ${r.output.trim().slice(-800)}`);
+};
+
+// --- reading what ffmpeg says ------------------------------------------------------------------------
+const num = (s) => (s !== undefined && /^[-+]?[\d.]+$/.test(s) ? Number(s) : null);
+const all = (text, pattern) => [...text.matchAll(pattern)].map((m) => m.slice(1).map(Number));
+export const readProbe = (json) => {
+  const { streams = [], format = {} } = JSON.parse(json);
+  const video = streams.find((s) => s.codec_type === 'video'); const audio = streams.find((s) => s.codec_type === 'audio');
+  const [a, b] = (video?.avg_frame_rate ?? '0/1').split('/').map(Number);
+  const tags = [format.tags, ...streams.map((s) => s.tags)].flatMap((t) => Object.values(t ?? {}));
+  return {
+    seconds: num(format.duration) ?? 0, subtitles: streams.filter((s) => s.codec_type === 'subtitle').length, marked: tags.some((t) => String(t).includes('trainedAlgorithmicMedia')),
+    video: video ? { width: video.width, height: video.height, fps: b > 0 ? Number((a / b).toFixed(3)) : 0 } : null,
+    audio: audio ? { rate: Number(audio.sample_rate), channels: audio.channels } : null,
+  };
+};
+// A silence, or a still picture, that lasts until the end has no end line in some versions.
+const spans = (text, start, end, total) => {
+  const from = all(text, start).map(([t]) => Math.max(0, t)); const to = all(text, end).map(([t]) => t);
+  return from.map((t, i) => ({ start: t, seconds: Math.max(0, (to[i] ?? total) - t) }));
+};
+export const readBlack = (text) => all(text, /black_start:([\d.]+) black_end:[\d.]+ black_duration:([\d.]+)/g).map(([start, seconds]) => ({ start, seconds }));
+export const readFrozen = (text, total) => spans(text, /freeze_start: (-?[\d.]+)/g, /freeze_end: ([\d.]+)/g, total);
+export const readSilence = (text, total) => spans(text, /silence_start: (-?[\d.e-]+)/g, /silence_end: ([\d.]+)/g, total);
+export const readLevels = (text) => {
+  const last = (pattern) => num([...text.matchAll(pattern)].at(-1)?.[1]);
+  const loudness = last(/\bI:\s+(\S+) LUFS/g); const samples = last(/Number of samples: (\S+)/g);
+  return {
+    // -70 is what the meter shows when it never heard anything loud enough to measure.
+    loudness: loudness === null || loudness <= -70 ? null : loudness, peak: last(/\bPeak:\s+(\S+) dBFS/g),
+    flat: last(/Flat factor: (\S+)/g) ?? 0, peaks: samples ? (last(/[^s] Peak count: (\S+)/g) ?? 0) / samples : 0,
+  };
+};
+
+export const measure = (file) => {
+  const info = run('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', file]);
+  const nothing = { errors: '', seconds: 0, video: null, audio: null, subtitles: 0, marked: false, black: [], frozen: [], silence: [], loudness: null, peak: null, flat: 0, peaks: 0 };
+  let probe;
+  try { probe = readProbe(info.raw); } catch { return { ...nothing, errors: 'not a readable file' }; }
+  if (!probe.video && !probe.audio) return { ...nothing, errors: info.output.trim().slice(-300) || 'neither picture nor sound' };
+  // -xerror: the first damaged packet is a failure, not a warning.
+  const read = run('ffmpeg', ['-hide_banner', '-nostdin', '-v', 'error', '-xerror', '-i', file, '-map', '0:v?', '-map', '0:a?', '-f', 'null', '-'], { timeout: HOUR });
+  const errors = read.code !== 0 || read.output.trim() !== '' ? read.output.trim().slice(-300) || `ffmpeg ended with code ${read.code}` : '';
+  if (errors) return { ...nothing, ...probe, errors };
+  if (['png', 'jpg', 'webp'].includes(formatOf(readFileSync(file)))) return { ...nothing, ...probe, seconds: 0, marked: readFileSync(file).includes('trainedAlgorithmicMedia') };
+  const seen = run('ffmpeg', ['-hide_banner', '-nostdin', '-nostats', '-v', 'info', '-i', file,
+    ...(probe.video ? ['-map', '0:v:0', '-vf', 'blackdetect=d=0.4:pix_th=0.10,freezedetect=n=-60dB:d=0.5'] : []),
+    ...(probe.audio ? ['-map', '0:a:0', '-af', 'silencedetect=n=-50dB:d=0.4,ebur128=peak=true:framelog=verbose,astats=measure_perchannel=none'] : []),
+    '-f', 'null', '-'], { timeout: HOUR });
+  if (seen.code !== 0) hostFailure(`ffmpeg cannot measure ${file}: ${seen.output.trim().slice(-600)}`);
+  const text = seen.output;
+  return { ...nothing, ...probe, black: readBlack(text), frozen: readFrozen(text, probe.seconds), silence: readSilence(text, probe.seconds), ...(probe.audio ? readLevels(text) : {}) };
+};
+
+// --- the mark ---------------------------------------------------------------------------------------
+// Pictures get it by hand: ffmpeg would encode them again.
+export const markPicture = (bytes, text = MARK) => {
+  const words = Buffer.from(text, 'latin1');
+  if (formatOf(bytes) === 'png') {
+    const body = Buffer.concat([Buffer.from('tEXtComment\0', 'latin1'), words]);
+    const size = Buffer.alloc(4); size.writeUInt32BE(body.length - 4); const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(body) >>> 0);
+    // After the signature and the header, which is always 25 bytes.
+    return Buffer.concat([bytes.subarray(0, 33), size, body, crc, bytes.subarray(33)]);
+  }
+  if (formatOf(bytes) === 'jpg') { const head = Buffer.from([0xff, 0xfe, 0, 0]); head.writeUInt16BE(words.length + 2, 2); return Buffer.concat([bytes.subarray(0, 2), head, words, bytes.subarray(2)]); }
+  return null;
+};
+// A file that cannot carry the mark stays as it was, and the report says so.
+export const mark = (file) => {
+  const bytes = readFileSync(file);
+  if (['png', 'jpg', 'webp'].includes(formatOf(bytes))) { const marked = markPicture(bytes); if (marked) writeFileSync(file, marked); return; }
+  const next = `${file}.marked${extname(file)}`;
+  const r = run('ffmpeg', ['-hide_banner', '-nostdin', '-v', 'error', '-y', '-i', file, '-map', '0', '-c', 'copy', '-metadata', `comment=${MARK}`, next], { timeout: HOUR });
+  if (r.code === 0) renameSync(next, file); else rmSync(next, { force: true });
+};
+
+// --- the edit ---------------------------------------------------------------------------------------
+export const concatList = (files) => files.map((f) => `file '${f.replaceAll("'", "'\\''")}'\n`).join('');
+
+const conform = (clip, frames, { width, height, fps }, out) => ffmpeg(['-i', clip, '-map', '0:v:0', '-vf',
+  `scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height},setsar=1,fps=${fps},tpad=stop_mode=clone:stop_duration=1,format=yuv420p`,
+  '-frames:v', String(frames), '-c:v', 'libx264', '-crf', '17', '-an', '-map_metadata', '-1', out]);
+
+const gain = (level, target) => (level === null || level === undefined ? 0 : Math.max(-30, Math.min(30, target - level))).toFixed(2);
+// The music steps back while someone speaks: the voices themselves press it down.
+export const mixGraph = ({ total, voices, sounds, music }) => {
+  const t = total.toFixed(3); const even = 'aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo';
+  const placed = (x, i, target, name) => `[${i}:a:0]${even},atrim=end=${x.seconds.toFixed(3)},volume=${gain(x.loudness, target)}dB,adelay=${Math.round(x.start * 1000)}:all=1[${name}${i}]`;
+  const group = (list, first, target, name) => (list.length === 0 ? [] : [
+    ...list.map((x, i) => placed(x, first + i, target, name)),
+    `${list.map((_, i) => `[${name}${first + i}]`).join('')}amix=inputs=${list.length}:normalize=0:duration=longest,apad,atrim=end=${t}[${name}]`,
+  ]);
+  const parts = [...group(voices, 0, -16, 'voice'), ...group(sounds, voices.length, -26, 'sound')];
+  const outs = [...(voices.length > 0 ? ['voice'] : []), ...(sounds.length > 0 ? ['sound'] : [])];
+  if (music) {
+    parts.push(`[${voices.length + sounds.length}:a:0]${even},atrim=end=${t},volume=${gain(music.loudness, -20)}dB,apad,atrim=end=${t},afade=t=out:st=${Math.max(0, total - 1.5).toFixed(3)}:d=1.5[bed]`);
+    if (voices.length > 0) { parts.push('[voice]asplit=2[said][key]', '[bed][key]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=500[ducked]'); outs[0] = 'said'; }
+    outs.push(voices.length > 0 ? 'ducked' : 'bed');
+  }
+  if (outs.length === 0) return `anullsrc=r=48000:cl=stereo,atrim=end=${t}[mix]`;
+  return [...parts, `${outs.map((o) => `[${o}]`).join('')}amix=inputs=${outs.length}:normalize=0:duration=longest,atrim=end=${t}[mix]`].join(';');
+};
+
+// One gain for the whole piece, then a limiter for the peaks: the dynamics of the music stay. Measured again after each pass.
+const normalise = (from, to, target) => {
+  let level = measure(from);
+  if (level.loudness === null) { ffmpeg(['-i', from, '-ar', '48000', '-c:a', 'pcm_s24le', to]); return; }
+  let up = target - level.loudness;
+  for (let pass = 0; pass < 4; pass += 1) {
+    ffmpeg(['-i', from, '-map', '0:a:0', '-af', `aresample=192000,volume=${up.toFixed(2)}dB,alimiter=limit=0.794:level=0:attack=2:release=60,aresample=48000`, '-c:a', 'pcm_s24le', '-map_metadata', '-1', to]);
+    level = measure(to);
+    if (level.loudness === null || Math.abs(level.loudness - target) <= 0.3) return;
+    up += target - level.loudness;
+  }
+};
+
+const THREE = { en: 'eng', fr: 'fra', es: 'spa', de: 'deu', it: 'ita', pt: 'por', nl: 'nld', ja: 'jpn', zh: 'zho', ko: 'kor', ru: 'rus', ar: 'ara' };
+export const editFilm = ({ clips, cuts, format, voices, sounds, music, subtitles, title, language, loudness }, folder, out) => {
+  clips.forEach((c, i) => conform(c, cuts[i].frames, format, join(folder, `cut-${i}.mp4`)));
+  writeFileSync(join(folder, 'cuts.txt'), concatList(clips.map((_, i) => `cut-${i}.mp4`)));
+  ffmpeg(['-f', 'concat', '-safe', '1', '-i', 'cuts.txt', '-c', 'copy', 'pictures.mp4'], { cwd: folder });
+  const heard = [...voices, ...sounds, ...(music ? [music] : [])];
+  const total = cuts.reduce((t, c) => t + c.seconds, 0);
+  ffmpeg([...heard.flatMap((x) => ['-i', x.file]), '-filter_complex', mixGraph({ total, voices, sounds, music }), '-map', '[mix]', '-c:a', 'pcm_f32le', join(folder, 'mix.wav')]);
+  normalise(join(folder, 'mix.wav'), join(folder, 'sound.wav'), loudness);
+  if (subtitles) writeFileSync(join(folder, 'film.srt'), subtitles);
+  ffmpeg(['-i', join(folder, 'pictures.mp4'), '-i', join(folder, 'sound.wav'), ...(subtitles ? ['-i', join(folder, 'film.srt')] : []),
+    '-map', '0:v:0', '-map', '1:a:0', ...(subtitles ? ['-map', '2:s:0', '-c:s', 'mov_text', '-metadata:s:s:0', `language=${THREE[language] ?? 'und'}`] : []),
+    '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-metadata:s:a:0', `language=${THREE[language] ?? 'und'}`,
+    '-metadata', `title=${title}`, '-metadata', `comment=${MARK}`, '-movflags', '+faststart', out]);
+};
+export const masterTrack = ({ take, title, loudness }, folder, out) => {
+  normalise(take, join(folder, 'master.wav'), loudness);
+  ffmpeg(['-i', join(folder, 'master.wav'), '-c:a', 'flac', '-metadata', `title=${title}`, '-metadata', `comment=${MARK}`, out]);
+};

@@ -16,6 +16,7 @@ import { listModels, make, tryModel } from './make.mjs';
 import { closeTask, draftIssue, openIssue, readIssue, runTask } from './pipeline.mjs';
 import { notReady } from './rules.mjs';
 import { engine, removeServices, SERVICES, startService, stopService } from './services.mjs';
+import { approve, newProduction, produce } from './studio.mjs';
 import { sync } from './sync.mjs';
 import { doctor, init, setup, testAgents } from './setup.mjs';
 
@@ -40,6 +41,7 @@ const main = async () => {
   const part = flag('--part');
   // Only `make` knows these: anywhere else, they belong to the request.
   const choices = argv[0] === 'make' ? { name: flag('--model'), out: flag('--out'), seed: flag('--seed'), lyrics: flag('--lyrics') } : {};
+  const take = argv[0] === 'approve' ? flag('--take') : undefined;
   const [command, ...args] = argv;
   const inProject = (work) => () => { choose(named); if (part) usePart(part); return work(); };
   const issue = () => (/^[1-9]\d*$/.test(args[0] ?? '') ? Number(args[0]) : stop(`usage: ${help(command).split('\n')[0]}`));
@@ -83,6 +85,10 @@ const main = async () => {
       if (part) { if (!P) stop('--part needs a project: -p <name>'); usePart(part); }
       return alone(() => make(args[0], args.slice(1).join(' '), choices), { wait: true });
     },
+    // music and films
+    new: () => { choose(named, { optional: true }); if (args.length > 3) stop(`the idea goes between quotes: ${help('new').split('\n')[0]}`); return alone(() => newProduction(args[0], args[1], args[2]), { wait: true }); },
+    approve: () => approve(args[0], { take }),
+    produce: () => { choose(named, { optional: true }); return alone(() => produce(args[0]), { wait: true }); },
     // setup
     init: () => init(args[0], args[1]), setup, doctor,
     config: () => {

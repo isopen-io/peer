@@ -218,7 +218,25 @@ export const filesFor = (paths, { cwd = '', files = [] }) => {
 // played again on the merged tree, and the pull request at the end.
 export const KINDS = ['plan', 'test', 'code', 'review', 'acceptance'];
 // --- the choice of models ---------------------------------------------------------------------------
-export const MODEL_KINDS = ['text', 'image', 'video', 'music', 'sound', 'voice', '3d', 'diagram'];
+export const MODEL_KINDS = ['text', 'image', 'video', 'music', 'sound', 'voice', '3d', 'diagram', 'stems', 'transcript'];
+// Tools of `peer produce`: they start from a sound, not from a description.
+export const FROM_SOUND = ['stems', 'transcript'];
+// What a generator's command may name. The second list is only filled when the work asks for it.
+export const PLACEHOLDERS = ['prompt', 'seed', 'model', 'lyrics', 'out', 'folder', 'config'];
+export const SETTINGS = ['image', 'audio', 'width', 'height', 'seconds', 'frames', 'fps', 'voice', 'voice_notes', 'language', 'language_name', 'bpm', 'key'];
+export const placeholdersIn = (template = '') => [...template.matchAll(/(?<!\$)\{([a-z_]+)\}/g)].map((m) => m[1]);
+// The command for this work: with a picture when there is one, then each option whose every value is known.
+export const templateFor = (model, values) => ({
+  run: values.image !== undefined && model.with_image ? model.with_image : model.run,
+  options: (model.options ?? []).filter((o) => placeholdersIn(o).every((n) => values[n] !== undefined)),
+});
+// The settings this generator has no place for: said in the report rather than believed. Two names of one thing count once.
+export const ignoredSettings = (model, values) => {
+  const { run, options } = templateFor(model, values);
+  const named = new Set([run, model.config, ...options].flatMap((t) => placeholdersIn(t ?? '')));
+  return SETTINGS.filter((n) => values[n] !== undefined && ![['seconds', 'frames'], ['language', 'language_name']].find((same) => same.includes(n))?.some((x) => named.has(x)) && !named.has(n))
+    .filter((n) => !['frames', 'language_name'].includes(n)).concat(named.has('seed') || values.seed === undefined ? [] : ['seed']);
+};
 // The engine's own model, whatever the catalogue holds.
 export const DEFAULT_MODEL = 'default';
 // The part of a project an issue belongs to: the first one whose title or label pattern matches.
@@ -241,8 +259,9 @@ export const formatOf = (b) => [
   ['mp3', starts(b, 0, 'ID3') || (b[0] === 0xff && (b[1] & 0xe6) === 0xe2)], ['glb', starts(b, 0, 'glTF')],
 ].find(([, yes]) => yes)?.[0] ?? null;
 const SOUNDS = ['wav', 'flac', 'mp3', 'ogg', 'm4a'];
-const FORMATS = { image: ['png', 'jpg', 'webp'], video: ['mp4', 'webm'], music: SOUNDS, sound: SOUNDS, voice: SOUNDS };
-export const isMedia = (kind, bytes) => (FORMATS[kind] ? FORMATS[kind].includes(formatOf(bytes)) : bytes.length > 0);
+const FORMATS = { image: ['png', 'jpg', 'webp'], video: ['mp4', 'webm'], music: SOUNDS, sound: SOUNDS, voice: SOUNDS, stems: SOUNDS };
+// Nothing heard is an answer too.
+export const isMedia = (kind, bytes) => kind === 'transcript' || (FORMATS[kind] ? FORMATS[kind].includes(formatOf(bytes)) : bytes.length > 0);
 
 // The diagram in a model's answer, or nothing when it wrote something else.
 export const mermaidIn = (answer) => {

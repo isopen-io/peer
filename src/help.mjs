@@ -25,6 +25,11 @@ export const COMMANDS = {
     models: ['[try <name>]', 'The models you may choose, and where each is used. try loads a text model and downloads it the first time'],
     make: ['<kind> "<description>" [--part <part>] [--model <name>] [--out <file>] [--seed <n>] [--lyrics <file>]', 'Make an image, video, music, sound, voice, 3d or diagram on this Mac, with the model chosen for it'],
   },
+  Studio: {
+    new: ['music|film "<idea>" [folder]', 'The text model writes a plan, production.yaml, for you to read and correct. Nothing is made yet'],
+    approve: ['<folder> [--take <n>]', 'Approve the plan as it is now, then the finished file. Any later change to the plan voids it. --take chooses another take of a track'],
+    produce: ['<folder>', 'Make everything the approved plan asks for, check it and assemble it. Run it again after an interruption: what is made stays'],
+  },
   Setup: {
     init: ['<owner/name> [branch]', 'Add a project: clone it, write a starter description, create its label'],
     setup: ['', 'Install or repair the services and what each project needs'],
@@ -64,6 +69,25 @@ const TOPICS = {
 
   peer make runs a program you installed, with your rights. No agent can start it.
   Each file comes with a .json beside it: model, licence, words and seed.`,
+  studio: `A film of 60 seconds at most, or a piece of music, from one idea. You approve twice; Peer does the rest.
+
+    peer new film "a lighthouse keeper finds a letter" keeper
+    (read keeper/production.yaml, change what you like)
+    peer approve keeper        the plan
+    peer produce keeper        pictures, voices, sounds, music, video, edit
+    peer approve keeper        the finished film, once you have watched it
+
+  Checks      each asset is decoded to its end and measured: length, black or still pictures, silence, clipping.
+              A refused one is made again with another seed, then Peer stops and says why (limits.tries).
+  Words       compared with a transcript if you choose a transcriber: peer config set use.transcript whisper
+              Without one, the report says "words not verified".
+  Stems       peer config set use.stems demucs
+  Report      report.md says what passed, what was measured, and what nobody verified.
+  Not judged  whether it is good, whether a character keeps the same face, whether lips follow the voices.
+  Mark        the files say in their metadata that they are AI-generated. That is easy to remove, and is not a watermark.
+
+  The programs run with your rights. The text model writes the plan; its words never become a command.
+  docs/studio.md lists every key of production.yaml.`,
   together: `Several people, sessions and machines work at once. Nobody waits, nobody holds a lock.
 
   Peer

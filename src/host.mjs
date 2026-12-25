@@ -15,8 +15,8 @@ import { HOME, hostFailure, machine, MACHINE_FILE, policyFor, readProjectFile, s
 import { DEFAULT_MODEL, engineFor, fill, quote, visible } from './rules.mjs';
 
 export const APP = dirname(dirname(fileURLToPath(import.meta.url)));
-export const AGENT_BOX = join(HOME, 'box/agent');
-export const CODE_BOX = join(HOME, 'box/code');
+export let AGENT_BOX = join(HOME, 'box/agent');
+export let CODE_BOX = join(HOME, 'box/code');
 export const LOGS = join(HOME, 'logs');
 export const NOTES = '.peer-task';
 export const PAUSE_FILE = join(HOME, 'paused');
@@ -45,6 +45,14 @@ export const useProject = (name) => {
   };
   mkdirSync(P.state, { recursive: true });
   return P;
+};
+// From here on, this command works beside the task under way: its own copy of the project, its own sandboxes, and it
+// leaves the model where the task put it.
+let beside = false;
+export const aside = () => {
+  beside = true;
+  AGENT_BOX = join(HOME, 'box/ask-agent'); CODE_BOX = join(HOME, 'box/ask-code');
+  P = { ...P, work: join(P.root, 'ask') };
 };
 export const policy = () => policyFor(P.name, P.part);
 // The models of one part of the project, from here on.
@@ -114,6 +122,14 @@ export const bytesFromAgent = (name) => {
   } finally { closeSync(fd); }
 };
 export const readFromAgent = (name) => bytesFromAgent(name)?.toString('utf8') ?? null;
+// What Peer gives the agent, next to the task's notes. The agent may have put a link there: it is not followed.
+export const giveAgent = (name, bytes) => {
+  const folder = join(P.work, NOTES);
+  mkdirSync(folder, { recursive: true });
+  if (realpathSync(folder) !== join(realpathSync(P.work), NOTES)) stop(`${NOTES} was replaced by a link`);
+  rmSync(join(folder, name), { recursive: true, force: true });
+  writeFileSync(join(folder, name), bytes, { flag: 'wx' });
+};
 export const freshNotes = () => { rmSync(join(P.work, NOTES), { recursive: true, force: true }); mkdirSync(join(P.work, NOTES), { recursive: true }); };
 
 // --- environments -----------------------------------------------------------------------------------
@@ -180,6 +196,11 @@ export const profileFor = (box, { locked = false } = {}) => {
 
 // A step may name its own model: it wins over its agent's.
 export const agentNamed = (name, model) => {
+  const mine = named(name, model);
+  const there = beside && activity() && mine.url === `http://127.0.0.1:${machine().engine.port}` ? served()?.engine : null;
+  return there ? { ...mine, entry: undefined, model: there.model, context: there.context, vision: there.vision ?? !/--language-only/.test(there.serve ?? '') } : mine;
+};
+const named = (name, model) => {
   const all = policy(); const found = name && Object.hasOwn(all.agents, name) ? name : Object.keys(all.agents)[0];
   return resolveAgent(found, model === undefined ? all : { ...all, agents: { ...all.agents, [found]: { ...all.agents[found], model } } });
 };
@@ -292,11 +313,11 @@ export const callAgent = (agent, prompt, { title, minutes, trace }) => {
 };
 
 // A heavy check waits its turn behind the other builds of this machine, never next to them.
-export const check = (shell, { host = false, trace, cwd = '', locked = false } = {}) => {
+export const check = (shell, { host = false, trace, cwd = '', locked = false, silence } = {}) => {
   const { limits } = machine();
   const cmd = ['/bin/sh', '-c', cwd ? `cd ${quote(cwd)} && ${shell}` : shell];
   return follow('/usr/bin/lockf', ['-k', '-t', '5400', limits.build_lock, ...(host ? cmd : ['nono', ...sandboxed(cmd, { locked })])],
-    { cwd: host ? P.native : P.work, env: host ? hostEnvironment() : environment(), minutes: limits.check_minutes, trace }).then((r) => (host ? r : andNothingLeft(r)));
+    { cwd: host ? P.native : P.work, env: host ? hostEnvironment() : environment(), minutes: limits.check_minutes, silence, trace }).then((r) => (host ? r : andNothingLeft(r)));
 };
 // A program the user installed and described in peer.yaml, started by the user: never on behalf of a model.
 export const onHost = (shell, { cwd, minutes, trace }) => follow('/bin/sh', ['-c', shell], { cwd, env: environment(), minutes, trace });
@@ -319,7 +340,7 @@ export const served = () => { const s = readNote(SERVED); return s && running(s.
 export const serve = async (agent, { minutes = 30 } = {}) => {
   const m = machine();
   const mine = agent.entry && Object.hasOwn(m.models, agent.entry) ? agent.entry : DEFAULT_MODEL;
-  if (agent.url !== `http://127.0.0.1:${m.engine.port}`) return engineReady({ agent });
+  if (agent.url !== `http://127.0.0.1:${m.engine.port}` || (beside && activity())) return engineReady({ agent });
   const goal = engineFor(m, mine);
   const there = () => same(served()?.engine, goal);
   want(mine);
@@ -381,6 +402,7 @@ export const writeTask = (number, task) => {
 const NOW = join(HOME, 'now.json');
 let current = {};
 export const now = (part) => {
+  if (beside) return;
   const t = Date.now();
   const elsewhere = part.stage !== undefined && (part.stage !== current.stage || part.number !== current.number);
   current = { ...current, ...(elsewhere ? { stageSince: t, attempt: undefined, tries: undefined } : {}), ...(part.doing === undefined ? {} : { since: t, usual: undefined, log: undefined }), ...part, pid: process.pid };

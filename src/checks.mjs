@@ -5,15 +5,20 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { hostFailure, NeedsApproval, stop } from './config.mjs';
-import { check, CODE_BOX, genuine, git, inSandbox, NOTES, noteTime, now, P, placeNative, policy, project, reapOrphans, say, tryGit, usualTime } from './host.mjs';
-import { escapingLines, filesFor, fill, interrupted, isTest, matches, newFailures, overBudget, protectedPaths, signatures, zonesOf } from './rules.mjs';
+import { check, CODE_BOX, genuine, git, inSandbox, NOTES, noteTime, now, P, placeNative, policy, project, reapOrphans, say, sleep, tryGit, usualTime } from './host.mjs';
+import { escapingLines, filesFor, fill, interrupted, isTest, lostNetwork, matches, newFailures, overBudget, protectedPaths, signatures, zonesOf } from './rules.mjs';
 
 const isFile = (p) => lstatSync(join(P.work, p), { throwIfNoEntry: false })?.isFile() ?? false;
 const lineCount = (text) => (text === '' ? 0 : text.split('\n').length - (text.endsWith('\n') ? 1 : 0));
 
 const prepare = async (trace) => {
   const { prepare: p } = project();
-  return p ? check(p.run, { trace }) : { code: 0, output: '' };
+  if (!p) return { code: 0, output: '' };
+  // A download that was lost says nothing about the task, and some installers then wait for ever.
+  const install = () => check(p.run, { trace, silence: 15 });
+  let r = await install();
+  for (let again = 1; again < 3 && r.code !== 0 && lostNetwork(r.output); again += 1) { say('the installation lost the network: once more'); await sleep(20_000); r = await install(); }
+  return r;
 };
 // What another task brought may change the dependencies: they are installed again.
 export const bringsDependencies = (paths) => needsPrepare(paths) || paths.some((p) => /(^|\/)(package\.json|[^/]*\.lockb?|[^/]*-lock\.(json|yaml)|requirements[^/]*\.txt|pyproject\.toml|go\.sum)$/.test(p));

@@ -18,6 +18,7 @@ export const COMMANDS = {
     run: ['<issue> [--native <commit>]', 'Carry one task now, or resume it. --native approves running that exact commit outside the sandbox'],
     retry: ['<issue>', 'Forget why a task stopped: the loop will take it again at the same stage'],
     close: ['<issue>', 'Close an issue whose pull request is merged and green'],
+    ask: ['"<what you want>" | <issue> [--image <file>]...', 'Talk with the model until a vague wish is an issue that can be proven. With a number, make that issue clear'],
     draft: ['"<request>"', 'The model writes an issue from your words, for you to read'],
     open: ['<file> ["<milestone>"]', 'Open on GitHub the issue you have read'],
   },
@@ -86,6 +87,7 @@ const TOPICS = {
     flow       the steps, their order, the agent and the prompt of each, how many tries
     pick       auto: any ready issue Peer can check by itself · label: only the ones you labelled
     merge      draft: you merge · auto: Peer merges what is proven and not sensitive
+    questions  ask: a product choice waits for you · decide: Peer takes the safest one, says so, and leaves you the merge
     native     ask: you approve each native build · auto: they run without asking, outside the sandbox
     limits     open pull requests, free disk, battery, time given to the model
     projects   the repositories; each may override agents, use, flow, pick, merge and native, and have parts

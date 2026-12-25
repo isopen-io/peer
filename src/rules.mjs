@@ -3,6 +3,8 @@
 // The model is not held by what it reads but by what these functions refuse.
 // Each one fails closed: whatever it cannot read is a refusal.
 
+import { deflateSync, crc32 } from 'node:zlib';
+
 const TEAM = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 
 // A pattern is a glob (`src/**/*.{ts,tsx}`) or a regular expression (`/auth|login/i`).
@@ -118,6 +120,8 @@ export const signatures = (output) => {
 // A check that was killed or timed out judged nothing: failures known on the base do not excuse what it never read.
 export const interrupted = ({ code, output = '' }) => code === 70 || code === 75 || code >= 128 || /^TIMED OUT/m.test(output);
 
+// An installation that failed for the network, not for the project.
+export const lostNetwork = (output = '') => /^TIMED OUT \(silent/m.test(output) || /failed to download|Fail extracting tarball|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ConnectionRefused|Could not resolve host|Temporary failure in name resolution/i.test(output);
 // A test that does not even load fails for lack of a file, not for lack of a behaviour: an empty file would satisfy it.
 export const assertsFailure = (output) => signatures(output).some((s) => !/: does not start$|: error TS\d+|^error outside any test$|^FAIL \S+$/.test(s))
   && !/Cannot find (module|package)|Could not resolve|Failed to resolve import|ModuleNotFoundError/.test(output);
@@ -238,6 +242,38 @@ export const taskToResume = (tasks, branch) => {
   const active = tasks.filter((t) => !['open', 'closed'].includes(t.stage) && !t.stopped);
   return active.find((t) => branch && t.branch === branch) ?? active[0];
 };
+// --- what people write, and what is read of it -------------------------------------------------------
+// One explanation may cover several files: each file gets the part whose heading names it, or the whole when none does.
+export const reasonFor = (path, why) => {
+  const parts = why.split(/^(?=#{1,6} )/m);
+  const named = parts.filter((p) => { const [first] = p.split('\n'); return /^#/.test(first) && (first.includes(path) || first.includes(path.split('/').pop())); });
+  return (named.length > 0 ? named.join('\n') : why).trim();
+};
+// Pictures joined to an issue. Only what GitHub itself hosts: any other address could be a trap for this machine.
+export const imagesIn = (text) => [...new Set(text.match(/https:\/\/(?:github\.com\/(?:user-attachments\/assets|[\w.-]+\/[\w.-]+\/assets\/\d+)\/[\w-]+|user-images\.githubusercontent\.com\/\d+\/[\w.-]+)/g) ?? [])].slice(0, 8);
+// The questions of a dialogue. What cannot be read is no question: null has the model write them again.
+export const readQuestions = (source) => {
+  try {
+    const read = JSON.parse(source);
+    if (!Array.isArray(read) || read.length === 0) return null;
+    const list = read.slice(0, 4).map((q) => {
+      const options = Array.isArray(q?.options) ? q.options.map((o) => String(o).slice(0, 300)).slice(0, 5) : [];
+      const best = Number.isInteger(q?.recommended) && q.recommended >= 1 && q.recommended <= options.length ? q.recommended : options.length > 0 ? 1 : 0;
+      return { question: typeof q?.question === 'string' ? q.question.trim().slice(0, 600) : '', why: String(q?.why ?? '').slice(0, 400), options, recommended: best };
+    });
+    return list.every((q) => q.question !== '') ? list : null;
+  } catch { return null; }
+};
+// Nothing typed takes the recommendation, a number takes that option, anything else is the answer itself.
+export const answerTo = ({ options, recommended }, typed) => {
+  const text = typed.trim();
+  if (text === '') return options[recommended - 1] ?? '';
+  return /^\d+$/.test(text) && options[Number(text) - 1] !== undefined ? options[Number(text) - 1] : text;
+};
+// The choices a plan made in the user's place, under "Decided by default".
+export const decidedIn = (plan) => { const s = sections(plan).find((x) => x.title.startsWith('decided by default')); return s && !/^\W*(none|nothing|aucune?)\b/i.test(s.text) ? s.text.trim() : ''; };
+export const fromTeam = (issue) => TEAM.has(issue.authorAssociation);
+
 // --- the choice of models ---------------------------------------------------------------------------
 export const MODEL_KINDS = ['text', 'image', 'video', 'music', 'sound', 'voice', '3d', 'diagram'];
 // The engine's own model, whatever the catalogue holds.
@@ -261,6 +297,13 @@ export const formatOf = (b) => [
   ['wav', starts(b, 0, 'RIFF') && starts(b, 8, 'WAVE')], ['flac', starts(b, 0, 'fLaC')], ['ogg', starts(b, 0, 'OggS')],
   ['mp3', starts(b, 0, 'ID3') || (b[0] === 0xff && (b[1] & 0xe6) === 0xe2)], ['glb', starts(b, 0, 'glTF')],
 ].find(([, yes]) => yes)?.[0] ?? null;
+// A square of one colour, to ask a model whether it sees.
+export const plainPicture = ([r, g, b], side = 128) => {
+  const chunk = (type, data) => { const body = Buffer.concat([Buffer.from(type), data]); const n = Buffer.alloc(4); n.writeUInt32BE(data.length); const c = Buffer.alloc(4); c.writeUInt32BE(crc32(body)); return Buffer.concat([n, body, c]); };
+  const head = Buffer.alloc(13); head.writeUInt32BE(side, 0); head.writeUInt32BE(side, 4); head.set([8, 2, 0, 0, 0], 8);
+  const row = Buffer.concat([Buffer.from([0]), Buffer.concat(Array.from({ length: side }, () => Buffer.from([r, g, b])))]);
+  return Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), chunk('IHDR', head), chunk('IDAT', deflateSync(Buffer.concat(Array.from({ length: side }, () => row)))), chunk('IEND', Buffer.alloc(0))]);
+};
 const SOUNDS = ['wav', 'flac', 'mp3', 'ogg', 'm4a'];
 const FORMATS = { image: ['png', 'jpg', 'webp'], video: ['mp4', 'webm'], music: SOUNDS, sound: SOUNDS, voice: SOUNDS };
 export const isMedia = (kind, bytes) => (FORMATS[kind] ? FORMATS[kind].includes(formatOf(bytes)) : bytes.length > 0);

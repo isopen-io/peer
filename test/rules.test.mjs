@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  assertsFailure, branchName, escapingLines, filesFor, fill, flowProblems, isTest, matches, missingReview, newFailures, nextStep, notReady, overBudget, protectedPaths,
+  assertsFailure, branchName, escapingLines, filesFor, fill, flowProblems, isTest, lostNetwork, matches, missingReview, newFailures, nextStep, notReady, overBudget, protectedPaths,
   readAcceptance, readReview, sensitiveReasons, sequence, signatures, taskOrder, taskToResume, zonesOf,
 } from '../src/rules.mjs';
 import { MACHINE_DEFAULTS, PROJECT_DEFAULTS } from '../src/config.mjs';
@@ -172,3 +172,7 @@ test('everything suspicious in one line is shown, and nothing hidden stays hidde
 });
 test('a colour code in a suspicious line is evidence too', () =>
   assert.deepEqual(escapingLines('+++ b/x.swift\n@@ -0,0 +1 @@\n+Process("\u001b[99;117m")'), ['x.swift: Process("\\u001b[99;117m")']));
+test('an installation that lost the network is told apart from a broken project', () => {
+  assert.ok(lostNetwork('error: failed to download typescript@6.0.3: Fail')); assert.ok(lostNetwork('x\nTIMED OUT (silent for 15 min)'));
+  assert.ok(!lostNetwork('error: lockfile had changes, but lockfile is frozen'));
+});

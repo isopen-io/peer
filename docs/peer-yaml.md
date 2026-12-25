@@ -80,15 +80,21 @@ tools:
 |---|---|
 | `tool` | the program that drives the model |
 | `edit` | `false`: reads, does not change files |
-| `web` | `true`: may search the web and read pages |
+| `web` | `true`: may search the web and read pages. The builder has it by default |
+| `search` | OpenCode's search engine: `exa` (default) and `parallel` need no key; `tavily`, `firecrawl` and others want theirs in `env` |
 | `deny_commands` | shell commands it may not run, such as `rm -rf *` |
 | `mcp` | MCP servers: `{ name: { command: [...], env: {...} } }` or `{ name: { url: "...", headers: {...} } }` |
 | `instructions` | text added to its rules |
 | `env` | environment variables |
 | `model` | a name of the catalogue, or a model's own identifier |
+| `vision` | with an identifier and a `url`: `true` when that model reads pictures |
 | `url`, `context` | with an identifier: another server, such as a second machine on your network. A name of the catalogue says both itself |
 
 `edit`, `web` and `deny_commands` are applied by OpenCode and Claude Code. Codex applies only `web`; a tool of your own applies what its command says. Whatever the tool does, the sandbox holds, and Peer undoes the changes left by a plan, a review or an acceptance test.
+
+The words of a search go to that search engine, outside this machine. The rules tell the model to use public technical words only, but nothing can check it: set `web: false` for a project where that is not acceptable.
+
+**Pictures.** The default model reads them. Peer fetches those that an issue shows (hosted by GitHub, 8 at most, 20 MB each) and hands them to every step; in a web acceptance test the model also looks at the screen. `--language-only` in `engine.serve` turns this off and saves about 4 GB of memory. `peer doctor` shows the model a picture to be sure.
 
 An MCP server started by `command` runs inside the sandbox too. Do not put a secret in `headers` or `env`: the model could read it.
 
@@ -114,6 +120,7 @@ There is exactly one `code` step. `plan` and `test` come before it, reviews afte
 | Key | Values |
 |---|---|
 | `pick` | `label`: only labelled issues · `auto`: any ready issue it can check by itself |
+| `questions` | `ask`: a product choice stops the task until you answer, for example with `peer ask <issue>` · `decide`: Peer takes the option that is easiest to undo, says so in the pull request, and leaves you the merge. It still stops for security, personal data, money, or what cannot be undone |
 | `merge` | `draft`: you merge · `auto`: it merges what is proven, not sensitive, and changes no existing test |
 | `native` | `ask`: you approve each native build, once everything else passes · `auto`: they run outside the sandbox without asking |
 

@@ -132,7 +132,9 @@ const up = async (server) => {
 // --- in the pipeline --------------------------------------------------------------------------------
 const visibleIn = (paths) => paths.filter((p) => !isTest(p, project().test_files));
 export const touchesScreen = (paths) => { const { targets = {}, unsupported = [] } = plan(); return [...Object.values(targets), ...unsupported].some((t) => visibleIn(paths).some((p) => matches(p, t.when))); };
-export const accept = async (task, paths, ask) => {
+// Names and positions say nothing of a cut text, an overlap or a colour: a model that sees also looks.
+const LOOK = (port) => { const f = join(P.work, NOTES, 'screen.png'); return `To LOOK at the screen as a person does: \`node ${join(APP, 'tools/screen.mjs')} ${port} shot ${f}\`, then open \`${f}\` with your file-reading tool. Do it on each screen the task changed: cut or overlapping text, missing picture, wrong colour, unreadable contrast.`; };
+export const accept = async (task, paths, ask, { sees = false } = {}) => {
   const { number } = task.issue;
   const { targets = {}, unsupported = [], server } = plan();
   const visible = visibleIn(paths);
@@ -151,7 +153,7 @@ export const accept = async (task, paths, ask) => {
     const session = await openTarget({ number, target, name, server });
     try {
       await session.capture(join(taskFolder(number), `${name}-before.png`));
-      const output = await ask('', { __SCREEN__: `node ${join(APP, 'tools/screen.mjs')} ${session.port}`, __PLATFORM__: platform });
+      const output = await ask('', { __SCREEN__: `node ${join(APP, 'tools/screen.mjs')} ${session.port}`, __PLATFORM__: platform, __LOOK__: sees && target.driver === 'browser' ? LOOK(session.port) : '' });
       await session.capture(join(taskFolder(number), `${name}-after.png`));
       findings.push(...readAcceptance(output));
     } finally { await session.close(); }

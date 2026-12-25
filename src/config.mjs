@@ -48,16 +48,16 @@ const patterns = list(pattern);
 const words = list(text);
 
 const server = shape({ command: words, env: mapOf(text), url: text, headers: mapOf(text) });
-const agents = mapOf(shape({ tool: text, model: text, url: text, context: number, edit: flag, web: flag, deny_commands: words, mcp: mapOf(server), instructions: text, env: mapOf(text) }));
+const agents = mapOf(shape({ tool: text, model: text, url: text, context: number, vision: flag, edit: flag, web: flag, search: text, deny_commands: words, mcp: mapOf(server), instructions: text, env: mapOf(text) }));
 const flow = list(shape({ step: text, kind: text, agent: text, model: text, prompt: text, when: patterns, tries: number, minutes: number }, ['step']));
 const use = shape(Object.fromEntries(MODEL_KINDS.map((k) => [k, text])));
 const parts = list(shape({ part: text, titles: patterns, labels: patterns, agents, use }, ['part']));
-const POLICY = { agents, use, flow, pick: one('auto', 'label'), merge: one('draft', 'auto'), native: one('ask', 'auto') };
+const POLICY = { agents, use, flow, pick: one('auto', 'label'), merge: one('draft', 'auto'), native: one('ask', 'auto'), questions: one('ask', 'decide') };
 const machineShape = shape({
   ...POLICY,
   tools: mapOf(shape({ run: text, env: mapOf(text), read: words }, ['run'])),
-  models: mapOf(shape({ kind: one(...MODEL_KINDS), model: text, url: text, context: number, memory: text, serve: text, run: text, config: text, file: text, install: text, license: text }, ['kind'])),
-  engine: shape({ model: text, port: number, context: number, memory: text, serve: text }),
+  models: mapOf(shape({ kind: one(...MODEL_KINDS), model: text, url: text, context: number, vision: flag, memory: text, serve: text, run: text, config: text, file: text, install: text, license: text }, ['kind'])),
+  engine: shape({ model: text, port: number, context: number, vision: flag, memory: text, serve: text }),
   limits: shape({
     open_prs: number, free_disk_gb: number, battery_percent: number,
     agent_minutes: number, agent_silence_minutes: number, check_minutes: number, make_minutes: number, build_lock: text,
@@ -91,10 +91,10 @@ const projectShape = shape({
 
 // --- defaults ---------------------------------------------------------------------------------------
 export const MACHINE_DEFAULTS = {
-  pick: 'label', merge: 'draft', native: 'ask',
+  pick: 'label', merge: 'draft', native: 'ask', questions: 'ask',
   tools: {},
   agents: {
-    builder: { tool: 'opencode', edit: true },
+    builder: { tool: 'opencode', edit: true, web: true },
     reviewer: { tool: 'opencode', edit: false },
   },
   flow: [
@@ -130,7 +130,7 @@ export const MACHINE_DEFAULTS = {
   use: { text: 'default', image: 'flux2-klein', video: 'ltx-2.5', music: 'ace-step', sound: 'stable-audio', voice: 'qwen3-tts', diagram: 'default' },
   engine: {
     model: 'unsloth/Muse-Glimmer-1.5-30B-GGUF:UD-IQ4_XS', port: 8010, context: 131072, memory: '28G',
-    serve: 'splash serve --model {model} --port {port} --max-context {context} --max-concurrent-requests 1 --max-memory {memory} --language-only --persistent-cache --no-webui',
+    serve: 'splash serve --model {model} --port {port} --max-context {context} --max-concurrent-requests 1 --max-memory {memory} --persistent-cache --no-webui',
   },
   limits: {
     open_prs: 8, free_disk_gb: 40, battery_percent: 40,

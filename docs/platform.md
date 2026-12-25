@@ -14,6 +14,8 @@ Peer is one engine of proven production with three branches: software, music and
 
 - The software branch, as the [README](../README.md) describes it.
 - A model for each project, each part of a project, each step and each kind of work: [peer.yaml](peer-yaml.md#models).
+- `peer ask`: a vague wish becomes an issue through a dialogue, with your pictures and the web.
+- Agents that read pictures and search the web: [peer.yaml](peer-yaml.md#agents).
 - `peer make`: one file, from one description, checked for its format, with its provenance beside it. It does not yet judge what the file shows or says, and no task calls it by itself.
 
 ## Why it is built this way

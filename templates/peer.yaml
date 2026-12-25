@@ -1,6 +1,7 @@
 # Peer on this machine. Save the file: it applies at the next step, without a restart.
 # "peer help config" explains it; "peer config" shows every value in use, defaults included.
 
+# It sees pictures. Adding --language-only to "serve" saves about 4 GB, and it no longer does.
 # The model server. Any server with an OpenAI-compatible API works: change "serve".
 engine:
   model: unsloth/Muse-Glimmer-1.5-30B-GGUF:UD-IQ4_XS
@@ -9,7 +10,7 @@ engine:
   memory: 28G
   serve: >-
     splash serve --model {model} --port {port} --max-context {context} --max-concurrent-requests 1
-    --max-memory {memory} --language-only --persistent-cache --no-webui
+    --max-memory {memory} --persistent-cache --no-webui
 
 # Which model serves each kind of work. "peer models" shows the catalogue; "peer help models" explains it.
 # A project, and each part of a project, may choose its own.
@@ -31,7 +32,8 @@ agents:
   builder:
     tool: opencode
     edit: true
-    web: false                # search the web and read pages
+    web: true                 # search the web and read pages; "search" names the engine: exa or parallel need no key
+    search: exa
     deny_commands: []         # for example ["rm -rf *"]
     mcp: {}                   # for example { docs: { command: [npx, -y, some-docs-server] } } or { docs: { url: "https://…" } }
   reviewer:
@@ -49,6 +51,7 @@ flow:
 # What Peer may do alone.
 pick: label                   # label: only issues you labelled · auto: any ready issue it can check
 merge: draft                  # draft: you merge · auto: it merges what is proven and not sensitive
+questions: ask                # ask: a product choice waits for you · decide: Peer takes the safest one and leaves you the merge
 native: ask                   # ask: you approve each native build · auto: they run outside the sandbox without asking
 
 limits:

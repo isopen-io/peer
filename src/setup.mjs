@@ -6,6 +6,7 @@ import { ensureAccount, simulatorNames } from './acceptance.mjs';
 import { BUILT_IN } from './agents.mjs';
 import { HOME, machine, MACHINE_FILE, setValue, stop } from './config.mjs';
 import { agentNamed, APP, callAgent, engineReady, ensureWorkTree, fetchBase, freshNotes, gh, LOGS, must, P, policy, prepareSandbox, project, projectFile, readFromAgent, run, say, serve, sleep, taskFolder, useProject } from './host.mjs';
+import { plainPicture } from './rules.mjs';
 import { installServices, serviceState, startService } from './services.mjs';
 
 export const ensureMachineFile = () => {
@@ -61,6 +62,17 @@ export const init = async (repo, base) => {
   say(`next: describe it in ${projectFile()}, then "peer doctor"`);
 };
 
+// Asked about a picture made here, whose answer cannot be guessed from the words.
+const seesPictures = async (agent) => {
+  const [name, rgb] = [['red', [230, 0, 0]], ['green', [0, 160, 0]], ['blue', [0, 0, 230]]][Math.floor(Math.random() * 3)];
+  try {
+    const r = await fetch(`${agent.url}/v1/chat/completions`, {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer local' }, signal: AbortSignal.timeout(180_000),
+      body: JSON.stringify({ model: agent.model, max_tokens: 400, messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: `data:image/png;base64,${plainPicture(rgb).toString('base64')}` } }, { type: 'text', text: 'Which colour fills this picture? One English word.' }] }] }),
+    });
+    return r.ok && new RegExp(`\\b${name}\\b`, 'i').test((await r.json()).choices?.[0]?.message?.content ?? '');
+  } catch { return false; }
+};
 export const doctor = async () => {
   let missing = 0;
   const line = (ok, good, bad = good) => { console.log(`  ${ok ? '✓' : '✗'} ${ok ? good : bad}`); if (!ok) missing += 1; };
@@ -71,6 +83,9 @@ export const doctor = async () => {
   const tools = [...new Set(Object.keys(m.projects).flatMap((n) => { useProject(n); const p = policy(); return p.flow.map((s) => agentNamed(s.agent).tool); }))].filter((t) => BUILT_IN.includes(t));
   ['git', 'gh', 'nono', ...tools, m.engine.serve.split(' ')[0]].forEach((t) => line(present(t), t, `${t} is missing`));
   line(await engineReady({ seconds: 60 }), 'the model generates', 'the model generates nothing: "peer logs engine"');
+  const eyes = Object.keys(m.projects).length > 0 && agentNamed();
+  if (eyes?.vision) line(await seesPictures(eyes), 'the model sees pictures', 'the model does not see pictures: "peer logs engine", or remove --language-only from engine.serve');
+  else if (eyes) console.log('  – the model does not see pictures: remove --language-only from engine.serve');
   line(serviceState('engine') === 'running', 'engine service', 'engine service is off: "peer start"');
   for (const name of Object.keys(m.projects)) {
     console.log(name);

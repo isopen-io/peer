@@ -3,6 +3,8 @@ Step: THE ACCEPTANCE TEST. The task's application is running, connected to a tes
 The screen is driven by this command, and only this one:
 `__SCREEN__ read` shows what is on screen, with the centre of each element. The other verbs: `tap <text or identifier>`, `tapc <part of a text>`, `xy <x> <y>`, `press <x> <y> <seconds>`, `drag <x1> <y1> <x2> <y2>`, `type <text>`, `key <key>`, `open <address>`, `wait <seconds>`.
 
+__LOOK__
+
 For each criterion of the issue that can be seen on __PLATFORM__: go to that screen, do the gesture, read the screen, note what you READ. Try one edge case too. You may create data on the test server, with this account only. Delete nothing that you did not create.
 
 - `proven`: you saw the behaviour on screen.

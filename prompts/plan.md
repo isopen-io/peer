@@ -8,4 +8,6 @@ Explore the repository, then write the file `.peer-task/plan.md`, 60 lines at mo
 5. **Effects**: on security, performance, memory, accessibility, compatibility and maintainability; or "none".
 6. **Risks**: what may break elsewhere, and what you could not verify.
 
+Look at the pictures of the issue if it has some. When a library, an API or a platform rule matters and the repository does not settle it, check it on the web and give the address.
+
 If the issue is already delivered, or needs a product decision, write on the first line `BLOCKED: <reason>`.

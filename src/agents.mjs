@@ -16,15 +16,18 @@ const denied = (agent) => [...NEVER, ...(agent.deny_commands ?? [])];
 export const resolveAgent = (name, { agents, engine, models = {} }) => {
   const { model, url, context, ...rest } = agents[name];
   const local = `http://127.0.0.1:${engine.port}`;
+  // A model of this Mac sees pictures unless its command turns that off; for another server, "vision" says it.
+  const sees = (own, serve) => own ?? !/--language-only/.test(serve ?? '');
   const known = model !== undefined && Object.hasOwn(models, model) ? models[model] : undefined;
-  if (known || model === DEFAULT_MODEL) return { name, edit: true, web: false, mcp: {}, env: {}, ...rest, entry: model, model: known?.model ?? engine.model, url: (known?.url ?? local).replace(/\/$/, ''), context: known?.context ?? engine.context };
+  if (known || model === DEFAULT_MODEL) return { name, edit: true, web: false, mcp: {}, env: {}, ...rest, entry: model, model: known?.model ?? engine.model, url: (known?.url ?? local).replace(/\/$/, ''), context: known?.context ?? engine.context, vision: known?.url ? known.vision ?? false : sees(known ? known.vision : engine.vision, known?.serve ?? engine.serve) };
   const a = agents[name];
-  return { name, edit: true, web: false, mcp: {}, env: {}, ...a, model: a.model ?? engine.model, url: (a.url ?? local).replace(/\/$/, ''), context: a.context ?? engine.context };
+  return { name, edit: true, web: false, mcp: {}, env: {}, vision: a.url ? false : sees(engine.vision, engine.serve), ...a, model: a.model ?? engine.model, url: (a.url ?? local).replace(/\/$/, ''), context: a.context ?? engine.context };
 };
 
 export const opencodeConfig = (template, agent) => ({
   ...template,
-  providers: { local: { ...template.providers.local, settings: { baseURL: `${agent.url}/v1`, apiKey: 'local' }, models: { model: { name: agent.model, modelID: agent.model, limit: { context: agent.context, output: 16384 } } } } },
+  websearch: agent.web ? { provider: agent.search ?? 'exa' } : false,
+  providers: { local: { ...template.providers.local, settings: { baseURL: `${agent.url}/v1`, apiKey: 'local' }, models: { model: { name: agent.model, modelID: agent.model, capabilities: { input: agent.vision ? ['text', 'image'] : ['text'], output: ['text'], tools: true }, limit: { context: agent.context, output: 16384 } } } } },
   policies: [
     ...template.policies,
     ...(agent.web ? [] : ['webfetch:*', 'websearch:*'].map((resource) => ({ action: 'tool.use', resource, effect: 'deny' }))),

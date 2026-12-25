@@ -60,6 +60,18 @@ flow:
 merge: auto
 ```
 
+### From a vague wish to an issue
+
+```bash
+peer ask "voice messages are a pain in meetings"
+peer ask "the title is cut here" --image screenshot.png
+peer ask 42                                                # make an existing issue clear
+```
+
+The model first reads your repository, the pictures and the web, then asks only what you alone can decide: a number, your own words, or Enter for its recommendation. You read the issue, ask for changes, and nothing reaches GitHub before you say yes. It works beside the task under way.
+
+With `questions: decide`, Peer settles open product choices itself, takes the one that is easiest to undo, lists each one in the plan and in the pull request, and leaves the merge to you.
+
 ### Choose the models
 
 `peer models` lists the catalogue: Muse Glimmer 1.5 30B by default, Qwen4-35B-A3B, and generators for images, video, music, sound and voice. Each project, each part of a project and each step may use its own:

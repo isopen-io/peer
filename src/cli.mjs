@@ -4,7 +4,7 @@
 import { spawnSync } from 'node:child_process';
 import { readdirSync, rmSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { stringify } from 'yaml';
 import { smoke } from './acceptance.mjs';
 import { BUILT_IN } from './agents.mjs';
@@ -13,6 +13,7 @@ import { help } from './help.mjs';
 import { alone, APP, engineReady, gh, LOGS, P, project, reapOrphans, run, say, taskFolder, usePart, useProject } from './host.mjs';
 import { candidates, loop, pause, resume, retry, status, turn } from './loop.mjs';
 import { listModels, make, tryModel } from './make.mjs';
+import { discuss } from './dialogue.mjs';
 import { closeTask, draftIssue, openIssue, readIssue, runTask } from './pipeline.mjs';
 import { notReady, visible } from './rules.mjs';
 import { engine, removeServices, SERVICES, startService, stopService } from './services.mjs';
@@ -40,6 +41,8 @@ const main = async () => {
   const part = flag('--part');
   // Only `make` knows these: anywhere else, they belong to the request.
   const choices = argv[0] === 'make' ? { name: flag('--model'), out: flag('--out'), seed: flag('--seed'), lyrics: flag('--lyrics') } : {};
+  const pictures = [];
+  while (argv[0] === 'ask' && argv.includes('--image')) pictures.push(flag('--image'));
   const [command, ...args] = argv;
   const inProject = (work) => () => { choose(named); if (part) usePart(part); return work(); };
   const issue = () => (/^[1-9]\d*$/.test(args[0] ?? '') ? Number(args[0]) : stop(`usage: ${help(command).split('\n')[0]}`));
@@ -75,6 +78,7 @@ const main = async () => {
     check: inProject(() => { const n = issue(); const reasons = notReady(readIssue(n), project().issues); if (reasons.length > 0) stop(`#${n} is not ready:\n- ${reasons.join('\n- ')}`); say(`#${n} is ready`); }),
     run: inProject(() => alone(() => runTask(issue(), approved))),
     retry: inProject(() => retry(issue())), close: inProject(() => closeTask(issue())),
+    ask: inProject(() => discuss(args.join(' '), pictures.map((f) => resolve(f)))),
     draft: inProject(() => alone(() => draftIssue(args.join(' ')))), open: inProject(() => openIssue(args[0], args[1])),
     // models
     models: () => (args[0] === 'try' && args[1] ? alone(() => tryModel(args[1]), { wait: true }) : args[0] ? stop(help('models').split('\n')[0]) : listModels()),

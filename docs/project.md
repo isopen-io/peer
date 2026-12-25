@@ -1,0 +1,123 @@
+# .peer/project.yaml
+
+This file tells Peer how to prepare, check and try one repository. Peer reads it from the base branch, never from a task's branch, and the model cannot change it.
+
+To try a version before committing it, put it in `~/.peer/projects/<name>/project.yaml`: that one wins.
+
+**Patterns** are globs (`src/**/*.{ts,tsx}`) or regular expressions between slashes (`/auth|login/i`). **Commands** run from the root of the repository, or from `cwd`. Their placeholders are replaced by quoted values.
+
+## Prepare
+
+```yaml
+prepare:
+  run: npm ci --ignore-scripts
+  when: ["packages/shared/**"]
+```
+
+`run` installs dependencies and builds what the checks need. It is played before a task, before its final judgement, and whenever a file in `when` has changed.
+
+## Zones and checks
+
+```yaml
+zones:
+  api:
+    paths: ["services/api/**"]
+    affects: [web]                   # a change here also plays web's checks
+    tests: { cwd: services/api, run: "npx jest --runTestsByPath {files}" }
+    checks:
+      - { name: api types, cwd: services/api, run: npx tsc --noEmit }
+      - { name: related suites, cwd: services/api, files: ["services/api/**/*.ts"], run: "npx jest --findRelatedTests {files}" }
+      - { name: ratchets, run: node scripts/ratchets.mjs, accept: [0, 3] }
+  ios:
+    paths: ["apps/ios/**"]
+    checks:
+      - { name: iOS suite, run: ./apps/ios/run-tests.sh, host: true }
+  models:
+    paths: ["services/ml/**"]
+    human_only: no local check yet
+checks:                              # always played
+  - { name: lint, run: npm run lint }
+```
+
+- `tests` runs only the test files of the task. It is how Peer proves that they fail before the code exists.
+- `files` keeps the changed files that match. `{files}` receives them as seen from `cwd`, and `{dot_files}` starts each one with `./`. Without a match, the check is skipped.
+- `accept` lists the exit codes that mean success.
+- `host: true` runs outside the sandbox, from a clean copy of the judged commit. Peer asks you first.
+- A change that no check covers is refused.
+
+Peer reads the failures of Jest, Vitest, Bun, `node --test`, TypeScript, pytest, Go, Cargo, Swift and Kotlin. A failure it cannot read always blames the task.
+
+## Issues
+
+```yaml
+issues:
+  priority_label: peer
+  require_milestone: true
+  required_sections: [[Context], [Done when, Acceptance criteria]]
+  waiting_labels: [needs-decision]
+selection:                           # with "pick: auto", what the loop leaves to a human
+  skip_titles: ["/deploy|migration/i"]
+  skip_labels: [security]
+  native_titles: ["/\\b(iOS|Android)\\b/"]
+  native_labels: [ios, android]
+```
+
+## Limits of the model
+
+- `sensitive`: `[{ reason: billing, match: ["src/billing/**"] }]`. These tasks never merge by themselves.
+- `protected`: files that only a human changes.
+- `instructions`: a file of rules given to every agent. Keep it short.
+- `max_file_lines`, `test_files`, `language`.
+
+Access, cryptography, payments and migrations are always sensitive. Build files, CI, scripts, lockfiles and tool settings are always protected. You can add to these lists, not remove from them.
+
+## Hooks
+
+```yaml
+claim:
+  check: node scripts/is-it-free.mjs {issue} {branch}    # 0 free, 1 taken, anything else is a failure
+  started: gh issue edit {issue} --add-label in-progress
+regenerate:
+  - { name: Xcode project, when: ["ios/**/*.swift"], run: cd ios && xcodegen generate }
+host_env: { ANDROID_HOME: "{home}/android-sdk", DEVICE: "{udid}" }
+ci: { workflow: ci.yml }             # its success on the base branch closes the issue
+```
+
+The two `claim` commands run outside the sandbox, from the base branch, with your GitHub access.
+
+## Acceptance test
+
+Peer starts the application, signs in, and hands the screen to an agent.
+
+```yaml
+acceptance:
+  servers:
+    staging: { url: "https://api.staging.example.com", health: "https://api.staging.example.com/health" }
+    production: { url: "https://api.example.com", read_only: true }
+  server: staging
+  account:
+    username: peer_test
+    keychain: example-staging        # the password's name in the Mac's keychain
+    register:                        # creates the account the first time
+      url: https://api.staging.example.com/register
+      body: { username: "{username}", password: "{password}" }
+  targets:
+    web:
+      driver: browser                # Chrome, through your project's Playwright
+      when: ["web/src/**"]
+      start: cd web && exec npx vite --port {port} --strictPort
+      env: { API_URL: "{url}" }
+      viewport: [402, 874]
+      sign_in:
+        - { open: /login, wait: [Email], because: the sign-in page does not open }
+        - { tap: Email, type: "{username}" }
+        - { tap: Password, password: true, key: Enter, gone: [Password] }
+```
+
+A step may hold `if`, `open`, `wait`, `tap`, `secure_field`, `type`, `password`, `key`, `xy`, `gone`, `pause` and `done`. They are played in that order. `if` skips the step when none of its texts is on screen, `done` ends the list, `for` is a delay in seconds, and `because` is the message when the step fails. The password is typed by Peer and never shown to the model.
+
+The `simulator` driver adds `simulators` (one per server), `build`, `before` and `start`. The `start` command must open a small text server on `{port}` that accepts `tree`, `tap`, `tapc`, `xy`, `press`, `drag`, `type`, `url` and `sleep`, one command per connection, each answer ending with `\n<<END>>\n`. In an iOS app, a UI test can do it.
+
+`smoke` opens the base branch's application without the model: `peer smoke staging web`. On a `read_only` server Peer erases the simulator first, never signs in and creates nothing. `signed_in` lists the texts that would betray an open session.
+
+`unsupported` lists the platforms you know this machine cannot test: `[{ platform: Android, when: ["android/**"] }]`. Their screens are reported as not verified.

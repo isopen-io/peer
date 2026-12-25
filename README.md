@@ -1,0 +1,96 @@
+# Peer
+
+Peer turns GitHub issues into proven pull requests, day and night, with a model that runs on your own machine.
+
+You write an issue. Peer plans it, writes a test that fails, writes the code, runs your checks, has the work reviewed by a fresh session, uses the application on screen, and opens a pull request with the evidence. No code goes to a model vendor, and nothing is billed per token.
+
+Peer is developed on a real product, [Meeshy](https://github.com/isopen-io/meeshy): a web app, an iOS app, an Android app and several services in one repository.
+
+## Install
+
+You need an Apple Silicon Mac with 48 GB of memory, 60 GB of free disk and [Homebrew](https://brew.sh). Testing an iOS app also needs Xcode.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/isopen-io/peer/main/installer-peer.sh | bash
+```
+
+Or from a copy of this repository, with a project to work on: `./installer-peer.sh owner/name`.
+
+It installs the model server, the agent tools, the sandbox and Peer. Then it starts the model, about 21 GB to download the first time. Run it again whenever something is missing.
+
+## First steps
+
+```bash
+peer init owner/name     # add a repository
+peer config edit         # choose what Peer may do alone
+peer doctor              # check every part
+peer start               # work day and night, and come back with the Mac
+peer status              # see where each task stands
+peer help                # everything else
+```
+
+`peer init` writes a starter `project.yaml` that says how to install, test and try your project. Correct it, check it with `peer doctor`, then commit it to your repository as `.peer/project.yaml`.
+
+By default Peer only takes issues that carry the `peer` label, and only opens draft pull requests.
+
+## Configure
+
+Everything is YAML, and everything applies at the next step without a restart.
+
+| File | Says |
+|---|---|
+| `~/.peer/peer.yaml` | the model, the tools, the agents, the flow, the projects, and what Peer may do alone |
+| `.peer/project.yaml` in each repository | how to prepare, check and try that project |
+
+This gives reviews to Codex, adds a security review for one folder, and lets Peer merge what it has proven:
+
+```yaml
+agents:
+  builder:  { tool: opencode }
+  reviewer: { tool: codex, edit: false }
+
+flow:
+  - { step: plan, agent: builder }
+  - { step: test, agent: builder, tries: 4 }
+  - { step: code, agent: builder, tries: 4 }
+  - { step: review, agent: reviewer, tries: 3 }
+  - { step: security, kind: review, agent: reviewer, prompt: .peer/prompts/security.md, when: ["src/api/**"] }
+  - { step: acceptance, agent: reviewer }
+
+merge: auto
+```
+
+Reference: [peer.yaml](docs/peer-yaml.md) and [project.yaml](docs/project.md). A complete example is [Meeshy's](https://github.com/isopen-io/meeshy/blob/dev/.peer/project.yaml).
+
+## What keeps it honest
+
+The model is not trusted; it is checked.
+
+- A test must fail before the code exists. If it passes, it proves nothing and is refused.
+- A failing check is played again on the base branch. Only new failures blame the task.
+- The base branch is merged in, dependencies are reinstalled, and every check runs again before the pull request.
+- A task that touches access, cryptography, payments or migrations never merges by itself.
+- An interface nobody has seen on screen is reported as not verified, and its issue stays open.
+
+## Safety
+
+The model writes and runs code in a [nono](https://nono.sh) sandbox. It cannot read your GitHub token, SSH keys, keychain or other folders. It can reach the network, because it must install dependencies and call your test server.
+
+iOS and Android suites cannot run in that sandbox. Peer shows you the change and asks first, commit by commit, unless you set `native: auto`.
+
+The sandbox limits mistakes and ordinary prompt injection. It is not a guarantee against code written to escape it. `peer help safety` gives the details.
+
+## Limits today
+
+- macOS on Apple Silicon only.
+- The default model reads text, not images. It uses the screen through the names and positions of its elements.
+- Android has no acceptance test on screen yet.
+- One task at a time: there is one model.
+
+## Develop Peer
+
+```bash
+npm ci && npm test
+```
+
+`src/rules.mjs` holds the decisions, without input or output. `src/pipeline.mjs` holds the steps, `src/loop.mjs` the loop, and `src/host.mjs` the sandbox.

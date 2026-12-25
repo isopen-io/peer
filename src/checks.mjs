@@ -1,0 +1,158 @@
+// THE CHECKS of a task: what CI would judge, played here, zone by zone.
+// A failure only blames the task if the base does not already have it: the same check is then played on the base.
+
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { hostFailure, stop } from './config.mjs';
+import { BOX, check, git, inSandbox, NOTES, P, placeNative, policy, prepareSandbox, project, reapOrphans, say, tryGit } from './host.mjs';
+import { escapingLines, filesFor, fill, interrupted, isTest, matches, newFailures, overBudget, protectedPaths, signatures, zonesOf } from './rules.mjs';
+
+const isFile = (p) => lstatSync(join(P.work, p), { throwIfNoEntry: false })?.isFile() ?? false;
+const lineCount = (text) => (text === '' ? 0 : text.split('\n').length - (text.endsWith('\n') ? 1 : 0));
+
+const prepare = async (trace) => {
+  const { prepare: p } = project();
+  return p ? check(p.run, { trace }) : { code: 0, output: '' };
+};
+const needsPrepare = (paths) => { const { prepare: p } = project(); return Boolean(p?.when && paths.some((x) => matches(x, p.when))); };
+
+// Dependencies, build products and caches are ignored by git, so outside the diff, and the agent can write them:
+// whatever judges a task is installed again before it judges.
+export const startFresh = async (trace) => {
+  reapOrphans();
+  ['cache', 'tmp', 'data', 'state'].forEach((d) => rmSync(join(BOX, d), { recursive: true, force: true }));
+  prepareSandbox();
+  git('clean', '-ffdxq', '-e', `/${NOTES}`);
+  say('dependencies and build products, from scratch');
+  const r = await prepare(trace);
+  return r.code === 0 ? null : r.output.trim().slice(-3000);
+};
+
+// The shell command of a check, or null when nothing it looks at has changed.
+const commandOf = (c, paths) => {
+  const files = c.files ? filesFor(paths.filter(isFile), c) : [];
+  if (c.files && files.length === 0) return null;
+  return fill(c.run, { files, dot_files: files.map((f) => (f.startsWith('..') ? f : `./${f}`)) });
+};
+const named = (c, shell) => ({ name: c.name, shell, cwd: c.cwd ?? '', accept: c.accept ?? [0], host: c.host ?? false });
+
+export const testChecks = (tests) => {
+  const { zones } = project();
+  return Object.entries(zones).flatMap(([name, z]) => {
+    const own = tests.filter((t) => matches(t, z.paths));
+    if (own.length === 0 || !z.tests) return [];
+    const shell = commandOf({ ...z.tests, files: z.tests.files ?? z.paths }, own);
+    return shell ? [named({ name: `${name} tests`, cwd: z.tests.cwd }, shell)] : [];
+  });
+};
+
+export const separate = (paths) => { const extra = project().test_files; return { tests: paths.filter((p) => isTest(p, extra)), sources: paths.filter((p) => !isTest(p, extra)) }; };
+export const zonesTouched = (paths) => zonesOf(paths, project().zones);
+
+export const checkShape = (base, paths) => {
+  const { max_file_lines: limit, protected: more } = project();
+  const odd = paths.filter((p) => /[\u0000-\u001f\u007f"\\]/.test(p));
+  if (odd.length > 0) stop(`file names refused: ${JSON.stringify(odd)}`);
+  const closed = protectedPaths(paths, more);
+  if (closed.length > 0) stop(`the task touches files that only a human changes here: ${closed.join(', ')}`);
+  const links = paths.filter((p) => lstatSync(join(P.work, p), { throwIfNoEntry: false })?.isSymbolicLink());
+  if (links.length > 0) stop(`the task adds symbolic links: ${links.join(', ')}`);
+  const measures = paths.filter((p) => /\.(tsx?|jsx?|mjs|swift|kt|java|py|go|rs|rb)$/.test(p) && isFile(p)).map((path) => {
+    const before = tryGit('show', `${base}:${path}`);
+    return { path, before: before.code === 0 ? lineCount(before.raw) : 0, after: lineCount(readFileSync(join(P.work, path), 'utf8')) };
+  });
+  return overBudget(measures, limit).map((m) => `${m.path}: ${m.after} lines (limit ${limit}, ${m.before} before)`);
+};
+
+// Some projects describe their files in a generated one (an Xcode project): it follows additions and removals.
+export const regenerate = async (base, changed) => {
+  const moved = changed.filter((p) => !isFile(p) || tryGit('cat-file', '-e', `HEAD:${p}`).code !== 0);
+  for (const g of project().regenerate.filter((x) => moved.some((p) => matches(p, x.when)))) {
+    // Its recipe may start commands: it is protected, and it stays in the sandbox.
+    checkShape(base, changed);
+    const r = await inSandbox(['/bin/sh', '-c', g.run], { minutes: 5 });
+    if (r.code !== 0) stop(`${g.name ?? g.run} failed: ${r.output.trim().slice(-800)}`);
+  }
+};
+
+const playOnBase = async (base, c, trace) => {
+  if (c.host) { placeNative(base); return check(c.shell, { host: true, trace, cwd: c.cwd }); }
+  const branch = git('symbolic-ref', '--short', 'HEAD');
+  const again = needsPrepare(git('diff', '--name-only', base, 'HEAD').split('\n'));
+  try {
+    git('checkout', '-q', '--detach', base);
+    if (again) await prepare(trace);
+    return await check(c.shell, { trace, cwd: c.cwd });
+  } finally {
+    git('checkout', '-q', '-f', branch);
+    if (again) await prepare(trace);
+  }
+};
+// The base does not change from one attempt to the next: its verdict is kept for as long as the commit is the same.
+const verdictOfBase = async (base, c, trace) => {
+  const folder = join(P.state, 'base');
+  const kept = join(folder, `${base.slice(0, 12)}-${createHash('sha256').update(`${c.cwd}\0${c.shell}`).digest('hex').slice(0, 16)}.json`);
+  if (existsSync(kept)) return JSON.parse(readFileSync(kept, 'utf8'));
+  const played = await playOnBase(base, c, trace);
+  mkdirSync(folder, { recursive: true });
+  readdirSync(folder).filter((f) => !f.startsWith(base.slice(0, 12))).forEach((f) => rmSync(join(folder, f)));
+  // A timeout or a crash says nothing about the base: it is not kept.
+  const known = signatures(played.output);
+  if (!interrupted(played) && (known.length > 0 || played.code === 0)) writeFileSync(kept, JSON.stringify({ code: played.code, known }));
+  return played;
+};
+
+export const judge = async (base, paths, trace, approved, { skipHost = false } = {}) => {
+  const { zones, checks } = project();
+  const touched = zonesTouched(paths);
+  const human = touched.find((z) => zones[z].human_only);
+  if (human) stop(`${human}: ${zones[human].human_only}`);
+  const long = checkShape(base, paths);
+  if (long.length > 0) return { failures: [{ name: 'file size', details: long.join('\n') }], proofs: [] };
+
+  const list = [...touched.flatMap((z) => zones[z].checks ?? []), ...checks]
+    .map((c) => ({ c, shell: commandOf(c, paths) })).filter(({ shell }) => shell).map(({ c, shell }) => named(c, shell)).filter((c) => !(skipHost && c.host));
+  if (list.length === 0 && !skipHost) stop('no check covers this change: describe its zone in .peer/project.yaml');
+  if (needsPrepare(paths)) {
+    const r = await prepare(trace);
+    if (r.code !== 0) return { failures: [{ name: 'preparation', details: r.output.slice(-6000) }], proofs: [] };
+  }
+
+  // Xcode and Gradle do not run in the sandbox: their suite executes the model's code with your rights.
+  // So a human has read it, and that approval is worth THIS commit.
+  if (list.some((c) => c.host)) {
+    // Without a named simulator, the suite would take the one of another session.
+    if (Object.values(project().host_env).some((v) => v.includes('{udid}')) && !process.env.PEER_UDID) hostFailure('the test simulator is missing: run "peer setup"');
+    const head = git('rev-parse', 'HEAD');
+    const natives = touched.filter((z) => (zones[z].checks ?? []).some((c) => c.host));
+    const suspect = escapingLines(git('diff', '--no-color', '-U0', base, 'HEAD', '--', ...paths.filter((p) => natives.some((z) => matches(p, zones[z].paths)))));
+    const how = `Read the change:\n  git -C ${P.clone} diff ${base.slice(0, 10)} ${head.slice(0, 10)}\nthen, if you accept running it:\n  peer run <issue> --native ${head}`;
+    if (approved !== head && suspect.length > 0) stop(`this native task adds lines that reach outside an app.\n${suspect.slice(0, 10).join('\n')}\n${how}`);
+    if (approved !== head && policy().native !== 'auto') stop(`this native task runs outside the sandbox. ${how}`);
+  }
+
+  const failures = []; const proofs = [];
+  for (const c of list) {
+    const start = Date.now();
+    if (c.host) placeNative(git('rev-parse', 'HEAD'));
+    const task = await check(c.shell, { host: c.host, trace, cwd: c.cwd });
+    if (task.code === 75) hostFailure('the build lock stayed taken for 90 minutes');
+    const seconds = Math.round((Date.now() - start) / 1000);
+    if (c.accept.includes(task.code)) {
+      proofs.push({ name: c.name, state: task.code === 0 ? 'passes' : 'passes, partial verdict', seconds, host: c.host });
+      say(`  ✓ ${c.name} (${seconds} s)`);
+      continue;
+    }
+    if (!interrupted(task)) say(`  … ${c.name} fails: playing the same check on the base`);
+    const fresh = newFailures(task, interrupted(task) ? { known: [] } : await verdictOfBase(base, c, trace));
+    if (fresh.length === 0) {
+      proofs.push({ name: c.name, state: 'same failures as the base, none new', seconds, host: c.host });
+      say(`  ✓ ${c.name}: same failures as the base`);
+      continue;
+    }
+    failures.push({ name: c.name, details: `To fix, and nothing else:\n${fresh.slice(0, 40).join('\n')}\n\nEnd of the log. Any failure missing from the list above already exists on the base: ignore it.\n${task.output.slice(-6000)}` });
+    say(`  ✗ ${c.name}: ${fresh.length} new failure(s)`);
+  }
+  return { failures, proofs };
+};

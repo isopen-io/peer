@@ -1,0 +1,1 @@
+Step: THE FIX. Peer or the reviewer found what follows. Fix the cause, not the symptom. Weaken no test, guard or limit to make it pass. If a point is wrong, leave the code as it is and write why in `.peer-task/blocked.md`.

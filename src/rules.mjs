@@ -1,0 +1,228 @@
+// THE RULES: pure functions, no input or output.
+//
+// The model is not held by what it reads but by what these functions refuse.
+// Each one fails closed: whatever it cannot read is a refusal.
+
+const TEAM = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
+
+// A pattern is a glob (`src/**/*.{ts,tsx}`) or a regular expression (`/auth|login/i`).
+const compiled = new Map();
+const globToRegExp = (glob) => {
+  let out = ''; let depth = 0;
+  for (let i = 0; i < glob.length; i += 1) {
+    const c = glob[i];
+    if (glob.startsWith('**/', i)) { out += '(?:.*/)?'; i += 2; }
+    else if (glob.startsWith('**', i)) { out += '.*'; i += 1; }
+    else if (c === '*') out += '[^/]*';
+    else if (c === '?') out += '[^/]';
+    else if (c === '{') { out += '(?:'; depth += 1; }
+    else if (c === '}' && depth > 0) { out += ')'; depth -= 1; }
+    else if (c === ',' && depth > 0) out += '|';
+    else out += c.replace(/[\\^$+.()|[\]{}]/g, '\\$&');
+  }
+  if (depth > 0) throw new Error(`unclosed "{" in ${glob}`);
+  return new RegExp(`^${out}$`);
+};
+export const toRegExp = (pattern) => {
+  if (!compiled.has(pattern)) {
+    const m = pattern.match(/^\/(.+)\/([imsu]*)$/s);
+    compiled.set(pattern, m ? new RegExp(m[1], m[2]) : globToRegExp(pattern));
+  }
+  return compiled.get(pattern);
+};
+export const matches = (text, patterns = []) => patterns.some((p) => toRegExp(p).test(text));
+
+const sections = (body) =>
+  (body ?? '').split(/^#{1,4}\s+/m).slice(1).map((block) => {
+    const [title, ...rest] = block.split('\n');
+    return { title: title.trim().toLowerCase(), text: rest.join('\n').trim() };
+  });
+
+export const notReady = (issue, rules) => {
+  const read = sections(issue.body);
+  const waiting = (issue.labels ?? []).map((l) => l.name).filter((n) => rules.waiting_labels.includes(n));
+  return [
+    issue.state !== 'OPEN' && 'it is not open',
+    !TEAM.has(issue.authorAssociation) && `its author (${issue.authorAssociation ?? 'unknown'}) is not on the team: that text never reaches an agent`,
+    rules.require_milestone && !issue.milestone && 'it has no milestone',
+    ...rules.required_sections.map((names) => !read.some((s) => s.text !== '' && names.some((n) => s.title.startsWith(n.toLowerCase()))) && `it needs a filled "${names[0]}" section`),
+    waiting.length > 0 && `it is waiting for a decision (${waiting.join(', ')})`,
+  ].filter(Boolean);
+};
+
+export const zonesOf = (paths, zones) => {
+  const touched = new Set(Object.keys(zones).filter((z) => paths.some((p) => matches(p, zones[z].paths))));
+  for (let before = -1; before !== touched.size;) {
+    before = touched.size;
+    [...touched].forEach((z) => (zones[z].affects ?? []).forEach((other) => touched.add(other)));
+  }
+  return Object.keys(zones).filter((z) => touched.has(z));
+};
+
+export const DEFAULT_TEST_FILES = [
+  '**/*.{test,spec}.{ts,tsx,mts,js,jsx,mjs,cjs}', '/(^|\\/)[A-Za-z0-9_+]*Tests?\\.swift$/', '**/src/{test,androidTest}/**/*.{kt,java}',
+  '**/test_*.py', '**/*_test.{py,go}', '**/*_spec.rb', '/(^|\\/)tests\\/.*\\.rs$/',
+];
+export const isTest = (path, extra = []) => matches(path, [...DEFAULT_TEST_FILES, ...extra]);
+
+// Always held for an audit, whatever the project says. A project can only add to this list.
+const SENSITIVE = [
+  { reason: 'cryptography', match: ['/encrypt|crypto|e2ee|keychain/i'] },
+  { reason: 'authentication or access', match: [
+    '/(^|[\\s\\/._-])(sign-?in|auth|authz|login|session|permission|password|token|otp|two-?factor)([\\s\\/._-]|s?[\\s.]|$)|middleware\\/|admin|roles?([\\s\\/._-]|$)|access(?!ib)|block(ed|ing|list)?([\\s\\/._-]|$)|moderat/i',
+    '/(Auth|Login|Session|Password|Permission)[A-Z.]/'] },
+  { reason: 'payments', match: ['/payment|billing|checkout|invoice/i'] },
+  { reason: 'data schema or migration', match: ['/schema\\.(prisma|sql)$|migrat|backfill/i'] },
+];
+export const sensitiveReasons = (paths, extra = []) =>
+  [...new Set([...SENSITIVE, ...extra].filter(({ match }) => paths.some((p) => matches(p, match))).map(({ reason }) => reason))];
+
+// What builds, judges or configures the work. The model never changes it, and no setting opens it.
+const PROTECTED = [
+  '/^\\.(peer|githooks|github|claude|opencode|codex|vscode|husky|circleci)\\//', 'scripts/**', 'infrastructure/**', '.gitlab-ci.yml',
+  '**/{package.json,bun.lock,bun.lockb,pnpm-lock.yaml,package-lock.json,yarn.lock,pnpm-workspace.yaml,turbo.json,nx.json,bunfig.toml,.npmrc,Makefile}',
+  '**/{Dockerfile,docker-compose}*', '**/{pyproject.toml,setup.py,setup.cfg,conftest.py,requirements*.txt,Cargo.toml,Cargo.lock,build.rs,go.mod,go.sum,Gemfile,Gemfile.lock}',
+  '/(^|\\/)(jest\\.(config|setup)|vite\\.config|vitest\\.(config|setup|workspace)|tsconfig|\\.?eslint|babel\\.config|postcss\\.config|playwright\\.config|webpack\\.config|next\\.config)[^\\/]*$/',
+  '/(^|\\/)\\.env/', '**/*.sh', '**/{project.yml,Package.swift,Package.resolved,Fastfile,Podfile}',
+  '/\\.gradle(\\.kts)?$|(^|\\/)gradle(\\/|w|\\.properties)/', '**/{CLAUDE,AGENTS}.md', '/(^|\\/)\\.git(attributes|modules)$/',
+];
+export const protectedPaths = (paths, extra = []) => paths.filter((p) => matches(p, [...PROTECTED, ...extra]));
+
+export const overBudget = (measures, limit) => measures.filter(({ before, after }) => after > limit && after > before);
+
+// A failure line, without what changes from one run to the next.
+export const signatures = (output) => {
+  const lines = output.replace(/\u001b\[[0-9;]*[A-Za-z]/g, '').split('\n').map((l) => l.trim());
+  const failed = (l) => l.replace(/^FAIL\s+/, 'FAIL ').replace(/\s*\([\d.]+ ?m?s\)$/, '');
+  const read = lines.flatMap((l, i) => {
+    const ts = l.match(/^(.+?)\(\d+,\d+\): (error TS\d+: .*)$/);
+    if (ts) return [`${ts[1]}: ${ts[2]}`];
+    if (/^\(fail\) /.test(l)) return [l.replace(/\s*\[[\d.]+ ?m?s\]$/, '')];
+    if (/^FAIL\s+\S/.test(l)) return [failed(l)];
+    if (/^● .+ › /.test(l)) return [l];
+    if (/^● Test suite failed to run/.test(l)) return [`${failed(lines.slice(0, i).findLast((x) => /^FAIL\s+\S/.test(x)) ?? 'FAIL')}: does not start`];
+    if (/^# Unhandled error between tests/.test(l)) return ['error outside any test'];
+    if (/^--- FAIL: /.test(l)) return [l.replace(/\s*\([\d.]+s\)$/, '')];
+    if (/^not ok \d+ - /.test(l)) return [l.replace(/^not ok \d+ - /, 'not ok ')];
+    if (/^test .+ \.\.\. FAILED$/.test(l)) return [l];
+    if (/^(FAILED|✗|✖) \S/.test(l)) return [l.replace(/:\d+(:\d+)?/g, '').replace(/\s*\([\d.]+ ?m?s\)$/, '')];
+    if (/error: /.test(l) && /\.(swift|kt|java|rs|go)/.test(l)) return [l.replace(/:\d+(:\d+)?/g, '')];
+    return [];
+  });
+  return [...new Set(read)].sort();
+};
+
+// A check that was killed or timed out judged nothing: failures known on the base do not excuse what it never read.
+export const interrupted = ({ code, output = '' }) => code === 70 || code === 75 || code >= 128 || /^TIMED OUT/m.test(output);
+
+export const newFailures = (task, base) => {
+  if (task.code === 0) return [];
+  if (interrupted(task)) return [`check interrupted before its end (code ${task.code})`];
+  const read = signatures(task.output);
+  if (read.length === 0) return [`failure without a readable test (code ${task.code})`];
+  const known = new Set(base.known ?? signatures(base.output));
+  return read.filter((s) => !known.has(s));
+};
+
+const lastVerdict = (output) => [...output.replace(/\u001b\[[0-9;]*[A-Za-z]/g, '').matchAll(/^\s*VERDICT:\s*(\{.*\})\s*$/gm)].at(-1)?.[1];
+
+export const readReview = (output) => {
+  const refuse = (text) => ({ accepted: false, findings: [{ severity: 'blocking', text }] });
+  const raw = lastVerdict(output);
+  if (raw === undefined) return refuse('the review gave no readable verdict');
+  try {
+    const { accepted, findings } = JSON.parse(raw);
+    if (typeof accepted !== 'boolean' || !Array.isArray(findings)) return refuse('the verdict does not have the expected shape');
+    return { accepted: accepted && !findings.some((f) => f?.severity === 'blocking'), findings };
+  } catch { return refuse('the verdict is not JSON'); }
+};
+
+// An unreadable finding is never a proof: it leaves the screen "unverified".
+export const readAcceptance = (output) => {
+  const silent = [{ criterion: 'acceptance', state: 'unverifiable', seen: 'the model gave no readable finding' }];
+  try {
+    const { criteria } = JSON.parse(lastVerdict(output));
+    if (!Array.isArray(criteria) || criteria.length === 0) return silent;
+    return criteria.map(({ criterion, state, seen }) => ({
+      criterion: String(criterion).slice(0, 300), seen: String(seen ?? '').slice(0, 600),
+      state: ['proven', 'false'].includes(state) && seen ? state : 'unverifiable',
+    }));
+  } catch { return silent; }
+};
+
+export const branchName = ({ number, title }) => {
+  const words = title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  return `peer/${number}-${words.slice(0, 48).replace(/^-+|-+$/g, '')}`.replace(/-$/, '');
+};
+
+// The tasks the loop may take by itself, most urgent first. The priority label goes ahead; without it,
+// a sensitive task, or one this machine cannot check, waits for a human.
+export const taskOrder = (issues, { pick, native, seen, issues: rules, selection, sensitive }) => {
+  const labels = (i) => i.labels.map((l) => l.name);
+  const chosen = (i) => labels(i).includes(rules.priority_label);
+  const isNative = (i) => matches(i.title, selection.native_titles) || labels(i).some((l) => matches(l, selection.native_labels));
+  const alone = (i) => (native === 'auto' || !isNative(i)) && !matches(i.title, selection.skip_titles)
+    && sensitiveReasons([i.title], sensitive).length === 0 && !labels(i).some((l) => matches(l, selection.skip_labels));
+  return issues
+    .filter((i) => !seen.has(i.number) && notReady(i, rules).length === 0 && (chosen(i) || (pick === 'auto' && alone(i))))
+    .sort((a, b) => Number(chosen(b)) - Number(chosen(a))
+      || (a.milestone?.dueOn ?? '9').localeCompare(b.milestone?.dueOn ?? '9') || a.number - b.number);
+};
+
+// A native suite runs outside the sandbox. What these added lines name has no place in an app:
+// starting a program, reading the host Mac.
+const ESCAPES = /\bProcess\s*\(|ProcessBuilder|getRuntime\s*\(|\bposix_spawn|\bpopen\s*\(|\bdlopen\s*\(|\bdlsym\s*\(|[^.\w"]system\s*\(|NSUserName|homeDirectoryForUser|NSHomeDirectoryForUser|\/Users\/|\/private\/|SIMULATOR_HOST_HOME|shellScript\s*=|ActionContent|scriptText|\.ssh\b|\bSecItem/;
+export const escapingLines = (diff) =>
+  diff.split('\n').filter((l) => /^\+(?!\+\+ )/.test(l) && ESCAPES.test(l)).map((l) => l.slice(1).trim());
+
+export const quote = (s) => `'${String(s).replaceAll("'", "'\\''")}'`;
+
+// {name} in a command from the project file becomes a quoted value. An unknown name is an error, not an empty string.
+export const fill = (template, values, { quoted = true } = {}) =>
+  template.replace(/(?<!\$)\{([a-z_]+)\}/g, (whole, name) => {
+    if (!Object.hasOwn(values, name)) throw new Error(`unknown placeholder ${whole} in: ${template}`);
+    const v = values[name];
+    return Array.isArray(v) ? v.map(quote).join(' ') : quoted ? quote(v) : String(v);
+  });
+
+// Changed files a command asks for, written as seen from its folder.
+export const filesFor = (paths, { cwd = '', files = [] }) => {
+  const up = cwd.split('/').filter(Boolean);
+  return paths.filter((p) => matches(p, files)).map((p) => {
+    const parts = p.split('/'); let same = 0;
+    while (same < up.length && parts[same] === up[same]) same += 1;
+    return [...up.slice(same).map(() => '..'), ...parts.slice(same)].join('/');
+  });
+};
+
+// --- the flow ---------------------------------------------------------------------------------------
+// The project owner orders the steps. Three things are not theirs to remove: the claim at the start, the checks
+// played again on the merged tree, and the pull request at the end.
+export const KINDS = ['plan', 'test', 'code', 'review', 'acceptance'];
+export const kindOf = (s) => s.kind ?? s.step;
+export const flowProblems = (flow, agents) => {
+  const at = (kind) => flow.map((s, i) => (kindOf(s) === kind ? i : -1)).filter((i) => i >= 0);
+  const names = flow.map((s) => s.step); const [code] = at('code');
+  const reserved = ['ready', 'merge', 'pr', 'open', 'closed'];
+  return [
+    ...flow.filter((s) => !KINDS.includes(kindOf(s))).map((s) => `step "${s.step}" needs a kind: ${KINDS.join(', ')}`),
+    ...names.filter((n, i) => names.indexOf(n) !== i).map((n) => `step "${n}" appears twice`),
+    ...names.filter((n) => reserved.includes(n) || !/^[a-z][a-z0-9-]*$/.test(n)).map((n) => `step "${n}": choose another name (lower-case letters, digits, dashes; not ${reserved.join(', ')})`),
+    ...flow.filter((s) => s.agent !== undefined && !agents.includes(s.agent)).map((s) => `step "${s.step}" names an unknown agent: ${s.agent}`),
+    at('code').length !== 1 && 'it needs exactly one step of kind "code"',
+    ...['plan', 'test'].flatMap((k) => (at(k).length > 1 ? [`it can have only one step of kind "${k}"`] : at(k).some((i) => i > code) ? [`"${k}" comes before "code"`] : [])),
+    at('review').some((i) => i < code) && '"review" comes after "code"',
+    at('acceptance').some((i) => i < Math.max(code, ...at('review'))) && '"acceptance" comes after the reviews',
+  ].filter(Boolean);
+};
+export const sequence = (flow) => [
+  'ready', ...flow.filter((s) => kindOf(s) !== 'acceptance').map((s) => s.step), 'merge', ...flow.filter((s) => kindOf(s) === 'acceptance').map((s) => s.step), 'pr',
+];
+// `when` skips a step that no changed file concerns. Before the code exists, nothing is skipped.
+export const nextStep = (flow, current, paths = []) => {
+  const order = sequence(flow);
+  return order.slice(order.indexOf(current) + 1).find((name) => {
+    const s = flow.find((x) => x.step === name);
+    return !s?.when || !['review', 'acceptance'].includes(kindOf(s)) || paths.some((p) => matches(p, s.when));
+  });
+};

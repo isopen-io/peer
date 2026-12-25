@@ -1,0 +1,7 @@
+{
+  "extends": ["default"],
+  "meta": { "name": "peer", "description": "The local model writes and tests; it reads no secret, no SSH key, no GitHub token" },
+  "groups": { "include": ["node_runtime", "bun_runtime"] },
+  "network": { "block": false },
+  "workdir": { "access": "readwrite" }
+}

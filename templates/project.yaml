@@ -1,0 +1,28 @@
+# How Peer prepares, checks and tries this project. Commit it as .peer/project.yaml.
+# Reference: https://github.com/isopen-io/peer/blob/main/docs/project.md
+
+language: English             # plans, reviews and drafted issues
+max_file_lines: 1200
+# instructions: .peer/instructions.md   # this project's own rules, given to every agent
+
+issues:
+  priority_label: peer
+  require_milestone: false
+  required_sections:          # each line: accepted names for one section
+    - [Context]
+    - [Done when, Acceptance criteria]
+
+# Installs dependencies. Played before a task, and again before its final judgement.
+prepare:
+  run: npm ci --ignore-scripts
+  when: ["src/**"]            # changes that make it necessary again
+
+# A zone is a part of the repository with its own checks. Peer refuses a change that no check covers.
+zones:
+  app:
+    paths: ["src/**", "test/**"]
+    tests:                    # runs only the test files of the task
+      run: npx jest --runTestsByPath {files}
+    checks:
+      - { name: types, run: npx tsc --noEmit }
+      - { name: suite, run: npm test }

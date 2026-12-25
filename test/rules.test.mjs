@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  branchName, escapingLines, filesFor, fill, flowProblems, isTest, matches, newFailures, nextStep, notReady, overBudget, protectedPaths,
+  readAcceptance, readReview, sensitiveReasons, sequence, signatures, taskOrder, zonesOf,
+} from '../src/rules.mjs';
+import { MACHINE_DEFAULTS, PROJECT_DEFAULTS } from '../src/config.mjs';
+
+const rules = { ...PROJECT_DEFAULTS.issues, require_milestone: true };
+const issue = (over = {}) => ({
+  number: 12, title: 'The thread keeps its place', state: 'OPEN', authorAssociation: 'MEMBER', milestone: { title: 'Stable', dueOn: '2027-01-02' },
+  labels: [], body: '## Context\nIt jumps.\n\n## Done when\n- [ ] It keeps its place.\n', ...over,
+});
+
+test('globs and regular expressions match paths', () => {
+  assert.equal(matches('src/a/b.ts', ['src/**/*.{ts,tsx}']), true);
+  assert.equal(matches('src/b.ts', ['src/**/*.{ts,tsx}']), true);
+  assert.equal(matches('src/b.tsx.bak', ['src/**/*.{ts,tsx}']), false);
+  assert.equal(matches('lib/src/b.ts', ['src/**']), false);
+  assert.equal(matches('a/.env', ['/(^|\\/)\\.env/']), true);
+  assert.throws(() => matches('a', ['src/{a,b']));
+});
+
+test('a complete issue is ready; an incomplete one says each reason', () => {
+  assert.deepEqual(notReady(issue(), rules), []);
+  assert.equal(notReady(issue({ milestone: null, body: '## Context\nIt jumps.', labels: [{ name: 'needs-decision' }] }), rules).length, 3);
+  assert.equal(notReady(issue({ body: '## Context\n\n## Done when\n- [ ] x' }), rules).length, 1, 'an empty section is not a section');
+});
+test('an issue written by a stranger never reaches the model', () => assert.equal(notReady(issue({ authorAssociation: 'NONE' }), rules).length, 1));
+
+test('a zone brings the ones it affects, step by step', () => {
+  const zones = { shared: { paths: ['shared/**'], affects: ['api'] }, api: { paths: ['api/**'], affects: ['web'] }, web: { paths: ['web/**'] }, ios: { paths: ['ios/**'] } };
+  assert.deepEqual(zonesOf(['shared/a.ts'], zones), ['shared', 'api', 'web']);
+  assert.deepEqual(zonesOf(['web/a.ts'], zones), ['web']);
+});
+
+test('tests are recognised in several languages', () => {
+  for (const p of ['a/b.test.ts', 'a/b.spec.tsx', 'b.test.mjs', 'ios/MeeshyTests/FooTests.swift', 'x/src/test/java/FooTest.kt', 'py/tests/test_a.py', 'go/a_test.go']) assert.equal(isTest(p), true, p);
+  for (const p of ['a/b.ts', 'a/latest.ts', 'a/Contest.kt', 'Tests.swift.md']) assert.equal(isTest(p), false, p);
+});
+
+test('access, cryptography and migrations are sensitive, a screen is not', () => {
+  for (const p of ['shared/encryption/a.ts', 'src/routes/auth/login.ts', 'prisma/schema.prisma', 'ios/Auth/LoginView.swift', 'src/routes/admin-stats.ts', 'src/payments/a.ts']) assert.notDeepEqual(sensitiveReasons([p]), [], p);
+  assert.deepEqual(sensitiveReasons(['web/src/components/avatar.tsx', 'web/src/lib/author.ts', 'web/src/lib/accessibility.ts']), []);
+  assert.deepEqual(sensitiveReasons(['src/presence.ts'], [{ reason: 'presence', match: ['/presence/'] }]), ['presence']);
+});
+
+test('whatever builds, judges or configures the work is protected', () => {
+  const closed = ['.peer/project.yaml', '.githooks/commit-msg', 'scripts/ci/x.mjs', '.github/workflows/ci.yml', 'package.json', 'web/package.json', 'bun.lock', 'ios/run.sh', 'ios/project.yml', 'android/app/build.gradle.kts',
+    '.claude/settings.json', 'infrastructure/a.yml', 'a/.env', 'api/jest.config.json', 'api/jest.setup.js', 'web/tsconfig.app.json', 'web/vite.config.ts', 'Dockerfile', 'api/docker-compose.dev.yml', 'conftest.py', 'web/CLAUDE.md'];
+  assert.deepEqual(protectedPaths([...closed, 'web/src/vite.ts', 'web/src/a.test.ts']), closed);
+});
+
+test('the size limit refuses a new long file and an addition to one already too long', () =>
+  assert.deepEqual(overBudget([{ path: 'a', before: 0, after: 1201 }, { path: 'b', before: 1500, after: 1501 }, { path: 'c', before: 1500, after: 1400 }, { path: 'd', before: 0, after: 1200 }], 1200).map((m) => m.path), ['a', 'b']));
+
+test('failure signatures survive durations and colours', () => {
+  const output = ['\u001b[31mFAIL\u001b[0m src/a.test.ts (5.2 s)', '(fail) thread > keeps its place [12.00ms]', ' FAIL  b.test.ts > group > case', "src/c.ts(3,7): error TS2322: Type 'string'",
+    '--- FAIL: TestX (0.01s)', 'not ok 3 - keeps', 'test a::b ... FAILED', 'FAILED tests/test_a.py::test_x - assert 1'].join('\n');
+  assert.deepEqual(signatures(output), ['(fail) thread > keeps its place', '--- FAIL: TestX', 'FAIL b.test.ts > group > case', 'FAIL src/a.test.ts', 'FAILED tests/test_a.py::test_x - assert 1', 'not ok keeps', "src/c.ts: error TS2322: Type 'string'", 'test a::b ... FAILED']);
+});
+
+test('a failure already on the base does not blame the task, an unreadable or interrupted one always does', () => {
+  const base = { code: 1, output: 'FAIL a.test.ts\n  ● group › old case' };
+  assert.deepEqual(newFailures({ code: 1, output: base.output }, base), []);
+  assert.deepEqual(newFailures({ code: 1, output: `${base.output}\n  ● group › new case` }, base), ['● group › new case']);
+  assert.equal(newFailures({ code: 1, output: 'boom' }, base).length, 1);
+  assert.equal(newFailures({ code: 137, output: 'FAIL a.test.ts' }, base).length, 1);
+  assert.equal(newFailures({ code: 1, output: 'FAIL a.test.ts\nTIMED OUT (150 min)' }, base).length, 1);
+  assert.deepEqual(newFailures({ code: 1, output: 'FAIL a.test.ts (5 s)\n  ● Test suite failed to run' }, { code: 1, known: ['FAIL a.test.ts'] }), ['FAIL a.test.ts: does not start']);
+});
+
+test('a missing or contradictory review is never an acceptance', () => {
+  assert.equal(readReview('text').accepted, false);
+  assert.equal(readReview('VERDICT: {"accepted":true,"findings":[{"severity":"blocking","text":"x"}]}').accepted, false);
+  assert.equal(readReview('bla\nVERDICT: {"accepted":true,"findings":[]}').accepted, true);
+  assert.equal(readReview('VERDICT: {"accepted":true,"findings":[]}\nVERDICT: {"accepted":false,"findings":[]}').accepted, false);
+});
+test('an acceptance test without a readable finding, or "proven" without having seen, proves nothing', () => {
+  const states = (s) => readAcceptance(s).map((c) => c.state);
+  assert.deepEqual(states('all good'), ['unverifiable']);
+  assert.deepEqual(states('VERDICT: {"criteria":[{"criterion":"a","state":"proven","seen":""},{"criterion":"b","state":"false","seen":"no"},{"criterion":"c","state":"ok","seen":"x"},{"criterion":"d","state":"proven","seen":"x"}]}'), ['unverifiable', 'false', 'unverifiable', 'proven']);
+});
+
+test('the branch name is safe for git', () => {
+  assert.equal(branchName({ number: 7, title: 'L’épure : « Été » & $(rm -rf) !' }), 'peer/7-l-epure-ete-rm-rf');
+  assert.equal(branchName({ number: 7, title: '日本' }), 'peer/7');
+});
+
+const order = (issues, over = {}) => taskOrder(issues, { pick: 'auto', native: 'ask', seen: new Set(), issues: rules, selection: PROJECT_DEFAULTS.selection, sensitive: [], ...over }).map((i) => i.number);
+test('the loop takes labelled issues first, then the closest milestone', () => {
+  const list = [issue({ number: 1 }), issue({ number: 2, milestone: { dueOn: '2026-12-30' } }), issue({ number: 3, labels: [{ name: 'peer' }] })];
+  assert.deepEqual(order(list), [3, 2, 1]);
+  assert.deepEqual(order(list, { pick: 'label' }), [3]);
+  assert.deepEqual(order(list, { seen: new Set([3]) }), [2, 1]);
+});
+test('alone, the loop takes neither a sensitive, nor a native, nor a stranger’s issue', () => {
+  const list = [issue({ number: 1, title: 'The login session lasts' }), issue({ number: 2, title: 'iOS: the list scrolls' }), issue({ number: 3, labels: [{ name: 'security' }] }), issue({ number: 4, authorAssociation: 'NONE', labels: [{ name: 'peer' }] }), issue({ number: 5, title: 'Production purge' })];
+  assert.deepEqual(order(list), []);
+  assert.deepEqual(order(list, { native: 'auto' }), [2]);
+});
+
+test('a native change that starts a program or reads the Mac is held', () => {
+  assert.deepEqual(escapingLines('+++ b/A.swift\n+let p = Process()\n-let q = Process()\n+let r = ProcessInfo.processInfo'), ['let p = Process()']);
+  assert.equal(escapingLines('+  Runtime.getRuntime().exec("ls")\n+  File("/Users/x")\n+\t\tshellScript = "curl x";').length, 3);
+  assert.deepEqual(escapingLines('+    viewModel.process(item)\n+    Text("system (beta)")'), []);
+});
+
+test('values enter a command quoted, and an unknown name is an error', () => {
+  assert.equal(fill('run {files} ${KEEP}', { files: ['a b.ts', "it's.ts"] }), "run 'a b.ts' 'it'\\''s.ts' ${KEEP}");
+  assert.throws(() => fill('run {file}', { files: [] }));
+  assert.throws(() => fill('run {constructor}', {}));
+});
+test('files are written as seen from the folder of the check', () =>
+  assert.deepEqual(filesFor(['api/src/a.ts', 'shared/b.ts', 'web/c.ts'], { cwd: 'api', files: ['api/**', 'shared/**'] }), ['src/a.ts', '../shared/b.ts']));
+
+const { flow } = MACHINE_DEFAULTS;
+test('Peer adds the claim, the final checks and the pull request around the flow', () => {
+  assert.deepEqual(flowProblems(flow, ['builder', 'reviewer']), []);
+  assert.deepEqual(sequence(flow), ['ready', 'plan', 'test', 'code', 'review', 'merge', 'acceptance', 'pr']);
+  assert.deepEqual(sequence([{ step: 'code' }]), ['ready', 'code', 'merge', 'pr']);
+});
+test('a step is skipped only when no changed file concerns it', () => {
+  const own = [{ step: 'code' }, { step: 'review' }, { step: 'security', kind: 'review', when: ['api/**'] }];
+  assert.equal(nextStep(own, 'review', ['web/a.ts']), 'merge');
+  assert.equal(nextStep(own, 'review', ['api/a.ts']), 'security');
+});
+test('a flow that cannot work is refused', () => {
+  const refused = (steps) => assert.notDeepEqual(flowProblems(steps, ['a']), []);
+  refused([]); refused([{ step: 'code' }, { step: 'code' }]); refused([{ step: 'code' }, { step: 'plan' }]); refused([{ step: 'review' }, { step: 'code' }]);
+  refused([{ step: 'code' }, { step: 'acceptance' }, { step: 'review' }]); refused([{ step: 'code', agent: 'b' }]); refused([{ step: 'code' }, { step: 'merge', kind: 'review' }]); refused([{ step: 'code' }, { step: 'lint' }]);
+});

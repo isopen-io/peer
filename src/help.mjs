@@ -1,0 +1,126 @@
+// THE HELP: `peer help`, `peer help <command>`, `peer help <topic>`.
+import { HOME, MACHINE_FILE } from './config.mjs';
+
+export const COMMANDS = {
+  Daily: {
+    status: ['', 'What is running, and where each task stands'],
+    logs: ['[engine|loop|<issue>]', 'Follow a log; an issue number shows that task\'s last stage'],
+    start: ['[tool]', 'Work day and night, and come back with the Mac. With a tool (opencode, claude, codex or yours), every agent uses it'],
+    stop: ['', 'Stop everything and free the model\'s memory; the current task resumes where it was'],
+    pause: ['', 'Let the current task end, then wait. The model stays in memory'],
+    resume: ['', 'Go on after a pause'],
+  },
+  Tasks: {
+    next: ['', 'The issues Peer would take now, in order'],
+    add: ['<issue>', 'Put an issue first (it adds the priority label)'],
+    remove: ['<issue>', 'Take that priority away'],
+    check: ['<issue>', 'Say whether an issue is ready, and what it lacks'],
+    run: ['<issue> [--native <commit>]', 'Carry one task now, or resume it. --native approves running that exact commit outside the sandbox'],
+    retry: ['<issue>', 'Forget why a task stopped: the loop will take it again at the same stage'],
+    close: ['<issue>', 'Close an issue whose pull request is merged and green'],
+    draft: ['"<request>"', 'The model writes an issue from your words, for you to read'],
+    open: ['<file> ["<milestone>"]', 'Open on GitHub the issue you have read'],
+  },
+  Setup: {
+    init: ['<owner/name> [branch]', 'Add a project: clone it, write a starter description, create its label'],
+    setup: ['', 'Install or repair the services and what each project needs'],
+    doctor: ['', 'Check every part, change nothing'],
+    config: ['[get <key> | set <key> <value> | unset <key> | edit | path]', 'Read or change the settings; they apply at the next step, without a restart'],
+    'test-agent': ['[agent]', 'Each agent of your flow writes a file, runs a command and answers'],
+    smoke: ['<server> [target]', 'Open the application of the base branch on a server, in the browser or the simulator'],
+    chat: ['[tool]', 'Work by hand with the local model in this folder (claude, codex or opencode)'],
+    update: ['', 'Take the latest Peer; the loop restarts by itself between two tasks'],
+    uninstall: ['', 'Remove the services and the command; keep your settings and the work'],
+  },
+};
+
+const TOPICS = {
+  config: `Two YAML files. Both are read again at every step: save, and it applies.
+
+  ${MACHINE_FILE}
+    engine     the model, its port, and the command that serves it
+    tools      programs that drive a model; opencode, claude and codex are built in, add yours by its command
+    agents     who works: tool, model, right to edit, web, forbidden commands, MCP servers, own instructions
+    flow       the steps, their order, the agent and the prompt of each, how many tries
+    pick       auto: any ready issue Peer can check by itself · label: only the ones you labelled
+    merge      draft: you merge · auto: Peer merges what is proven and not sensitive
+    native     ask: you approve each native build · auto: they run without asking, outside the sandbox
+    limits     open pull requests, free disk, battery, time given to the model
+    projects   the repositories; each may override agents, flow, pick, merge and native
+
+  <repository>/.peer/project.yaml
+    how to prepare, test and try that project: zones, checks, acceptance, what is sensitive or protected
+    ${HOME}/projects/<name>/project.yaml replaces it on this machine, to try before committing
+
+  Examples
+    peer config set merge auto
+    peer config set agents.reviewer.tool codex
+    peer config set projects.shop.pick label
+    peer config edit
+
+  A mistake is refused with the exact key. If the file is broken by hand, Peer waits and says why.`,
+  flow: `An issue becomes a proven pull request in these steps. Your flow orders the middle ones.
+
+  ready        the issue is complete, from a team member, claimed; a branch is pushed
+  plan         an agent writes what it will change and how it will prove it
+  test         it writes tests, and Peer checks that they FAIL without the code
+  code         it writes the code; Peer runs your checks and compares any failure with the base branch
+  review       a fresh session tries to prove the work wrong; several reviews may follow each other
+  merge        always: the base is merged in, dependencies reinstalled, every check played again
+  acceptance   the application runs, and an agent uses it on screen
+  pr           always: a pull request with its proofs, draft unless you chose "merge: auto"
+  closed       once merged and green on CI, the issue is closed with the evidence
+
+  A security review for some paths only:
+    flow:
+      - { step: plan, agent: builder }
+      - { step: test, agent: builder, tries: 4 }
+      - { step: code, agent: builder, tries: 4 }
+      - { step: review, agent: reviewer, tries: 3 }
+      - { step: security, kind: review, agent: reviewer, prompt: .peer/prompts/security.md, when: ["src/api/**"] }
+      - { step: acceptance, agent: reviewer }`,
+  safety: `What the model can and cannot do.
+
+  Sandbox     everything it writes runs inside: no GitHub token, SSH key, keychain or other folder of yours.
+              It can reach the network, to install dependencies and call the test server.
+  Repository  read-only for it. Peer commits and pushes, only on branches named peer/<issue>-…
+  Protected   build files, CI, scripts, lockfiles, tool settings and .peer/ stop the task. A human changes them.
+  Sensitive   access, cryptography, payments and migrations never merge by themselves.
+  Native      an iOS or Android suite runs with your rights, outside the sandbox: Peer asks first, commit by commit.
+  Issues      only those written by the repository's team reach an agent.
+  Production  mark a server "read_only": Peer never signs in there and never sends it a test.`,
+  files: `Where things are.
+
+  ${HOME}/peer.yaml                 your settings
+  ${HOME}/app                       Peer itself
+  ${HOME}/logs                      engine.log, loop.log
+  ${HOME}/projects/<name>/repo      its clone, always on the base branch
+  ${HOME}/projects/<name>/work      where the model works
+  ${HOME}/projects/<name>/native    where native suites run, out of the model's reach
+  ${HOME}/projects/<name>/state/<issue>
+                                    plan, logs of each stage, screenshots, pull request text`,
+};
+
+export const help = (what) => {
+  const all = Object.assign({}, ...Object.values(COMMANDS));
+  if (what && TOPICS[what] && !all[what]) return TOPICS[what];
+  if (what && all[what]) return `peer ${what} ${all[what][0]}\n\n  ${all[what][1]}.${TOPICS[what] ? `\n\n${TOPICS[what]}` : ''}`;
+  const lines = Object.entries(COMMANDS).map(([group, list]) => `${group}\n${Object.entries(list).map(([name, [args, text]]) => {
+    const left = `  ${name} ${args}`;
+    return left.length > 30 ? `${left}\n${' '.repeat(32)}${text}` : `${left.padEnd(32)}${text}`;
+  }).join('\n')}`);
+  return `Peer turns GitHub issues into proven pull requests, day and night, with a model that runs on this machine.
+
+Usage: peer <command> [-p <project>]
+
+${lines.join('\n\n')}
+
+Topics
+  peer help config              The YAML files: tools, agents, flow, projects
+  peer help flow                What happens to an issue, step by step
+  peer help safety              What the model can and cannot do
+  peer help files               Where everything is
+
+Several projects: Peer finds the one you are in; otherwise name it with -p.
+Exit codes: 0 done, 1 stopped with a reason, 2 Peer itself failed.`;
+};

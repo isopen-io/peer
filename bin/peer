@@ -1,0 +1,8 @@
+#!/bin/bash
+# Peer's command. It finds its own folder through the link in ~/.local/bin.
+set -euo pipefail
+here="${BASH_SOURCE[0]}"
+while [ -L "$here" ]; do link="$(readlink "$here")"; case "$link" in /*) here="$link" ;; *) here="$(dirname "$here")/$link" ;; esac; done
+app="$(cd "$(dirname "$here")/.." && pwd)"
+export PATH="$PATH:$HOME/.local/bin:$HOME/.bun/bin:/opt/homebrew/bin"
+exec node "$app/src/cli.mjs" "$@"

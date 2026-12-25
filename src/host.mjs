@@ -1,0 +1,284 @@
+// THE HOST: folders, commands and the sandbox.
+//
+// Everything the model writes runs INSIDE the sandbox (`inSandbox`), tests included. Peer itself runs outside,
+// with GitHub access: so it never executes a file from the branch (git hooks off, scripts taken from the base branch).
+
+import { spawn, spawnSync } from 'node:child_process';
+import {
+  appendFileSync, closeSync, constants, cpSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync,
+} from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { agentCommand, opencodeConfig, resolveAgent } from './agents.mjs';
+import { HOME, hostFailure, machine, policyFor, readProjectFile, stop } from './config.mjs';
+import { fill, quote } from './rules.mjs';
+
+export const APP = dirname(dirname(fileURLToPath(import.meta.url)));
+export const BOX = join(HOME, 'box');
+export const LOGS = join(HOME, 'logs');
+export const NOTES = '.peer-task';
+export const PAUSE_FILE = join(HOME, 'paused');
+const LOCK = join(HOME, 'busy.pid');
+
+export const say = (text) => console.log(`${new Date().toTimeString().slice(0, 8)}  ${text}`);
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export const run = (cmd, args, { cwd, env, input, timeout = 600_000 } = {}) => {
+  const r = spawnSync(cmd, args, { cwd, env, input, encoding: 'utf8', timeout, maxBuffer: 256 * 1024 * 1024 });
+  return { code: r.status ?? 1, output: `${r.stdout ?? ''}${r.stderr ?? ''}${r.error ? `\n${r.error.message}` : ''}`, raw: r.stdout ?? '', text: (r.stdout ?? '').trim() };
+};
+export const must = (cmd, args, options) => {
+  const r = run(cmd, args, options);
+  return r.code === 0 ? r.text : hostFailure(`${cmd} ${args.slice(0, 4).join(' ')}: ${r.output.trim().slice(-600)}`);
+};
+
+// --- the current project ----------------------------------------------------------------------------
+export let P = null;
+export const useProject = (name) => {
+  const { repo } = policyFor(name);
+  const root = join(HOME, 'projects', name);
+  P = {
+    name, repo, root, clone: join(root, 'repo'), common: join(root, 'repo/.git'), work: join(root, 'work'), native: join(root, 'native'),
+    state: join(root, 'state'), derived: join(root, 'derived'),
+  };
+  mkdirSync(P.state, { recursive: true });
+  return P;
+};
+export const policy = () => policyFor(P.name);
+export const baseRef = () => `origin/${policy().base}`;
+// A file kept on this machine wins over the one in the repository: that is how a project is tried before committing it.
+export const projectFile = () => [join(P.root, 'project.yaml'), join(P.clone, '.peer/project.yaml')].find((f) => existsSync(f));
+export const project = () => readProjectFile(projectFile() ?? stop(`${P.name} has no .peer/project.yaml: run "peer init ${P.repo}"`));
+
+// --- git and GitHub ---------------------------------------------------------------------------------
+// The repository is never DISCOVERED from the work tree, where the agent could replace `.git`: its folder is
+// named from the clone, which the sandbox can only read.
+const safe = () => ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'diff.ignoreSubmodules=all',
+  `--git-dir=${join(P.common, 'worktrees', basename(P.work))}`, `--work-tree=${P.work}`];
+export const git = (...args) => must('git', [...safe(), ...args], { cwd: P.work });
+export const tryGit = (...args) => run('git', [...safe(), ...args], { cwd: P.work });
+export const cloneGit = (...args) => must('git', ['-c', 'core.hooksPath=/dev/null', '-C', P.clone, ...args]);
+export const fetchBase = () => { const { base } = policy(); cloneGit('fetch', '-q', '--no-tags', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`); };
+
+// NUL-separated: git quotes a name holding a newline or a tab, and that name would escape every path rule.
+// Such a name is refused anyway.
+export const gitList = (...args) => {
+  const r = tryGit(...args);
+  if (r.code !== 0) hostFailure(`git ${args[0]}: ${r.output.trim().slice(-600)}`);
+  return r.raw.split('\0').filter(Boolean);
+};
+export const gh = (...args) => must('gh', args, { cwd: HOME });
+
+export const ensureWorkTree = () => {
+  if (existsSync(P.work)) return;
+  cloneGit('worktree', 'prune');
+  cloneGit('worktree', 'add', '-q', '--detach', P.work, baseRef());
+};
+
+// What runs outside the sandbox starts from a tree the sandbox cannot write, set to the judged commit:
+// a file changed after the judgement, or ignored by git, does not exist there.
+export const placeNative = (sha) => {
+  rmSync(join(P.common, 'worktrees', basename(P.native), 'index.lock'), { force: true });
+  if (!existsSync(P.native)) { cloneGit('worktree', 'prune'); cloneGit('worktree', 'add', '-q', '--detach', P.native, sha); }
+  const g = (...args) => must('git', ['-c', 'core.hooksPath=/dev/null', '-C', P.native, ...args]);
+  g('checkout', '-q', '-f', '--detach', sha);
+  g('clean', '-ffdxq');
+  if (g('rev-parse', 'HEAD') !== sha || g('status', '--porcelain') !== '') stop('the native tree differs from the judged commit');
+};
+
+// A file handed over by the agent is read without following links: a link to a secret would be read
+// outside, then published in the pull request.
+export const bytesFromAgent = (name) => {
+  const folder = join(P.work, NOTES);
+  if (!lstatSync(join(folder, name), { throwIfNoEntry: false })) return null;
+  if (realpathSync(folder) !== join(realpathSync(P.work), NOTES)) stop(`${NOTES} was replaced by a link`);
+  const fd = openSync(join(folder, name), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    if (!fstatSync(fd).isFile()) stop(`${NOTES}/${name} is not a file`);
+    return readFileSync(fd);
+  } finally { closeSync(fd); }
+};
+export const readFromAgent = (name) => bytesFromAgent(name)?.toString('utf8') ?? null;
+export const freshNotes = () => { rmSync(join(P.work, NOTES), { recursive: true, force: true }); mkdirSync(join(P.work, NOTES), { recursive: true }); };
+
+// --- environments -----------------------------------------------------------------------------------
+export const PATH = [join(homedir(), '.bun/bin'), dirname(process.execPath), join(homedir(), '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(':');
+const environment = () => ({ PATH, HOME: homedir(), USER: process.env.USER ?? '', SHELL: '/bin/zsh', LANG: 'en_US.UTF-8', TERM: 'dumb', NO_COLOR: '1' });
+export const hostValues = () => ({ home: homedir(), derived: P.derived, udid: process.env.PEER_UDID ?? '' });
+const hostEnvironment = () => ({ ...environment(), ...Object.fromEntries(Object.entries(project().host_env).map(([k, v]) => [k, fill(v, hostValues(), { quoted: false })]).filter(([, v]) => v !== '')) });
+// Set INSIDE the sandbox only: nono keeps its own state under XDG_STATE_HOME and refuses to start if the agent could write there.
+const sandboxEnvironment = () => ({
+  PEER_SANDBOX: '1',
+  TMPDIR: join(BOX, 'tmp'), XDG_CONFIG_HOME: join(BOX, 'config'), XDG_DATA_HOME: join(BOX, 'data'),
+  XDG_CACHE_HOME: join(BOX, 'cache'), XDG_STATE_HOME: join(BOX, 'state'), BUN_INSTALL_CACHE_DIR: join(BOX, 'cache/bun'), npm_config_cache: join(BOX, 'cache/npm'),
+  GIT_CONFIG_GLOBAL: '/dev/null', GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0',
+  OPENCODE_DISABLE_CLAUDE_CODE: '1', OPENCODE_DISABLE_CLAUDE_CODE_PROMPT: '1', OPENCODE_DISABLE_FREE_MODELS: '1',
+  NODE_OPTIONS: '--max-old-space-size=8192',
+});
+
+// --- the sandbox ------------------------------------------------------------------------------------
+const profile = () => join(P.state, 'sandbox.json');
+// Package managers list each parent folder. `literal` opens the listing of that folder, never what it holds.
+const parents = (d) => (dirname(d) === d ? [] : [dirname(d), ...parents(dirname(d))]);
+
+// Rebuilt before every step: the agent can write to its configuration, and nothing it writes there survives.
+// Peer always writes into a new folder: through a link left by the agent, it would overwrite something elsewhere.
+export const agentNamed = (name) => { const all = policy(); return resolveAgent(name && Object.hasOwn(all.agents, name) ? name : Object.keys(all.agents)[0], all); };
+export const prepareSandbox = (agent = agentNamed()) => {
+  reapOrphans();
+  mkdirSync(BOX, { recursive: true });
+  ['config', 'claude', 'codex', 'tools'].forEach((d) => rmSync(join(BOX, d), { recursive: true, force: true }));
+  ['tmp', 'config/opencode', 'data', 'cache', 'state', 'claude', 'codex', 'tools'].forEach((d) => mkdirSync(join(BOX, d), { recursive: true }));
+  const template = JSON.parse(readFileSync(join(APP, 'templates/opencode.json'), 'utf8'));
+  writeFileSync(join(BOX, 'config/opencode/opencode.json'), JSON.stringify(opencodeConfig(template, agent), null, 2));
+  const { instructions, language } = project();
+  // Taken from the base branch, not from the task's branch.
+  const own = instructions ? readFileSync(join(P.clone, instructions), 'utf8') : '';
+  const rules = `${readFileSync(join(APP, 'prompts/rules.md'), 'utf8')}\nWrite plans, reviews and issues in ${language}. Follow the repository's own habits for code and comments.\n\n${own}\n\n${agent.instructions ?? ''}`;
+  ['config/opencode/AGENTS.md', 'codex/AGENTS.md'].forEach((f) => writeFileSync(join(BOX, f), rules));
+  cpSync(join(APP, 'tools'), join(BOX, 'tools'), { recursive: true, force: true });
+  writeFileSync(join(BOX, 'tools/package.json'), '{"type":"module"}');
+  writeFileSync(profile(), JSON.stringify({
+    ...JSON.parse(readFileSync(join(APP, 'templates/sandbox.json'), 'utf8')),
+    unsafe_macos_seatbelt_rules: [
+      ...parents(P.work).map((d) => `(allow file-read-data (literal "${d}"))`),
+      `(deny file-write* (literal "${join(P.work, '.git')}"))`,
+      // `/tmp` holds other sessions' scripts and locks; Unix sockets are their front doors.
+      '(deny file-write* (subpath "/private/tmp"))',
+      `(allow file-write* (subpath "/private/tmp/opencode-pty-${process.getuid()}"))`,
+      '(deny file-read-data (regex #"^/private/tmp/(claude-|cc-socks)"))',
+      '(deny network-outbound (remote unix-socket))',
+      `(allow network-outbound (remote unix-socket (subpath "${BOX}")))`,
+      '(allow network-outbound (literal "/private/var/run/mDNSResponder"))',
+      // Chrome, during a web acceptance test: its processes find each other by this name, and only this one.
+      '(allow mach-register (global-name-regex #"^com\\.google\\.Chrome\\.MachPortRendezvousServer\\.[0-9]+$"))',
+      '(allow mach-lookup (global-name-regex #"^com\\.google\\.Chrome\\.MachPortRendezvousServer\\.[0-9]+$"))',
+    ],
+  }, null, 2));
+};
+
+const sandboxed = (cmd, { env = {}, read = [] } = {}) => [
+  'run', '-s', '--profile', profile(), '--workdir', P.work, '--allow', P.work, '--allow', BOX, '--read', P.common, ...read.flatMap((d) => ['--read', d]), '--',
+  '/usr/bin/env', ...Object.entries({ ...sandboxEnvironment(), ...env }).map(([k, v]) => `${k}=${v}`), ...cmd,
+];
+
+// A process detached by the agent outlives it, and could rewrite the tree after the judgement. Only orphans
+// started from these folders are targeted: your own terminal has a parent.
+export const reapOrphans = () => {
+  const table = run('ps', ['-axo', 'pid=,ppid=']).text.split('\n').map((l) => l.trim().split(/\s+/).map(Number));
+  const folders = new Map();
+  let pid = 0;
+  run('lsof', ['-a', '-u', String(process.getuid()), '-d', 'cwd', '-Fpn']).text.split('\n').forEach((l) => { if (l[0] === 'p') pid = Number(l.slice(1)); else if (l[0] === 'n') folders.set(pid, l.slice(1)); });
+  const roots = [BOX, ...(P ? [P.work] : [])];
+  const inside = (d = '') => roots.some((r) => d === r || d.startsWith(`${r}/`));
+  // An orphan may have changed folder: its environment still gives it away.
+  const marked = new Set(run('ps', ['-Eww', '-axo', 'pid=,command=']).text.split('\n').filter((l) => l.includes(' PEER_SANDBOX=1')).map((l) => Number(l.trim().split(' ')[0])));
+  const targets = new Set(table.filter(([p, parent]) => parent === 1 && (marked.has(p) || inside(folders.get(p)))).map(([p]) => p));
+  for (let before = -1; before !== targets.size;) { before = targets.size; table.forEach(([p, parent]) => { if (targets.has(parent)) targets.add(p); }); }
+  targets.forEach((p) => { try { process.kill(p, 'SIGKILL'); } catch { /* already gone */ } });
+};
+
+// A detached child outlives its parent: interrupting Peer also stops the agent.
+const children = new Set();
+export const adopt = (child) => { if (child.pid) children.add(child.pid); child.on('close', () => children.delete(child.pid)); return child; };
+const signalGroup = (pid, signal) => { try { process.kill(-pid, signal); } catch { /* already gone */ } };
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => { children.forEach((pid) => signalGroup(pid, 'SIGTERM')); process.exit(130); });
+
+// A program that stays open during an acceptance test: it is left, it does not finish.
+export const open = (cmd, args, { host = false, trace, env = {} }) => {
+  const [c, a] = host ? [cmd, args] : ['nono', sandboxed([cmd, ...args], { env })];
+  const fd = openSync(trace, 'w');
+  const p = spawn(c, a, { cwd: host ? P.native : P.work, env: host ? { ...hostEnvironment(), ...env } : environment(), stdio: ['ignore', fd, fd], detached: true });
+  closeSync(fd);
+  if (p.pid) children.add(p.pid);
+  let alive = true;
+  p.on('error', () => { alive = false; });
+  p.on('close', () => { alive = false; children.delete(p.pid); });
+  return { alive: () => alive, close: () => { signalGroup(p.pid, 'SIGTERM'); setTimeout(() => signalGroup(p.pid, 'SIGKILL'), 10_000).unref(); } };
+};
+
+// Time is read from the clock, not from a timer: a Mac that slept wakes with a dead call, and it is cut at once.
+const follow = (cmd, args, { cwd, env, minutes, silence, trace }) => new Promise((done) => {
+  let output = ''; let cut = false;
+  const started = Date.now(); let heard = started;
+  const p = spawn(cmd, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+  if (p.pid) children.add(p.pid);
+  const watch = setInterval(() => {
+    const late = Date.now() - started > minutes * 60_000; const mute = silence && Date.now() - heard > silence * 60_000;
+    if (cut || !(late || mute)) return;
+    cut = true;
+    output += `\nTIMED OUT (${late ? `${minutes} min` : `silent for ${silence} min`})`;
+    signalGroup(p.pid, 'SIGTERM');
+    setTimeout(() => signalGroup(p.pid, 'SIGKILL'), 20_000).unref();
+  }, 5000);
+  const hear = (b) => { heard = Date.now(); output += b; if (trace) appendFileSync(trace, b); };
+  p.stdout.on('data', hear); p.stderr.on('data', hear);
+  const finish = (code) => { children.delete(p.pid); clearInterval(watch); done({ code: code ?? 137, output, cut }); };
+  p.on('error', (e) => { output += `\n${e.message}`; finish(1); });
+  p.on('close', finish);
+  // A detached grandchild can hold the output open forever: the death of the program is enough.
+  p.on('exit', (code) => setTimeout(() => { p.stdout.destroy(); p.stderr.destroy(); finish(code); }, 5000).unref());
+});
+
+export const inSandbox = (cmd, { minutes = 45, silence, trace, env, read } = {}) =>
+  follow('nono', sandboxed(cmd, { env, read }), { cwd: P.work, env: environment(), minutes, silence, trace });
+
+export const callAgent = (agent, prompt, { title, minutes, trace }) => {
+  const { tools, limits } = policy();
+  const { cmd, env, read } = agentCommand(agent, tools, { prompt, title, box: BOX });
+  return inSandbox(cmd, { env, read, minutes: minutes ?? limits.agent_minutes, silence: limits.agent_silence_minutes, trace });
+};
+
+// A heavy check waits its turn behind the other builds of this machine, never next to them.
+export const check = (shell, { host = false, trace, cwd = '' } = {}) => {
+  const { limits } = machine();
+  const cmd = ['/bin/sh', '-c', cwd ? `cd ${quote(cwd)} && ${shell}` : shell];
+  return follow('/usr/bin/lockf', ['-k', '-t', '5400', limits.build_lock, ...(host ? cmd : ['nono', ...sandboxed(cmd)])],
+    { cwd: host ? P.native : P.work, env: host ? hostEnvironment() : environment(), minutes: limits.check_minutes, trace });
+};
+// A command of the project file that needs GitHub or the real repository: it runs from the clone, on the base branch.
+export const onBase = (shell, values) => run('/bin/sh', ['-c', fill(shell, values)], { cwd: P.clone, env: { ...process.env, PATH } });
+
+// A frozen engine still lists its model: only a generation proves that it answers.
+export const engineReady = async ({ seconds = 120, agent } = {}) => {
+  const { engine } = machine();
+  const url = agent?.url ?? `http://127.0.0.1:${engine.port}`;
+  try {
+    const r = await fetch(`${url}/v1/chat/completions`, {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer local' }, signal: AbortSignal.timeout(seconds * 1000),
+      body: JSON.stringify({ model: agent?.model ?? engine.model, max_tokens: 4, messages: [{ role: 'user', content: 'ok' }] }),
+    });
+    return r.ok && Array.isArray((await r.json()).choices);
+  } catch { return false; }
+};
+
+// --- the state of a task ----------------------------------------------------------------------------
+export const taskFolder = (number) => { const d = join(P.state, String(number)); mkdirSync(d, { recursive: true }); return d; };
+export const readTask = (number) => {
+  const f = join(P.state, String(number), 'task.json');
+  return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : { stage: 'ready' };
+};
+// Written aside, then renamed: a power cut leaves the old state, never half of one.
+export const writeTask = (number, task) => {
+  const f = join(taskFolder(number), 'task.json');
+  writeFileSync(`${f}.new`, `${JSON.stringify(task, null, 2)}\n`);
+  renameSync(`${f}.new`, f);
+  return task;
+};
+
+// One task at a time: there is one model. A lock whose process is dead holds nobody.
+// After a restart that number may belong to another program.
+const lives = (pid) => /src\/cli\.mjs/.test(run('ps', ['-o', 'command=', '-p', String(pid)]).text);
+export const alone = async (work, { wait = false } = {}) => {
+  mkdirSync(HOME, { recursive: true });
+  const held = () => { const pid = existsSync(LOCK) ? Number(readFileSync(LOCK, 'utf8')) : 0; return pid && pid !== process.pid && lives(pid); };
+  if (wait && held()) say('a manual command is using the model: waiting for it to end');
+  while (wait && held()) await sleep(30_000);
+  if (held()) stop('a task is already running: "peer pause", then wait for it to end');
+  rmSync(LOCK, { force: true });
+  writeFileSync(LOCK, String(process.pid), { flag: 'wx' });
+  // With this lock held, an index.lock can only come from an interruption.
+  if (P) rmSync(join(P.common, 'worktrees', basename(P.work), 'index.lock'), { force: true });
+  try { return await work(); } finally { rmSync(LOCK, { force: true }); }
+};

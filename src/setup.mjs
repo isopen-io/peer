@@ -1,0 +1,112 @@
+// SETUP AND CHECK-UP: what each project needs on this machine, and whether everything answers.
+
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { ensureAccount, simulatorNames } from './acceptance.mjs';
+import { BUILT_IN } from './agents.mjs';
+import { HOME, machine, MACHINE_FILE, setValue, stop } from './config.mjs';
+import { agentNamed, APP, callAgent, engineReady, ensureWorkTree, fetchBase, freshNotes, gh, LOGS, must, P, policy, prepareSandbox, project, projectFile, readFromAgent, run, say, sleep, taskFolder, useProject } from './host.mjs';
+import { installServices, serviceState, startService } from './services.mjs';
+
+export const ensureMachineFile = () => {
+  mkdirSync(HOME, { recursive: true, mode: 0o700 });
+  if (!existsSync(MACHINE_FILE)) writeFileSync(MACHINE_FILE, readFileSync(join(APP, 'templates/peer.yaml')), { mode: 0o600 });
+};
+
+const hasSimulator = (name) => run('xcrun', ['simctl', 'list', 'devices', 'available']).text.includes(`${name} (`);
+// A runtime may accept no ordinary iPhone: only the creation tells.
+const createSimulator = (name) => {
+  const { runtimes, devicetypes } = JSON.parse(must('xcrun', ['simctl', 'list', '-j', 'runtimes', 'devicetypes', 'available']));
+  const phones = devicetypes.filter((d) => /^iPhone \d+( Pro)?$/.test(d.name)).reverse().slice(0, 6);
+  return runtimes.filter((r) => /iOS/.test(r.identifier)).reverse().some((r) => phones.some((t) => run('xcrun', ['simctl', 'create', name, t.identifier, r.identifier]).code === 0));
+};
+
+const setupProject = async (name) => {
+  useProject(name);
+  const { repo, base } = policy();
+  if (!existsSync(P.clone)) { say(`${name}: cloning ${repo}`); must('git', ['clone', '-q', '--no-tags', '--branch', base, `https://github.com/${repo}.git`, P.clone], { timeout: 3_600_000 }); }
+  if (!projectFile()) {
+    writeFileSync(join(P.root, 'project.yaml'), readFileSync(join(APP, 'templates/project.yaml')));
+    say(`${name}: no .peer/project.yaml in the repository, a starter was written: ${join(P.root, 'project.yaml')}`);
+  }
+  const { issues } = project();
+  run('gh', ['label', 'create', issues.priority_label, '-R', repo, '--color', '5319E7', '--description', 'Peer takes it first']);
+  for (const sim of simulatorNames()) {
+    if (hasSimulator(sim)) continue;
+    if (!createSimulator(sim)) stop(`no iOS runtime accepts an iPhone for "${sim}": xcodebuild -downloadPlatform iOS`);
+    say(`${name}: simulator ${sim} created`);
+  }
+  await ensureAccount();
+  say(`${name}: ready`);
+};
+
+export const setup = async () => {
+  ensureMachineFile();
+  machine();
+  for (const name of Object.keys(machine().projects)) await setupProject(name);
+  installServices();
+  await startService('engine');
+  say('waiting for the model (the first time, it downloads several GB)');
+  for (let i = 0; !(await engineReady({ seconds: 20 })); i += 1) { if (i > 240) stop(`the model does not start: ${join(LOGS, 'engine.log')}`); await sleep(15_000); }
+  say('the model answers');
+};
+
+export const init = async (repo, base) => {
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo ?? '')) stop('usage: peer init owner/name [branch]');
+  ensureMachineFile();
+  const branch = base ?? gh('repo', 'view', repo, '--json', 'defaultBranchRef', '-q', '.defaultBranchRef.name');
+  const name = repo.split('/')[1].toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  if (!machine().projects[name]) setValue(`projects.${name}`, JSON.stringify({ repo, base: branch }));
+  await setupProject(name);
+  say(`next: describe it in ${projectFile()}, then "peer doctor"`);
+};
+
+export const doctor = async () => {
+  let missing = 0;
+  const line = (ok, good, bad = good) => { console.log(`  ${ok ? '✓' : '✗'} ${ok ? good : bad}`); if (!ok) missing += 1; };
+  const present = (tool) => run('/usr/bin/which', [tool]).code === 0;
+  console.log('Machine');
+  const m = machine();
+  line(true, `${MACHINE_FILE} is valid`);
+  const tools = [...new Set(Object.keys(m.projects).flatMap((n) => { useProject(n); const p = policy(); return p.flow.map((s) => agentNamed(s.agent).tool); }))].filter((t) => BUILT_IN.includes(t));
+  ['git', 'gh', 'nono', ...tools, m.engine.serve.split(' ')[0]].forEach((t) => line(present(t), t, `${t} is missing`));
+  line(await engineReady({ seconds: 60 }), 'the model generates', 'the model generates nothing: "peer logs engine"');
+  line(serviceState('engine') === 'running', 'engine service', 'engine service is off: "peer start"');
+  for (const name of Object.keys(m.projects)) {
+    console.log(name);
+    useProject(name);
+    try {
+      const file = projectFile();
+      const p = project();
+      line(true, `${file} is valid`);
+      line(Object.keys(p.zones).length > 0, `zones: ${Object.keys(p.zones).join(', ')}`, 'no zone described: Peer would check nothing, so it refuses to work');
+      line(gh('api', `repos/${P.repo}`, '-q', '.permissions.push') === 'true', 'GitHub: read and write', 'GitHub: no right to push ("gh auth login")');
+      for (const [server, s] of Object.entries(p.acceptance?.servers ?? {})) {
+        const code = await fetch(s.health ?? s.url, { signal: AbortSignal.timeout(15_000) }).then((r) => r.status, (e) => e.message);
+        line(code >= 200 && code < 400, `${server} server${s.read_only ? ' (read only)' : ''}`, `${server} server: ${code}`);
+      }
+      simulatorNames().forEach((s) => line(hasSimulator(s), `simulator ${s}`, `simulator ${s} is missing: "peer setup"`));
+    } catch (e) { line(false, '', e.message); }
+  }
+  if (missing > 0) stop(`${missing} point(s) to settle`);
+  console.log('\nEverything is ready.');
+};
+
+// Each agent of the flow writes a file, runs a command and gives its answer.
+export const testAgents = async (only) => {
+  fetchBase(); ensureWorkTree();
+  const names = only ? [only] : [...new Set(policy().flow.map((s) => agentNamed(s.agent).name))];
+  for (const name of names) {
+    if (!Object.hasOwn(policy().agents, name)) stop(`agent: ${Object.keys(policy().agents).join(' or ')}`);
+    const agent = agentNamed(name);
+    if (!(await engineReady({ agent }))) stop('the model generates nothing');
+    prepareSandbox(agent);
+    freshNotes();
+    const start = Date.now();
+    const r = await callAgent(agent, 'Run the shell command `echo $((6*7)) > .peer-task/try.txt`, then read that file. Finish with one line holding DONE followed by the number you read.', { title: 'try', minutes: 6, trace: join(taskFolder(0), 'try.log') });
+    const read = readFromAgent('try.txt')?.trim();
+    const ok = r.code === 0 && read === '42' && /DONE\W+42/.test(r.output);
+    say(`${name} (${agent.tool}): ${ok ? 'works' : 'FAILED'} in ${Math.round((Date.now() - start) / 1000)} s`);
+    if (!ok) stop(`code ${r.code}, file "${read}"\n${r.output.slice(-1200)}`);
+  }
+};

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "local/model",
+  "share": "disabled",
+  "autoupdate": false,
+  "compaction": { "auto": true, "keep": { "tokens": 12000 }, "buffer": "18%" },
+  "tool_output": { "max_lines": 400, "max_bytes": 24000 },
+  "providers": {
+    "local": {
+      "name": "Local model",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": { "baseURL": "", "apiKey": "local" },
+      "models": { "model": {} }
+    }
+  },
+  "policies": [
+    { "action": "provider.use", "resource": "*", "effect": "deny" },
+    { "action": "provider.use", "resource": "local", "effect": "allow" },
+    { "action": "tool.use", "resource": "question:*", "effect": "deny" }
+  ],
+  "agents": {
+    "reviewer": {
+      "description": "Reviews a task without being able to change it",
+      "mode": "primary",
+      "permissions": [{ "action": "edit", "resource": "*", "effect": "deny" }]
+    }
+  }
+}

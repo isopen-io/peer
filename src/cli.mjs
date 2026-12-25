@@ -1,0 +1,115 @@
+#!/usr/bin/env node
+// THE COMMAND LINE. `peer help` lists everything.
+
+import { spawnSync } from 'node:child_process';
+import { readdirSync, rmSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { stringify } from 'yaml';
+import { smoke } from './acceptance.mjs';
+import { BUILT_IN } from './agents.mjs';
+import { getValue, HOME, machine, MACHINE_FILE, removeValue, setValue, Stop, stop } from './config.mjs';
+import { help } from './help.mjs';
+import { alone, APP, engineReady, gh, LOGS, P, project, reapOrphans, run, say, taskFolder, useProject } from './host.mjs';
+import { candidates, loop, pause, resume, retry, status, turn } from './loop.mjs';
+import { closeTask, draftIssue, openIssue, readIssue, runTask } from './pipeline.mjs';
+import { notReady } from './rules.mjs';
+import { engine, removeServices, SERVICES, startService, stopService } from './services.mjs';
+import { doctor, init, setup, testAgents } from './setup.mjs';
+
+const argv = process.argv.slice(2);
+const flag = (name) => { const i = argv.indexOf(name); if (i < 0) return undefined; const [, value] = argv.splice(i, 2); return value ?? stop(`${name} needs a value`); };
+const interactive = (cmd, args, options = {}) => { const r = spawnSync(cmd, args, { stdio: 'inherit', ...options }); if (r.error) stop(r.error.message); process.exitCode = r.status ?? 1; };
+
+const choose = (named) => {
+  const { projects } = machine();
+  const names = Object.keys(projects);
+  if (named) return useProject(named);
+  if (names.length === 0) return stop('no project yet: "peer init owner/name"');
+  const remote = run('git', ['remote', 'get-url', 'origin']).text.replace(/\.git$/, '').toLowerCase();
+  const here = names.find((n) => remote.endsWith(`/${projects[n].repo.toLowerCase()}`) || remote.endsWith(`:${projects[n].repo.toLowerCase()}`));
+  return useProject(here ?? (names.length === 1 ? names[0] : stop(`which project? -p ${names.join(' | -p ')}`)));
+};
+
+const main = async () => {
+  const named = flag('-p') ?? flag('--project');
+  const approved = flag('--native');
+  const [command, ...args] = argv;
+  const inProject = (work) => () => { choose(named); return work(); };
+  const issue = () => (/^[1-9]\d*$/.test(args[0] ?? '') ? Number(args[0]) : stop(`usage: ${help(command).split('\n')[0]}`));
+  const label = (action, done) => { const n = issue(); gh('issue', 'edit', String(n), '-R', P.repo, `--${action}-label`, project().issues.priority_label); say(`#${n} ${done}`); };
+
+  const commands = {
+    help: () => console.log(help(args[0])),
+    // daily
+    status, pause, resume,
+    logs: () => {
+      if (/^\d+$/.test(args[0] ?? '')) {
+        choose(named);
+        const folder = taskFolder(issue());
+        const last = readdirSync(folder).filter((f) => f.endsWith('.log')).map((f) => join(folder, f)).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0] ?? stop('this task has no log yet');
+        say(last);
+        return interactive('tail', ['-n', '60', '-F', last]);
+      }
+      return interactive('tail', ['-n', '60', '-F', join(LOGS, `${args[0] === 'engine' ? 'engine' : 'loop'}.log`)]);
+    },
+    start: async () => {
+      if (args[0]) {
+        const m = machine();
+        if (![...BUILT_IN, ...Object.keys(m.tools)].includes(args[0])) stop(`tool: ${[...BUILT_IN, ...Object.keys(m.tools)].join(', ')}`);
+        Object.keys(m.agents).forEach((a) => setValue(`agents.${a}.tool`, args[0]));
+      }
+      for (const s of SERVICES) await startService(s);
+      await status();
+    },
+    stop: async () => { ['loop', 'engine'].forEach(stopService); await new Promise((r) => setTimeout(r, 2000)); reapOrphans(); say('stopped; "peer start" goes on'); },
+    // tasks
+    next: inProject(() => { const list = candidates(); console.log(list.slice(0, 15).map((i) => `#${i.number}  ${i.title.slice(0, 110)}`).join('\n') || 'no issue is ready'); if (list.length > 15) console.log(`… and ${list.length - 15} more`); }),
+    add: inProject(() => label('add', 'goes first')), remove: inProject(() => label('remove', 'is no longer first')),
+    check: inProject(() => { const n = issue(); const reasons = notReady(readIssue(n), project().issues); if (reasons.length > 0) stop(`#${n} is not ready:\n- ${reasons.join('\n- ')}`); say(`#${n} is ready`); }),
+    run: inProject(() => alone(() => runTask(issue(), approved))),
+    retry: inProject(() => retry(issue())), close: inProject(() => closeTask(issue())),
+    draft: inProject(() => alone(() => draftIssue(args.join(' ')))), open: inProject(() => openIssue(args[0], args[1])),
+    // setup
+    init: () => init(args[0], args[1]), setup, doctor,
+    config: () => {
+      const [action, key, value] = args;
+      if (!action) return console.log(`# ${MACHINE_FILE}, with the defaults filled in\n${stringify(machine())}`);
+      if (action === 'path') return console.log(MACHINE_FILE);
+      if (action === 'edit') { interactive('/bin/sh', ['-c', `${process.env.VISUAL ?? process.env.EDITOR ?? 'nano'} "$0"`, MACHINE_FILE]); machine(); return say('valid; it applies at the next step'); }
+      if (!key || (action === 'set' && value === undefined)) return stop(help('config').split('\n')[0]);
+      if (action === 'get') { const v = getValue(key); return v === undefined ? stop(`${key} is not set`) : console.log(typeof v === 'object' ? stringify(v).trimEnd() : v); }
+      if (action === 'set') { setValue(key, value); return say(`${key} = ${JSON.stringify(getValue(key))}, from the next step on`); }
+      if (action === 'unset') { removeValue(key); return say(`${key} is back to its default`); }
+      return stop(help('config').split('\n')[0]);
+    },
+    'test-agent': inProject(() => alone(() => testAgents(args[0]))), smoke: inProject(() => alone(() => smoke(args[0], args[1]))),
+    chat: async () => {
+      const m = machine();
+      if (!(await engineReady())) stop('the model does not answer: "peer start"');
+      interactive('splash', [args[0] ?? 'claude', '--port', String(m.engine.port)], { env: { ...process.env, SPLASH_API_KEY: 'local' } });
+    },
+    update: () => {
+      const g = (...a) => { const r = run('git', ['-C', APP, ...a]); if (r.code !== 0) stop(r.output.trim()); return r.text; };
+      const before = g('rev-parse', '--short', 'HEAD');
+      g('pull', '-q', '--ff-only');
+      const r = run('npm', ['ci', '--silent', '--ignore-scripts'], { cwd: APP });
+      if (r.code !== 0) stop(r.output.trim());
+      const after = g('rev-parse', '--short', 'HEAD');
+      say(before === after ? `already the latest (${after})` : `${before} → ${after}`);
+    },
+    uninstall: () => { removeServices(); reapOrphans(); rmSync(join(homedir(), '.local/bin/peer'), { force: true }); say(`services and command removed; ${HOME} keeps your settings and the work`); },
+    // what the services call
+    engine, loop,
+    turn: async () => { useProject(args[0]); process.exitCode = await turn(); },
+  };
+  if (command === undefined || ['-h', '--help'].includes(command)) return console.log(help());
+  if (['-v', '--version'].includes(command)) return console.log(`peer ${run('git', ['-C', APP, 'describe', '--always', '--dirty']).text}`);
+  if (!Object.hasOwn(commands, command)) return stop(`unknown command "${command}". "peer help" lists them all.`);
+  return commands[command]();
+};
+
+try { await main(); } catch (e) {
+  console.error(e instanceof Stop ? `\nSTOPPED: ${e.message}` : e);
+  process.exitCode = e instanceof Stop ? 1 : 2;
+}

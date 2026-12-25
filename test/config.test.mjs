@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+process.env.PEER_HOME = mkdtempSync(join(tmpdir(), 'peer-'));
+const { checkText, getValue, machine, MACHINE_FILE, policyFor, removeValue, setValue, Stop } = await import('../src/config.mjs');
+const { agentCommand, opencodeConfig, resolveAgent } = await import('../src/agents.mjs');
+const template = readFileSync(new URL('../templates/peer.yaml', import.meta.url), 'utf8');
+
+test('the templates are valid, and the machine one says the real defaults', () => {
+  const { agents, ...rest } = checkText('machine', template); const { agents: a2, ...defaults } = checkText('machine', '');
+  assert.deepEqual(rest, defaults);
+  assert.equal(agents.builder.tool, a2.builder.tool);
+  checkText('project', readFileSync(new URL('../templates/project.yaml', import.meta.url), 'utf8'));
+});
+test('a mistake names its key', () => {
+  assert.throws(() => checkText('machine', 'merge: always'), /merge: "always" is not one of draft, auto/);
+  assert.throws(() => checkText('machine', 'mergee: auto'), /mergee: unknown setting/);
+  assert.throws(() => checkText('machine', 'agents: { builder: { tool: nope } }'), /agents\.builder\.tool: "nope"/);
+  assert.throws(() => checkText('machine', 'agents: { builder: { mcp: { docs: {} } } }'), /mcp\.docs: give either/);
+  assert.throws(() => checkText('machine', 'projects: { shop: { repo: shop } }'), /expected owner\/name/);
+  assert.throws(() => checkText('machine', 'a: [b'), Stop);
+  assert.throws(() => checkText('project', 'zones: { api: { paths: [x], affects: [web] } }'), /"web" is not a zone/);
+});
+test('a repository cannot grant itself the right to merge, to run outside the sandbox, or to choose the tools', () => {
+  for (const key of ['merge: auto', 'native: auto', 'agents: {}', 'tools: {}', 'flow: []']) assert.throws(() => checkText('project', key), /unknown setting/, key);
+});
+test('no test can be aimed at a read-only server', () =>
+  assert.throws(() => checkText('project', 'acceptance: { server: p, servers: { p: { url: x, read_only: true } } }'), /read-only/));
+
+test('a change is seen at once, keeps the comments, and an invalid one is never written', () => {
+  writeFileSync(MACHINE_FILE, `${template.replace('projects: {}', 'projects: { shop: { repo: me/shop, base: dev }, site: { repo: me/site } }')}`);
+  assert.equal(machine().merge, 'draft');
+  setValue('merge', 'auto'); setValue('projects.shop.merge', 'draft'); setValue('projects.shop.agents.reviewer.tool', 'codex');
+  assert.equal(machine().merge, 'auto');
+  assert.equal(policyFor('shop').merge, 'draft'); assert.equal(policyFor('site').merge, 'auto');
+  assert.equal(policyFor('shop').agents.reviewer.tool, 'codex'); assert.equal(policyFor('site').agents.reviewer.tool, 'opencode');
+  assert.equal(policyFor('shop').base, 'dev'); assert.equal(policyFor('site').base, 'main');
+  assert.match(readFileSync(MACHINE_FILE, 'utf8'), /# In what order/);
+  assert.throws(() => setValue('merge', 'yes'), Stop);
+  assert.equal(getValue('merge'), 'auto');
+  removeValue('merge');
+  assert.equal(getValue('merge'), 'draft');
+});
+test('a file broken by hand stops the work instead of falling back to defaults', () => {
+  const good = readFileSync(MACHINE_FILE, 'utf8');
+  writeFileSync(MACHINE_FILE, 'merge: [');
+  assert.throws(() => machine(), Stop);
+  writeFileSync(MACHINE_FILE, good);
+});
+
+const settings = checkText('machine', 'agents: { builder: { web: true, deny_commands: ["rm *"], mcp: { docs: { command: [npx, docs] }, web: { url: "http://x" } } }, own: { tool: aider, model: other, url: "http://lan:1/" } }\ntools: { aider: { run: "aider --model {model} --base {url} --message {prompt}" } }');
+const call = { prompt: "it's", title: 't', box: '/box' };
+test('rights and MCP servers reach every built-in tool', () => {
+  const b = resolveAgent('builder', settings); const r = resolveAgent('reviewer', settings);
+  const base = JSON.parse(readFileSync(new URL('../templates/opencode.json', import.meta.url), 'utf8'));
+  const denies = (a) => opencodeConfig(base, a).policies.filter((p) => p.effect === 'deny').map((p) => p.resource);
+  assert.ok(denies(b).includes('shell:rm *')); assert.ok(!denies(b).includes('webfetch:*')); assert.ok(denies(r).includes('webfetch:*'));
+  assert.deepEqual(opencodeConfig(base, b).mcp.servers.docs, { type: 'local', command: ['npx', 'docs'] });
+  const claude = agentCommand({ ...r, tool: 'claude' }, {}, call).cmd;
+  assert.ok(claude.includes('Edit') && claude.includes('WebFetch')); assert.ok(!claude.includes('--mcp-config'));
+  const codex = agentCommand({ ...b, tool: 'codex' }, {}, call).cmd;
+  assert.ok(codex.includes('mcp_servers.docs={"command"="npx","args"=["docs"]}')); assert.ok(codex.includes('web_search="live"'));
+});
+test('a tool of your own is described by its command, and an agent may use another model server', () => {
+  const { cmd } = agentCommand(resolveAgent('own', settings), settings.tools, call);
+  assert.equal(cmd[2], "aider --model 'other' --base 'http://lan:1' --message 'it'\\''s'");
+});

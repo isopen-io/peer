@@ -3,6 +3,7 @@
 // The model is not held by what it reads but by what these functions refuse.
 // Each one fails closed: whatever it cannot read is a refusal.
 
+import { createHash } from 'node:crypto';
 import { deflateSync, crc32 } from 'node:zlib';
 
 const TEAM = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
@@ -357,6 +358,80 @@ export const flowProblems = (flow, agents) => {
 export const sequence = (flow) => [
   'ready', ...flow.filter((s) => kindOf(s) !== 'acceptance').map((s) => s.step), 'merge', ...flow.filter((s) => kindOf(s) === 'acceptance').map((s) => s.step), 'pr',
 ];
+// A hook without a selector runs for every step; with one, every selector must match the step that is about to run.
+export const hooksFor = (hooks = {}, { step, kind, agent } = {}) => {
+  const runs = (list) => (list ?? []).filter((h) => (h.step === undefined || h.step === step) && (h.kind === undefined || h.kind === kind) && (h.agent === undefined || h.agent === agent));
+  return { before: runs(hooks.before), after: runs(hooks.after) };
+};
+// --- the journal: facts about a task, chained, never a transcript ----------------------------------
+// One entry per fact worth resuming from: a step finished, a call cut short. No model text is stored;
+// the brief below is rebuilt from the chain and the task state, so a relaunch reads facts, not a replay.
+const stableStringify = (v) => Array.isArray(v) ? `[${v.map(stableStringify).join(',')}]`
+  : v && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stableStringify(v[k])}`).join(',')}}`
+  : JSON.stringify(v);
+export const journalEntry = (at, type, facts = {}, prev = null) => {
+  const before = prev ?? 'genesis';
+  const hash = createHash('sha256').update(`${before}\n${at}\n${type}\n${stableStringify(facts)}`).digest('hex');
+  return { at, type, facts, prev: before, hash };
+};
+export const journalProblems = (entries = []) => entries.flatMap((entry, i) => {
+  const expectedPrev = i === 0 ? 'genesis' : entries[i - 1].hash;
+  const recomputed = journalEntry(entry.at, entry.type, entry.facts, i === 0 ? null : entries[i - 1].hash).hash;
+  return [
+    ...(entry.prev !== expectedPrev ? [`entry ${i}: prev hash does not chain`] : []),
+    ...(entry.hash !== recomputed ? [`entry ${i}: hash does not match its facts`] : []),
+  ];
+});
+export const resumeBrief = (entries = [], task = {}) => {
+  const done = entries.filter((e) => e.type === 'step-done').map((e) => e.facts?.step).filter(Boolean);
+  const cuts = entries.filter((e) => e.type === 'cut').map((e) => e.facts?.step).filter(Boolean);
+  const notes = entries.filter((e) => e.type === 'stage-notes' && Array.isArray(e.facts?.notes));
+  const latest = new Map(notes.map((e) => [e.facts.step, e.facts.notes]));
+  return [
+    `Resume #${task.number ?? '?'} — branch ${task.branch ?? 'unknown'} — now: ${task.stage ?? 'unknown'}`,
+    `done: ${done.length ? done.join(', ') : 'none'}`,
+    ...(cuts.length ? [`cuts: ${cuts.join(', ')}`] : []),
+    ...(latest.size ? ['notes:', ...[...latest].flatMap(([step, list]) => list.map((n) => `- ${step}: ${n}`))] : []),
+    `entries: ${entries.length}`,
+  ].join('\n');
+};
+// Compaction lives inside plan.md: the agent's own plan stays, and the journal section between markers is
+// rebuilt on every stage, so the plan grows with what the task learned instead of freezing at the first stage.
+export const journalSection = (planText = '', brief = '') => {
+  const section = `<!-- peer-journal -->\n## Journal (compacted)\n${brief}\n<!-- /peer-journal -->`;
+  if (!planText.trim()) return `${section}\n`;
+  const marked = planText.replace(/<!-- peer-journal -->[\s\S]*?<!-- \/peer-journal -->/, section);
+  return marked === planText ? `${planText.trimEnd()}\n\n${section}\n` : marked;
+};
+// The machine-written section is not the agent's announcement: gates that read the plan see the plan alone.
+export const stripJournalSection = (planText = '') => planText.replace(/<!-- peer-journal -->[\s\S]*?<!-- \/peer-journal -->\n?/, '');
+// Stage notes: the agent's own distillation, one fixed marker per line, capped so a stage cannot flood the journal.
+// Kinds that end with a machine verdict (review, acceptance) never carry notes: their output is parsed, not read.
+export const stageNotes = (output = '') => {
+  const seen = new Set(); const out = [];
+  for (const line of String(output).split('\n')) {
+    const m = line.match(/^\s*NOTE\s+(decided|rejected|discovered):\s*(.+?)\s*$/i);
+    if (!m) continue;
+    const note = `${m[1].toLowerCase()}: ${m[2].slice(0, 300)}`;
+    if (!seen.has(note)) { seen.add(note); out.push(note); }
+    if (out.length >= 8) break;
+  }
+  return out;
+};
+// A living brief rebuilt from journal facts and the diff stat: deterministic, no model call, no transcript.
+// It is the body of the journal section inside plan.md: goal, done, decided, rejected, next, changed.
+export const compactPlan = ({ number, stage, branch, goal = '', entries = [], diffStat = '' } = {}) => {
+  const done = entries.filter((e) => e.type === 'step-done').map((e) => e.facts?.step).filter(Boolean);
+  const latest = new Map(entries.filter((e) => e.type === 'stage-notes').map((e) => [e.facts.step, e.facts.notes]));
+  return [
+    `- now: ${stage ?? 'unknown'} — branch ${branch ?? 'unknown'}${goal ? ` — goal: ${goal}` : ''}`,
+    '### Done', ...(done.length ? done.map((s) => `- ${s}`) : ['- none']),
+    '### Decided, rejected, discovered',
+    ...(latest.size ? [...latest].flatMap(([step, list]) => (Array.isArray(list) ? list : []).map((n) => `- ${step}: ${n}`)) : ['- none']),
+    '### Changed', ...(diffStat.trim() ? diffStat.trim().split('\n') : ['- none']),
+  ].join('\n');
+};
+
 // `when` skips a step that no changed file concerns. Before the code exists, nothing is skipped.
 // The first review of the flow that has not accepted this code. Without its word, there is no pull request.
 export const missingReview = (flow, accepted = {}, paths = []) =>

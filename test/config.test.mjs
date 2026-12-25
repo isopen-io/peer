@@ -25,7 +25,18 @@ test('a mistake names its key', () => {
   assert.throws(() => checkText('project', 'zones: { api: { paths: [x], affects: [web] } }'), /"web" is not a zone/);
 });
 test('a repository cannot grant itself the right to merge, to run outside the sandbox, or to choose the tools', () => {
-  for (const key of ['merge: auto', 'native: auto', 'agents: {}', 'tools: {}', 'flow: []']) assert.throws(() => checkText('project', key), /unknown setting/, key);
+  for (const key of ['merge: auto', 'native: auto', 'agents: {}', 'tools: {}', 'flow: []', 'hooks: {}']) assert.throws(() => checkText('project', key), /unknown setting/, key);
+});
+test('hooks are commands of the machine, narrowed by step, kind or agent, with known placeholders only', () => {
+  const ok = checkText('machine', 'hooks:\n  before:\n    - run: "echo {issue} {branch} {step} {kind} {agent}"\n      step: code\n      minutes: 5\n  after:\n    - run: "make lint"\n      kind: review');
+  assert.deepEqual(ok.hooks.before[0].step, 'code');
+  assert.equal(ok.hooks.after[0].kind, 'review');
+  assert.deepEqual(checkText('machine', '').hooks, { before: [], after: [] });
+  assert.throws(() => checkText('machine', 'hooks: { before: [{ run: x, kind: lint }] }'), /hooks\.before\[0\]\.kind: "lint"/);
+  assert.throws(() => checkText('machine', 'hooks: { before: [{ run: x, agent: nobody }] }'), /hooks\.before\[0\]\.agent: "nobody"/);
+  assert.throws(() => checkText('machine', 'hooks: { before: [{ run: "echo {file}" }] }'), /hooks\.before\[0\]\.run: unknown placeholder \{file\}/);
+  assert.throws(() => checkText('machine', 'hooks: { before: [{ step: code }] }'), /hooks\.before\[0\]\.run: missing/);
+  assert.throws(() => checkText('machine', 'hooks: { before: [{ run: x, step: "Code" }] }'), /hooks\.before\[0\]\.step/);
 });
 test('no test can be aimed at a read-only server', () =>
   assert.throws(() => checkText('project', 'acceptance: { server: p, servers: { p: { url: x, read_only: true } } }'), /read-only/));

@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { HOME, machine, same, stop } from './config.mjs';
-import { activity, adopt, APP, LOGS, PATH, run, say, served, serving, sleep, wanted } from './host.mjs';
+import { activity, adopt, APP, besideWork, LOGS, PATH, run, say, served, serving, sleep, wanted } from './host.mjs';
 import { engineFor, fill } from './rules.mjs';
 
 export const SERVICES = ['engine', 'loop'];
@@ -52,7 +52,7 @@ const engineCode = () => createHash('sha256').update(['agents', 'config', 'host'
 export const refreshEngine = () => {
   if (serviceState('engine') !== 'running') return 'off';
   if (served()?.code === engineCode()) return 'same';
-  if (activity()) return 'busy';
+  if (activity() || besideWork()) return 'busy';
   restart('engine');
   return 'restarted';
 };

@@ -49,7 +49,7 @@ export const useProject = (name, root = join(HOME, 'projects', name), guide = jo
 // From here on, this command works beside the task under way: its own sandboxes, its own copy of the project, and it
 // leaves the model where the task put it.
 let beside = false;
-export const aside = () => { beside = true; AGENT_BOX = join(HOME, 'box/ask-agent'); CODE_BOX = join(HOME, 'box/ask-code'); };
+export const aside = () => { beside = true; note(BESIDE, {}); AGENT_BOX = join(HOME, 'box/ask-agent'); CODE_BOX = join(HOME, 'box/ask-code'); };
 export const isAside = () => beside;
 // The same project in another work tree: a question is answered there while a task waits in its own.
 export const inTree = async (folder, work) => {
@@ -339,6 +339,9 @@ const WANTED = join(HOME, 'model-wanted.json'); const SERVED = join(HOME, 'model
 const running = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 const readNote = (file) => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; } };
 const note = (file, value) => { writeFileSync(`${file}.${process.pid}`, JSON.stringify({ pid: process.pid, ...value })); renameSync(`${file}.${process.pid}`, file); };
+// Work beside a task does not show in `activity`: whoever restarts the model asks here too.
+const BESIDE = join(HOME, 'beside.json');
+export const besideWork = () => { const b = readNote(BESIDE); return Boolean(b && running(b.pid)); };
 export const want = (name) => note(WANTED, { name });
 export const wanted = () => { const w = readNote(WANTED); return w?.name === null && running(w.pid) ? null : w?.name ?? DEFAULT_MODEL; };
 export const serving = (engine, code) => (engine === undefined ? rmSync(SERVED, { force: true }) : note(SERVED, { engine, code, since: Date.now() }));

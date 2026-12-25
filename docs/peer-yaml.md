@@ -20,7 +20,7 @@ Any server with an OpenAI-compatible API works with OpenCode. Codex also needs t
 
 ## models
 
-A catalogue, by name. `peer models` prints it, with what each project uses. Yours are added to these: `qwen4-35b`, `flux2-klein`, `ltx-2.5`, `ace-step`, `stable-audio`, `qwen3-tts`, `whisper`, `demucs`. `default` always means the `engine`'s own model.
+A catalogue, by name. `peer models` prints it, with what each project uses. Yours are added to these: `qwen4-35b`, `nemochonk-nano`, `flux2-klein`, `ltx-2.5`, `ace-step`, `stable-audio`, `qwen3-tts`, `whisper`, `demucs`. `default` always means the `engine`'s own model.
 
 | Key | Meaning |
 |---|---|

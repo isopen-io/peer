@@ -98,7 +98,7 @@ With `questions: decide`, Peer asks nothing: it settles open product choices its
 
 ### Choose the models
 
-`peer models` lists the catalogue: Muse Glimmer 1.5 30B by default, Qwen4-35B-A3B, and generators for images, video, music, sound and voice. Each project, each part of a project and each step may use its own:
+`peer models` lists the catalogue: Muse Glimmer 1.5 30B by default, Qwen4-35B-A3B, NemoChonk Nano ([heavier, read this first](docs/platform.md#text-models-on-a-48-gb-mac)), and generators for images, video, music, sound and voice. Each project, each part of a project and each step may use its own:
 
 ```yaml
 projects:

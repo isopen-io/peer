@@ -111,6 +111,14 @@ export const MACHINE_DEFAULTS = {
   // Each command was checked against its project's own documentation. "peer models" says which programs are missing.
   models: {
     'qwen4-35b': { kind: 'text', model: 'unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M', memory: '32G', license: 'Apache 2.0' },
+    // Never a default: tight on 48 GB, and not yet run by Peer. The context stays short because llama.cpp fails on a Mac
+    // after a long prompt (ggml-org/llama.cpp#35215). Splash does not read this model yet (incoai/splash#1483).
+    'nemochonk-nano': {
+      kind: 'text', model: 'ISTA-DASLab/NemoChonk-Nano-95B-A7B-Preview-GSQ-RCO-GGUF:IQ2_S', context: 49152, vision: false,
+      license: 'Mistral 5 ecosystem: free under 1 billion dollars of yearly revenue, except to sell access to the model',
+      install: 'brew install --HEAD llama.cpp',
+      serve: 'llama-server -hf {model} --alias {model} --host 127.0.0.1 --port {port} --ctx-size {context} --parallel 1 --n-gpu-layers all --no-mmproj --cache-ram 0',
+    },
     'flux2-klein': {
       kind: 'image', model: 'flux2-klein-4b', file: 'png', license: 'Apache 2.0', install: 'uv tool install --upgrade mflux',
       run: 'mflux-generate-flux2 --model {model} --steps 4 --seed {seed} --prompt {prompt} --output {out}',

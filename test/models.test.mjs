@@ -66,7 +66,7 @@ test('an issue belongs to the first part that matches its label or its title', (
 });
 test('a model that does not exist, or makes something else, is refused with its key', () => {
   const refused = (text, reason) => assert.throws(() => checkText('machine', text), reason, text);
-  refused('use: { text: qwen5 }', /use\.text: "qwen5" is not a text model \(known: default, qwen4-35b\)/);
+  refused('use: { text: qwen5 }', /use\.text: "qwen5" is not a text model \(known: default, qwen4-35b, nemochonk-nano\)/);
   refused('use: { video: flux2-klein }', /use\.video: "flux2-klein" is not a video model/);
   refused('agents: { builder: { model: qwen5 } }', /agents\.builder\.model: "qwen5"/);
   refused('agents: { builder: { model: qwen4-35b, url: "http://x" } }', /give its url in models\.qwen4-35b/);
@@ -78,6 +78,18 @@ test('a model that does not exist, or makes something else, is refused with its 
   refused('projects: { p: { repo: a/b, parts: [{ part: x }, { part: x }] } }', /appears twice/);
   checkText('machine', 'agents: { builder: { model: org/own-identifier } }');
   for (const key of ['models: {}', 'use: {}', 'parts: []']) assert.throws(() => checkText('project', key), /unknown setting/, key);
+});
+test('NemoChonk Nano is there to be chosen, never chosen by itself', () => {
+  const { models, use, engine } = checkText('machine', '');
+  const m = models['nemochonk-nano'];
+  assert.equal(use.text, 'default');
+  assert.ok(!Object.values(use).includes('nemochonk-nano') && engine.model !== m.model);
+  // Its own server, not Splash; a context below the length where llama.cpp fails on a Mac; no pictures.
+  assert.match(m.serve, /^llama-server .*\{model\}.*\{port\}.*\{context\}/);
+  assert.ok(m.context < 65536);
+  assert.equal(m.vision, false);
+  checkText('machine', 'use: { text: nemochonk-nano }');
+  checkText('machine', 'projects: { p: { repo: a/b, use: { text: nemochonk-nano } } }');
 });
 test('words given to a generator never become a command or another setting', () => {
   const { models } = checkText('machine', '');

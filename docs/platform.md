@@ -32,8 +32,18 @@ Peer is one engine of proven production with three branches: software, music and
 |---|---|---|---|---|---|
 | `default` | [Muse Glimmer 1.5 30B](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B) | 15.7 GB | [34.8 %](https://artificialanalysis.ai/models/muse-glimmer-1-5) | 75 tokens/s | Apache 2.0 |
 | `qwen4-35b` | [Qwen4-35B-A3B](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF) | 35.2 GB, of which 11.5 read from the SSD | [21.2 %](https://sebastianraschka.com/blog/2026/muse-glimmer-1-5-vs-qwen4.html) | 187 tokens/s | Apache 2.0 |
+| `nemochonk-nano` | [NemoChonk Nano 95B-A7B](https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview), a preview | [34.1 GB](https://huggingface.co/ISTA-DASLab/NemoChonk-Nano-95B-A7B-Preview-GSQ-RCO-GGUF) | [32.8 %](https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview), full weights | not measured | [Mistral 5 ecosystem](https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview/blob/main/LICENSE.md) |
 
 Speeds come from [an independent test with Splash](https://halfpennymac.com/muse-glimmer-15-vs-qwen4-35b-48gb-mac-mini-benchmark). Qwen4 is about 2.5 times faster and solves fewer hard tasks: it suits simple parts of a project, and Muse the difficult ones and the reviews.
+
+**NemoChonk Nano is a manual choice, not yet run by Peer.** It scores about as high as Muse, and it asks more of the machine:
+
+- It takes about 32 GB of the 36 GB the GPU may use on a 48 GB Mac: close Xcode, simulators and other heavy programs. 64 GB is comfortable.
+- It runs with llama.cpp, not Splash, whose support is [still a proposal](https://github.com/incoai/splash/pull/1483). Version 1.2.0 of llama.cpp does not know it: `brew install --HEAD llama.cpp` builds the development version.
+- Its context is 48K instead of 128K. On a Mac, llama.cpp [fails after a long prompt](https://github.com/ggml-org/llama.cpp/issues/35215): 13K tokens worked and 64K did not; nothing was published in between. If it still fails, describe your own entry with a smaller `context`.
+- It does not read pictures here.
+
+`peer models try nemochonk-nano` downloads it and says whether it answers. `peer config set projects.<name>.use.text nemochonk-nano` chooses it, `default` goes back to Muse.
 
 ## Generators
 

@@ -19,7 +19,7 @@ import {
 } from './host.mjs';
 import { requestIssue } from './requests.mjs';
 import {
-  assertsFailure, branchName, decidedIn, dependsOn, draftDependencies, draftProblems, formatOf, imagesIn, interrupted, isMedia, isRequest, linkDependencies, readRequirements, kindOf, matches, missingReview, nameOf, nextStep, notReady, partOf, protectedPaths, readReview, reasonFor, sensitiveReasons, sequence, signatures, trailer,
+  assertsFailure, branchName, decidedIn, dependsOn, draftDependencies, draftProblems, formatOf, imagesIn, interrupted, isMedia, isRequest, linkDependencies, readRequirements, kindOf, matches, missingReview, nameOf, nextStep, notReady, partOf, protectedPaths, readReview, reasonFor, unannounced, sensitiveReasons, sequence, signatures, trailer,
 } from './rules.mjs';
 
 // A step's own prompt comes from this machine (absolute path) or from the project's base branch.
@@ -661,6 +661,7 @@ export const kinds = {
     const planFile = join(taskFolder(number), 'plan.md');
     const plan = existsSync(planFile) ? readFileSync(planFile, 'utf8') : '';
     const decided = decidedIn(plan);
+    const surprises = unannounced(separate(paths).sources, plan);
     const alone = merge === 'auto' && sensitive.length === 0 && touched.length === 0 && !corrected && (decided === '' || (decided === null && questions !== 'decide')) && ['yes', 'none'].includes(seen) && task.red === 'proven' && (!flow.some((s) => kindOf(s) === 'hidden') || (task.hidden && !readHidden(number)?.doubt)) && Object.keys(task.accepted ?? {}).length > 0;
     // Others keep delivering while this task is judged. What they changed elsewhere does not question its proofs:
     // only a change in the same zones, in what they feed, or in the dependencies has the checks played again.
@@ -691,6 +692,7 @@ export const kinds = {
       '## Left for a human', '- Read the change, and look at the screen when it touches an interface.',
       ...Object.entries(task.corrected ?? {}).map(([p, c]) => `- Test corrected while writing the code, then proven again: \`${p}\`. Reason given by the model: ${shown(reasonFor(p, c.why))}`),
       ...(decided ? [`- Choices made without you, to confirm: ${shown(decided)}`] : decided === null && questions === 'decide' ? ['- The plan does not say which choices it made without you: read it.'] : []),
+      ...(plan === '' || surprises.length === 0 ? [] : [`- Changed although the plan does not name them, ask why: ${surprises.slice(0, 20).map((p) => `\`${p}\``).join(', ')}${surprises.length > 20 ? `, and ${surprises.length - 20} more` : ''}`]),
       ...touched.map((p) => `- Existing test changed, to review: \`${p}\``),
       ...findings.map((f) => `- Minor finding: ${f.where ?? ''} ${f.text ?? ''}`), '',
       ...(isRequest(number) ? ['<details><summary>What was asked for</summary>\n', task.issue.body.slice(0, 20_000), '\n</details>', ''] : []),

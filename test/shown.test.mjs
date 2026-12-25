@@ -8,7 +8,7 @@ import { test } from 'node:test';
 const { opencodeConfig, resolveAgent } = await import('../src/agents.mjs');
 const { clarify } = await import('../src/clarify.mjs');
 const { accept, openRequest, requestOf, requestIssue } = await import('../src/requests.mjs');
-const { decidedIn, formatOf, imagesIn, plainPicture, reasonFor } = await import('../src/rules.mjs');
+const { decidedIn, formatOf, imagesIn, plainPicture, reasonFor, unannounced } = await import('../src/rules.mjs');
 
 const PROPOSAL = file('.peer-task/request.md', '# A sentence is shown\n\n## Context\nnothing is shown\n\n## Done when\n- [ ] a sentence');
 test('a picture shown in a request reaches the model, beside the task under way, and stays with the request', async () => {
@@ -40,7 +40,9 @@ test('each corrected test keeps its own explanation', () => {
   const why = '# Corrected\nIntro.\n## 1. `web/grid.test.tsx`\nthe catalogue\n## 2. `web/sheet.test.tsx`\nthe three columns\n';
   assert.match(reasonFor('web/sheet.test.tsx', why), /^## 2[\s\S]*three columns$/);
   assert.doesNotMatch(reasonFor('web/sheet.test.tsx', why), /catalogue/);
-  assert.equal(reasonFor('other.test.ts', why), why.trim());
+  assert.match(reasonFor('other.test.ts', why), /speaks of other tests/);
+  assert.equal(reasonFor('other.test.ts', 'It asked for the old name.'), 'It asked for the old name.');
+  assert.deepEqual(unannounced(['src/a.ts', 'src/call.ts'], 'change `a.ts:12`'), ['src/call.ts']);
 });
 test('a choice made in your place is found in the plan', () => {
   assert.equal(decidedIn('## 1. Change\nx\n## Decided by default\n- blue, not red\n## Risks\nnone'), '- blue, not red');

@@ -253,8 +253,12 @@ export const taskToResume = (tasks, branch) => {
 export const reasonFor = (path, why) => {
   const parts = why.split(/^(?=#{1,6} )/m);
   const named = parts.filter((p) => { const [first] = p.split('\n'); return /^#/.test(first) && (first.includes(path) || first.includes(path.split('/').pop())); });
-  return (named.length > 0 ? named.join('\n') : why).trim();
+  if (named.length > 0) return named.join('\n').trim();
+  // Someone else's reason would be worse than none.
+  return parts.some((p) => /^#.*\.(test|spec)\./.test(p.split('\n')[0])) ? 'the explanation speaks of other tests, not of this one: read its change' : why.trim();
 };
+// What was changed on the way, to please a check for example: the plan did not announce it, so nobody expects it.
+export const unannounced = (paths, plan) => paths.filter((p) => !plan.includes(p) && !plan.includes(p.split('/').pop()));
 // Pictures joined to an issue. Only what GitHub itself hosts: any other address could be a trap for this machine.
 export const imagesIn = (text) => [...new Set(text.match(/https:\/\/(?:github\.com\/(?:user-attachments\/assets|[\w.-]+\/[\w.-]+\/assets\/\d+)\/[\w-]+|user-images\.githubusercontent\.com\/\d+\/[\w.-]+)/g) ?? [])].slice(0, 8);
 // The choices a plan made in the user's place, under "Decided by default".

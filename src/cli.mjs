@@ -19,7 +19,7 @@ import { apiHelp } from './api.mjs';
 import { answerAll } from './clarify.mjs';
 import { isRequest, nameOf, notReady, visible } from './rules.mjs';
 import { requests } from './requests.mjs';
-import { engine, removeServices, SERVICES, startService, stopService } from './services.mjs';
+import { engine, removeServices, SERVICES, startService, stopService, updated } from './services.mjs';
 import { agree, drop, talk } from './talk.mjs';
 import { approve, newProduction, produce } from './studio.mjs';
 import { sync } from './sync.mjs';
@@ -124,18 +124,11 @@ const main = async () => {
       if (!(await engineReady())) stop('the model does not answer: "peer start"');
       interactive('splash', [args[0] ?? 'claude', '--port', String(m.engine.port)], { env: { ...process.env, SPLASH_API_KEY: 'local' } });
     },
-    update: () => {
-      const g = (...a) => { const r = run('git', ['-C', APP, ...a]); if (r.code !== 0) stop(r.output.trim()); return r.text; };
-      const before = g('rev-parse', '--short', 'HEAD');
-      g('pull', '-q', '--ff-only');
-      const r = run('npm', ['ci', '--silent', '--ignore-scripts'], { cwd: APP });
-      if (r.code !== 0) stop(r.output.trim());
-      const after = g('rev-parse', '--short', 'HEAD');
-      say(before === after ? `already the latest (${after})` : `${before} → ${after}`);
-    },
+    // bin/peer answers these two by itself, so that a Peer that no longer starts can be updated.
+    update: () => interactive('/bin/bash', [join(APP, 'installer-peer.sh'), 'update'], { env: { ...process.env, PEER_APP: APP } }), upgrade: () => commands.update(),
     uninstall: () => { removeServices(); reapOrphans(); rmSync(join(homedir(), '.local/bin/peer'), { force: true }); say(`services and command removed; ${HOME} keeps your settings and the work`); },
     // what the services call
-    engine, loop,
+    engine, loop, updated,
     turn: async () => { useProject(args[0]); process.exitCode = await turn(); },
   };
   if (command === undefined || ['-h', '--help'].includes(command)) return console.log(help());

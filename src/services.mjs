@@ -1,11 +1,12 @@
 // THE SERVICES: launchd keeps the model and the loop alive, after a crash as after a restart of the Mac.
 
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { HOME, machine, same, stop } from './config.mjs';
-import { adopt, APP, LOGS, PATH, run, say, serving, sleep, wanted } from './host.mjs';
+import { activity, adopt, APP, LOGS, PATH, run, say, served, serving, sleep, wanted } from './host.mjs';
 import { engineFor, fill } from './rules.mjs';
 
 export const SERVICES = ['engine', 'loop'];
@@ -45,15 +46,33 @@ export const startService = async (name) => {
 };
 export const stopService = (name) => { run('launchctl', ['bootout', `${domain()}/${label(name)}`]); run('launchctl', ['disable', `${domain()}/${label(name)}`]); };
 export const restart = (name) => run('launchctl', ['kickstart', '-k', `${domain()}/${label(name)}`]);
+// The engine service lives for weeks: after an update it still runs the old code. It says which one it started with,
+// and starts again when that has changed and nobody is using the model.
+const engineCode = () => createHash('sha256').update(['agents', 'config', 'host', 'rules', 'services'].map((f) => readFileSync(join(APP, 'src', `${f}.mjs`), 'utf8')).join('\0')).digest('hex');
+export const refreshEngine = () => {
+  if (serviceState('engine') !== 'running') return 'off';
+  if (served()?.code === engineCode()) return 'same';
+  if (activity()) return 'busy';
+  restart('engine');
+  return 'restarted';
+};
+// What `peer update` plays last, with the new code.
+export const updated = () => {
+  machine();
+  if (serviceState('loop') === 'running') return say('the loop and the model server follow by themselves, between two tasks');
+  const done = refreshEngine();
+  if (done === 'restarted') return say('the model server starts again with this version');
+  return done === 'busy' ? say('a command is using the model: once it ends, "peer stop" then "peer start" gives the model server this version') : undefined;
+};
 export const removeServices = () => SERVICES.forEach((name) => { run('launchctl', ['bootout', `${domain()}/${label(name)}`]); rmSync(plist(name), { force: true }); });
 
 // The model server follows peer.yaml and the work under way: a changed `engine`, or another model wanted, restarts it. An unreadable file changes nothing.
 export const engine = async () => {
   const goal = () => { const name = wanted(); return name === null ? null : engineFor(machine(), name); };
-  let current = goal(); let child;
+  let current = goal(); let child; const code = engineCode();
   process.on('exit', () => serving());
   const start = () => {
-    serving(current);
+    serving(current, code);
     if (current === null) { child = undefined; say('engine: memory given back'); return; }
     say(`engine: ${current.model} on port ${current.port}`);
     child = adopt(spawn('/bin/sh', ['-c', `exec ${fill(current.serve, current)}`], { stdio: ['ignore', 'inherit', 'inherit'], detached: true, env: { ...process.env, PATH } }));

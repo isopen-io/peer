@@ -81,6 +81,11 @@ export const doctor = async () => {
   console.log('Machine');
   const m = machine();
   line(true, `${MACHINE_FILE} is valid`);
+  const app = (...a) => run('git', ['-C', APP, ...a]);
+  const asked = app('fetch', '-q', 'origin', '+refs/heads/main:refs/remotes/origin/main').code === 0;
+  const behind = asked ? Number(app('rev-list', '--count', 'HEAD..origin/main').text) : 0;
+  // An older Peer works: it is said, not counted as missing.
+  console.log(`  ${asked && behind === 0 ? '✓' : '·'} ${!asked ? 'the latest version of Peer could not be read' : behind === 0 ? 'Peer is the latest' : `Peer is ${behind} change(s) behind: "peer update"`}`);
   const tools = [...new Set(Object.keys(m.projects).flatMap((n) => { useProject(n); const p = policy(); return p.flow.map((s) => agentNamed(s.agent).tool); }))].filter((t) => BUILT_IN.includes(t));
   ['git', 'gh', 'nono', ...tools, m.engine.serve.split(' ')[0]].forEach((t) => line(present(t), t, `${t} is missing`));
   line(await engineReady({ seconds: 60 }), 'the model generates', 'the model generates nothing: "peer logs engine"');

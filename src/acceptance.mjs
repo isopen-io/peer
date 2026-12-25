@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { nativeGate, startFresh } from './checks.mjs';
 import { hostFailure, stop } from './config.mjs';
 import {
-  APP, baseRef, bytesFromAgent, check, cloneGit, CODE_BOX, fetchBase, git, hostValues, must, NOTES, open, P, placeNative, project, run, say, sleep, taskFolder,
+  APP, baseRef, bytesFromAgent, check, cloneGit, CODE_BOX, fetchBase, git, hostValues, must, NOTES, open, P, placeNative, project, reapOrphans, run, say, sleep, taskFolder,
 } from './host.mjs';
 import { fill, isTest, matches, readAcceptance } from './rules.mjs';
 import { screen } from '../tools/screen.mjs';
@@ -103,7 +103,8 @@ const openBrowser = async ({ number, target, name, server }) => {
 const openTarget = async (options) => {
   const { number, target, name, server } = options;
   const { servers, account } = plan();
-  // Whoever already listens there would receive the test account's password.
+  // Whoever already listens there would receive the test account's password: nothing the model started may still run.
+  reapOrphans();
   const port = PORTS[target.driver];
   for (const p of [port, port + 1]) if (await busy(p)) hostFailure(`port ${p} is already in use: the acceptance test needs it`);
   const session = await (target.driver === 'simulator' ? openSimulator : openBrowser)(options);

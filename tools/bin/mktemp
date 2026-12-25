@@ -1,0 +1,8 @@
+#!/bin/sh
+# In the sandbox, the user's own temporary folder is closed: macOS's mktemp would insist on it.
+case "$*" in
+  ''|-d|-q|-dq|-qd|'-d -q'|'-q -d') exec /usr/bin/mktemp "$@" "$TMPDIR/tmp.XXXXXXXXXX" ;;
+  '-t '*) exec /usr/bin/mktemp "$TMPDIR/$2.XXXXXXXXXX" ;;
+  '-d -t '*|'-dt '*) for last; do :; done; exec /usr/bin/mktemp -d "$TMPDIR/$last.XXXXXXXXXX" ;;
+  *) exec /usr/bin/mktemp "$@" ;;
+esac

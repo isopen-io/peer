@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { sync } from '../src/sync.mjs';
+
+const world = () => {
+  const root = mkdtempSync(join(tmpdir(), 'peer-sync-'));
+  const g = (cwd, ...a) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { cwd, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+  g(root, 'init', '-q', '--bare', '-b', 'main', 'origin.git');
+  const clone = (n) => { g(root, 'clone', '-q', 'origin.git', n); const d = join(root, n); g(d, 'config', 'user.name', n); g(d, 'config', 'user.email', `${n}@example.com`); return d; };
+  const write = (d, f, text) => { writeFileSync(join(d, f), text); g(d, 'add', f); g(d, 'commit', '-qm', f); };
+  const a = clone('a'); g(a, 'checkout', '-q', '-B', 'main'); write(a, 'shared.txt', 'one\n'); g(a, 'push', '-q', 'origin', 'main');
+  return { g, write, a, b: clone('b'), root, clone };
+};
+const quiet = { log: () => {} };
+
+test('sessions that push at the same moment all get through, and none loses anything', async () => {
+  const { g, write, root, clone } = world();
+  const all = ['c', 'd', 'e', 'f'].map(clone);
+  all.forEach((d, i) => write(d, `file-${i}.txt`, `${i}`));
+  await Promise.all(all.map((cwd) => sync({ cwd, tries: 20, ...quiet })));
+  assert.deepEqual(g(join(root, 'origin.git'), 'ls-tree', '--name-only', 'main').split('\n'), ['file-0.txt', 'file-1.txt', 'file-2.txt', 'file-3.txt', 'shared.txt']);
+});
+test('uncommitted work stays as it is while others’ commits arrive', async () => {
+  const { write, a, b } = world();
+  write(a, 'new.txt', 'x'); await sync({ cwd: a, ...quiet });
+  writeFileSync(join(b, 'shared.txt'), 'in progress\n');
+  await sync({ cwd: b, ...quiet });
+  assert.equal(readFileSync(join(b, 'shared.txt'), 'utf8'), 'in progress\n');
+  assert.equal(readFileSync(join(b, 'new.txt'), 'utf8'), 'x');
+});
+test('a conflict names its files and changes nothing', async () => {
+  const { g, write, a, b } = world();
+  write(a, 'shared.txt', 'theirs\n'); await sync({ cwd: a, ...quiet });
+  write(b, 'shared.txt', 'mine\n'); const before = g(b, 'rev-parse', 'HEAD');
+  await assert.rejects(sync({ cwd: b, ...quiet }), /shared\.txt/);
+  assert.equal(g(b, 'rev-parse', 'HEAD'), before); assert.equal(g(b, 'status', '--porcelain'), '');
+});

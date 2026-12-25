@@ -28,6 +28,7 @@ export const COMMANDS = {
     config: ['[get <key> | set <key> <value> | unset <key> | edit | path]', 'Read or change the settings; they apply at the next step, without a restart'],
     'test-agent': ['[agent]', 'Each agent of your flow writes a file, runs a command and answers'],
     smoke: ['<server> [target]', 'Open the application of the base branch on a server, in the browser or the simulator'],
+    sync: ['[--pull]', 'In any clone: take what others pushed to your branch and push your commits, without waiting for anyone or touching uncommitted work. --pull only takes'],
     chat: ['[tool]', 'Work by hand with the local model in this folder (claude, codex or opencode)'],
     update: ['', 'Take the latest Peer; the loop restarts by itself between two tasks'],
     uninstall: ['', 'Remove the services and the command; keep your settings and the work'],
@@ -35,6 +36,18 @@ export const COMMANDS = {
 };
 
 const TOPICS = {
+  together: `Several people, sessions and machines work at once. Nobody waits, nobody holds a lock.
+
+  Peer
+    claim      pushing the branch is the claim: git creates it once, so two machines never take the same issue.
+               A live branch or an open pull request on that issue counts too: Peer takes the next one.
+    follow     before writing tests or code, a task takes what others have delivered since.
+    conflict   the agent joins both changes; checks and reviews then judge the result. If it cannot, a human does.
+    merge      what others changed in other zones does not have its checks played again.
+
+  You, in your own clone
+    peer sync          before you start, after each commit, and before you stop
+    peer sync --pull   only take, for example in a folder shared by several sessions`,
   config: `Two YAML files. Both are read again at every step: save, and it applies.
 
   ${MACHINE_FILE}
@@ -66,6 +79,7 @@ const TOPICS = {
   test         it writes tests, and Peer checks that they FAIL without the code
   code         it writes the code; Peer runs your checks and compares any failure with the base branch
   review       a fresh session tries to prove the work wrong; several reviews may follow each other
+  (follow)     before test and code, the task takes what others delivered; the agent joins a conflict
   merge        always: the base is merged in, dependencies reinstalled, every check played again
   acceptance   the application runs, and an agent uses it on screen
   pr           always: a pull request with its proofs, draft unless you chose "merge: auto"
@@ -120,6 +134,7 @@ Topics
   peer help config              The YAML files: tools, agents, flow, projects
   peer help flow                What happens to an issue, step by step
   peer help safety              What the model can and cannot do
+  peer help together            How several sessions and machines work at once
   peer help files               Where everything is
 
 Several projects: Peer finds the one you are in; otherwise name it with -p.

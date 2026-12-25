@@ -5,17 +5,17 @@
 // peer.yaml orders the steps between brackets and says which agent plays them.
 // Each stage is judged by a program, and its result is written down: an interruption resumes where it was.
 
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { accept, testSimulator, touchesScreen } from './acceptance.mjs';
-import { checkShape, judge, regenerate, separate, startFresh, testChecks, zonesTouched } from './checks.mjs';
+import { bringsDependencies, checkShape, judge, regenerate, separate, startFresh, testChecks, zonesTouched } from './checks.mjs';
 import { hostFailure, stop } from './config.mjs';
 import {
   agentNamed, APP, baseRef, callAgent, check, cloneGit, engineReady, ensureWorkTree, fetchBase, freshNotes, gh, git, gitList, NOTES, onBase, P, policy,
-  prepareSandbox, project, readFromAgent, readTask, say, taskFolder, tryGit, writeTask,
+  prepareSandbox, project, readFromAgent, reapOrphans, readTask, say, taskFolder, tryGit, writeTask,
 } from './host.mjs';
-import { assertsFailure, branchName, interrupted, kindOf, matches, missingReview, nextStep, notReady, readReview, sensitiveReasons, sequence, signatures } from './rules.mjs';
+import { assertsFailure, branchName, interrupted, kindOf, matches, missingReview, nextStep, notReady, protectedPaths, readReview, sensitiveReasons, sequence, signatures } from './rules.mjs';
 
 // A step's own prompt comes from this machine (absolute path) or from the project's base branch.
 const promptOf = (step) => {
@@ -99,11 +99,24 @@ export const ask = async (task, step, more = '', holes = {}) => {
   }
 };
 
+// Who is on an issue is read from what was pushed, never from an announcement: a branch that carries its number and
+// moved in the last two days, or an open pull request that closes it.
+const heldBy = (number, own) => {
+  const refs = tryGit('ls-remote', '--heads', 'origin');
+  if (refs.code !== 0) hostFailure(`the remote branches cannot be read: ${refs.output.trim().slice(-300)}`);
+  const named = refs.text.split('\n').map((l) => l.split('\trefs/heads/')).filter(([, b]) => b && b !== own && new RegExp(`(^|[/-])${number}([/-]|$)`).test(b)).slice(0, 10);
+  const live = named.find(([sha]) => Date.now() - Date.parse(gh('api', `repos/${P.repo}/commits/${sha}`, '--jq', '.commit.committer.date')) < 48 * 3_600_000);
+  if (live) return `branch ${live[1]}`;
+  const closes = new RegExp(`\\b(close[sd]?|fix(e[sd])?|resolve[sd]?):? #${number}\\b`, 'i');
+  const pr = JSON.parse(gh('pr', 'list', '-R', P.repo, '--state', 'open', '--search', `${number} in:body`, '--json', 'number,body')).find((p) => closes.test(p.body));
+  return pr ? `pull request #${pr.number}` : null;
+};
 const claim = async (task) => {
   const { number } = task.issue;
   fetchBase();
   const { claim: hooks = {} } = project();
   const values = { issue: number, branch: task.branch };
+  if (tryGit('rev-parse', '--verify', '-q', `refs/heads/${task.branch}`).code !== 0) { const holder = heldBy(number, task.branch); if (holder) stop(`someone else already holds this task: ${holder}`); }
   if (hooks.check) {
     const r = onBase(hooks.check, values);
     if (r.code === 1) stop(`someone else already holds this task:\n${r.output.trim()}`);
@@ -115,12 +128,63 @@ const claim = async (task) => {
   else {
     git('switch', '-q', '--no-track', '-c', task.branch, baseRef());
     git('commit', '-q', '--allow-empty', '-m', `chore(peer): claim #${number}`);
-    git('push', '-q', 'origin', `HEAD:refs/heads/${task.branch}`);
+    // The push is the claim: git creates the branch only if nobody has, so two machines cannot both win.
+    const claimed = tryGit('push', '-q', `--force-with-lease=refs/heads/${task.branch}:`, 'origin', `HEAD:refs/heads/${task.branch}`);
+    if (claimed.code !== 0) {
+      if (tryGit('ls-remote', '--exit-code', '--heads', 'origin', task.branch).code !== 0) hostFailure(`the branch cannot be pushed: ${claimed.output.trim().slice(-400)}`);
+      git('switch', '-q', '--detach', baseRef()); git('branch', '-q', '-D', task.branch);
+      stop('someone else has just taken this task');
+    }
     if (hooks.started) onBase(hooks.started, values);
   }
   freshNotes();
   const failed = await startFresh(join(taskFolder(number), 'prepare.log'));
   if (failed) hostFailure(`the preparation failed: ${failed.slice(-800)}`);
+};
+
+// Joins the base to the task. Two changes to the same lines are first given to the agent, which keeps both; the checks
+// and the reviews then judge the result like any other code. A human is only asked when that fails.
+const joinBase = async (task, base) => {
+  if (tryGit('merge-base', '--is-ancestor', base, 'HEAD').code === 0) return { joined: false };
+  say(`${policy().base} moved: joining it to the task`);
+  const m = tryGit('merge', '-q', '--no-edit', base);
+  if (m.code === 0) return { joined: true };
+  const files = gitList('diff', '--name-only', '-z', '--diff-filter=U');
+  const abandon = (why) => { tryGit('merge', '--abort'); stop(why); };
+  if (files.length === 0) abandon(`the base cannot be merged: ${m.output.trim().slice(-600)}`);
+  const closed = protectedPaths(files, project().protected);
+  if (closed.length > 0) abandon(`the base and the task contradict each other in files that only a human changes: ${closed.join(', ')}`);
+  const code = policy().flow.find((s) => kindOf(s) === 'code');
+  const marked = () => files.filter((f) => { const t = lstatSync(join(P.work, f), { throwIfNoEntry: false })?.isFile() ? readFileSync(join(P.work, f), 'utf8') : ''; return /^(<{7}|>{7}|={7})( |$)/m.test(t); });
+  const list = () => `Files: ${files.map((f) => `\`${f}\``).join(', ')}`;
+  try {
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      await ask(task, { step: 'conflict', kind: 'conflict', agent: code.agent }, attempt === 1 ? list() : `${list()}\nMarkers are still there in: ${marked().join(', ')}`, { __BASE__: base });
+      blocked();
+      if (marked().length === 0) break;
+    }
+    if (marked().length > 0) stop(`the base and the task contradict each other, a human decides: ${files.join(', ')}`);
+    // Only the listed files are the agent's to write.
+    gitList('diff', '--name-only', '-z').filter((p) => !files.includes(p)).forEach((p) => git('checkout', '-q', '--', p));
+    gitList('ls-files', '-z', '--others', '--exclude-standard').filter((p) => !files.includes(p) && !p.startsWith(`${NOTES}/`)).forEach((p) => rmSync(join(P.work, p), { force: true, recursive: true }));
+    git('add', '-A', '--', ...files);
+    git('commit', '-q', '--no-edit');
+  } catch (e) { tryGit('merge', '--abort'); throw e; }
+  say(`both changes kept in ${files.join(', ')}`);
+  return { joined: true, resolved: files };
+};
+// Before writing more, the task takes what others have delivered: small differences now, no large conflict later.
+const follow = async (task) => {
+  if (task.approved === git('rev-parse', 'HEAD') || changes().length > 0) return {};
+  fetchBase();
+  const base = git('rev-parse', baseRef()); const before = task.base;
+  const { joined, resolved } = await joinBase(task, base);
+  if (!joined) return { base };
+  if (bringsDependencies(gitList('diff', '--name-only', '-z', before, base))) {
+    const failed = await startFresh(join(taskFolder(task.issue.number), 'prepare.log'));
+    if (failed) say('the preparation fails with the new base: the checks will say why');
+  }
+  return { base, ...(resolved ? { accepted: {} } : {}) };
 };
 
 const next = (task, paths) => nextStep(policy().flow, task.stage, paths);
@@ -218,9 +282,10 @@ const kinds = {
     const tries = step.tries ?? 3;
     const round = (task.rounds?.[step.step] ?? 0) + 1;
     const rounds = { ...task.rounds, [step.step]: round };
-    handOver(task.issue.number);
     const failed = await startFresh(join(taskFolder(task.issue.number), 'prepare.log'));
     if (failed) hostFailure(`the preparation failed: ${failed.slice(-800)}`);
+    reapOrphans();
+    handOver(task.issue.number);
     const verdict = readReview(await ask(task, step));
     restore(changes());
     if (verdict.accepted) return { stage: next(task, since(task.base)), findings: { ...task.findings, [step.step]: verdict.findings }, accepted: { ...task.accepted, [step.step]: true }, rounds };
@@ -238,15 +303,9 @@ const kinds = {
     const read = task.approved === git('rev-parse', 'HEAD');
     if (!read) fetchBase();
     const base = read ? git('merge-base', 'HEAD', baseRef()) : git('rev-parse', baseRef());
-    if (tryGit('merge-base', '--is-ancestor', base, 'HEAD').code !== 0) {
-      say(`merging ${policy().base} into the branch`);
-      const m = tryGit('merge', '-q', '--no-edit', base);
-      if (m.code !== 0) {
-        const conflicts = git('diff', '--name-only', '--diff-filter=U');
-        tryGit('merge', '--abort');
-        stop(`the base and the task contradict each other, a human decides: ${conflicts || m.output.trim()}`);
-      }
-    }
+    const { resolved } = await joinBase(task, base);
+    // The reviews read another text: they read this one too, once the checks have judged it.
+    if (resolved) return { stage: codeStep(), base, accepted: {}, feedback: '' };
     // Played again even if the base has not moved: the agent could write the dependencies that judged it. A native
     // suite ran in a tree out of its reach: its verdict holds for this commit.
     const failed = await startFresh(log('prepare.log'));
@@ -288,10 +347,17 @@ const kinds = {
     // An existing test that changed may have been weakened: a human looks at it.
     const touched = separate(paths).tests.filter((p) => tryGit('cat-file', '-e', `${task.base}:${p}`).code === 0);
     const alone = merge === 'auto' && sensitive.length === 0 && touched.length === 0 && ['yes', 'none'].includes(seen) && task.red === 'proven' && Object.keys(task.accepted ?? {}).length > 0;
+    // Others keep delivering while this task is judged. What they changed elsewhere does not question its proofs:
+    // only a change in the same zones, in what they feed, or in the dependencies has the checks played again.
+    const moved = () => {
+      const theirs = gitList('diff', '--name-only', '-z', task.base, baseRef());
+      const mine = zonesTouched(paths);
+      return theirs.length > 0 && (bringsDependencies(theirs) || zonesTouched(theirs).some((z) => mine.includes(z)) || theirs.some((p) => paths.includes(p)) || tryGit('merge-tree', '--write-tree', 'HEAD', baseRef()).code !== 0);
+    };
     if (alone) {
       fetchBase();
       const moves = (task.moves ?? 0) + 1;
-      if (git('rev-parse', baseRef()) !== task.base && moves <= 3) { say(`${branch} moved during the acceptance test: merging again`); return { stage: 'merge', moves }; }
+      if (moved() && moves <= 3) { say(`${branch} moved in the same zones: joining it and judging again`); return { stage: 'merge', moves }; }
     }
     git('push', '-q', 'origin', `HEAD:refs/heads/${task.branch}`);
     const planFile = join(taskFolder(number), 'plan.md');
@@ -317,7 +383,7 @@ const kinds = {
     writeTask(number, { ...readTask(number), url });
     if (existing) gh('pr', 'edit', url, '--body-file', file);
     say(`draft pull request: ${url}`);
-    if (alone && existing?.state !== 'MERGED' && git('rev-parse', baseRef()) === task.base) {
+    if (alone && existing?.state !== 'MERGED' && !moved()) {
       gh('pr', 'ready', url);
       gh('pr', 'merge', url, '--merge', '--match-head-commit', head);
       say(`merged into ${branch}`);
@@ -359,6 +425,8 @@ export const runTask = async (number, approved) => {
   if (task.stage !== 'ready') {
     ensureWorkTree();
     prepareSandbox();
+    // Interrupted while joining the base: that is started again.
+    if (tryGit('rev-parse', '-q', '--verify', 'MERGE_HEAD').code === 0) git('merge', '--abort');
     // Detached HEAD: an interruption while judging the base. The task itself is committed.
     const current = tryGit('symbolic-ref', '--short', 'HEAD').text;
     if (current === '') git('checkout', '-q', '-f', branch);
@@ -375,6 +443,7 @@ export const runTask = async (number, approved) => {
     // The flow may have changed since this task started: a step that no longer exists sends it back to its code, judged again.
     if (!sequence(policy().flow).includes(task.stage)) { say(`"${task.stage}" is no longer in the flow: back to the code`); task = { ...task, stage: codeStep() }; }
     say(`#${number} · ${task.stage}`);
+    if (['test', 'code'].includes(kindNow(task))) task = writeTask(number, { ...task, ...(await follow({ ...task, issue, branch, approved })) });
     task = writeTask(number, { ...task, branch, approved, ...(await kinds[kindNow(task)]({ ...task, issue, branch, approved }, stepNow(task))) });
   }
 };

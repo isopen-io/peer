@@ -15,6 +15,8 @@ const prepare = async (trace) => {
   const { prepare: p } = project();
   return p ? check(p.run, { trace }) : { code: 0, output: '' };
 };
+// What another task brought may change the dependencies: they are installed again.
+export const bringsDependencies = (paths) => needsPrepare(paths) || paths.some((p) => /(^|\/)(package\.json|[^/]*\.lockb?|[^/]*-lock\.(json|yaml)|requirements[^/]*\.txt|pyproject\.toml|go\.sum)$/.test(p));
 const needsPrepare = (paths) => { const { prepare: p } = project(); return Boolean(p?.when && paths.some((x) => matches(x, p.when))); };
 
 // Dependencies, build products and caches are ignored by git, so outside the diff, and the agent can write them:
@@ -82,6 +84,7 @@ export const regenerate = async (base, changed) => {
 const asCommitted = (commit) => {
   reapOrphans();
   git('reset', '-q', '--hard');
+  git('clean', '-ffdq', '-e', `/${NOTES}`);
   if (git('rev-parse', 'HEAD') !== git('rev-parse', commit) || git('status', '--porcelain', '--untracked-files=no') !== '') hostFailure('the tree does not match the commit to judge');
 };
 // "Clean" is the final judgement: the task's own tests have just run, and could have broken what judges the base.
@@ -95,7 +98,7 @@ const playOnBase = async (base, c, trace, clean) => {
     git('checkout', '-q', '-f', '--detach', base);
     await ready();
     if (clean) asCommitted(base);
-    return await check(c.shell, { trace, cwd: c.cwd });
+    return await check(c.shell, { trace, cwd: c.cwd, locked: clean });
   } finally {
     git('checkout', '-q', '-f', branch);
     await ready();
@@ -154,7 +157,7 @@ export const judge = async (base, paths, trace, approved, { skipHost = false, cl
   for (const c of list) {
     const start = Date.now();
     if (c.host) placeNative(git('rev-parse', 'HEAD')); else if (clean) asCommitted('HEAD');
-    const task = await check(c.shell, { host: c.host, trace, cwd: c.cwd });
+    const task = await check(c.shell, { host: c.host, trace, cwd: c.cwd, locked: clean });
     if (task.code === 75) hostFailure('the build lock stayed taken for 90 minutes');
     const seconds = Math.round((Date.now() - start) / 1000);
     if (c.accept.includes(task.code)) {

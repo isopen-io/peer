@@ -73,6 +73,16 @@ The model is not trusted; it is checked.
 - A review starts from a clean tree, and nothing of the previous session reaches it but the plan.
 - An interface nobody has seen on screen is reported as not verified, and its issue stays open.
 
+## Many at once
+
+People, Claude Code sessions and several Peers can push to the same repository. Nobody waits.
+
+- Pushing the branch is the claim. Git creates it once, so two machines never take the same issue.
+- Before writing tests or code, a task takes what the others have delivered since.
+- In a conflict, the agent joins both changes. The checks and the reviews then judge the result.
+- What others changed in unrelated zones does not have the checks played again.
+- `peer sync` does the same for you, in any clone: it takes, joins and pushes, and starts again if someone was faster.
+
 ## Safety
 
 The model writes and runs code in a [nono](https://nono.sh) sandbox. It cannot read your GitHub token, SSH keys, keychain or other folders. It can reach the network, because it must install dependencies and call your test server.
@@ -93,5 +103,7 @@ The sandbox limits mistakes and ordinary prompt injection. It is not a guarantee
 ```bash
 npm ci && npm test
 ```
+
+[CLAUDE.md](CLAUDE.md) says how sessions work on `main` together.
 
 `src/rules.mjs` holds the decisions, without input or output. `src/pipeline.mjs` holds the steps, `src/loop.mjs` the loop, and `src/host.mjs` the sandbox.

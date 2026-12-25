@@ -1,0 +1,29 @@
+# Peer
+
+Peer turns GitHub issues into proven pull requests with a local model. Read `README.md`, then `peer help together` and `docs/`. Everything here is written in English: code, output, comments, documentation, commits.
+
+## Working together on `main`
+
+Several sessions, on this Mac and in the cloud, push straight to `main`. **Nobody waits for anybody.** There is no lock, no turn and no announcement: git is the only thing every session sees, so git settles it.
+
+1. **`node src/cli.mjs sync`** (or `peer sync`) before you start, after each commit, and before you stop. It takes the others' commits, joins them to yours and pushes. If someone pushed first, it starts again by itself. It never touches uncommitted work, and a conflict changes nothing.
+2. **Commit small and often**: one idea, tests green (`npm test`, about ten seconds), then sync. A commit kept for an hour is where conflicts come from.
+3. **Test what you push.** When sync brought commits in the files you use, run `npm test` again; if it is red, fix it in the next commit rather than waiting.
+4. **In a conflict, keep both changes.** Read the other commit's message first. If they contradict each other, what is already on `main` wins and yours adapts.
+5. **Whoever has written nothing yields.** Before opening a large piece of work, look at `git log -15 --stat origin/main`: if someone is in those files, take another piece. Do not wait for them, and do not write the same thing twice.
+6. **For work of more than an hour**, push a branch within fifteen minutes, even empty. It says who is on it. Sync it with `git merge origin/main` at each step, and join `main` as soon as it is green.
+7. **`main` red? The one who sees it fixes it**, in a small commit, without asking who did it. Nobody stops working for it.
+
+Never: `push --force` on a shared branch, `git stash` or `git reset --hard` in a folder another session uses, a rebase of pushed commits, or a file rewritten whole from an old copy.
+
+A folder shared by several sessions holds commits that are not yours: there, only `peer sync --pull`.
+
+Products developed with Peer get the same thing without doing anything: see `peer help together`.
+
+## Code
+
+- `src/rules.mjs` decides, without input or output: test it there. `src/pipeline.mjs` holds the steps, `src/checks.mjs` the checks, `src/host.mjs` the sandbox, `src/loop.mjs` the loop, `src/sync.mjs` the synchronisation.
+- Nothing about one product belongs here: it goes in that product's `.peer/project.yaml`.
+- What the model writes is hostile until proven otherwise. Peer never runs it outside the sandbox without the native approval, never follows a link it left, and never reads a setting from its branch.
+- A new setting has a default, a check in `src/config.mjs`, a line in `docs/` and one in `peer help`.
+- No signature or `Co-Authored-By` in commits. This repository is public: no secret, no private data.

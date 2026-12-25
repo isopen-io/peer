@@ -15,6 +15,7 @@ import { candidates, loop, pause, resume, retry, status, turn } from './loop.mjs
 import { closeTask, draftIssue, openIssue, readIssue, runTask } from './pipeline.mjs';
 import { notReady } from './rules.mjs';
 import { engine, removeServices, SERVICES, startService, stopService } from './services.mjs';
+import { sync } from './sync.mjs';
 import { doctor, init, setup, testAgents } from './setup.mjs';
 
 const argv = process.argv.slice(2);
@@ -84,6 +85,7 @@ const main = async () => {
       return stop(help('config').split('\n')[0]);
     },
     'test-agent': inProject(() => alone(() => testAgents(args[0]))), smoke: inProject(() => alone(() => smoke(args[0], args[1]))),
+    sync: () => sync({ push: !args.includes('--pull') }),
     chat: async () => {
       const m = machine();
       if (!(await engineReady())) stop('the model does not answer: "peer start"');

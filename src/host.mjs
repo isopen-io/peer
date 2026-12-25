@@ -118,7 +118,8 @@ export const hostValues = () => ({ home: homedir(), derived: P.derived, udid: pr
 const hostEnvironment = () => ({ ...environment(), ...Object.fromEntries(Object.entries(project().host_env).map(([k, v]) => [k, fill(v, hostValues(), { quoted: false })]).filter(([, v]) => v !== '')) });
 // Set INSIDE the sandbox only: nono keeps its own state under XDG_STATE_HOME and refuses to start if the agent could write there.
 const sandboxEnvironment = (box) => ({
-  TMPDIR: join(box, 'tmp'), XDG_CONFIG_HOME: join(box, 'config'), XDG_DATA_HOME: join(box, 'data'),
+  PATH: `${join(APP, 'tools/bin')}:${PATH}`,
+  MAC_CHROMIUM_TMPDIR: join(box, 'tmp'), TMPDIR: join(box, 'tmp'), XDG_CONFIG_HOME: join(box, 'config'), XDG_DATA_HOME: join(box, 'data'),
   XDG_CACHE_HOME: join(box, 'cache'), XDG_STATE_HOME: join(box, 'state'), BUN_INSTALL_CACHE_DIR: join(box, 'cache/bun'), npm_config_cache: join(box, 'cache/npm'),
   GIT_CONFIG_GLOBAL: '/dev/null', GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0',
   OPENCODE_DISABLE_CLAUDE_CODE: '1', OPENCODE_DISABLE_CLAUDE_CODE_PROMPT: '1', OPENCODE_DISABLE_FREE_MODELS: '1',
@@ -140,17 +141,22 @@ export const genuine = () => {
 };
 // Package managers list each parent folder. `literal` opens the listing of that folder, never what it holds.
 const parents = (d) => (dirname(d) === d ? [] : [dirname(d), ...parents(dirname(d))]);
-const profileFor = (box) => {
-  const file = join(P.state, `sandbox-${basename(box)}.json`);
+const MARK = 'mark';
+export const markBoxes = () => [AGENT_BOX, CODE_BOX].map((d) => { mkdirSync(d, { recursive: true }); const f = join(d, MARK); if (!lstatSync(f, { throwIfNoEntry: false })?.isFile()) writeFileSync(f, '', { flag: 'wx' }); return f; });
+export const profileFor = (box, { locked = false } = {}) => {
+  const file = join(P.state, `sandbox-${basename(box)}${locked ? '-locked' : ''}.json`);
   writeFileSync(file, JSON.stringify({
     ...JSON.parse(readFileSync(join(APP, 'templates/sandbox.json'), 'utf8')),
     unsafe_macos_seatbelt_rules: [
       ...parents(P.work).map((d) => `(allow file-read-data (literal "${d}"))`),
       // The folders themselves stay where they are: only what they hold can change.
       ...[join(P.work, '.git'), P.work, box].map((d) => `(deny file-write* (literal "${d}"))`),
+      // Peer recognises who lives here by this file: it may be written, never removed.
+      `(deny file-write-unlink (literal "${join(box, MARK)}"))`,
+      // Libraries may not change under a final judgement.
+      ...(locked ? [`(deny file-write* (regex #"^${P.work.replaceAll('.', '\\.')}/(.*/)?node_modules/[^.]"))`, `(deny file-write* (regex #"^${P.work.replaceAll('.', '\\.')}/(.*/)?node_modules/\\.(bin|bun|pnpm)/"))`] : []),
       // `/tmp` holds other sessions' scripts and locks; the user's cache folder says which program `xcrun` starts.
       '(deny file-write* (subpath "/private/tmp"))', '(deny file-write* (subpath "/private/var/folders"))',
-      '(allow file-write* (regex #"^/private/var/folders/[^/]+/[^/]+/T/tmp\\.[A-Za-z0-9]+"))',
       `(allow file-write* (subpath "/private/tmp/opencode-pty-${process.getuid()}"))`,
       '(deny file-read-data (regex #"^/private/tmp/(claude-|cc-socks)"))',
       // Unix sockets are other programs' front doors.
@@ -187,11 +193,12 @@ export const prepareSandbox = (agent = agentNamed()) => {
 // Servers the project calls read-only are refused to agents and tests. The proxy that does it is not one every
 // program can speak to: a development server, in an acceptance test, goes without it (`direct`).
 const refused = () => { const { servers = {} } = project().acceptance ?? {}; return Object.values(servers).filter((x) => x.read_only).map((x) => new URL(x.url).hostname); };
-const sandboxed = (cmd, { box = CODE_BOX, env = {}, read = [], direct = false } = {}) => {
+const sandboxed = (cmd, { box = CODE_BOX, env = {}, read = [], direct = false, locked = false } = {}) => {
   genuine();
+  markBoxes();
   if (box === CODE_BOX) FOLDERS.forEach((d) => mkdirSync(join(box, d), { recursive: true }));
   return [
-    'run', '-s', '--profile', profileFor(box), ...(direct ? [] : refused().flatMap((h) => ['--deny-domain', h])),
+    'run', '-s', '--profile', profileFor(box, { locked }), ...(direct ? [] : refused().flatMap((h) => ['--deny-domain', h])),
     '--workdir', P.work, '--allow', P.work, '--allow', box, ...[P.common, join(APP, 'tools'), ...read].flatMap((d) => ['--read', d]), '--',
     '/usr/bin/env', ...Object.entries({ ...sandboxEnvironment(box), ...env }).map(([k, v]) => `${k}=${v}`), ...cmd,
   ];
@@ -201,10 +208,10 @@ const sandboxed = (cmd, { box = CODE_BOX, env = {}, read = [], direct = false } 
 // lives in this sandbox. What Peer is running right now is spared: the browser of an acceptance test is one of them.
 // It is looked for several times: a process that keeps starting others could slip between two readings.
 export const reapOrphans = () => {
-  [AGENT_BOX, CODE_BOX].forEach((d) => mkdirSync(d, { recursive: true }));
+  const marks = markBoxes();
   let quiet = 0;
   for (let turn = 0; turn < 30 && quiet < 3; turn += 1) {
-    const found = must('/usr/bin/python3', ['-I', join(APP, 'src/sandboxed.py'), MACHINE_FILE, AGENT_BOX, CODE_BOX]).split('\n').filter(Boolean).map(Number);
+    const found = must('/usr/bin/python3', ['-I', join(APP, 'src/sandboxed.py'), MACHINE_FILE, ...marks]).split('\n').filter(Boolean).map(Number);
     const table = found.length === 0 ? [] : run('ps', ['-axo', 'pid=,ppid=']).text.split('\n').map((l) => l.trim().split(/\s+/).map(Number));
     const spared = new Set(children);
     for (let before = -1; before !== spared.size;) { before = spared.size; table.forEach(([p, parent]) => { if (spared.has(parent)) spared.add(p); }); }
@@ -253,7 +260,11 @@ const follow = (cmd, args, { cwd, env, minutes, silence, trace }) => new Promise
   }, 5000);
   const hear = (b) => { heard = Date.now(); if (output.length > LONG) return; output += b; if (trace) appendFileSync(trace, b); };
   p.stdout.on('data', hear); p.stderr.on('data', hear);
-  const finish = (code) => { children.delete(p.pid); clearInterval(watch); done({ code: code ?? 137, output, cut }); };
+  const finish = (code) => {
+    // Whatever is missing from the output, nothing may be concluded from the rest.
+    if (output.length > LONG && !cut) { cut = true; output += '\nTIMED OUT (more output than anyone can read)'; }
+    children.delete(p.pid); clearInterval(watch); done({ code: code ?? 137, output, cut });
+  };
   p.on('error', (e) => { output += `\n${e.message}`; finish(1); });
   p.on('close', finish);
   // A detached grandchild can hold the output open forever: the death of the program is enough.
@@ -270,10 +281,10 @@ export const callAgent = (agent, prompt, { title, minutes, trace }) => {
 };
 
 // A heavy check waits its turn behind the other builds of this machine, never next to them.
-export const check = (shell, { host = false, trace, cwd = '' } = {}) => {
+export const check = (shell, { host = false, trace, cwd = '', locked = false } = {}) => {
   const { limits } = machine();
   const cmd = ['/bin/sh', '-c', cwd ? `cd ${quote(cwd)} && ${shell}` : shell];
-  return follow('/usr/bin/lockf', ['-k', '-t', '5400', limits.build_lock, ...(host ? cmd : ['nono', ...sandboxed(cmd)])],
+  return follow('/usr/bin/lockf', ['-k', '-t', '5400', limits.build_lock, ...(host ? cmd : ['nono', ...sandboxed(cmd, { locked })])],
     { cwd: host ? P.native : P.work, env: host ? hostEnvironment() : environment(), minutes: limits.check_minutes, trace });
 };
 // A command of the project file that needs GitHub or the real repository: it runs from the clone, on the base branch.

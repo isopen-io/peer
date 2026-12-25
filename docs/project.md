@@ -83,6 +83,8 @@ host_env: { ANDROID_HOME: "{home}/android-sdk", DEVICE: "{udid}" }
 ci: { workflow: ci.yml }             # its success on the base branch closes the issue
 ```
 
+Peer already claims an issue by pushing its branch, and skips one that has a live branch or an open pull request. `claim.check` adds your own rule.
+
 The two `claim` commands run outside the sandbox, from the base branch, with your GitHub access.
 
 ## Acceptance test

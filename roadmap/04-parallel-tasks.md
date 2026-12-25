@@ -1,0 +1,46 @@
+# 04 — Parallel tasks: work beside the main task, writers never colliding
+
+## Goal
+
+Several tasks at the same minute — without two writers ever touching the
+same file, and without the main task ever starving.
+
+## Today (measured)
+
+- `loop` is strictly serial: one `turn` per project, one task at a time,
+  `limits.open_prs: 8` caps open PRs.
+- `src/host.mjs` `alone` PID lock serialises builds; acceptance drivers
+  bind fixed ports (8130/8140/8150) — one driver per kind at a time.
+- `checks.mjs` `judge` runs hidden checks on the merged tree; nothing
+  shares a work tree between tasks.
+
+## Design
+
+1. **One writer per file set.** Parallelism is by *disjoint paths*:
+   before claiming, a task declares its expected zones (`zonesOf` from
+   `checks.mjs`); a second task may start only if its zones are disjoint
+   from every running task's. Overlapping → it waits, named in status.
+2. **Read-only investigators.** Bench replays, reviews and `peer design`
+   may run beside the main task without claiming: they never write.
+3. **Ports per task.** Acceptance drivers take a port from a pool
+   (`PORTS` base + task slot), not a fixed port; `alone` becomes a
+   per-zone lock, not a global one.
+4. **Main task priority.** The oldest claimed task keeps the fast model;
+   parallel tasks use the default model. Thermal pressure (see
+   `02-hindrance.md`) sheds parallel tasks first.
+
+## Tiers
+
+- S/M: parallelism = 1 (today's behaviour, unchanged).
+- L: up to 3 writers + unlimited read-only investigators.
+
+## Proof
+
+- `test/parallel.test.mjs`: two tasks with disjoint zones run together;
+  overlapping zones serialise; a port pool never double-binds.
+- `peer status` shows each running task and its zones.
+
+## Done when
+
+On 128 GB, two disjoint tasks finish in the time one used to take, and
+`git log` shows no interleaved writes on the same file.

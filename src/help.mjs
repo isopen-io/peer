@@ -19,11 +19,26 @@ export const COMMANDS = {
     retry: ['<issue>', 'Forget why a task stopped: the loop will take it again at the same stage'],
     close: ['<issue>', 'Close an issue whose pull request is merged and green'],
     draft: ['"<request>"', 'The model writes an issue from your words, for you to read'],
-    open: ['<file> ["<milestone>"]', 'Open on GitHub the issue you have read'],
+    design: ['"<idea>"', 'The model turns an idea into a product description and ordered issues, for you to read'],
+    open: ['<file or folder> ["<milestone>"]', 'Open on GitHub the issue, or the set of issues, you have read'],
+  },
+  'Without an issue': {
+    talk: ['["<request>" | <request id> ["<message>"]] [--part <part>]', 'Ask for something in your own words. Peer reads the repository, asks what it must know, then says what it will do. Alone, it lists your requests'],
+    go: ['<request id>', 'Accept what Peer proposes: it is then done like an issue, before the others'],
+    drop: ['<request id>', 'Give up a request whose work has not started'],
+    api: ['', 'The same conversation for your own programs, over HTTP on this machine: how to turn it on and use it'],
   },
   Models: {
     models: ['[try <name>]', 'The models you may choose, and where each is used. try loads a text model and downloads it the first time'],
     make: ['<kind> "<description>" [--part <part>] [--model <name>] [--out <file>] [--seed <n>] [--lyrics <file>]', 'Make an image, video, music, sound, voice, 3d or diagram on this Mac, with the model chosen for it'],
+  },
+  Studio: {
+    new: ['music|film "<idea>" [folder]', 'The text model writes a plan, production.yaml, for you to read and correct. Nothing is made yet'],
+    approve: ['<folder> [--take <n>]', 'Approve the plan as it is now, then the finished file. Any later change to the plan voids it. --take chooses another take of a track'],
+    produce: ['<folder>', 'Make everything the approved plan asks for, check it and assemble it. Run it again after an interruption: what is made stays'],
+  },
+  Measure: {
+    bench: ['[report | list | add <issue> [commit] | remove <issue> | run [--passes <n>]]', 'Do closed issues again without their answer, and have the tests people wrote judge the result'],
   },
   Setup: {
     init: ['<owner/name> [branch]', 'Add a project: clone it, write a starter description, create its label'],
@@ -64,6 +79,25 @@ const TOPICS = {
 
   peer make runs a program you installed, with your rights. No agent can start it.
   Each file comes with a .json beside it: model, licence, words and seed.`,
+  studio: `A film of 60 seconds at most, or a piece of music, from one idea. You approve twice; Peer does the rest.
+
+    peer new film "a lighthouse keeper finds a letter" keeper
+    (read keeper/production.yaml, change what you like)
+    peer approve keeper        the plan
+    peer produce keeper        pictures, voices, sounds, music, video, edit
+    peer approve keeper        the finished film, once you have watched it
+
+  Checks      each asset is decoded to its end and measured: length, black or still pictures, silence, clipping.
+              A refused one is made again with another seed, then Peer stops and says why (limits.tries).
+  Words       compared with a transcript if you choose a transcriber: peer config set use.transcript whisper
+              Without one, the report says "words not verified".
+  Stems       peer config set use.stems demucs
+  Report      report.md says what passed, what was measured, and what nobody verified.
+  Not judged  whether it is good, whether a character keeps the same face, whether lips follow the voices.
+  Mark        the files say in their metadata that they are AI-generated. That is easy to remove, and is not a watermark.
+
+  The programs run with your rights. The text model writes the plan; its words never become a command.
+  docs/studio.md lists every key of production.yaml.`,
   together: `Several people, sessions and machines work at once. Nobody waits, nobody holds a lock.
 
   Peer
@@ -87,6 +121,7 @@ const TOPICS = {
     pick       auto: any ready issue Peer can check by itself · label: only the ones you labelled
     merge      draft: you merge · auto: Peer merges what is proven and not sensitive
     native     ask: you approve each native build · auto: they run without asking, outside the sandbox
+    api        port: the conversation for your own programs, on this machine only (0, the default: closed)
     limits     open pull requests, free disk, battery, time given to the model
     projects   the repositories; each may override agents, use, flow, pick, merge and native, and have parts
 
@@ -101,6 +136,19 @@ const TOPICS = {
     peer config edit
 
   A mistake is refused with the exact key. If the file is broken by hand, Peer waits and says why.`,
+  requests: `Ask for work without writing an issue. Peer asks its questions, and nothing starts before you say so.
+
+    peer talk "let people export their cart"
+    (Peer answers with at most three questions, or with what it understood: the result, the context, the criteria)
+    answer in your own words, as many times as you like
+    go             it is then planned, tested, coded and reviewed like an issue, up to a pull request
+
+  Later       leave with Ctrl-C at any time: nothing is lost. peer talk lists your requests, peer talk r1 goes on.
+  Busy        while Peer works on a task, it answers between two steps of that task.
+  Order       an accepted request goes before the issues.
+  Same rules  protected files, sensitive changes, native approval and reviews apply as they do to an issue.
+  Published   the pull request holds the text you accepted. The conversation stays on this machine.
+  Programs    peer api`,
   flow: `An issue becomes a proven pull request in these steps. Your flow orders the middle ones.
 
   ready        the issue is complete, from a team member, claimed; a branch is pushed
@@ -110,6 +158,9 @@ const TOPICS = {
                failure with the base branch. A check marked "slow" waits for the merged tree
                If it says a proven test is wrong, it proposes a correction: Peer accepts one that passes with
                the code, fails without it, and that another session finds no weaker. The pull request says so, and waits for you.
+               The existing tests nearest to the change are played first (affected_tests in project.yaml, 0 turns it off).
+               When every try fails, "restarts" starts again from the proven tests, another way.
+  hidden       another session writes checks from the issue; the one who codes is only told which requirement fails
   review       a fresh session tries to prove the work wrong; several reviews may follow each other
   (follow)     before test and code, the task takes what others delivered; the agent joins a conflict
   merge        always: the base is merged in, dependencies reinstalled, every check played again
@@ -142,6 +193,7 @@ const TOPICS = {
   ${HOME}/peer.yaml                 your settings
   ${HOME}/app                       Peer itself
   ${HOME}/logs                      engine.log, loop.log
+  ${HOME}/api-token                 what a program must show to use the API; delete it to change it
   ${HOME}/projects/<name>/repo      its clone, always on the base branch
   ${HOME}/projects/<name>/work      where the model works
   ${HOME}/projects/<name>/native    where native suites run, out of the model's reach
@@ -157,7 +209,7 @@ export const help = (what) => {
     const left = `  ${name} ${args}`;
     return left.length > 30 ? `${left}\n${' '.repeat(32)}${text}` : `${left.padEnd(32)}${text}`;
   }).join('\n')}`);
-  return `Peer turns GitHub issues into proven pull requests, day and night, with a model that runs on this machine.
+  return `Peer turns GitHub issues, or what you ask it in a chat, into proven pull requests, day and night, with a model that runs on this machine.
 
 Usage: peer <command> [-p <project>]
 
@@ -166,6 +218,8 @@ ${lines.join('\n\n')}
 Topics
   peer help config              The YAML files: tools, agents, flow, projects
   peer help models              Choose a model for each project, part and kind of work
+  peer help studio              Films and music: from an idea to an approved file
+  peer help requests            Ask for work without an issue
   peer help flow                What happens to an issue, step by step
   peer help safety              What the model can and cannot do
   peer help together            How several sessions and machines work at once

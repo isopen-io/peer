@@ -1,0 +1,448 @@
+// A PRODUCTION: from an idea to a finished film or track, in a folder a person can read.
+//
+//   production.yaml   the plan, written by the text model or by hand, approved by a person
+//   approvals.json    what the person approved, and only `peer approve` writes it
+//   state.json        every asset made so far, and the hash of each result Peer wrote
+//   assets/           the assets; report.md, film.mp4 or track.flac: the result
+//
+// An asset is known by a hash of everything that made it. Whatever is asked twice is made once.
+
+import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path';
+import { parse, stringify } from 'yaml';
+import { HOME, stop } from './config.mjs';
+import { APP, say, withoutModel } from './host.mjs';
+import { ask, generate, settings } from './make.mjs';
+import { editFilm, mark, masterTrack, measure, MEASURED, needFfmpeg } from './media.mjs';
+import { formatOf, ignoredSettings, isMedia } from './rules.mjs';
+import {
+  approvalState, filmPrompts, filmSeconds, framesFor, judge, judgeFinal, keyOf, lastTake, levelOf, musicPrompt, nextTake, placeLines, plain, plainLines, planIn, productionProblems,
+  rankTakes, refusals, renderSize, reportOf, seedFor, sha256, srt, timeline, withDefaults, wordCheck, wordErrors,
+} from './studio-rules.mjs';
+
+const PLAN = 'production.yaml';
+const RESULT = { film: 'film.mp4', music: 'track.flac' };
+
+// --- files ------------------------------------------------------------------------------------------
+const inside = (root, name) => {
+  const file = join(root, name);
+  if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) stop(`${file} is a link: Peer neither reads nor writes through one here`);
+  return file;
+};
+// Written aside, under a name nobody else uses, then renamed: a power cut leaves the old file, never half of one.
+const put = (file, content) => {
+  const next = join(dirname(file), `.${basename(file)}.peer-new`);
+  rmSync(next, { force: true });
+  if (typeof content.copy === 'string') copyFileSync(content.copy, next, constants.COPYFILE_EXCL);
+  else writeFileSync(next, content, { flag: 'wx' });
+  renameSync(next, file);
+};
+const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
+const readJson = (file, otherwise) => {
+  if (!existsSync(file)) return otherwise;
+  try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return stop(`${file} cannot be read. Move it away to start again from nothing`); }
+};
+const hashOf = (file) => (lstatSync(file, { throwIfNoEntry: false })?.isFile() ? sha256(readFileSync(file)) : null);
+
+// --- the results ------------------------------------------------------------------------------------
+// They sit beside the person's own files, so Peer keeps the hash of each one it wrote. Any other file of that name is theirs.
+const saveState = ({ root, state }) => put(inside(root, 'state.json'), json(state));
+const deliver = (work, name, content) => {
+  const { root, state } = work; const file = inside(root, name);
+  const next = content.copy ? hashOf(content.copy) : sha256(content); const now = hashOf(file); const known = (state.written[name] ?? []).includes(now);
+  if (now === next && known) return;
+  if (now !== next && !known && lstatSync(file, { throwIfNoEntry: false })) {
+    const end = extname(name); let aside; let i = 1;
+    do { aside = join(root, `${basename(name, end)}.yours${i > 1 ? `-${i}` : ''}${end}`); i += 1; } while (lstatSync(aside, { throwIfNoEntry: false }));
+    renameSync(file, aside);
+    say(`${name} was not written by Peer: it is now ${aside}`);
+  }
+  // Both, until the new one is there: an interruption between the two leaves a file Peer knows.
+  state.written[name] = known ? [now, next] : [next];
+  saveState(work);
+  if (now !== next) put(file, content);
+};
+const withdraw = (work, name) => {
+  const { root, state } = work; const file = inside(root, name);
+  if ((state.written[name] ?? []).includes(hashOf(file))) rmSync(file);
+};
+
+// A picture of the person's own, named in production.yaml: a real file of this folder, reached without any link.
+const ownPicture = (root, name, at) => {
+  const steps = name.split('/');
+  if (isAbsolute(name) || name.includes('\\') || steps.some((s) => ['', '.', '..'].includes(s))) stop(`${at}: "${name}" must be a file of this folder, such as pictures/ana.png`);
+  steps.forEach((_, i) => inside(root, steps.slice(0, i + 1).join('/')));
+  const file = join(root, name);
+  if (!lstatSync(file, { throwIfNoEntry: false })?.isFile()) stop(`${at}: no file ${name}`);
+  const bytes = readFileSync(file);
+  if (!isMedia('image', bytes)) stop(`${at}: ${name} is not a png, jpg or webp picture`);
+  return { bytes, sha256: sha256(bytes) };
+};
+
+const open = (folder) => {
+  if (!folder) stop('which folder? The one that holds production.yaml');
+  if (!existsSync(folder)) stop(`no folder ${folder}`);
+  const root = realpathSync(resolve(folder));
+  const file = inside(root, PLAN);
+  if (!existsSync(file)) stop(`no ${PLAN} in ${root}: "peer new film" or "peer new music" writes one`);
+  const bytes = readFileSync(file);
+  let raw;
+  try { raw = parse(bytes.toString('utf8')); } catch (e) { stop(`${file} is not valid YAML: ${e.message.split('\n')[0]}`); }
+  if (!Object.hasOwn(RESULT, raw?.kind)) stop(`${file}: kind: expected film or music`);
+  const problems = productionProblems(raw.kind, raw);
+  if (problems.length > 0) stop(`${file} has ${problems.length} problem(s):\n${problems.map((p) => `  - ${p}`).join('\n')}`);
+  const plan = withDefaults(raw.kind, raw);
+  const pictures = new Map([...(plan.characters ?? []).map((c, i) => [c.picture, `characters[${i}].picture`]), ...(plan.shots ?? []).map((s, i) => [s.picture, `shots[${i}].picture`])]
+    .filter(([name]) => name !== undefined).map(([name, at]) => [name, ownPicture(root, name, at)]));
+  // The person's own pictures are part of what they approve.
+  const digest = pictures.size === 0 ? sha256(bytes) : sha256([sha256(bytes), ...[...pictures.values()].map((p) => p.sha256)].join('\n'));
+  const state = { takes: {}, heard: {}, edits: {}, written: {}, ...readJson(inside(root, 'state.json'), {}) };
+  // Finished before Peer kept these hashes.
+  if (state.finished) state.written[RESULT[raw.kind]] ??= [state.finished.sha256];
+  return { root, plan, kind: raw.kind, digest, pictures, approvals: readJson(inside(root, 'approvals.json'), {}), state };
+};
+
+// --- peer new ---------------------------------------------------------------------------------------
+const slug = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-+|-+$/g, '') || 'production';
+export const newProduction = async (kind, words, folder) => {
+  if (!Object.hasOwn(RESULT, kind)) stop('usage: peer new music|film "<idea>" [folder]');
+  // Pasted words may hold characters a plan refuses: they go before the model works.
+  const idea = plainLines(words ?? '').trim();
+  if (!idea) stop('describe your idea between quotes');
+  if (idea.length > 4000) stop('the idea: 4000 characters at most');
+  const target = resolve(folder ?? slug(idea));
+  if (existsSync(target) && (!lstatSync(target).isDirectory() || readdirSync(target).length > 0)) stop(`${target} is not an empty folder: name another one`);
+  const all = settings();
+  const voices = kind === 'film' ? all.models[all.use.voice]?.voices ?? {} : {};
+  const messages = [
+    { role: 'system', content: `${readFileSync(join(APP, `prompts/${kind}.md`), 'utf8')}${Object.keys(voices).length > 0 ? `\nThe voices you may choose, by name:\n${Object.entries(voices).map(([n, v]) => `- ${n}: ${v}`).join('\n')}\n` : ''}` },
+    { role: 'user', content: idea },
+  ];
+  for (let turn = 1; turn <= 3; turn += 1) {
+    say(`${all.use.text} writes the plan${turn > 1 ? `, try ${turn} of 3` : ''}`);
+    const answer = await ask(all, all.use.text, messages);
+    let raw; let problems;
+    try { raw = parse(planIn(answer)); problems = productionProblems(kind, raw, { byModel: true, voices: Object.keys(voices) }); } catch (e) { problems = [`not readable as JSON: ${e.message.split('\n')[0]}`]; }
+    if (problems.length === 0) {
+      const { title, ...rest } = withDefaults(kind, raw);
+      mkdirSync(target, { recursive: true });
+      put(inside(target, PLAN), `# Written by a model from your idea. Read it, change what you like, then: peer approve\n# Any later change asks for your approval again. The keys are in docs/studio.md.\n${stringify({ kind, title, idea, ...rest }, { lineWidth: 0 })}`);
+      say(`${join(target, PLAN)}: read it, correct it, then "peer approve ${folder ?? basename(target)}"`);
+      return target;
+    }
+    say(`refused: ${problems.slice(0, 5).join(' · ')}`);
+    messages.push({ role: 'assistant', content: answer }, { role: 'user', content: `Peer refuses this plan:\n${problems.slice(0, 30).map((p) => `- ${p}`).join('\n')}\nAnswer with the whole corrected JSON object and nothing else.` });
+  }
+  return stop('the model gave no valid plan in 3 tries: say your idea in other words, or write production.yaml by hand (docs/studio.md)');
+};
+
+// --- peer approve -----------------------------------------------------------------------------------
+const outline = ({ kind, plan }) => (kind === 'film' ? [
+  `${plan.title}: ${plan.shots.length} shots, ${filmSeconds(plan)} s, ${plan.format.width}×${plan.format.height}, ${plan.language}`,
+  ...plan.characters.map((c) => `  ${c.name}: ${plain(c.look ?? c.picture ?? 'never seen')}`),
+  ...plan.shots.map((s, i) => `  ${i + 1}. ${s.seconds} s  ${plain(s.image)}${(s.dialogue ?? []).map((d) => `\n       ${plain(d.speaker)}: ${plain(d.line)}`).join('')}`),
+  ...(plan.music ? [`  music: ${plain(plan.music.brief)}`] : []),
+] : [
+  `${plan.title}: ${plan.seconds} s, ${plan.lyrics ? `sung in ${plan.language}` : 'instrumental'}, ${plan.seeds.length} takes to choose from`, `  ${plain(plan.brief)}`, ...(plan.lyrics ? plainLines(plan.lyrics).split('\n').map((l) => `  ${l}`) : []),
+]).join('\n');
+
+export const approve = (folder, { take } = {}) => {
+  const work = open(folder); const { root, kind, digest, state } = work; let { approvals } = work;
+  const save = (more) => { approvals = { ...approvals, ...more }; put(inside(root, 'approvals.json'), json(approvals)); };
+  const file = inside(root, RESULT[kind]);
+  const now = approvalState(approvals, { digest, finished: state.finished?.digest === digest ? state.finished.sha256 : null });
+  if (!now.plan) {
+    if (take !== undefined) stop('--take chooses among finished takes: approve the plan and run "peer produce" first');
+    console.log(outline(work));
+    save({ plan: { sha256: digest, at: new Date().toISOString() }, final: undefined, take: undefined });
+    return say(`the plan is approved as it is now: "peer produce ${folder}"`);
+  }
+  if (state.finished?.digest !== digest) stop(`the plan is already approved, and nothing is finished yet: "peer produce ${folder}"`);
+  if (take !== undefined) {
+    const known = (state.finished.takes ?? []).map((t) => String(t));
+    if (kind !== 'music' || !known.includes(take)) stop(kind === 'music' ? `--take: ${known.join(', ')}` : '--take is for music');
+    if (state.finished.take === Number(take)) save({ take: Number(take) });
+    else { save({ take: Number(take), final: undefined }); return say(`take ${take} chosen: "peer produce ${folder}" makes the track from it, then approve it`); }
+  }
+  if (hashOf(file) !== state.finished.sha256) stop(`${file} is not the file Peer finished: run "peer produce ${folder}" again`);
+  if (now.final) return say('the finished file is already approved');
+  const at = new Date().toISOString();
+  // The take is approved with its track: a better ranking of another one changes nothing afterwards.
+  save({ final: { sha256: state.finished.sha256, at }, take: state.finished.take });
+  deliver(work, 'report.md', reportOf(state.finished.report, at));
+  deliver(work, `${RESULT[kind]}.json`, json({ ...readJson(inside(root, `${RESULT[kind]}.json`), {}), approved: at }));
+  return say(`${file} is approved`);
+};
+
+// --- peer produce -----------------------------------------------------------------------------------
+const production = (work) => {
+  const { root, plan, state } = work;
+  const all = settings();
+  const assets = inside(root, 'assets');
+  mkdirSync(assets, { recursive: true });
+  const save = () => saveState(work);
+  const intact = ({ files }) => files.every((f) => basename(f.file) === f.file && hashOf(join(assets, f.file)) === f.sha256);
+
+  const modelFor = (kind) => {
+    const name = plan.use?.[kind] ?? all.use[kind];
+    if (name === undefined) return null;
+    const entry = Object.hasOwn(all.models, name) ? all.models[name] : null;
+    if (entry?.kind !== kind) stop(`use.${kind}: "${name}" is not a ${kind} model (known: ${Object.keys(all.models).filter((n) => all.models[n].kind === kind).join(', ') || 'none'})`);
+    return { name, entry };
+  };
+  const needed = (kind) => modelFor(kind) ?? stop(`no ${kind} model yet: describe one in "models", then peer config set use.${kind} <name>`);
+  const transcriber = modelFor('transcript');
+
+  // Everything that made the asset, and nothing else: a new licence text or folder makes nothing again.
+  const identify = ({ model, prompt = '', lyrics, settings: asked = {}, inputs = {}, seed }) => {
+    const { kind, model: id, run, with_image: withImage, options, config, file } = model.entry;
+    return keyOf({ kind, id, run, withImage, options, config, file, prompt, lyrics, asked, inputs: Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, v.map((f) => f.sha256)])), seed });
+  };
+  const at = (f) => join(assets, f.file);
+
+  const call = async ({ model, prompt = '', lyrics, settings: asked = {}, inputs = {} }, seed) => {
+    mkdirSync(join(HOME, 'made'), { recursive: true });
+    const folder = mkdtempSync(join(HOME, 'made', `${model.entry.kind}-`));
+    if (model.entry.kind === 'music') writeFileSync(join(folder, 'lyrics.txt'), lyrics ?? '[Instrumental]\n');
+    const given = { ...asked, ...Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, v.map((f) => f.path)])) };
+    const files = await generate(model.entry, { prompt, seed, ...given, ...(model.entry.kind === 'music' ? { lyrics: join(folder, 'lyrics.txt') } : {}) }, folder, all.limits.make_minutes, model.name);
+    return { folder, files, ignored: ignoredSettings(model.entry, { seed, ...given }) };
+  };
+
+  // Measured once for each way of measuring; `again` when a measure is in doubt.
+  const gauge = ({ files }, { again = false } = {}) => files.filter((f) => again || f.measures?.by !== MEASURED).forEach((f) => { f.measures = measure(at(f)); save(); });
+
+  const heard = async (want, take) => {
+    const id = `${take.files[0].sha256}:${identify({ model: transcriber, settings: { language: want.language } })}`;
+    if (state.heard[id] === undefined) {
+      say(`listening to ${want.label}`);
+      const { folder, files } = await call({ model: transcriber, settings: { language: want.language }, inputs: { audio: [{ path: at(take.files[0]) }] } }, 0);
+      state.heard[id] = readFileSync(files[0], 'utf8').slice(0, 20_000);
+      rmSync(folder, { recursive: true, force: true });
+      save();
+    }
+    return state.heard[id];
+  };
+
+  const render = async (want, key, n) => {
+    const seed = seedFor(want.seed, n);
+    say(`${want.label} with ${want.model.name}${n > 0 ? `, take ${n + 1}` : ''}`);
+    const { folder, files, ignored } = await call(want, seed);
+    const kept = (want.several ? files : files.slice(0, 1)).map((from, i) => {
+      const part = want.several ? `-${basename(from, extname(from)).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 40) || i}` : '';
+      const file = `${want.model.entry.kind}-${key}-${n + 1}${part}${extname(from)}`;
+      put(join(assets, file), { copy: from });
+      mark(join(assets, file));
+      return { file, sha256: hashOf(join(assets, file)) };
+    });
+    // Provenance beside each asset, as `peer make` does.
+    kept.forEach((f) => put(join(assets, `${f.file}.json`), json({
+      ai_generated: true, kind: want.model.entry.kind, name: want.model.name, model: want.model.entry.model, license: want.model.entry.license, command: want.model.entry.run,
+      prompt: want.prompt, lyrics: want.lyrics, seed, settings: want.settings, not_passed: ignored,
+      from: Object.values(want.inputs ?? {}).flat().map((x) => x.sha256), made: new Date().toISOString(), sha256: f.sha256,
+    })));
+    const take = { n, seed, files: kept, ignored, made: new Date().toISOString() };
+    // Kept before it is measured: an interruption then costs a measure, not an hour of work.
+    state.takes[key] = [...(state.takes[key] ?? []), take];
+    save();
+    gauge(take);
+    rmSync(folder, { recursive: true, force: true });
+    return take;
+  };
+
+  const verdict = async (want, take) => {
+    const checks = take.files.flatMap((f) => judge(want.model.entry.kind, f.measures, want.wanted).map((c) => (want.several ? { ...c, name: `${f.file.replace(/^.*-\d+-/, '')}, ${c.name}` } : c)));
+    if (refusals(checks).length > 0 || want.words === undefined) return { ...take, checks };
+    const words = transcriber ? await heard(want, take) : undefined;
+    return {
+      ...take, checks: [...checks, ...wordCheck({ written: want.words, heard: words, language: want.language, limit: plan.limits.word_errors })],
+      ...(words === undefined ? {} : { wordRate: wordErrors(want.words, words, want.language) }),
+    };
+  };
+
+  // Wants of one kind go together: one program, one model, for the whole group. What fails is made again after the others.
+  const fulfil = async (wants, { spare = false } = {}) => {
+    const { tries } = plan.limits;
+    const jobs = wants.map((want) => { const key = identify(want); state.takes[key] = (state.takes[key] ?? []).filter(intact); state.takes[key].forEach((t) => gauge(t)); return { want, key, tried: new Map() }; });
+    const kept = jobs.filter((j) => state.takes[j.key].length > 0).length;
+    if (kept > 0) say(`${kept} of ${wants.length} ${wants[0].model.entry.kind} already made`);
+    const look = async (j) => { for (const t of state.takes[j.key]) if (!j.tried.has(t.n)) j.tried.set(t.n, await verdict(j.want, t)); j.taken = [...j.tried.values()].find((t) => refusals(t.checks).length === 0); };
+    for (const j of jobs) await look(j);
+    // A spare take that used its tries stays lost while another one is good.
+    const enough = spare && jobs.some((j) => j.taken);
+    jobs.forEach((j) => { const made = state.takes[j.key].length; j.end = enough && made > 0 && made % tries === 0 ? made : lastTake(made, tries); });
+    for (let left = jobs; ;) {
+      left = left.filter((j) => !j.taken && state.takes[j.key].length < j.end);
+      if (left.length === 0) break;
+      // Two identical wants share one asset: the second finds it made.
+      for (const j of left) if (state.takes[j.key].length === j.tried.size) await render(j.want, j.key, nextTake(state.takes[j.key]));
+      for (const j of left) { await look(j); if (!j.taken) say(`${j.want.label} refused: ${refusals([...j.tried.values()].at(-1).checks).join(' · ')}`); }
+    }
+    const lost = jobs.filter((j) => !j.taken);
+    if (lost.length > 0 && !(spare && lost.length < jobs.length)) {
+      stop(`no take passes the checks:\n${lost.map((j) => `  - ${j.want.label}, ${j.tried.size} takes. The last one: ${refusals([...j.tried.values()].at(-1).checks).join(' · ')}\n    ${at([...j.tried.values()].at(-1).files[0])}`).join('\n')}\nChange its words or its seed in ${PLAN}, or run "peer produce" again for ${tries} more takes`);
+    }
+    return jobs.map((j) => (j.taken ? { ...j.taken, label: j.want.label, name: j.want.model.name, model: j.want.model, file: `assets/${j.taken.files[0].file}`, path: at(j.taken.files[0]), sha256: j.taken.files[0].sha256, measures: j.taken.files[0].measures, want: j.want } : null));
+  };
+
+  // The edit is an asset too: known by what it is made of, made once.
+  const assemble = (made, extension, wanted, build) => {
+    const key = keyOf(made);
+    let edit = state.edits[key];
+    const cached = Boolean(edit) && intact(edit);
+    if (!cached) {
+      say('assembling');
+      mkdirSync(join(HOME, 'made'), { recursive: true });
+      const folder = mkdtempSync(join(HOME, 'made', 'edit-'));
+      const out = join(folder, `result.${extension}`);
+      build(folder, out);
+      const file = `edit-${key}.${extension}`;
+      put(join(assets, file), { copy: out });
+      edit = { files: [{ file, sha256: hashOf(join(assets, file)) }], made: new Date().toISOString() };
+      state.edits[key] = edit;
+      save();
+      rmSync(folder, { recursive: true, force: true });
+    }
+    gauge(edit);
+    let checks = judgeFinal(work.kind, edit.files[0].measures, wanted);
+    // A refusal stops everything: it is never believed from memory.
+    if (cached && refusals(checks).length > 0) { gauge(edit, { again: true }); checks = judgeFinal(work.kind, edit.files[0].measures, wanted); }
+    if (refusals(checks).length > 0) stop(`the finished file fails its checks: ${refusals(checks).join(' · ')}\nLook at it: ${at(edit.files[0])}`);
+    return { ...edit.files[0], path: at(edit.files[0]), made: edit.made, checks };
+  };
+
+  const finish = ({ final, items, notes, more = {} }) => {
+    const name = RESULT[work.kind]; const target = inside(root, name);
+    deliver(work, name, { copy: final.path });
+    const listed = items.map((i) => ({ label: i.label, file: i.file, name: i.name, license: i.model.entry.license, model: i.model.entry.model, prompt: i.want.prompt, seed: i.seed, n: i.n, ignored: i.ignored, marked: i.files.every((f) => f.measures.marked), sha256: i.sha256, checks: i.checks }));
+    const report = { title: plan.title, kind: work.kind, file: name, sha: final.sha256, checks: final.checks, items: listed, notes, digest: work.digest };
+    const approved = work.approvals.final?.sha256 === final.sha256 ? work.approvals.final.at : null;
+    deliver(work, `${name}.json`, json({
+      ai_generated: true, title: plan.title, plan: { sha256: work.digest, approved: work.approvals.plan.at }, approved, made: final.made, sha256: final.sha256, checks: final.checks,
+      assets: listed.map(({ checks, n, marked, ...i }) => i),
+    }));
+    deliver(work, 'report.md', reportOf(report, approved));
+    state.finished = { digest: work.digest, sha256: final.sha256, report, ...more };
+    save();
+    final.checks.forEach((c) => say(`${c.state.padEnd(12)} ${c.name}: ${c.detail}`));
+    items.forEach((i) => i.checks.filter((c) => c.state === 'not verified').forEach((c) => say(`not verified ${i.label}: ${c.detail}`)));
+    say(`${target}: ${approved ? 'approved' : `${work.kind === 'film' ? 'watch' : 'listen to'} all of it, then "peer approve"`}. Details: ${join(root, 'report.md')}`);
+    return target;
+  };
+  // The generators get the approved bytes, not whatever is under that name hours later.
+  const own = (name) => {
+    const { bytes, sha256: sha } = work.pictures.get(name); const file = `own-${sha}.${formatOf(bytes)}`;
+    if (hashOf(join(assets, file)) !== sha) put(join(assets, file), bytes);
+    return { path: join(assets, file), sha256: sha };
+  };
+  return { ...work, own, modelFor, needed, fulfil, assemble, finish };
+};
+
+const languageName = (code) => { try { return (new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code).toLowerCase(); } catch { return code; } };
+
+const film = async (p) => {
+  const { plan, needed, fulfil, assemble, finish, own } = p;
+  const notes = [];
+  const { fps } = plan.format; const size = renderSize(plan.format); const cuts = timeline(plan.shots, fps);
+  const language = { language: plan.language, language_name: languageName(plan.language) };
+  // The cheapest first: a line that does not fit is known before an hour of video.
+  const lines = plan.shots.flatMap((s, i) => (s.dialogue ?? []).map((d) => ({ ...d, shot: i })));
+  // A model that is not chosen yet is said now, not after the others have worked.
+  ['video', ...(lines.length > 0 ? ['voice'] : []), ...(plan.shots.some((s) => s.sound) ? ['sound'] : []), ...(plan.music ? ['music'] : [])].forEach(needed);
+  let voices = [];
+  if (lines.length > 0) {
+    const model = needed('voice'); const known = Object.keys(model.entry.voices ?? {});
+    const voiceOf = (name) => {
+      const i = plan.characters.findIndex((c) => c.name === name); const { voice } = plan.characters[i];
+      if (voice !== undefined && known.length > 0 && !known.includes(voice)) stop(`characters[${i}].voice: "${voice}" is not one of ${known.join(', ')}`);
+      return voice === undefined ? known[i % known.length] : plain(voice);
+    };
+    voices = await fulfil(lines.map((d) => ({
+      label: `shot ${d.shot + 1}, voice of ${d.speaker}`, model, prompt: plain(d.line), words: plain(d.line), language: plan.language, seed: plan.shots[d.shot].seed ?? plan.seed,
+      settings: { voice: voiceOf(d.speaker), voice_notes: plan.characters.find((c) => c.name === d.speaker).voice_notes, ...language },
+    })));
+  }
+  const starts = plan.shots.map((_, i) => placeLines(cuts[i].seconds, voices.filter((_v, j) => lines[j].shot === i).map((v) => v.measures.seconds)));
+  const long = starts.flatMap((s, i) => (s ? [] : [`shot ${i + 1}: its voices last ${voices.filter((_v, j) => lines[j].shot === i).reduce((t, v) => t + v.measures.seconds, 0).toFixed(1)} s, the shot ${plan.shots[i].seconds} s`]));
+  if (long.length > 0) stop(`the dialogue does not fit:\n${long.map((l) => `  - ${l}`).join('\n')}\nMake these shots longer or their lines shorter in ${PLAN}, then approve it again`);
+  const spoken = voices.map((v, j) => ({ file: v.path, seconds: v.measures.seconds, loudness: levelOf(v.measures), start: cuts[lines[j].shot].start + starts[lines[j].shot][lines.slice(0, j).filter((l) => l.shot === lines[j].shot).length] }));
+
+  const loud = plan.shots.map((s, i) => ({ ...s, i })).filter((s) => s.sound);
+  const sounds = loud.length === 0 ? [] : await fulfil(loud.map((s) => ({ label: `shot ${s.i + 1}, sound`, model: needed('sound'), prompt: plain(s.sound), seed: s.seed ?? plan.seed, settings: { seconds: Math.ceil(cuts[s.i].seconds) }, wanted: { seconds: cuts[s.i].seconds } })));
+  const total = cuts.reduce((t, c) => t + c.seconds, 0);
+  const lasting = Math.max(10, Math.ceil(total));
+  const music = !plan.music ? null : (await (() => {
+    const model = needed('music'); const settingsOf = { seconds: lasting, bpm: plan.music.bpm, key: plan.music.key };
+    return fulfil([{ label: 'music', model, prompt: plain(plan.music.brief), seed: plan.music.seed ?? plan.seed, settings: settingsOf, wanted: { seconds: lasting, told: !ignoredSettings(model.entry, settingsOf).includes('seconds') } }]);
+  })())[0];
+
+  // Pictures come first only when the video model starts from one.
+  const video = needed('video'); const fromPicture = Boolean(video.entry.with_image) || /\{image\}/.test(video.entry.run);
+  const prompts = plan.shots.map((s) => filmPrompts(plan, s));
+  let references = []; let stills = [];
+  if (fromPicture) {
+    const drawn = plan.shots.map((s, i) => ({ ...s, i })).filter((s) => !s.picture);
+    const model = drawn.length > 0 ? needed('image') : null;
+    const cast = plan.characters.filter((c) => drawn.some((s) => (s.characters ?? []).includes(c.name)));
+    const seen = Object.fromEntries(cast.filter((c) => c.picture).map((c) => [c.name, own(c.picture)]));
+    if (model?.entry.with_image) {
+      const looks = cast.filter((c) => c.look && !c.picture);
+      references = looks.length === 0 ? [] : await fulfil(looks.map((c) => ({ label: `reference picture of ${c.name}`, model, prompt: plain(`One character alone, whole body, plain background, soft light. ${plain(c.look)}. ${plan.style ?? ''}`), seed: plan.seed, settings: { width: 1024, height: 1024 } })));
+      looks.forEach((c, i) => { seen[c.name] = references[i]; });
+    } else if (cast.length > 0) notes.push('Characters were described in words for each shot: the image model takes no reference picture.');
+    const drawings = drawn.length === 0 ? [] : await fulfil(drawn.map((s) => {
+      const image = model.entry.with_image ? (s.characters ?? []).filter((n) => seen[n]).map((n) => seen[n]) : [];
+      return { label: `shot ${s.i + 1}, key picture`, model, prompt: prompts[s.i].image, seed: s.seed ?? plan.seed, settings: size, ...(image.length > 0 ? { inputs: { image } } : {}) };
+    }));
+    stills = plan.shots.map((s, i) => (s.picture ? own(s.picture) : drawings[drawn.findIndex((d) => d.i === i)]));
+    references = [...references, ...drawings];
+  } else notes.push('Shots were made from words alone: the video model takes no picture.');
+  const clips = await fulfil(plan.shots.map((s, i) => ({
+    label: `shot ${i + 1}, video`, model: video, prompt: prompts[i].video, seed: s.seed ?? plan.seed, settings: { ...size, fps, seconds: s.seconds, frames: framesFor(cuts[i].seconds, fps) },
+    ...(fromPicture ? { inputs: { image: [stills[i]] } } : {}), wanted: { ...size, fps, seconds: cuts[i].seconds },
+  })));
+  if (clips.some((c) => c.measures.audio)) notes.push('The sound the video model made with its pictures is not used: voices, effects and music are made apart.');
+
+  const cues = spoken.map((v, j) => ({ start: v.start, end: Math.min(v.start + v.seconds + 0.3, spoken[j + 1]?.start ?? total), text: lines[j].line }));
+  const subtitles = cues.length > 0 ? srt(cues) : null;
+  const placed = { voices: spoken, sounds: sounds.map((s, j) => ({ file: s.path, start: cuts[loud[j].i].start, seconds: Math.min(cuts[loud[j].i].seconds, s.measures.seconds), loudness: levelOf(s.measures) })), music: music && { file: music.path, loudness: music.measures.loudness } };
+  const title = plain(plan.title); const { loudness } = plan.limits; const silent = placed.voices.length + placed.sounds.length === 0 && !music;
+  const items = [...voices, ...sounds, ...(music ? [music] : []), ...references, ...clips];
+  const without = ({ file, ...x }) => x;
+  const final = assemble(
+    { edit: 1, clips: clips.map((c) => c.sha256), cuts, format: plan.format, sounds: [...voices, ...sounds, ...(music ? [music] : [])].map((x) => x.sha256), placed: { voices: placed.voices.map(without), sounds: placed.sounds.map(without) }, subtitles, title, language: plan.language, loudness },
+    'mp4', { ...plan.format, seconds: total, subtitles: Boolean(subtitles), silent, loudness },
+    (folder, out) => editFilm({ clips: clips.map((c) => c.path), cuts, format: plan.format, ...placed, subtitles, title, language: plan.language, loudness }, folder, out),
+  );
+  if (subtitles) deliver(p, 'film.srt', subtitles); else withdraw(p, 'film.srt');
+  return finish({ final, items, notes });
+};
+
+const music = async (p) => {
+  const { plan, needed, fulfil, assemble, finish, modelFor, approvals } = p;
+  const notes = []; const model = needed('music');
+  const lyrics = plan.lyrics?.trim() ? plainLines(plan.lyrics) : undefined;
+  const asked = { seconds: plan.seconds, bpm: plan.bpm, key: plan.key, ...(lyrics ? { language: plan.language, language_name: languageName(plan.language) } : {}) };
+  const told = !ignoredSettings(model.entry, asked).includes('seconds');
+  const made = await fulfil(plan.seeds.map((seed, i) => ({ label: `take ${i + 1}`, model, prompt: musicPrompt(plan), lyrics, words: lyrics, language: plan.language, seed, settings: asked, wanted: { seconds: plan.seconds, told } })), { spare: true });
+  const takes = made.map((t, i) => t && { ...t, number: i + 1, wanted: plan.seconds }).filter(Boolean);
+  if (takes.length < plan.seeds.length) notes.push(`${plan.seeds.length - takes.length} of ${plan.seeds.length} takes failed their checks and are left out.`);
+  const ranked = rankTakes(takes); const chosen = takes.find((t) => t.number === approvals.take); const best = chosen ?? ranked[0];
+  if (approvals.take !== undefined && !chosen) stop(`take ${approvals.take}, which you chose, no longer passes its checks: choose another one with "peer approve <folder> --take <number>" (${ranked.map((t) => `take ${t.number}: ${t.file}`).join(', ')})`);
+  notes.push(`Track made from take ${best.number}, ${best.number === approvals.take ? 'your choice' : 'the one with the fewest measured defects, which is not a judgement of the music'}. Listen to the others too: ${ranked.map((t) => `take ${t.number}: ${t.file}`).join(', ')}. To take another one: peer approve <folder> --take <number>.`);
+  const title = plain(plan.title); const { loudness } = plan.limits;
+  const final = assemble({ master: 1, take: best.sha256, title, loudness }, 'flac', { seconds: best.measures.seconds, loudness }, (folder, out) => masterTrack({ take: best.path, title, loudness }, folder, out));
+  const separator = modelFor('stems');
+  const stems = separator ? await fulfil([{ label: `stems of take ${best.number}`, several: true, model: separator, seed: 0, inputs: { audio: [best] }, wanted: { seconds: best.measures.seconds } }]) : [];
+  notes.push(separator ? `Stems: ${stems[0].files.map((f) => `assets/${f.file}`).join(', ')}. How clean they are is not verified.` : 'No stems: no separator configured (use.stems).');
+  return finish({ final, items: [...ranked, ...stems], notes, more: { takes: takes.map((t) => t.number), take: best.number } });
+};
+
+export const produce = async (folder) => {
+  const work = open(folder);
+  const now = approvalState(work.approvals, { digest: work.digest });
+  if (!now.plan) stop(`${now.edited ? `${PLAN} changed since you approved it` : 'nobody approved this plan yet'}: read ${join(work.root, PLAN)}, then "peer approve ${folder}"`);
+  needFfmpeg();
+  const p = production(work);
+  return withoutModel(() => (work.kind === 'film' ? film(p) : music(p)));
+};

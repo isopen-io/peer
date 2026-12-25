@@ -8,14 +8,20 @@ import { join } from 'node:path';
 import { stringify } from 'yaml';
 import { smoke } from './acceptance.mjs';
 import { BUILT_IN } from './agents.mjs';
+import { bench } from './bench.mjs';
 import { getValue, HOME, machine, MACHINE_FILE, removeValue, setValue, Stop, stop } from './config.mjs';
 import { help } from './help.mjs';
-import { alone, APP, engineReady, gh, LOGS, P, project, reapOrphans, run, say, taskFolder, usePart, useProject } from './host.mjs';
+import { alone, APP, engineReady, gh, LOGS, P, project, readTask, reapOrphans, run, say, taskFolder, usePart, useProject } from './host.mjs';
 import { candidates, loop, pause, resume, retry, status, turn } from './loop.mjs';
 import { listModels, make, tryModel } from './make.mjs';
-import { closeTask, draftIssue, openIssue, readIssue, runTask } from './pipeline.mjs';
-import { notReady, visible } from './rules.mjs';
+import { closeTask, designProject, draftIssue, openIssue, readIssue, runTask } from './pipeline.mjs';
+import { apiHelp } from './api.mjs';
+import { answerAll } from './clarify.mjs';
+import { isRequest, nameOf, notReady, visible } from './rules.mjs';
+import { requests } from './requests.mjs';
 import { engine, removeServices, SERVICES, startService, stopService } from './services.mjs';
+import { agree, drop, talk } from './talk.mjs';
+import { approve, newProduction, produce } from './studio.mjs';
 import { sync } from './sync.mjs';
 import { doctor, init, setup, testAgents } from './setup.mjs';
 
@@ -38,10 +44,16 @@ const main = async () => {
   const named = flag('-p') ?? flag('--project');
   const approved = flag('--native');
   const part = flag('--part');
+  const passes = argv[0] === 'bench' ? flag('--passes') : undefined;
   // Only `make` knows these: anywhere else, they belong to the request.
   const choices = argv[0] === 'make' ? { name: flag('--model'), out: flag('--out'), seed: flag('--seed'), lyrics: flag('--lyrics') } : {};
+  const take = argv[0] === 'approve' ? flag('--take') : undefined;
   const [command, ...args] = argv;
   const inProject = (work) => () => { choose(named); if (part) usePart(part); return work(); };
+  // Outside any project, the machine's own models serve.
+  const chooseModels = () => { choose(named, { optional: true }); if (part) { if (!P) stop('--part needs a project: -p <name>'); usePart(part); } };
+  // A task is named by its issue, or by the request it comes from.
+  const task = () => (isRequest(args[0]) ? args[0] : issue());
   const issue = () => (/^[1-9]\d*$/.test(args[0] ?? '') ? Number(args[0]) : stop(`usage: ${help(command).split('\n')[0]}`));
   const label = (action, done) => { const n = issue(); gh('issue', 'edit', String(n), '-R', P.repo, `--${action}-label`, project().issues.priority_label); say(`#${n} ${done}`); };
 
@@ -50,9 +62,9 @@ const main = async () => {
     // daily
     status: () => status({ watch: args.includes('--watch') || args.includes('-w') }), pause, resume,
     logs: () => {
-      if (/^\d+$/.test(args[0] ?? '')) {
+      if (/^\d+$/.test(args[0] ?? '') || isRequest(args[0])) {
         choose(named);
-        const folder = taskFolder(issue());
+        const folder = taskFolder(task());
         const last = readdirSync(folder).filter((f) => f.endsWith('.log')).map((f) => join(folder, f)).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0] ?? stop('this task has no log yet');
         say(last);
         return interactive('tail', ['-n', '60', '-F', last]);
@@ -70,19 +82,26 @@ const main = async () => {
     },
     stop: async () => { ['loop', 'engine'].forEach(stopService); await new Promise((r) => setTimeout(r, 2000)); reapOrphans(); say('stopped; "peer start" goes on'); },
     // tasks
-    next: inProject(() => { const list = candidates(); console.log(list.slice(0, 15).map((i) => `#${i.number}  ${i.title.slice(0, 110)}`).join('\n') || 'no issue is ready'); if (list.length > 15) console.log(`… and ${list.length - 15} more`); }),
+    next: inProject(() => { requests(P.name).filter((r) => r.status === 'accepted' && !readTask(r.number).branch).forEach((r) => console.log(`${r.number}  ${r.proposal.title.slice(0, 110)}`)); const list = candidates(); console.log(list.slice(0, 15).map((i) => `#${i.number}  ${i.title.slice(0, 110)}`).join('\n') || 'no issue is ready'); if (list.length > 15) console.log(`… and ${list.length - 15} more`); }),
     add: inProject(() => label('add', 'goes first')), remove: inProject(() => label('remove', 'is no longer first')),
-    check: inProject(() => { const n = issue(); const reasons = notReady(readIssue(n), project().issues); if (reasons.length > 0) stop(`#${n} is not ready:\n- ${reasons.join('\n- ')}`); say(`#${n} is ready`); }),
-    run: inProject(() => alone(() => runTask(issue(), approved))),
-    retry: inProject(() => retry(issue())), close: inProject(() => closeTask(issue())),
+    check: inProject(() => { const n = task(); const reasons = notReady(readIssue(n), project().issues); if (reasons.length > 0) stop(`${nameOf(n)} is not ready:\n- ${reasons.join('\n- ')}`); say(`${nameOf(n)} is ready`); }),
+    run: inProject(() => alone(() => runTask(task(), approved, { between: answerAll }))),
+    retry: inProject(() => retry(task())), close: inProject(() => closeTask(task())),
     draft: inProject(() => alone(() => draftIssue(args.join(' ')))), open: inProject(() => openIssue(args[0], args[1])),
+    design: inProject(() => alone(() => designProject(args.join(' ')))),
+    bench: inProject(() => bench(args, passes)),
+    // without an issue
+    talk: inProject(() => talk(args, part)), go: inProject(() => agree(args[0])), drop: inProject(() => drop(args[0])), api: () => console.log(apiHelp()),
     // models
     models: () => (args[0] === 'try' && args[1] ? alone(() => tryModel(args[1]), { wait: true }) : args[0] ? stop(help('models').split('\n')[0]) : listModels()),
     make: () => {
-      choose(named, { optional: true });
-      if (part) { if (!P) stop('--part needs a project: -p <name>'); usePart(part); }
+      chooseModels();
       return alone(() => make(args[0], args.slice(1).join(' '), choices), { wait: true });
     },
+    // music and films
+    new: () => { chooseModels(); if (args.length > 3) stop(`the idea goes between quotes: ${help('new').split('\n')[0]}`); return alone(() => newProduction(args[0], args[1], args[2]), { wait: true }); },
+    approve: () => approve(args[0], { take }),
+    produce: () => { chooseModels(); return alone(() => produce(args[0]), { wait: true }); },
     // setup
     init: () => init(args[0], args[1]), setup, doctor,
     config: () => {

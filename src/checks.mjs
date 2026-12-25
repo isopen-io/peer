@@ -3,9 +3,10 @@
 
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { hostFailure, NeedsApproval, stop } from './config.mjs';
-import { check, CODE_BOX, genuine, git, inSandbox, NOTES, noteTime, now, P, placeNative, policy, project, reapOrphans, say, tryGit, usualTime } from './host.mjs';
+import { check, CODE_BOX, genuine, git, gitList, inSandbox, NOTES, noteTime, now, P, placeNative, policy, project, reapOrphans, say, tryGit, usualTime } from './host.mjs';
+import { affectedTests, READABLE } from './impact.mjs';
 import { escapingLines, filesFor, fill, interrupted, isTest, matches, newFailures, overBudget, protectedPaths, signatures, zonesOf } from './rules.mjs';
 
 const isFile = (p) => lstatSync(join(P.work, p), { throwIfNoEntry: false })?.isFile() ?? false;
@@ -51,20 +52,28 @@ export const testChecks = (tests) => {
   });
 };
 
-// The tests that a change concerns first: its own, and those that import a file it changed. A guess, for a quick
+// The existing tests that reach these files, as many as the project wants played first.
+export const testsReaching = (paths) => {
+  const { affected_tests: limit, test_files: extra, zones } = project();
+  if (limit === 0 || paths.length === 0) return [];
+  const quick = Object.values(zones).filter((z) => z.tests);
+  if (quick.length === 0) return [];
+  const tracked = gitList('ls-files', '-z');
+  const read = (p) => { const s = lstatSync(join(P.work, p), { throwIfNoEntry: false }); return s?.isFile() && s.size < 500_000 ? readFileSync(join(P.work, p), 'utf8') : null; };
+  const files = new Map(tracked.filter((p) => READABLE.test(p)).map((p) => [p, read(p)]).filter(([, t]) => t !== null));
+  const packages = Object.fromEntries(tracked.filter((p) => /(^|\/)package\.json$/.test(p)).flatMap((p) => { try { const { name } = JSON.parse(read(p)); return typeof name === 'string' && name ? [[name, dirname(p)]] : []; } catch { return []; } }));
+  return affectedTests(files, paths, (p) => isTest(p, extra), { packages })
+    .filter((t) => quick.some((z) => matches(t, z.paths) && matches(t, z.tests.files ?? z.paths))).slice(0, limit);
+};
+// The tests that a change concerns first: its own, then those that reach a file it changed. A guess, for a quick
 // answer while the code is being written; the final judgement plays the whole suites.
-const NEARBY = 30;
 const concerned = (base, paths) => {
-  const { tests, sources } = separate(paths);
-  const stems = [...new Set(sources.filter(isFile).map((p) => basename(p).replace(/\..*$/, '')))].filter((s) => s.length > 2 && s !== 'index');
-  const found = stems.length === 0 ? [] : tryGit('grep', '-lzE', `/(${stems.map((s) => s.replace(/[^\w-]/g, '\\$&')).join('|')})(\\.[a-z]+)?['"]`).raw.split('\0').filter(Boolean);
-  const nearby = separate(found).tests.filter((p) => !tests.includes(p) && isFile(p));
-  if (nearby.length > NEARBY) say(`  ${nearby.length} tests import the changed files: the first ${NEARBY} are played now`);
+  const own = separate(paths).tests.filter(isFile);
   const known = (p) => tryGit('cat-file', '-e', `${base}:${p}`).code === 0;
-  const own = tests.filter(isFile);
   return [
     ...testChecks(own.filter((p) => !known(p))).map((c) => ({ ...c, name: `${c.name} of the task`, isNew: true })),
-    ...testChecks([...own.filter(known), ...nearby.slice(0, NEARBY).filter(known)]).map((c) => ({ ...c, name: `${c.name} around the change` })),
+    ...testChecks(own.filter(known)).map((c) => ({ ...c, name: `${c.name} changed by the task` })),
+    ...testChecks(testsReaching(paths).filter(known)).map((c) => ({ ...c, name: `${c.name} around the change`, near: true })),
   ];
 };
 
@@ -201,9 +210,16 @@ export const judge = async (base, paths, trace, approved, { skipHost = false, cl
       say(`  ✓ ${c.name} (${seconds} s)`);
       return;
     }
+    // These files were chosen by their imports: the quick command may not know how to play one. Only a failure that
+    // can be read, and that the base does not have, counts here. The full checks judge the rest.
+    const mute = (r) => !r.known && r.code !== 0 && (interrupted(r) || signatures(r.output).length === 0);
+    const silent = () => { say(`  · ${c.name}: no readable verdict, left to the other checks`); };
+    if (c.near && mute(task)) return silent();
     const lonely = c.isNew || interrupted(task);
     if (!lonely) say(`  … ${c.name} fails: comparing with the base`);
-    const fresh = newFailures(task, lonely ? { known: [] } : await verdictOfBase(base, c, trace, clean));
+    const theirs = lonely ? { known: [] } : await verdictOfBase(base, c, trace, clean);
+    if (c.near && mute(theirs)) return silent();
+    const fresh = newFailures(task, theirs);
     if (fresh.length === 0) {
       proofs.push({ name: c.name, state: 'same failures as the base, none new', seconds, host: c.host });
       say(`  ✓ ${c.name}: same failures as the base`);

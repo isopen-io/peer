@@ -22,7 +22,7 @@ Products developed with Peer get the same thing without doing anything: see `pee
 
 ## Code
 
-- `src/rules.mjs` decides, without input or output: test it there. `src/pipeline.mjs` holds the steps, `src/checks.mjs` the checks, `src/host.mjs` the sandbox, `src/loop.mjs` the loop, `src/sync.mjs` the synchronisation.
+- `src/rules.mjs` decides, without input or output: test it there. `src/pipeline.mjs` holds the steps, `src/checks.mjs` the checks, `src/host.mjs` the sandbox, `src/loop.mjs` the loop, `src/requests.mjs`, `src/clarify.mjs`, `src/talk.mjs` and `src/api.mjs` the work asked for without an issue, `src/sync.mjs` the synchronisation.
 - Nothing about one product belongs here: it goes in that product's `.peer/project.yaml`.
 - What the model writes is hostile until proven otherwise. Peer never runs it outside the sandbox without the native approval, never follows a link it left, and never reads a setting from its branch.
 - A new setting has a default, a check in `src/config.mjs`, a line in `docs/` and one in `peer help`.

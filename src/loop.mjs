@@ -12,9 +12,12 @@ import { BadSettings, HOME, HostFailure, machine, policyFor, Stop, stop } from '
 import {
   activity, adopt, agentNamed, alone, APP, cloneGit, engineReady, fetchBase, gh, LOGS, P, PAUSE_FILE, policy, project, readTask, replaceWorkTree, run, say, sleep, tryGit, useProject, writeTask, baseRef,
 } from './host.mjs';
+import { apiFollows } from './api.mjs';
+import { answerAll } from './clarify.mjs';
 import { closeTask, runTask, tidy } from './pipeline.mjs';
+import { requests, unanswered } from './requests.mjs';
 import { restart, serviceState } from './services.mjs';
-import { taskOrder, taskToResume } from './rules.mjs';
+import { isRequest, nameOf, taskOrder, taskToResume } from './rules.mjs';
 import { plain, statusText } from './status.mjs';
 
 const WORKED = 0; const IDLE = 10; const RETRY = 11; const NO_MODEL = 12;
@@ -24,7 +27,7 @@ export const resume = () => { rmSync(PAUSE_FILE, { force: true }); say('the loop
 const alert = (text) => run('osascript', ['-e', 'on run a', '-e', 'display notification (item 1 of a) with title "Peer"', '-e', 'end run', text.slice(0, 180)]);
 
 const readable = (n) => { try { return readTask(n); } catch (e) { return { stage: 'unreadable', stopped: { reason: `unreadable state: ${e.message}` } }; } };
-export const tasks = () => (existsSync(P.state) ? readdirSync(P.state) : []).filter((n) => /^[1-9]\d*$/.test(n)).map((n) => ({ number: Number(n), ...readable(n) }))
+export const tasks = () => (existsSync(P.state) ? readdirSync(P.state) : []).filter((n) => /^[1-9]\d*$/.test(n) || isRequest(n)).map((n) => ({ number: isRequest(n) ? n : Number(n), ...readable(n) }))
   // A folder with neither a branch nor a stop is a false start: the issue is still to take.
   .filter((t) => t.branch || t.stopped);
 
@@ -48,8 +51,8 @@ export const syncClone = () => {
 
 const noteStop = (number, reason, native) => {
   writeTask(number, { ...readTask(number), retries: 0, stopped: { reason: reason.slice(0, 4000), ...(native ? { native } : {}), when: new Date().toISOString() } });
-  say(`#${number} stopped: ${reason}`);
-  alert(`#${number} stopped: ${reason}`);
+  say(`${nameOf(number)} stopped: ${reason}`);
+  alert(`${nameOf(number)} stopped: ${reason}`);
 };
 const SICK = join(HOME, 'sick');
 
@@ -60,16 +63,19 @@ export const turn = async () => {
   // On this Mac, any model that answers will do here: each step then asks for its own.
   const first = agentNamed();
   if (!(await engineReady(first.url.includes(`127.0.0.1:${machine().engine.port}`) ? {} : { agent: first }))) return NO_MODEL;
+  if (unanswered(P.name).length > 0) await alone(answerAll, { wait: true });
   const known = tasks();
   // A pull request that GitHub refuses to read does not stop the others.
-  known.filter((t) => t.stage === 'open').forEach((t) => { try { closeTask(t.number, { quiet: true }); } catch (e) { say(`#${t.number}: not followed, ${e.message.slice(0, 200)}`); } });
+  known.filter((t) => t.stage === 'open').forEach((t) => { try { closeTask(t.number, { quiet: true }); } catch (e) { say(`${nameOf(t.number)}: not followed, ${e.message.slice(0, 200)}`); } });
   const current = taskToResume(known, existsSync(P.work) ? tryGit('symbolic-ref', '-q', '--short', 'HEAD').text : '');
   const waiting = known.filter((t) => t.stage === 'open' && readTask(t.number).stage === 'open').length;
-  if (!current && waiting >= limits.open_prs) { say(`${P.name}: ${waiting} pull requests wait for you, I open no other`); return IDLE; }
-  const { number } = current ?? candidates()[0] ?? {};
+  // What you asked for yourself, and accepted, goes before the issues and does not wait for your other pull requests.
+  const asked = current ? undefined : requests(P.name).find((r) => r.status === 'accepted' && !known.some((t) => t.number === r.number));
+  if (!current && !asked && waiting >= limits.open_prs) { say(`${P.name}: ${waiting} pull requests wait for you, I open no other`); return IDLE; }
+  const { number } = current ?? asked ?? candidates()[0] ?? {};
   if (!number) { say(`${P.name}: no issue is ready`); return IDLE; }
   try {
-    await alone(() => runTask(number), { wait: true });
+    await alone(() => runTask(number, undefined, { between: answerAll }), { wait: true });
     rmSync(SICK, { force: true });
     if (readTask(number).retries) writeTask(number, { ...readTask(number), retries: 0 });
     return WORKED;
@@ -77,7 +83,7 @@ export const turn = async () => {
     if (e instanceof BadSettings) { say(`waiting for a setting to be corrected: ${e.message}`); return RETRY; }
     const itsFault = e instanceof Stop && !(e instanceof HostFailure);
     const retries = itsFault ? 0 : (readTask(number).retries ?? 0) + 1;
-    if (!itsFault && retries < 3) { writeTask(number, { ...readTask(number), retries }); say(`#${number}: this machine failed, I will try again: ${e.message.slice(0, 600)}`); return RETRY; }
+    if (!itsFault && retries < 3) { writeTask(number, { ...readTask(number), retries }); say(`${nameOf(number)}: this machine failed, I will try again: ${e.message.slice(0, 600)}`); return RETRY; }
     noteStop(number, e instanceof Stop ? e.message : `Peer crashed: ${e.stack}`, e.native);
     // Two tasks in a row fell on the machine: it is not them. The queue waits for a human.
     if (itsFault) rmSync(SICK, { force: true });
@@ -113,19 +119,20 @@ const playTurn = (name) => new Promise((done) => {
 
 export const loop = async () => {
   const version = fingerprint();
-  let said = ''; let mute = 0;
+  let said = ''; let mute = 0; let mark = '';
+  // A pause lifted, a setting changed or a message received is seen at once, even when it came during the turn.
+  const seen = () => ['peer.yaml', 'paused', 'inbox'].map((f) => (existsSync(join(HOME, f)) ? statSync(join(HOME, f)).mtimeMs : 0)).join();
   const wait = async (reason, minutes) => {
     if (reason && reason !== said) { say(reason); alert(reason); }
     said = reason ?? said;
-    // A pause lifted, or a setting changed, is seen at once.
-    const seen = () => ['peer.yaml', 'paused'].map((f) => (existsSync(join(HOME, f)) ? statSync(join(HOME, f)).mtimeMs : 0)).join();
-    const before = seen();
-    for (const end = Date.now() + minutes * 60_000; Date.now() < end && seen() === before;) await sleep(3000);
+    for (const end = Date.now() + minutes * 60_000; Date.now() < end && seen() === mark;) await sleep(3000);
   };
   for (;;) {
     try {
+      mark = seen();
       if (fingerprint() !== version) { say('new version of Peer: restarting'); return; }
       const settings = machine();
+      apiFollows(settings.api.port);
       const block = hindrance(settings);
       if (block) { await wait(block, 5); continue; }
       trimLogs();
@@ -161,7 +168,7 @@ const picture = () => {
     projects: Object.keys(m.projects).map((name) => {
       useProject(name);
       const p = policy();
-      return { name, clone: P.clone, repo: p.repo, base: p.base, enabled: p.enabled, settings: `pick ${p.pick} · merge ${p.merge} · native ${p.native} · flow ${p.flow.map((s) => { const a = agentNamed(s.agent, s.model); return `${s.step}(${a.tool}${a.entry ? `, ${a.entry}` : ''})`; }).join(' → ')}${p.parts.length > 0 ? ` · parts ${p.parts.map((x) => x.part).join(', ')}` : ''}`, tasks: tasks() };
+      return { name, clone: P.clone, repo: p.repo, base: p.base, enabled: p.enabled, settings: `pick ${p.pick} · merge ${p.merge} · native ${p.native} · flow ${p.flow.map((s) => { const a = agentNamed(s.agent, s.model); return `${s.step}(${a.tool}${a.entry ? `, ${a.entry}` : ''})`; }).join(' → ')}${p.parts.length > 0 ? ` · parts ${p.parts.map((x) => x.part).join(', ')}` : ''}`, tasks: tasks(), requests: requests(name) };
     }),
   };
 };
@@ -177,7 +184,7 @@ export const status = async ({ watch = false } = {}) => {
 
 export const retry = (number) => {
   const { stopped, ...rest } = readTask(number);
-  if (!stopped && rest.stage === 'ready' && !rest.branch) stop(`Peer does not know #${number}: "peer add ${number}" puts it first`);
+  if (!stopped && rest.stage === 'ready' && !rest.branch) stop(isRequest(number) ? `${number} has not started: peer talk ${number}` : `Peer does not know #${number}: "peer add ${number}" puts it first`);
   writeTask(number, { ...rest, retries: 0 });
-  say(stopped ? `#${number} will start again at "${rest.stage}"` : `#${number} was not stopped`);
+  say(stopped ? `${nameOf(number)} will start again at "${rest.stage}"` : `${nameOf(number)} was not stopped`);
 };

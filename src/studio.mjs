@@ -104,9 +104,11 @@ const open = (folder) => {
 
 // --- peer new ---------------------------------------------------------------------------------------
 const slug = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-+|-+$/g, '') || 'production';
-export const newProduction = async (kind, idea, folder) => {
+export const newProduction = async (kind, words, folder) => {
   if (!Object.hasOwn(RESULT, kind)) stop('usage: peer new music|film "<idea>" [folder]');
-  if (!idea?.trim()) stop('describe your idea between quotes');
+  // Pasted words may hold characters a plan refuses: they go before the model works.
+  const idea = plainLines(words ?? '').trim();
+  if (!idea) stop('describe your idea between quotes');
   if (idea.length > 4000) stop('the idea: 4000 characters at most');
   const target = resolve(folder ?? slug(idea));
   if (existsSync(target) && (!lstatSync(target).isDirectory() || readdirSync(target).length > 0)) stop(`${target} is not an empty folder: name another one`);

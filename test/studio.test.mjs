@@ -294,6 +294,15 @@ test('the approved take stays when the ranking changes', { skip, timeout: 60_000
   rmSync(join(home, 'mute'));
 });
 
+test('an idea is cleaned before the model is asked', async () => {
+  answers = [JSON.stringify({ title: 'T', language: 'fr', brief: 'b', seconds: 30 })];
+  const folder = join(home, 'pasted');
+  await newProduction('music', ' a \u001b[2J lighthouse\r\nat\u0000 night\u0085', folder);
+  assert.equal(asked.at(-1).at(-1).content, 'a  [2J lighthouse\nat  night');
+  approve(folder);
+  await assert.rejects(newProduction('music', '\u0000\u001b', join(home, 'none')), /describe your idea/);
+});
+
 test('a sound too short for a loudness is judged by its peak', { skip, timeout: 60_000 }, async () => {
   const plan = (line) => ({ ...FILM, music: undefined, limits: { tries: 1 }, shots: [{ seconds: 1, image: 'x', motion: 'y', dialogue: [{ speaker: 'Ana', line }] }] });
   const folder = place('brief', plan('BRIEF oui')); approve(folder); await produce(folder);

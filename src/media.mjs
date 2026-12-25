@@ -2,6 +2,7 @@
 //
 // Every argument is a number, a name Peer chose or an absolute path. No word written by a model reaches a filter.
 
+import { spawnSync } from 'node:child_process';
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { crc32 } from 'node:zlib';
@@ -14,8 +15,16 @@ const HOUR = 3_600_000;
 export const MARK = 'AI-generated content. digitalSourceType=http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia';
 
 export const needFfmpeg = () => ['ffmpeg', 'ffprobe'].forEach((p) => { if (run(p, ['-version']).code !== 0) stop(`${p} is missing: brew install ffmpeg`); });
+// A program somebody stopped says nothing of the file it was reading. ffmpeg catches SIGINT and SIGTERM and ends with 255, or 123 when they insist;
+// a shell adds the number of the signal to 128.
+const STOPPED = [123, 129, 130, 137, 143, 255];
+const child = (cmd, args, { cwd } = {}) => {
+  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', timeout: HOUR, maxBuffer: 256 * 1024 * 1024 });
+  if (r.error || r.signal || STOPPED.includes(r.status)) hostFailure(`${cmd} was stopped before its end (${r.error?.message ?? r.signal ?? `code ${r.status}`}): nothing is concluded from it. Run the same command again`);
+  return { code: r.status, output: `${r.stdout}${r.stderr}`, raw: r.stdout };
+};
 const ffmpeg = (args, { cwd } = {}) => {
-  const r = run('ffmpeg', ['-hide_banner', '-nostdin', '-v', 'error', '-y', ...args], { cwd, timeout: HOUR });
+  const r = child('ffmpeg', ['-hide_banner', '-nostdin', '-v', 'error', '-y', ...args], { cwd });
   if (r.code !== 0) hostFailure(`ffmpeg: ${r.output.trim().slice(-800)}`);
 };
 
@@ -51,23 +60,25 @@ export const readLevels = (text) => {
   };
 };
 
+// Changes with the way of measuring: a measure kept from an older way is made again.
+export const MEASURED = 2;
 export const measure = (file) => {
-  const info = run('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', file]);
-  const nothing = { errors: '', seconds: 0, video: null, audio: null, subtitles: 0, marked: false, black: [], frozen: [], silence: [], loudness: null, peak: null, flat: 0, peaks: 0 };
+  const info = child('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', file]);
+  const nothing = { by: MEASURED, errors: '', seconds: 0, video: null, audio: null, subtitles: 0, marked: false, black: [], frozen: [], silence: [], loudness: null, peak: null, flat: 0, peaks: 0 };
   let probe;
   try { probe = readProbe(info.raw); } catch { return { ...nothing, errors: 'not a readable file' }; }
   if (!probe.video && !probe.audio) return { ...nothing, errors: info.output.trim().slice(-300) || 'neither picture nor sound' };
   // -xerror: the first damaged packet is a failure, not a warning.
-  const read = run('ffmpeg', ['-hide_banner', '-nostdin', '-v', 'error', '-xerror', '-i', file, '-map', '0:v?', '-map', '0:a?', '-f', 'null', '-'], { timeout: HOUR });
+  const read = child('ffmpeg', ['-hide_banner', '-nostdin', '-v', 'error', '-xerror', '-i', file, '-map', '0:v?', '-map', '0:a?', '-f', 'null', '-']);
   // The null output complains about uneven timestamps: that says nothing of the file.
   const said = read.output.split('\n').filter((l) => l.trim() && !/^\[null @/.test(l)).join('\n');
   const errors = read.code !== 0 || said !== '' ? said.slice(-300) || `ffmpeg ended with code ${read.code}` : '';
   if (errors) return { ...nothing, ...probe, errors };
   if (['png', 'jpg', 'webp'].includes(formatOf(readFileSync(file)))) return { ...nothing, ...probe, seconds: 0, marked: readFileSync(file).includes('trainedAlgorithmicMedia') };
-  const seen = run('ffmpeg', ['-hide_banner', '-nostdin', '-nostats', '-v', 'info', '-i', file,
+  const seen = child('ffmpeg', ['-hide_banner', '-nostdin', '-nostats', '-v', 'info', '-i', file,
     ...(probe.video ? ['-map', '0:v:0', '-vf', 'blackdetect=d=0.4:pix_th=0.10,freezedetect=n=-60dB:d=0.5'] : []),
     ...(probe.audio ? ['-map', '0:a:0', '-af', 'silencedetect=n=-50dB:d=0.4,ebur128=peak=true:framelog=verbose,astats=measure_perchannel=none'] : []),
-    '-f', 'null', '-'], { timeout: HOUR });
+    '-f', 'null', '-']);
   if (seen.code !== 0) hostFailure(`ffmpeg cannot measure ${file}: ${seen.output.trim().slice(-600)}`);
   const text = seen.output;
   return { ...nothing, ...probe, black: readBlack(text), frozen: readFrozen(text, probe.seconds), silence: readSilence(text, probe.seconds), ...(probe.audio ? readLevels(text) : {}) };
@@ -91,8 +102,10 @@ export const mark = (file) => {
   const bytes = readFileSync(file);
   if (['png', 'jpg', 'webp'].includes(formatOf(bytes))) { const marked = markPicture(bytes); if (marked) writeFileSync(file, marked); return; }
   const next = `${file}.marked${extname(file)}`;
-  const r = run('ffmpeg', ['-hide_banner', '-nostdin', '-v', 'error', '-y', '-i', file, '-map', '0', '-c', 'copy', '-metadata', `comment=${MARK}`, next], { timeout: HOUR });
-  if (r.code === 0) renameSync(next, file); else rmSync(next, { force: true });
+  try {
+    const r = child('ffmpeg', ['-hide_banner', '-nostdin', '-v', 'error', '-y', '-i', file, '-map', '0', '-c', 'copy', '-metadata', `comment=${MARK}`, next]);
+    if (r.code === 0) renameSync(next, file);
+  } finally { rmSync(next, { force: true }); }
 };
 
 // --- the edit ---------------------------------------------------------------------------------------

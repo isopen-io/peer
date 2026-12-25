@@ -9,7 +9,7 @@ import { after, test } from 'node:test';
 const home = mkdtempSync(join(tmpdir(), 'peer-studio-'));
 process.env.PEER_HOME = home;
 const { MACHINE_FILE, setValue, removeValue } = await import('../src/config.mjs');
-const { masterTrack, measure, mixGraph } = await import('../src/media.mjs');
+const { mark, masterTrack, measure, mixGraph } = await import('../src/media.mjs');
 const { approve, newProduction, produce } = await import('../src/studio.mjs');
 const skip = ['ffmpeg', 'ffprobe'].every((p) => spawnSync(p, ['-version']).status === 0) ? false : 'ffmpeg is not installed here: brew install ffmpeg';
 
@@ -208,6 +208,38 @@ test('a folder cannot lead Peer elsewhere', { skip, timeout: 30_000 }, async () 
   await assert.rejects(produce(assets), /assets is a link/);
   writeFileSync(join(assets, 'elsewhere'), ''); rmSync(join(assets, 'production.yaml')); symlinkSync(join(assets, 'elsewhere'), join(assets, 'production.yaml'));
   assert.throws(() => approve(assets), /production\.yaml is a link/);
+});
+
+// ffmpeg as a terminal leaves it after Ctrl-C: the real one gets the signal and ends in its own way.
+const interrupted = async (pattern, signal, work) => {
+  const bin = join(home, 'bin'); mkdirSync(bin, { recursive: true }); const before = process.env.PATH;
+  for (const p of ['ffmpeg', 'ffprobe']) {
+    const real = spawnSync('/bin/sh', ['-c', `command -v ${p}`], { encoding: 'utf8' }).stdout.trim();
+    writeFileSync(join(bin, p), `#!/bin/sh\ncase "${p} $*" in *${pattern}*) ;; *) exec ${real} "$@";; esac\n${p === 'ffmpeg' ? `${real} -re "$@" & p=$!; sleep 0.4; kill -${signal} $p; wait $p` : `kill -${signal} $$`}\n`, { mode: 0o755 });
+  }
+  process.env.PATH = `${bin}:${before}`;
+  try { return await work(); } finally { process.env.PATH = before; }
+};
+test('a stopped ffmpeg says nothing of the file, and nothing made is lost', { skip, timeout: 60_000 }, async () => {
+  const folder = place('stopped', { kind: 'music', title: 't', language: 'fr', brief: 'b', seconds: 10, seeds: [1] }); approve(folder);
+  const made = [];
+  for (const [pattern, signal] of [['-xerror*assets/music', 'INT'], ['-xerror*assets/music', 'TERM'], ['ffprobe*assets/music', 'KILL'], ['-xerror*assets/edit', 'INT']]) {
+    made.push(...await during(() => interrupted(pattern, signal, () => assert.rejects(produce(folder), /was stopped before its end/, pattern))));
+    assert.ok(!existsSync(join(folder, 'track.flac')));
+    assert.ok(!readFileSync(join(folder, 'state.json'), 'utf8').includes('"errors": "f'));
+  }
+  made.push(...await during(() => produce(folder)));
+  assert.equal(made.length, 1, 'the asset made before the interruption is kept');
+  // A refusal kept from before is measured again, not believed.
+  const file = join(folder, 'state.json'); const state = JSON.parse(readFileSync(file, 'utf8'));
+  Object.values(state.edits)[0].files[0].measures.errors = 'ffmpeg ended with code 255'; writeFileSync(file, JSON.stringify(state));
+  assert.deepEqual(await during(() => produce(folder)), []);
+});
+test('a stopped marking leaves the asset as it was', { skip }, async () => {
+  const file = join(home, 'long.wav'); spawnSync('ffmpeg', ['-y', '-f', 'lavfi', '-i', 'sine=duration=30', file]);
+  const before = readFileSync(file);
+  await interrupted('trainedAlgorithmicMedia', 'INT', async () => assert.throws(() => mark(file), /was stopped before its end/));
+  assert.ok(before.equals(readFileSync(file)) && !existsSync(`${file}.marked.wav`));
 });
 
 test('a killed run goes on where it was', { skip, timeout: 60_000 }, async () => {

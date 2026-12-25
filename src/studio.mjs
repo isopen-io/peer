@@ -13,7 +13,7 @@ import { parse, stringify } from 'yaml';
 import { HOME, stop } from './config.mjs';
 import { APP, say, withoutModel } from './host.mjs';
 import { ask, generate, settings } from './make.mjs';
-import { editFilm, mark, masterTrack, measure, needFfmpeg } from './media.mjs';
+import { editFilm, mark, masterTrack, measure, MEASURED, needFfmpeg } from './media.mjs';
 import { ignoredSettings, isMedia } from './rules.mjs';
 import {
   approvalState, filmPrompts, filmSeconds, framesFor, judge, judgeFinal, keyOf, lastTake, musicPrompt, nextTake, placeLines, plain, plainLines, planIn, productionProblems,
@@ -178,6 +178,9 @@ const production = (work) => {
     return { folder, files, ignored: ignoredSettings(model.entry, { seed, ...given }) };
   };
 
+  // Measured once for each way of measuring; `again` when a measure is in doubt.
+  const gauge = ({ files }, { again = false } = {}) => files.filter((f) => again || f.measures?.by !== MEASURED).forEach((f) => { f.measures = measure(at(f)); save(); });
+
   const heard = async (want, take) => {
     const id = `${take.files[0].sha256}:${identify({ model: transcriber, settings: { language: want.language } })}`;
     if (state.heard[id] === undefined) {
@@ -199,7 +202,7 @@ const production = (work) => {
       const file = `${want.model.entry.kind}-${key}-${n + 1}${part}${extname(from)}`;
       put(join(assets, file), { copy: from });
       mark(join(assets, file));
-      return { file, sha256: hashOf(join(assets, file)), measures: measure(join(assets, file)) };
+      return { file, sha256: hashOf(join(assets, file)) };
     });
     // Provenance beside each asset, as `peer make` does.
     kept.forEach((f) => put(join(assets, `${f.file}.json`), json({
@@ -208,8 +211,10 @@ const production = (work) => {
       from: Object.values(want.inputs ?? {}).flat().map((x) => x.sha256), made: new Date().toISOString(), sha256: f.sha256,
     })));
     const take = { n, seed, files: kept, ignored, made: new Date().toISOString() };
+    // Kept before it is measured: an interruption then costs a measure, not an hour of work.
     state.takes[key] = [...(state.takes[key] ?? []), take];
     save();
+    gauge(take);
     rmSync(folder, { recursive: true, force: true });
     return take;
   };
@@ -227,7 +232,7 @@ const production = (work) => {
   // Wants of one kind go together: one program, one model, for the whole group. What fails is made again after the others.
   const fulfil = async (wants, { spare = false } = {}) => {
     const { tries } = plan.limits;
-    const jobs = wants.map((want) => { const key = identify(want); state.takes[key] = (state.takes[key] ?? []).filter(intact); return { want, key, tried: new Map() }; });
+    const jobs = wants.map((want) => { const key = identify(want); state.takes[key] = (state.takes[key] ?? []).filter(intact); state.takes[key].forEach((t) => gauge(t)); return { want, key, tried: new Map() }; });
     const kept = jobs.filter((j) => state.takes[j.key].length > 0).length;
     if (kept > 0) say(`${kept} of ${wants.length} ${wants[0].model.entry.kind} already made`);
     const look = async (j) => { for (const t of state.takes[j.key]) if (!j.tried.has(t.n)) j.tried.set(t.n, await verdict(j.want, t)); j.taken = [...j.tried.values()].find((t) => refusals(t.checks).length === 0); };
@@ -253,7 +258,8 @@ const production = (work) => {
   const assemble = (made, extension, wanted, build) => {
     const key = keyOf(made);
     let edit = state.edits[key];
-    if (!edit || !intact(edit)) {
+    const cached = Boolean(edit) && intact(edit);
+    if (!cached) {
       say('assembling');
       mkdirSync(join(HOME, 'made'), { recursive: true });
       const folder = mkdtempSync(join(HOME, 'made', 'edit-'));
@@ -261,12 +267,15 @@ const production = (work) => {
       build(folder, out);
       const file = `edit-${key}.${extension}`;
       put(join(assets, file), { copy: out });
-      edit = { files: [{ file, sha256: hashOf(join(assets, file)), measures: measure(join(assets, file)) }], made: new Date().toISOString() };
+      edit = { files: [{ file, sha256: hashOf(join(assets, file)) }], made: new Date().toISOString() };
       state.edits[key] = edit;
       save();
       rmSync(folder, { recursive: true, force: true });
     }
-    const checks = judgeFinal(work.kind, edit.files[0].measures, wanted);
+    gauge(edit);
+    let checks = judgeFinal(work.kind, edit.files[0].measures, wanted);
+    // A refusal stops everything: it is never believed from memory.
+    if (cached && refusals(checks).length > 0) { gauge(edit, { again: true }); checks = judgeFinal(work.kind, edit.files[0].measures, wanted); }
     if (refusals(checks).length > 0) stop(`the finished file fails its checks: ${refusals(checks).join(' · ')}\nLook at it: ${at(edit.files[0])}`);
     return { ...edit.files[0], path: at(edit.files[0]), made: edit.made, checks };
   };

@@ -271,8 +271,10 @@ const follow = (cmd, args, { cwd, env, minutes, silence, trace }) => new Promise
   p.on('exit', (code) => setTimeout(() => { p.stdout.destroy(); p.stderr.destroy(); finish(code); }, 5000).unref());
 });
 
+// When a call ends, nothing it started is left: whatever Peer then reads, compares or removes no longer moves.
+const andNothingLeft = (r) => { reapOrphans(); return r; };
 export const inSandbox = (cmd, { minutes = 45, silence, trace, env, read, box } = {}) =>
-  follow('nono', sandboxed(cmd, { env, read, box }), { cwd: P.work, env: environment(), minutes, silence, trace });
+  follow('nono', sandboxed(cmd, { env, read, box }), { cwd: P.work, env: environment(), minutes, silence, trace }).then(andNothingLeft);
 
 export const callAgent = (agent, prompt, { title, minutes, trace }) => {
   const { tools, limits } = policy();
@@ -285,7 +287,7 @@ export const check = (shell, { host = false, trace, cwd = '', locked = false } =
   const { limits } = machine();
   const cmd = ['/bin/sh', '-c', cwd ? `cd ${quote(cwd)} && ${shell}` : shell];
   return follow('/usr/bin/lockf', ['-k', '-t', '5400', limits.build_lock, ...(host ? cmd : ['nono', ...sandboxed(cmd, { locked })])],
-    { cwd: host ? P.native : P.work, env: host ? hostEnvironment() : environment(), minutes: limits.check_minutes, trace });
+    { cwd: host ? P.native : P.work, env: host ? hostEnvironment() : environment(), minutes: limits.check_minutes, trace }).then((r) => (host ? r : andNothingLeft(r)));
 };
 // A command of the project file that needs GitHub or the real repository: it runs from the clone, on the base branch.
 export const onBase = (shell, values) => run('/bin/sh', ['-c', fill(shell, values)], { cwd: P.clone, env: { ...process.env, PATH } });

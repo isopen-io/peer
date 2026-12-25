@@ -226,20 +226,19 @@ const kinds = {
       // File by file: one that already passes proves nothing and leaves, without taking the good ones with it.
       const state = {};
       const contents = () => tests.map((f) => (lstatSync(join(P.work, f), { throwIfNoEntry: false })?.isFile() ? readFileSync(join(P.work, f), 'base64') : null)).join('|');
-      const written = contents();
+      const written = contents(); let moved = false;
       for (const file of tests) {
         for (const t of testChecks([file])) {
-          const r = await check(t.shell, { cwd: t.cwd, trace: join(taskFolder(number), 'red.log') });
+          const r = await check(t.shell, { cwd: t.cwd, trace: join(taskFolder(number), 'red.log'), locked: true });
+          moved ||= contents() !== written || changes().some((p) => !tests.includes(p));
           if (r.code === 75) hostFailure('the build lock stayed taken for 90 minutes');
           const verdict = r.code === 0 ? 'passes' : interrupted(r) || signatures(r.output).length === 0 ? `gives no readable failure:\n${r.output.trim().slice(-1500)}` : assertsFailure(r.output) ? 'fails' : 'fails only because a file is missing';
           // Two zones may play the same file: it is proven only if both say so.
           if (!state[file] || state[file] === 'fails') state[file] = verdict;
         }
       }
-      // The proof is about what was played: nothing still runs, and the files are the same.
-      reapOrphans();
-      if (contents() !== written) { feedback = 'These tests change their own files while they run: a test never writes in the source tree.'; continue; }
-      restore(changes().filter((p) => !tests.includes(p)));
+      // The proof is about what was played, in a tree that nobody changed meanwhile.
+      if (moved) { restore(changes().filter((p) => !tests.includes(p))); feedback = 'These tests change files of the repository while they run, so their result proves nothing: a test only writes in a temporary folder.'; continue; }
       const these = (...states) => tests.filter((f) => states.includes(state[f]));
       const silent = tests.filter((f) => state[f]?.startsWith('gives'));
       if (silent.length > 0) { feedback = `These tests prove nothing:\n${silent.map((f) => `${f} ${state[f]}`).join('\n\n')}`; continue; }

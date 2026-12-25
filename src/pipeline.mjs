@@ -10,7 +10,7 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSy
 import { homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { accept, testSimulator, touchesScreen } from './acceptance.mjs';
-import { asCommitted, bringsDependencies, checkShape, judge, regenerate, separate, startFresh, testChecks, testsReaching, withoutCode, zonesTouched } from './checks.mjs';
+import { asCommitted, bringsDependencies, checkShape, judge, ownProducts, regenerate, separate, startFresh, testChecks, testsReaching, withoutCode, zonesTouched } from './checks.mjs';
 import { filesNamed } from './impact.mjs';
 import { hostFailure, stop } from './config.mjs';
 import {
@@ -508,7 +508,7 @@ export const kinds = {
   code: async (task, step) => {
     const { number } = task.issue;
     const attempts = step.tries ?? 4; const tests = task.tests ?? [];
-    let feedback = task.feedback ?? '';
+    let feedback = task.feedback ?? ''; const earlier = [];
     const planFile = join(taskFolder(number), 'plan.md');
     const near = existsSync(planFile) ? testsReaching(filesNamed(readFileSync(planFile, 'utf8'), gitList('ls-files', '-z'))).filter((t) => !tests.includes(t)) : [];
     const map = near.length > 0 ? `Existing tests that reach the files of the plan. Run those your change may break, and keep them passing:\n${near.slice(0, 15).map((t) => `- ${t}`).join('\n')}` : '';
@@ -554,7 +554,11 @@ export const kinds = {
         beforeNative: (done) => writeTask(number, { ...readTask(number), passed: { head, base: task.base, proofs: done } }),
       });
       if (failures.length === 0) return { stage: next(task, paths), feedback: '', accepted: {}, proofs, judged: git('rev-parse', 'HEAD'), disputes: task.disputes, corrected: task.corrected, full: false };
-      feedback = [notes, digest(failures)].filter(Boolean).join('\n\n');
+      const found = digest(failures);
+      // Shown the last failure only, a model undoes what the one before had asked for, and turns in circles.
+      const before = [...new Set(earlier)].filter((e) => e !== found).map((e) => e.slice(0, 3000));
+      feedback = [notes, found, before.length > 0 ? `# Already seen in earlier attempts\nDo not bring these back. If one asks for the opposite of a failure above, find what satisfies both.\n\n${before.join('\n\n')}` : ''].filter(Boolean).join('\n\n');
+      earlier.push(found);
     }
     return startOver(task, feedback) ?? stop(`the checks still fail after ${attempts} attempts:\n${feedback.slice(0, 1200)}`);
   },
@@ -767,6 +771,8 @@ export const runTask = async (number, approved, { between } = {}) => {
       if (changes().length > 0) stop(`${P.work} holds the uncommitted work of ${current}`);
       git('switch', '-q', branch);
     }
+    const failed = await ownProducts(join(taskFolder(number), 'prepare.log'));
+    if (failed) hostFailure(`the preparation failed: ${failed.slice(-800)}`);
     if (['test', 'code'].includes(kindNow(task))) bringBack(number); else setAside(number);
     handOver(number);
   }

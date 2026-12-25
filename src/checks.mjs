@@ -16,9 +16,9 @@ const prepare = async (trace) => {
   const { prepare: p } = project();
   if (!p) return { code: 0, output: '' };
   // A download that was lost says nothing about the task, and some installers then wait for ever.
-  const install = () => check(p.run, { trace, silence: 15 });
-  let r = await install();
-  for (let again = 1; again < 3 && r.code !== 0 && lostNetwork(r.output); again += 1) { say('the installation lost the network: once more'); await sleep(20_000); r = await install(); }
+  const once = () => check(p.run, { trace, silence: 15 });
+  let r = await once();
+  for (let again = 1; again < 3 && r.code !== 0 && lostNetwork(r.output); again += 1) { say('the installation lost the network: once more'); await sleep(20_000); r = await once(); }
   return r;
 };
 // What another task brought may change the dependencies: they are installed again.
@@ -35,8 +35,23 @@ export const startFresh = async (trace) => {
   git('clean', '-ffdxq', '-e', `/${NOTES}`);
   say('dependencies and build products, from scratch');
   now({ doing: 'installing dependencies', log: trace });
+  return install(trace);
+};
+// What is built belongs to the branch it was built from: another task's would judge this one by rules it does not have.
+const builtFor = () => join(P.root, 'built-for.json');
+const here = () => tryGit('symbolic-ref', '-q', '--short', 'HEAD').text;
+const install = async (trace) => {
+  rmSync(builtFor(), { force: true });
   const r = await prepare(trace);
-  return r.code === 0 ? null : r.output.trim().slice(-3000);
+  if (r.code !== 0) return r.output.trim().slice(-3000);
+  writeFileSync(builtFor(), JSON.stringify({ branch: here() }));
+  return null;
+};
+export const ownProducts = async (trace) => {
+  let branch; try { ({ branch } = JSON.parse(readFileSync(builtFor(), 'utf8'))); } catch { /* never written, or cut: built again */ }
+  if (branch !== undefined && branch !== '' && branch === here()) return null;
+  // Work that is not committed yet stays: only the products are made again.
+  return tryGit('status', '--porcelain').text.trim() === '' ? startFresh(trace) : install(trace);
 };
 
 // The shell command of a check, or null when nothing it looks at has changed.

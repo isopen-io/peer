@@ -33,7 +33,7 @@ PR, by a model that is not the one that wrote the code.
 
 ## Tiers
 
-- Profiles ≤ 32: security pass on the serving model, only when a
+- Profile 24: security pass on the serving model, only when a
   sensitive zone is touched (cheap, rare).
 - Profiles 48+: strong model, parallel with the generic review.
 

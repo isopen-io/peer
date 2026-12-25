@@ -31,7 +31,7 @@ same file, and without the main task ever starving.
 
 ## Tiers
 
-- Profiles ≤ 64: parallelism = 1 writer (today's behaviour, unchanged).
+- Profiles 24/48: parallelism = 1 writer (today's behaviour, unchanged).
 - Profile 96: 2 writers + read-only investigators.
 - Profile 128+: 3 writers + unlimited read-only investigators.
 

@@ -1,19 +1,24 @@
-# 00 — Machine profiles: 8 GB to 128 GB+
+# 00 — Machine profiles: 24, 48, 96, 128+ GB
 
 ## Goal
 
 Peer adapts to the machine it runs on by **profile**, not by fork. The
-profile is the machine's total RAM, in one of seven buckets. It decides
+profile is the machine's total RAM, in one of four buckets. It decides
 memory caps, which model serves which kind of work, and how many tasks
 may run at the same minute. The checks, the journal and the acceptance
 tests are identical on every profile.
+
+**Development priority is profile 48, then profile 96.** Every lot is
+proven first on 48 and on 96; profile 24 is the correctness floor
+(everything must stay correct there) and 128+ is the fleet/scale tier.
+A lot that only works on 128+ is not done.
 
 ## Today (measured)
 
 - `src/config.mjs` defaults: engine `memory: '28G'`, context 131072,
   `--max-concurrent-requests 1`. On a 32 GB machine 28 GB leaves nothing
-  for the sandbox, the acceptance drivers or the OS — and on 8 or 16 GB
-  the default model (15.7 GB) does not fit at all. The default fits no
+  for the sandbox, the acceptance drivers or the OS — and on 16 GB the
+  default model (15.7 GB) does not fit at all. The default fits no
   profile below 48 GB.
 - `docs/platform.md`: ~36 GB usable GPU on a 48 GB Mac; the default
   model is 15.7 GB, Qwen4-35B is 35.2 GB (48 GB+ only, 11.5 GB read
@@ -26,25 +31,27 @@ tests are identical on every profile.
   `url` (`src/config.mjs` shape) — a remote model server is a catalogue
   entry, not a new mechanism.
 
-## The seven profiles
+## The four profiles
 
 | Profile | RAM | `engine.memory` cap | Models allowed | Writers at one minute |
 |---|---|---|---|---|
-| 8 | ≤ 12 GB | 6G | remote server or a micro model ≤ 6 GB only — no local heavy model | 1, serial |
-| 16 | ≤ 24 GB | 12G | a small quantized model ≤ 12 GB, or remote | 1, serial |
-| 32 | ≤ 40 GB | 20G | the default model (15.7 GB) | 1, serial |
-| 48 | ≤ 56 GB | 36G | default + Qwen4-35B (SSD-assisted) | 1, serial; read-only investigators beside it |
-| 64 | ≤ 80 GB | 44G | default + Qwen4-35B + NemoChonk Nano | 1, serial; read-only investigators beside it |
-| 96 | ≤ 112 GB | 64G | big model + remote servers | 2 writers + read-only investigators |
+| 24 | 16–40 GB | 20G, clamped to RAM − 8 GB | 32 GB: the default model (15.7 GB) · 16 GB: a small model ≤ 12 GB or a remote server | 1, serial |
+| 48 | 41–56 GB | 36G | default + Qwen4-35B (SSD-assisted) | 1, serial; read-only investigators beside it |
+| 96 | 57–112 GB | 64G, clamped to RAM − 8 GB | default + Qwen4-35B + NemoChonk Nano + remote servers | 2 writers + read-only investigators |
 | 128+ | > 112 GB | catalogue value, no cap | all, including remote servers | 3 writers + read-only investigators |
 
-Detection is by total RAM (`os.totalmem()`), with a manual override in
-`peer.yaml` (`tier: 32`). A profile never changes a verdict: a model
-whose catalogue `memory` exceeds the profile cap is refused with a
-reason, and the same hidden checks judge every model.
+Detection is by total RAM (`os.totalmem()`): ≤ 40 GB → 24, ≤ 56 GB → 48,
+≤ 112 GB → 96, else 128+. A manual override is available in `peer.yaml`
+(`tier: 48`). The clamp (RAM − 8 GB) reserves headroom for the OS, the
+sandbox and the acceptance drivers; it only bites inside profile 24
+(16 GB → 8G) and at the bottom of profile 96 (64 GB → 56G).
 
-`limits.free_disk_gb`: 15 on 8/16, 25 on 32, 40 from 48 up (purge of
-`derived` first, as today).
+A profile never changes a verdict: a model whose catalogue `memory`
+exceeds the effective cap is refused with a reason, and the same hidden
+checks judge every model.
+
+`limits.free_disk_gb`: 25 on profile 24, 40 from profile 48 up (purge
+of `derived` first, as today).
 
 Model routing by difficulty (the speed lever): simple steps (format,
 tests nearest a change, first draft) go to the fast model when the
@@ -53,16 +60,15 @@ Routing is a setting, never a verdict.
 
 ## Proof
 
-- `test/config.test.mjs`: each of the seven profiles resolves its cap
-  and refuses a model whose catalogue `memory` exceeds it.
+- `test/config.test.mjs`: each of the four profiles resolves its cap
+  (including the RAM − 8 GB clamp at 16 and 64 GB) and refuses a model
+  whose catalogue `memory` exceeds it.
 - `peer doctor` prints the detected profile and the model it will serve.
-- Bench (`11-bench.md`) runs on 8, 32, 48 and 64 and reports tokens/s
-  per model; 96 and 128+ report the same numbers plus tasks finished
-  per hour.
+- Bench (`11-bench.md`) is measured first on 48 and 96, then on 24;
+  128+ reports the same numbers plus tasks finished per hour.
 
 ## Done when
 
-`peer doctor` on an 8 GB machine says profile 8, serves only a remote
-or micro model with a 6 GB cap, and refuses the default model with a
-reason. On 128 GB it says profile 128+, may load a big model, and
-changes no check.
+`peer doctor` on a 48 GB machine says profile 48, serves Qwen4-35B with
+a 36 GB cap, and refuses NemoChonk with a reason. On 96 GB it says
+profile 96, allows two writers, and changes no check.

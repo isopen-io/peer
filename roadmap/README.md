@@ -1,9 +1,11 @@
 # Peer roadmap
 
-One engine, every machine. The same Peer runs on an 8 GB machine and on a
+One engine, every machine. The same Peer runs on a 16 GB machine and on a
 fleet of 128 GB machines; what changes is **how fast a result comes back**,
-never what the result must prove. A check that passes on 8 GB passes on
+never what the result must prove. A check that passes on 16 GB passes on
 128 GB; a 128 GB machine simply does more of them at the same minute.
+**Development priority is profile 48, then profile 96** — lots are proven
+there first; profile 24 is the correctness floor, 128+ the scale tier.
 
 Each plan in this folder is one lot: what exists today (measured in the code),
 the design, how it behaves on each profile, and the proof that it is done.
@@ -14,12 +16,9 @@ is a promise: a lot is done when its proof runs green.
 
 | Profile | RAM | Model in memory | Work at one minute |
 |---|---|---|---|
-| 8 | ≤ 12 GB | remote server or micro model ≤ 6 GB | one task, serial |
-| 16 | ≤ 24 GB | small quantized model ≤ 12 GB | one task, serial |
-| 32 | ≤ 40 GB | default model (15.7 GB) | one task, serial |
-| 48 | ≤ 56 GB | default + Qwen4-35B | one task, serial + read-only investigators |
-| 64 | ≤ 80 GB | + NemoChonk Nano | one task, serial + read-only investigators |
-| 96 | ≤ 112 GB | big model + remote servers | 2 writers + investigators |
+| 24 | 16–40 GB | default model (15.7 GB) on 32 GB; small model ≤ 12 GB or remote on 16 GB | one task, serial |
+| 48 | 41–56 GB | default + Qwen4-35B | one task, serial + read-only investigators |
+| 96 | 57–112 GB | + NemoChonk Nano + remote servers | 2 writers + investigators |
 | 128+ | > 112 GB | all models | 3 writers + investigators, one writer per file set |
 
 `00-tiers.md` defines the profiles: memory caps, model routing by difficulty,
@@ -57,9 +56,9 @@ Last, the widest moves:
 
 - **Proof before claim.** A plan ends with a test that runs in `npm test`
   (or a bench number), not with a description of intent.
-- **Profile 8 stays correct.** Every lot is exercised on the smallest
-  profile; bigger profiles add speed, never new behaviour that profile 8
-  cannot express.
+- **Priority: 48, then 96.** Every lot is proven first on profile 48 and
+  profile 96. **Profile 24 stays correct** as the floor; bigger profiles
+  add speed, never new behaviour that profile 24 cannot express.
 - **No secret, no vendor.** Nothing leaves the machine except what the
   project file already sends (GitHub, the web search the user enabled).
 - **One idea per commit**, tests green, then `peer sync`.

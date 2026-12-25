@@ -31,7 +31,7 @@ back to the accessibility tree when it cannot.
 
 ## Tiers
 
-- Profiles ≤ 32: vision only if the serving model declares it;
+- Profile 24: vision only if the serving model declares it;
   otherwise tree-only, recorded.
 - Profiles 48+: vision on the strong model for review/acceptance steps.
 

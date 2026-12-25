@@ -35,7 +35,7 @@ the same gates — only the host seams change.
 ## Tiers
 
 - The profile follows total RAM, not the OS: a 32 GB Linux box is
-  profile 32, a 128 GB Windows machine is profile 128+.
+  profile 24, a 128 GB Windows machine is profile 128+.
 
 ## Proof
 
@@ -46,5 +46,5 @@ the same gates — only the host seams change.
 
 ## Done when
 
-`peer loop` runs unattended on an 8 GB Linux box and on Windows, with
+`peer loop` runs unattended on a 16 GB Linux box and on Windows, with
 the same journal and the same gates as on the Mac.

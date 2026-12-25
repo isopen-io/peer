@@ -39,7 +39,7 @@ a replayed transcript.
 
 ## Tiers
 
-- Profiles ≤ 32: compaction runs only after a cut or a stage boundary,
+- Profile 24: compaction runs only after a cut or a stage boundary,
   never mid-call; one extra short call per stage.
 - Profiles 48+: compaction may run in parallel with the next stage's
   first draft (read-only investigator), merged before the stage starts.

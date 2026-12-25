@@ -12,7 +12,7 @@ import { startFresh, zonesTouched } from './checks.mjs';
 import { HostFailure, Stop, stop } from './config.mjs';
 import { agentNamed, alone, APP, cloneGit, ensureWorkTree, fetchBase, gh, git, must, P, policy, project, projectFile, run, say, taskFolder, tryGit, usePart, useProject } from './host.mjs';
 import { advance, playEach, readIssue } from './pipeline.mjs';
-import { benchReport, isTest, kindOf, matches, partOf, sequence } from './rules.mjs';
+import { benchReport, isTest, kindOf, matches, notReady, partOf, sequence } from './rules.mjs';
 
 const folder = (home) => join(home, 'bench');
 const casesOf = (home) => join(folder(home), 'cases');
@@ -120,6 +120,28 @@ const add = async (home, name, number, given) => {
   } finally { back(home, name); }
 };
 
+// The most recent closed issues that can be judged here, until the bench holds as many as asked. What was refused is
+// written down: started again, it does not prepare the same project for nothing.
+const PAGES = 5;
+const fillUp = async (home, name, goal) => {
+  const file = join(folder(home), 'refused.json');
+  const refused = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+  const refuse = (number, why) => { mkdirSync(folder(home), { recursive: true }); refused[number] = why.slice(0, 600); writeFileSync(file, `${JSON.stringify(refused, null, 2)}\n`); say(`#${number} left out: ${why.split('\n')[0].replace(/^#\d+( cannot be used)?: /, '')}`); };
+  for (let page = 1; page <= PAGES; page += 1) {
+    const closed = JSON.parse(gh('api', `repos/${P.repo}/issues?state=closed&per_page=100&page=${page}`));
+    for (const { number, state_reason: reason, pull_request: pull } of closed) {
+      if (readCases(home).length >= goal) return say(`the bench holds ${readCases(home).length} issue(s): peer bench run`);
+      if (pull || reason === 'not_planned' || reason === 'duplicate' || refused[number] || readCases(home).some((c) => c.issue.number === number)) continue;
+      // Peer would not have taken it: playing it says nothing about Peer.
+      const vague = notReady({ ...readIssue(number), state: 'OPEN', milestone: {}, labels: [] }, project().issues);
+      if (vague.length > 0) { refuse(number, vague.join('; ')); continue; }
+      try { await add(home, name, String(number)); } catch (e) { if (!(e instanceof Stop) || e instanceof HostFailure) throw e; refuse(number, e.message); }
+    }
+    if (closed.length < 100) break;
+  }
+  return say(`the bench holds ${readCases(home).length} issue(s) of the ${goal} asked: no other recent closed issue can be judged here. ${file} says why`);
+};
+
 // What is compared: the version of Peer, the flow, and who plays it. Two runs with the same mark are the same trial.
 const setupMark = () => {
   const { flow, agents, engine, models, tools, parts } = policy();
@@ -186,10 +208,11 @@ export const bench = async ([action, ...args], passes = '3') => {
   if (action === 'list') return console.log(readCases(home).map((c) => `#${c.issue.number}  ${c.issue.title.slice(0, 90)}  (${c.telling} test files)`).join('\n') || 'the bench is empty: peer bench add <issue>');
   if (action === 'remove') { if (!/^\d+$/.test(args[0] ?? '')) stop('usage: peer bench remove <issue>'); rmSync(join(casesOf(home), `${args[0]}.json`), { force: true }); rmSync(join(casesOf(home), args[0]), { recursive: true, force: true }); return say(`#${args[0]} is no longer in the bench`); }
   if (action === 'add') return alone(() => add(home, name, args[0], args[1]), { wait: true });
-  if (action !== 'run') return stop('usage: peer bench [report | list | add <issue> [commit] | remove <issue> | run [--passes <n>]]');
+  if (action === 'fill') { const goal = args[0] ?? '10'; if (!/^[1-9]\d?$/.test(goal)) stop('usage: peer bench fill [how many, from 1 to 99]'); return alone(() => fillUp(home, name, Number(goal)), { wait: true }); }
+  if (action !== 'run') return stop('usage: peer bench [report | list | fill [n] | add <issue> [commit] | remove <issue> | run [--passes <n>]]');
   if (!/^[1-9]\d?$/.test(passes)) stop('--passes: a number from 1 to 99');
   const cases = readCases(home);
-  if (cases.length === 0) stop('the bench is empty: peer bench add <issue>');
+  if (cases.length === 0) stop('the bench is empty: peer bench fill');
   return alone(async () => {
     const mark = setupMark();
     // Pass after pass: cut in the middle, every issue has been played about as often. What is done is not done again.

@@ -3,6 +3,7 @@
 Peer's checks say that a task is ready. The bench says whether that was true. It does closed issues again, and has the tests that people wrote for them judge the result.
 
 ```bash
+peer bench fill 10              # finds ten recent closed issues that can be judged here
 peer bench add 142              # finds the pull request that closed it; or give the commit: peer bench add 142 <sha>
 peer bench list
 peer bench run --passes 3       # cut in the middle, it goes on from there
@@ -11,7 +12,7 @@ peer bench                      # the report
 
 ## How an issue enters
 
-`add` accepts an issue only if, on this machine, at least one test file of its fix fails before the fix and passes after it. It refuses issues whose fix brings no quick test, or that need a native build, or whose pull request was merged in several commits. Fixtures and helpers kept in test folders come with the tests.
+`add` accepts an issue only if, on this machine, at least one test file of its fix fails before the fix and passes after it. It refuses issues whose fix brings no quick test, or that need a native build, or whose pull request was merged in several commits. `fill` tries the most recent closed issues in turn, up to 500, under the same rules, and leaves out those that Peer would not take today. It prepares the project twice for each one, so it can take hours; cut, it goes on from there. `bench/refused.json` says why each one was left out: empty the file to have them tried again. Fixtures and helpers kept in test folders come with the tests.
 
 ## How it is played
 
@@ -36,3 +37,4 @@ Results are grouped by setup: version of Peer, flow, agents, models and `project
 - The people's tests may demand a name or a wording that the issue does not give. A few "delivered wrong" are then unfair: read them.
 - The agent has network access. If the repository is public, it could find the fix there. A model may also have learned it.
 - 30 to 50 issues, three times each, take days on one Mac. Start with ten.
+- `fill` keeps recent issues whose fix came with a test: they may be better written than the others, and flatter the rate.

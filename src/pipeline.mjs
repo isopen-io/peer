@@ -220,30 +220,27 @@ const kinds = {
         return { stage: next(task), tests, red: 'not replayed: this zone has no quick test command, the whole suite judges it' };
       }
       if (runs.length === 0) { feedback = 'Peer found no new or changed test file.'; continue; }
-      const passing = []; const silent = [];
-      for (const t of runs) {
-        const r = await check(t.shell, { cwd: t.cwd, trace: join(taskFolder(number), 'red.log') });
-        if (r.code === 75) hostFailure('the build lock stayed taken for 90 minutes');
-        if (r.code === 0) passing.push(t.name);
-        else if (interrupted(r) || signatures(r.output).length === 0) silent.push(`${t.name}:\n${r.output.trim().slice(-1500)}`);
-      }
-      if (silent.length > 0) { feedback = `These tests gave no readable failure, so they prove nothing:\n${silent.join('\n\n')}`; continue; }
-      if (passing.length === 0) {
-        commit(`test(${scope}): failing tests for #${number}\n\nRefs #${number}`);
-        git('push', '-q', 'origin', `HEAD:refs/heads/${task.branch}`);
-        // Each file must fail by itself, and on what it expects.
-        const weak = [];
-        for (const file of tests) {
-          for (const t of testChecks([file])) {
-            const r = await check(t.shell, { cwd: t.cwd, trace: join(taskFolder(number), 'red.log') });
-            if (r.code === 0 || interrupted(r) || !assertsFailure(r.output)) weak.push(file);
-          }
+      // File by file: one that already passes proves nothing and leaves, without taking the good ones with it.
+      const state = {};
+      for (const file of tests) {
+        for (const t of testChecks([file])) {
+          const r = await check(t.shell, { cwd: t.cwd, trace: join(taskFolder(number), 'red.log') });
+          if (r.code === 75) hostFailure('the build lock stayed taken for 90 minutes');
+          state[file] = r.code === 0 ? 'passes' : interrupted(r) || signatures(r.output).length === 0 ? `gives no readable failure:\n${r.output.trim().slice(-1500)}` : assertsFailure(r.output) ? 'fails' : 'fails only because a file is missing';
         }
-        const red = weak.length === 0 ? 'proven' : `partly proven, to read: ${weak.join(', ')} passed already, or failed only because a file is missing`;
-        say(weak.length === 0 ? 'the tests fail for the right reason: proven' : red);
-        return { stage: next(task), tests, red, provenAt: git('rev-parse', 'HEAD') };
       }
-      feedback = `These tests already pass without any code (${passing.join(', ')}): they prove nothing. Write the ones that fail today.`;
+      const these = (...states) => tests.filter((f) => states.includes(state[f]));
+      const silent = tests.filter((f) => state[f]?.startsWith('gives'));
+      if (silent.length > 0) { feedback = `These tests prove nothing:\n${silent.map((f) => `${f} ${state[f]}`).join('\n\n')}`; continue; }
+      const passing = these('passes'); const kept = tests.filter((f) => !passing.includes(f));
+      if (these('fails', 'fails only because a file is missing').length === 0) { feedback = `These tests already pass without any code (${passing.join(', ')}): they prove nothing. Write the ones that fail today.`; continue; }
+      if (passing.length > 0) { say(`put back, they already pass: ${passing.join(', ')}`); restore(passing); }
+      commit(`test(${scope}): failing tests for #${number}\n\nRefs #${number}`);
+      git('push', '-q', 'origin', `HEAD:refs/heads/${task.branch}`);
+      const weak = kept.filter((f) => state[f] !== 'fails');
+      const red = weak.length === 0 ? 'proven' : `partly proven, to read: ${weak.map((f) => `${f} (${state[f] ?? 'not played: its zone has no quick test command'})`).join(', ')}`;
+      say(weak.length === 0 ? 'the tests fail for the right reason: proven' : red);
+      return { stage: next(task), tests: kept, red, provenAt: git('rev-parse', 'HEAD') };
     }
     return stop('no failing test: the behaviour may already exist, or the issue cannot be verified');
   },

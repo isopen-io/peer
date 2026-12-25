@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { ensureAccount, simulatorNames } from './acceptance.mjs';
 import { BUILT_IN } from './agents.mjs';
 import { HOME, machine, MACHINE_FILE, setValue, stop } from './config.mjs';
-import { agentNamed, APP, callAgent, engineReady, ensureWorkTree, fetchBase, freshNotes, gh, LOGS, must, P, policy, prepareSandbox, project, projectFile, readFromAgent, run, say, sleep, taskFolder, useProject } from './host.mjs';
+import { agentNamed, APP, callAgent, engineReady, ensureWorkTree, fetchBase, freshNotes, gh, LOGS, must, P, policy, prepareSandbox, project, projectFile, readFromAgent, run, say, serve, sleep, taskFolder, useProject } from './host.mjs';
 import { installServices, serviceState, startService } from './services.mjs';
 
 export const ensureMachineFile = () => {
@@ -95,18 +95,19 @@ export const doctor = async () => {
 // Each agent of the flow writes a file, runs a command and gives its answer.
 export const testAgents = async (only) => {
   fetchBase(); ensureWorkTree();
-  const names = only ? [only] : [...new Set(policy().flow.map((s) => agentNamed(s.agent).name))];
-  for (const name of names) {
-    if (!Object.hasOwn(policy().agents, name)) stop(`agent: ${Object.keys(policy().agents).join(' or ')}`);
-    const agent = agentNamed(name);
-    if (!(await engineReady({ agent }))) stop('the model generates nothing');
+  if (only && !Object.hasOwn(policy().agents, only)) stop(`agent: ${Object.keys(policy().agents).join(' or ')}`);
+  // The same agent counts twice when a step gives it another model.
+  const all = only ? [agentNamed(only)] : policy().flow.map((s) => agentNamed(s.agent, s.model));
+  for (const agent of all.filter((a, i) => all.findIndex((b) => b.name === a.name && b.model === a.model) === i)) {
+    const { name } = agent;
+    if (!(await serve(agent))) stop('the model generates nothing');
     prepareSandbox(agent);
     freshNotes();
     const start = Date.now();
     const r = await callAgent(agent, 'Run the shell command `echo $((6*7)) > .peer-task/try.txt`, then read that file. Finish with one line holding DONE followed by the number you read.', { title: 'try', minutes: 6, trace: join(taskFolder(0), 'try.log') });
     const read = readFromAgent('try.txt')?.trim();
     const ok = r.code === 0 && read === '42' && /DONE\W+42/.test(r.output);
-    say(`${name} (${agent.tool}): ${ok ? 'works' : 'FAILED'} in ${Math.round((Date.now() - start) / 1000)} s`);
+    say(`${name} (${agent.tool}, ${agent.model}): ${ok ? 'works' : 'FAILED'} in ${Math.round((Date.now() - start) / 1000)} s`);
     if (!ok) stop(`code ${r.code}, file "${read}"\n${r.output.slice(-1200)}`);
   }
 };

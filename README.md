@@ -60,6 +60,26 @@ flow:
 merge: auto
 ```
 
+### Choose the models
+
+`peer models` lists the catalogue: Muse Glimmer 1.5 30B by default, Qwen4-35B-A3B, and generators for images, video, music, sound and voice. Each project, each part of a project and each step may use its own:
+
+```yaml
+projects:
+  shop:
+    repo: me/shop
+    use: { text: qwen4-35b }                              # fast, for simple work
+    parts:
+      - { part: payments, labels: [payments], use: { text: default } }
+```
+
+```bash
+peer models try qwen4-35b                                 # download it and check that it answers
+peer make image "a lighthouse at dawn" -p shop            # one file, with its provenance
+```
+
+Generators are programs you install yourself; `peer models` gives the command and the licence. [Where the platform is going](docs/platform.md) covers music and film.
+
 Reference: [peer.yaml](docs/peer-yaml.md) and [project.yaml](docs/project.md). A complete example is [Meeshy's](https://github.com/isopen-io/meeshy/blob/dev/.peer/project.yaml).
 
 ## What keeps it honest
@@ -98,7 +118,8 @@ The sandbox limits mistakes and ordinary prompt injection. It is not a guarantee
 - macOS on Apple Silicon only.
 - The default model reads text, not images. It uses the screen through the names and positions of its elements.
 - Android has no acceptance test on screen yet.
-- One task at a time: there is one model.
+- One task at a time, and one heavy model in memory at a time.
+- `peer make` makes one file at a time; no task calls it. The generators have not been run by Peer's authors yet: their commands come from each project's documentation.
 
 ## Develop Peer
 

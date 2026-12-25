@@ -21,6 +21,10 @@ export const COMMANDS = {
     draft: ['"<request>"', 'The model writes an issue from your words, for you to read'],
     open: ['<file> ["<milestone>"]', 'Open on GitHub the issue you have read'],
   },
+  Models: {
+    models: ['[try <name>]', 'The models you may choose, and where each is used. try loads a text model and downloads it the first time'],
+    make: ['<kind> "<description>" [--part <part>] [--model <name>] [--out <file>] [--seed <n>] [--lyrics <file>]', 'Make an image, video, music, sound, voice, 3d or diagram on this Mac, with the model chosen for it'],
+  },
   Setup: {
     init: ['<owner/name> [branch]', 'Add a project: clone it, write a starter description, create its label'],
     setup: ['', 'Install or repair the services and what each project needs'],
@@ -36,6 +40,30 @@ export const COMMANDS = {
 };
 
 const TOPICS = {
+  models: `A catalogue of models, and a choice for each kind of work: text, image, video, music, sound, voice, 3d, diagram.
+
+  models     the catalogue, by name; "default" is the engine's own model
+  use        which one serves each kind: use.text writes the plans, the tests and the code
+  Closer to the work wins: machine < project < part of the project < step of the flow.
+  At each level, an agent that names its own model keeps it.
+
+    projects:
+      shop:
+        repo: me/shop
+        use: { text: qwen4-35b }                     # the whole project
+        parts:
+          - { part: web, labels: [web], use: { text: default, image: flux2-klein } }
+          - { part: engine, titles: ["/player|codec/i"], agents: { reviewer: { model: default } } }
+
+  An issue belongs to the first part whose label or title pattern matches it.
+  One text model is in memory at a time: Peer changes it between two steps, and frees it while a generator works.
+
+    peer models try qwen4-35b                        download it now rather than during a task
+    peer config set projects.shop.use.text qwen4-35b
+    peer make image "a lighthouse at dawn" -p shop --part web
+
+  peer make runs a program you installed, with your rights. No agent can start it.
+  Each file comes with a .json beside it: model, licence, words and seed.`,
   together: `Several people, sessions and machines work at once. Nobody waits, nobody holds a lock.
 
   Peer
@@ -53,13 +81,14 @@ const TOPICS = {
   ${MACHINE_FILE}
     engine     the model, its port, and the command that serves it
     tools      programs that drive a model; opencode, claude and codex are built in, add yours by its command
+    models     the models you may choose, by name, and "use", which one serves each kind of work
     agents     who works: tool, model, right to edit, web, forbidden commands, MCP servers, own instructions
     flow       the steps, their order, the agent and the prompt of each, how many tries
     pick       auto: any ready issue Peer can check by itself · label: only the ones you labelled
     merge      draft: you merge · auto: Peer merges what is proven and not sensitive
     native     ask: you approve each native build · auto: they run without asking, outside the sandbox
     limits     open pull requests, free disk, battery, time given to the model
-    projects   the repositories; each may override agents, flow, pick, merge and native
+    projects   the repositories; each may override agents, use, flow, pick, merge and native, and have parts
 
   <repository>/.peer/project.yaml
     how to prepare, test and try that project: zones, checks, acceptance, what is sensitive or protected
@@ -136,6 +165,7 @@ ${lines.join('\n\n')}
 
 Topics
   peer help config              The YAML files: tools, agents, flow, projects
+  peer help models              Choose a model for each project, part and kind of work
   peer help flow                What happens to an issue, step by step
   peer help safety              What the model can and cannot do
   peer help together            How several sessions and machines work at once

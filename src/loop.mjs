@@ -57,7 +57,9 @@ const SICK = join(HOME, 'sick');
 export const turn = async () => {
   syncClone();
   const { limits } = policy();
-  if (!(await engineReady({ agent: agentNamed() }))) return NO_MODEL;
+  // On this Mac, any model that answers will do here: each step then asks for its own.
+  const first = agentNamed();
+  if (!(await engineReady(first.url.includes(`127.0.0.1:${machine().engine.port}`) ? {} : { agent: first }))) return NO_MODEL;
   const known = tasks();
   // A pull request that GitHub refuses to read does not stop the others.
   known.filter((t) => t.stage === 'open').forEach((t) => { try { closeTask(t.number, { quiet: true }); } catch (e) { say(`#${t.number}: not followed, ${e.message.slice(0, 200)}`); } });
@@ -159,7 +161,7 @@ const picture = () => {
     projects: Object.keys(m.projects).map((name) => {
       useProject(name);
       const p = policy();
-      return { name, clone: P.clone, repo: p.repo, base: p.base, enabled: p.enabled, settings: `pick ${p.pick} · merge ${p.merge} · native ${p.native} · flow ${p.flow.map((s) => `${s.step}(${agentNamed(s.agent).tool})`).join(' → ')}`, tasks: tasks() };
+      return { name, clone: P.clone, repo: p.repo, base: p.base, enabled: p.enabled, settings: `pick ${p.pick} · merge ${p.merge} · native ${p.native} · flow ${p.flow.map((s) => { const a = agentNamed(s.agent, s.model); return `${s.step}(${a.tool}${a.entry ? `, ${a.entry}` : ''})`; }).join(' → ')}${p.parts.length > 0 ? ` · parts ${p.parts.map((x) => x.part).join(', ')}` : ''}`, tasks: tasks() };
     }),
   };
 };

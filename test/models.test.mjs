@@ -1,0 +1,131 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+
+const home = mkdtempSync(join(tmpdir(), 'peer-models-'));
+process.env.PEER_HOME = home;
+const { checkText, MACHINE_FILE, policyFor } = await import('../src/config.mjs');
+const { agentNamed, serve, served, usePart, useProject, wanted, withoutModel } = await import('../src/host.mjs');
+const { commandFor, make } = await import('../src/make.mjs');
+const { formatOf, isMedia, mermaidIn, partOf } = await import('../src/rules.mjs');
+
+const PNG = "printf '\\211PNG\\r\\n\\032\\nrest'";
+const SERVER = join(home, 'server.mjs');
+writeFileSync(SERVER, `import { createServer } from 'node:http';
+const [model, port] = process.argv.slice(2);
+createServer((q, r) => { let b = ''; q.on('data', (d) => { b += d; }); q.on('end', () => { const asked = JSON.parse(b).model;
+  r.writeHead(asked === model ? 200 : 404, { 'content-type': 'application/json' });
+  r.end(JSON.stringify({ choices: [{ message: { content: '\`\`\`mermaid\\nflowchart LR\\n  A --> B\\n\`\`\`' } }] })); }); }).listen(Number(port), '127.0.0.1');`);
+const port = await new Promise((done) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port: p } = s.address(); s.close(() => done(p)); }); });
+writeFileSync(MACHINE_FILE, `
+engine: { model: small, port: ${port}, serve: "node ${SERVER} {model} {port}" }
+models:
+  broken: { kind: text, model: org/broken, serve: "sleep 60" }
+  big: { kind: text, model: org/big, context: 9000, memory: 32G }
+  far: { kind: text, model: org/far, url: "http://lan:1/" }
+  paint: { kind: image, file: png, license: MIT, run: "${PNG.replaceAll('\\', '\\\\')} > {out}" }
+  liar: { kind: image, file: png, run: "echo oops > {out}" }
+  absent: { kind: music, file: wav, run: "no-such-program {prompt}", install: "brew install it" }
+agents: { distant: { model: org/raw, url: "http://lan:2" } }
+use: { image: paint }
+projects:
+  site: { repo: me/site }
+  shop:
+    repo: me/shop
+    use: { text: big, music: absent }
+    agents: { reviewer: { model: default } }
+    parts:
+      - { part: web, labels: [web], use: { text: far, image: liar } }
+      - { part: player, titles: ["/player/i"], agents: { reviewer: { model: big } } }
+`);
+
+test('the choice closest to the work wins', () => {
+  const model = (project, part, agent, step) => { useProject(project); usePart(part); const a = agentNamed(agent, step); return [a.model, a.url]; };
+  const here = `http://127.0.0.1:${port}`;
+  assert.deepEqual(model('site', undefined, 'builder'), ['small', here]);
+  assert.deepEqual(model('site', undefined, 'distant'), ['org/raw', 'http://lan:2']);
+  assert.deepEqual(model('shop', undefined, 'builder'), ['org/big', here]);
+  assert.deepEqual(model('shop', undefined, 'reviewer'), ['small', here]);
+  assert.deepEqual(model('shop', undefined, 'distant'), ['org/big', here]);
+  assert.deepEqual(model('shop', 'web', 'reviewer'), ['org/far', 'http://lan:1']);
+  assert.deepEqual(model('shop', 'player', 'reviewer'), ['org/big', here]);
+  assert.deepEqual(model('shop', 'web', 'reviewer', 'default'), ['small', here]);
+  assert.equal(agentNamed('builder', 'big').context, 9000);
+  assert.deepEqual([policyFor('shop', 'web').use.image, policyFor('shop').use.image, policyFor('shop', 'web').use.music], ['liar', 'paint', 'absent']);
+  assert.throws(() => usePart('nope'), /part: web or player/);
+});
+test('an issue belongs to the first part that matches its label or its title', () => {
+  const { parts } = policyFor('shop');
+  assert.equal(partOf({ title: 'Player: fix sound', labels: [{ name: 'web' }] }, parts), 'web');
+  assert.equal(partOf({ title: 'Player: fix sound', labels: [] }, parts), 'player');
+  assert.equal(partOf({ title: 'Other', labels: [{ name: 'ios' }] }, parts), undefined);
+});
+test('a model that does not exist, or makes something else, is refused with its key', () => {
+  const refused = (text, reason) => assert.throws(() => checkText('machine', text), reason, text);
+  refused('use: { text: qwen5 }', /use\.text: "qwen5" is not a text model \(known: default, qwen4-35b\)/);
+  refused('use: { video: flux2-klein }', /use\.video: "flux2-klein" is not a video model/);
+  refused('agents: { builder: { model: qwen5 } }', /agents\.builder\.model: "qwen5"/);
+  refused('agents: { builder: { model: qwen4-35b, url: "http://x" } }', /give its url in models\.qwen4-35b/);
+  refused('flow: [{ step: code, agent: builder, model: ltx-2.5 }]', /step "code": "ltx-2.5" is not a text model/);
+  refused('models: { mine: { kind: image } }', /models\.mine\.run: missing/);
+  refused('models: { default: { kind: text, model: x } }', /models\.default: choose another name/);
+  refused('projects: { p: { repo: a/b, parts: [{ part: x, use: { text: nope } }] } }', /projects\.p\.parts\[0\]\.use\.text/);
+  refused('projects: { p: { repo: a/b, parts: [{ part: x, agents: { bilder: {} } }] } }', /agents\.bilder: unknown agent/);
+  refused('projects: { p: { repo: a/b, parts: [{ part: x }, { part: x }] } }', /appears twice/);
+  checkText('machine', 'agents: { builder: { model: org/own-identifier } }');
+  for (const key of ['models: {}', 'use: {}', 'parts: []']) assert.throws(() => checkText('project', key), /unknown setting/, key);
+});
+test('words given to a generator never become a command or another setting', () => {
+  const { models } = checkText('machine', '');
+  const words = "a\"b'; rm -rf / #\nseed = 1";
+  const { shell, config } = commandFor(models['ace-step'], { prompt: words, seed: '7', lyrics: '/l.txt' }, '/f');
+  assert.equal(shell, "cd ~/ACE-Step-1.5 && uv run python cli.py --config '/f/generator.conf'");
+  assert.ok(config.text.startsWith(`caption = ${JSON.stringify(words)}\nlyrics = "/l.txt"\n`));
+  assert.ok(commandFor(models['flux2-klein'], { prompt: words, seed: '7' }, '/f').shell.includes("--prompt 'a\"b'\\''; rm -rf / #\nseed = 1' --output '/f/result.png'"));
+});
+test('a file is recognised by what it holds', () => {
+  const b = (s) => Buffer.from(s, 'latin1');
+  assert.equal(formatOf(b('\x89PNG\r\n')), 'png'); assert.equal(formatOf(b('RIFF0000WAVEfmt ')), 'wav');
+  assert.equal(formatOf(b('0000ftypisom')), 'mp4'); assert.equal(formatOf(b('fLaC')), 'flac'); assert.equal(formatOf(b('<html>')), null);
+  assert.ok(isMedia('voice', b('ID3'))); assert.ok(!isMedia('video', b('ID3'))); assert.ok(!isMedia('image', b('')));
+  assert.equal(mermaidIn('Here:\n```mermaid\nflowchart LR\n  A --> B\n```\nDone'), 'flowchart LR\n  A --> B\n');
+  assert.equal(mermaidIn('I cannot do that.'), null);
+});
+
+const until = async (yes) => { for (let i = 0; i < 100 && !yes(); i += 1) await new Promise((r) => setTimeout(r, 200)); assert.ok(yes()); };
+const service = spawn(process.execPath, [new URL('../src/cli.mjs', import.meta.url).pathname, 'engine'], { env: process.env, stdio: 'ignore' });
+after(() => service.kill('SIGTERM'));
+test('the engine follows the work: another model, none while a generator works, then the first again', { timeout: 90_000 }, async () => {
+  await until(served);
+  useProject('shop');
+  assert.ok(await serve(agentNamed('builder')));
+  assert.equal(served().engine.model, 'org/big');
+  assert.equal(served().engine.memory, '32G');
+  await withoutModel(async () => assert.equal(served().engine, null));
+  assert.equal(wanted(), 'big');
+  assert.ok(await serve(agentNamed('reviewer')));
+  assert.equal(served().engine.model, 'small');
+  assert.equal(await serve(agentNamed('builder', 'broken'), { minutes: 0.1 }), false);
+  assert.equal(wanted(), 'default');
+});
+test('peer make keeps a checked file and says where it comes from', { timeout: 90_000 }, async () => {
+  const out = join(home, 'a.png');
+  useProject('shop');
+  await make('image', 'a lighthouse', { out, seed: '7' });
+  assert.equal(formatOf(readFileSync(out)), 'png');
+  const { name, prompt, seed, project, license } = JSON.parse(readFileSync(`${out}.json`, 'utf8'));
+  assert.deepEqual({ name, prompt, seed, project, license }, { name: 'paint', prompt: 'a lighthouse', seed: '7', project: 'shop', license: 'MIT' });
+  await assert.rejects(make('image', 'again', { out }), /already exists/);
+  usePart('web');
+  await assert.rejects(make('image', 'x', { out: join(home, 'b.png') }), /does not hold image/);
+  assert.ok(!existsSync(join(home, 'b.png')));
+  await assert.rejects(make('music', 'x', { out: join(home, 'c.wav') }), /code 127[\s\S]*brew install it/);
+  await assert.rejects(make('3d', 'x'), /no 3d model yet/);
+  usePart(undefined);
+  await make('diagram', 'A then B', { out: join(home, 'd.mmd') });
+  assert.equal(readFileSync(join(home, 'd.mmd'), 'utf8'), 'flowchart LR\n  A --> B\n');
+});

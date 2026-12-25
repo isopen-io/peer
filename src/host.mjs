@@ -11,8 +11,8 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentCommand, opencodeConfig, resolveAgent } from './agents.mjs';
-import { HOME, hostFailure, machine, MACHINE_FILE, policyFor, readProjectFile, stop } from './config.mjs';
-import { fill, quote, visible } from './rules.mjs';
+import { HOME, hostFailure, machine, MACHINE_FILE, policyFor, readProjectFile, same, stop } from './config.mjs';
+import { DEFAULT_MODEL, engineFor, fill, quote, visible } from './rules.mjs';
 
 export const APP = dirname(dirname(fileURLToPath(import.meta.url)));
 export const AGENT_BOX = join(HOME, 'box/agent');
@@ -46,7 +46,12 @@ export const useProject = (name) => {
   mkdirSync(P.state, { recursive: true });
   return P;
 };
-export const policy = () => policyFor(P.name);
+export const policy = () => policyFor(P.name, P.part);
+// The models of one part of the project, from here on.
+export const usePart = (part) => {
+  if (part !== undefined && !policy().parts.some((p) => p.part === part)) stop(`part: ${policy().parts.map((p) => p.part).join(' or ') || `${P.name} has none`}`);
+  P.part = part;
+};
 export const baseRef = () => `origin/${policy().base}`;
 // A file kept on this machine wins over the one in the repository: that is how a project is tried before committing it.
 export const projectFile = () => [join(P.root, 'project.yaml'), join(P.clone, '.peer/project.yaml')].find((f) => existsSync(f));
@@ -173,7 +178,11 @@ export const profileFor = (box, { locked = false } = {}) => {
   return file;
 };
 
-export const agentNamed = (name) => { const all = policy(); return resolveAgent(name && Object.hasOwn(all.agents, name) ? name : Object.keys(all.agents)[0], all); };
+// A step may name its own model: it wins over its agent's.
+export const agentNamed = (name, model) => {
+  const all = policy(); const found = name && Object.hasOwn(all.agents, name) ? name : Object.keys(all.agents)[0];
+  return resolveAgent(found, model === undefined ? all : { ...all, agents: { ...all.agents, [found]: { ...all.agents[found], model } } });
+};
 // Built again before every call: nothing an agent wrote there reaches the next one.
 export const prepareSandbox = (agent = agentNamed()) => {
   reapOrphans();
@@ -289,8 +298,56 @@ export const check = (shell, { host = false, trace, cwd = '', locked = false } =
   return follow('/usr/bin/lockf', ['-k', '-t', '5400', limits.build_lock, ...(host ? cmd : ['nono', ...sandboxed(cmd, { locked })])],
     { cwd: host ? P.native : P.work, env: host ? hostEnvironment() : environment(), minutes: limits.check_minutes, trace }).then((r) => (host ? r : andNothingLeft(r)));
 };
+// A program the user installed and described in peer.yaml, started by the user: never on behalf of a model.
+export const onHost = (shell, { cwd, minutes, trace }) => follow('/bin/sh', ['-c', shell], { cwd, env: environment(), minutes, trace });
 // A command of the project file that needs GitHub or the real repository: it runs from the clone, on the base branch.
 export const onBase = (shell, values) => run('/bin/sh', ['-c', fill(shell, values)], { cwd: P.clone, env: { ...process.env, PATH } });
+
+// --- one text model at a time -----------------------------------------------------------------------
+// Two do not fit in this Mac. Whoever needs a model writes its name in one file; the engine service serves it and
+// says so in the other. `null` asks for the memory back, for as long as the one who asked is alive.
+const WANTED = join(HOME, 'model-wanted.json'); const SERVED = join(HOME, 'model-served.json');
+const running = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+const readNote = (file) => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; } };
+const note = (file, value) => { writeFileSync(`${file}.${process.pid}`, JSON.stringify({ pid: process.pid, ...value })); renameSync(`${file}.${process.pid}`, file); };
+export const want = (name) => note(WANTED, { name });
+export const wanted = () => { const w = readNote(WANTED); return w?.name === null && running(w.pid) ? null : w?.name ?? DEFAULT_MODEL; };
+export const serving = (engine) => (engine === undefined ? rmSync(SERVED, { force: true }) : note(SERVED, { engine, since: Date.now() }));
+export const served = () => { const s = readNote(SERVED); return s && running(s.pid) ? s : null; };
+
+// The agent's model answers, whatever was in memory before. The first time, a model is also downloaded.
+export const serve = async (agent, { minutes = 30 } = {}) => {
+  const m = machine();
+  const mine = agent.entry && Object.hasOwn(m.models, agent.entry) ? agent.entry : DEFAULT_MODEL;
+  if (agent.url !== `http://127.0.0.1:${m.engine.port}`) return engineReady({ agent });
+  const goal = engineFor(m, mine);
+  const there = () => same(served()?.engine, goal);
+  want(mine);
+  if (there() || (mine === DEFAULT_MODEL && !served())) {
+    if (await engineReady({ agent })) return true;
+    // One that has just started is still loading; one that has been there for long is stuck.
+    if (Date.now() - (served()?.since ?? 0) > 10 * 60_000) return false;
+  } else say(`changing the model: ${goal.model}`);
+  for (const start = Date.now(); Date.now() - start < minutes * 60_000;) {
+    if (there() && await engineReady({ agent })) return true;
+    if (!served() && Date.now() - start > 120_000) { say('the engine service does not follow: "peer stop", then "peer start"'); break; }
+    await sleep(3000);
+  }
+  // A model that cannot start must not keep the other projects waiting.
+  want(DEFAULT_MODEL);
+  say(`${goal.model} does not answer: "peer models try ${mine}" gives it time to download, "peer logs engine" says why`);
+  return false;
+};
+// The memory is given back while the work lasts. A model started by hand is not Peer's to stop.
+export const withoutModel = async (work) => {
+  if (!served()) return work();
+  const before = wanted();
+  want(null);
+  try {
+    for (const start = Date.now(); served()?.engine;) { if (Date.now() - start > 90_000) stop('the text model does not leave the memory: "peer logs engine"'); await sleep(1000); }
+    return await work();
+  } finally { want(before ?? DEFAULT_MODEL); }
+};
 
 // A frozen engine still lists its model: only a generation proves that it answers.
 export const engineReady = async ({ seconds = 120, agent } = {}) => {
@@ -299,7 +356,7 @@ export const engineReady = async ({ seconds = 120, agent } = {}) => {
   try {
     const r = await fetch(`${url}/v1/chat/completions`, {
       method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer local' }, signal: AbortSignal.timeout(seconds * 1000),
-      body: JSON.stringify({ model: agent?.model ?? engine.model, max_tokens: 4, messages: [{ role: 'user', content: 'ok' }] }),
+      body: JSON.stringify({ model: agent?.model ?? served()?.engine?.model ?? engine.model, max_tokens: 4, messages: [{ role: 'user', content: 'ok' }] }),
     });
     return r.ok && Array.isArray((await r.json()).choices);
   } catch { return false; }

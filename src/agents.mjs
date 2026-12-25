@@ -5,16 +5,21 @@
 
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { fill } from './rules.mjs';
+import { DEFAULT_MODEL, fill } from './rules.mjs';
 
 export const BUILT_IN = ['opencode', 'claude', 'codex'];
 // The sandbox already makes the repository read-only; these spare the model a useless attempt.
 const NEVER = ['git push *', 'git commit *', 'git checkout *', 'git reset *', 'git stash *', 'gh *'];
 const denied = (agent) => [...NEVER, ...(agent.deny_commands ?? [])];
 
-export const resolveAgent = (name, { agents, engine }) => {
+// A name of the catalogue says everything about its model: where it answers, and its context. Anything else is the model's own identifier.
+export const resolveAgent = (name, { agents, engine, models = {} }) => {
+  const { model, url, context, ...rest } = agents[name];
+  const local = `http://127.0.0.1:${engine.port}`;
+  const known = model !== undefined && Object.hasOwn(models, model) ? models[model] : undefined;
+  if (known || model === DEFAULT_MODEL) return { name, edit: true, web: false, mcp: {}, env: {}, ...rest, entry: model, model: known?.model ?? engine.model, url: (known?.url ?? local).replace(/\/$/, ''), context: known?.context ?? engine.context };
   const a = agents[name];
-  return { name, edit: true, web: false, mcp: {}, env: {}, ...a, model: a.model ?? engine.model, url: (a.url ?? `http://127.0.0.1:${engine.port}`).replace(/\/$/, ''), context: a.context ?? engine.context };
+  return { name, edit: true, web: false, mcp: {}, env: {}, ...a, model: a.model ?? engine.model, url: (a.url ?? local).replace(/\/$/, ''), context: a.context ?? engine.context };
 };
 
 export const opencodeConfig = (template, agent) => ({

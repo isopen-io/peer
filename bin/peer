@@ -6,5 +6,5 @@ while [ -L "$here" ]; do link="$(readlink "$here")"; case "$link" in /*) here="$
 app="$(cd "$(dirname "$here")/.." && pwd)"
 export PATH="$PATH:$HOME/.local/bin:$HOME/.bun/bin:/opt/homebrew/bin"
 # Before anything of Peer is read: a version that no longer starts can still be updated.
-case "${1:-}" in update|upgrade) PEER_APP="$app" exec /bin/bash "$app/installer-peer.sh" update ;; esac
+case "${1:-}" in update|upgrade) PEER_APP="$app" exec /bin/bash "$app/installer-peer.sh" "$1" ;; esac
 exec node "$app/src/cli.mjs" "$@"

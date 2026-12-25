@@ -49,8 +49,8 @@ export const COMMANDS = {
     smoke: ['<server> [target]', 'Open the application of the base branch on a server, in the browser or the simulator'],
     sync: ['[--pull]', 'In any clone: take what others pushed to your branch and push your commits, without waiting for anyone or touching uncommitted work. --pull only takes'],
     chat: ['[tool]', 'Work by hand with the local model in this folder (claude, codex or opencode)'],
-    update: ['', 'Take the latest Peer, and say what changed. The loop and the model server follow by themselves between two tasks'],
-    upgrade: ['', 'The same as update'],
+    update: ['', 'Take the latest Peer and the latest version of each tool it uses (model server, agents, sandbox, git, GitHub, generators), and say what changed. The loop and the model server follow by themselves between two tasks'],
+    upgrade: ['', 'Take the latest Peer only, without touching its tools'],
     uninstall: ['', 'Remove the services and the command; keep your settings and the work'],
   },
 };

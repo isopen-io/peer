@@ -1,9 +1,11 @@
 #!/bin/bash
 # Installs Peer and everything it needs on an Apple Silicon Mac. Safe to run again: it repairs what is missing and
-# takes the latest Peer. `peer update` and `peer upgrade` run it with "update": Peer itself, and nothing else.
+# takes the latest Peer. `peer update` runs it with "update": Peer and its tools. `peer upgrade` runs it with "upgrade":
+# Peer itself, and nothing else.
 #
 #   ./installer-peer.sh [owner/name]        with a project to work on
-#   ./installer-peer.sh update              only take the latest Peer
+#   ./installer-peer.sh update              take the latest Peer, then the latest version of each tool it uses
+#   ./installer-peer.sh upgrade             only take the latest Peer
 #   curl -fsSL https://raw.githubusercontent.com/isopen-io/peer/main/installer-peer.sh | bash
 #   curl -fsSL https://raw.githubusercontent.com/isopen-io/peer/main/installer-peer.sh | bash -s update
 set -euo pipefail
@@ -48,14 +50,54 @@ back() {
   fail "The latest Peer is not usable here, $2. The version before is back: $(git -C "$APP" rev-parse --short HEAD)."
 }
 
+# Each tool that Peer uses, if it is here: nothing is installed, and nothing else of this Mac is upgraded. The versions
+# before stay on the disk, because a task or the model server may be running them. Node is left alone, other work depends
+# on it, and Chrome updates itself. One tool that fails does not stop the others.
+FAILED=0
+kept() { printf '  · %s\n' "$1"; }
+bad() { printf '  ✗ %s\n' "$1"; FAILED=1; }
+# renew <name> <command that prints its version> <command that updates it>
+renew() {
+  local before after said
+  before="$($2 2>/dev/null || true)"; [ -n "$before" ] || return 0
+  if ! said="$($3 2>&1 </dev/null)"; then bad "$1 stays at $before: $(printf '%s\n' "$said" | grep -i error | tail -1 || true)"; return 0; fi
+  after="$($2 2>/dev/null || true)"
+  if [ "$before" = "$after" ]; then kept "$1 $before, the latest"; else ok "$1 $before → $after"; fi
+}
+formula_version() { brew list --versions "$FORMULA" | awk '{print $NF}'; }
+cask_version() { brew list --cask --versions "$FORMULA" | awk '{print $NF}'; }
+claude_version() { claude --version | awk '{print $1}'; }
+uv_version() { uv tool list | awk -v t="$FORMULA" '$1 == t {sub(/^v/, "", $2); print $2}'; }
+tools() {
+  local pinned FORMULA
+  step 'Tools'
+  export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1 HOMEBREW_NO_ENV_HINTS=1 HOMEBREW_NO_ASK=1 NONINTERACTIVE=1
+  if have brew; then
+    brew update --quiet >/dev/null 2>&1 </dev/null || bad 'Homebrew cannot read the latest versions'
+    pinned=" $({ brew list --pinned 2>/dev/null || true; } | tr '\n' ' ') "
+    for FORMULA in splash opencode nono gh git llama.cpp; do
+      case "$pinned" in *" $FORMULA "*) kept "$FORMULA $(formula_version), pinned"; continue ;; esac
+      # A development version is built again; the others are downloaded.
+      case "$(formula_version 2>/dev/null || true)" in HEAD*) renew "$FORMULA" formula_version "brew upgrade --fetch-HEAD $FORMULA" ;; *) renew "$FORMULA" formula_version "brew upgrade $FORMULA" ;; esac
+    done
+    FORMULA=codex; renew codex cask_version 'brew upgrade --cask codex'
+  fi
+  if have claude; then renew claude claude_version 'claude update'; fi
+  if have uv; then for FORMULA in mflux mlx-audio; do renew "$FORMULA" uv_version "uv tool upgrade $FORMULA"; done; fi
+}
+
 # Bash reads a script as it goes, and this one replaces itself: it is read to its end before anything runs.
 main() {
 if [ "$PROJECT" = update ] || [ "$PROJECT" = upgrade ]; then
   step 'Peer'; latest
+  # The latest installer knows the latest list of tools.
+  if [ "$PROJECT" = update ]; then /bin/bash "$APP/installer-peer.sh" tools || FAILED=1; fi
   # The new code decides what must start again, and when.
   "$APP/bin/peer" updated
+  [ "$FAILED" = 0 ] || fail 'Peer works, but a tool above could not be updated.'
   return
 fi
+if [ "$PROJECT" = tools ]; then tools; return "$FAILED"; fi
 
 step 'This Mac'
 [ "$(uname -sm)" = 'Darwin arm64' ] || fail 'Peer needs an Apple Silicon Mac.'

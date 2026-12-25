@@ -16,7 +16,7 @@ import { apiFollows } from './api.mjs';
 import { answerAll } from './clarify.mjs';
 import { closeTask, runTask, tidy } from './pipeline.mjs';
 import { requests, unanswered } from './requests.mjs';
-import { refreshEngine, restart, serviceState } from './services.mjs';
+import { latestEngine, refreshEngine, restart, serviceState } from './services.mjs';
 import { isRequest, nameOf, taskOrder, taskToResume } from './rules.mjs';
 import { plain, statusText } from './status.mjs';
 
@@ -133,8 +133,9 @@ export const loop = async () => {
       if (fingerprint() !== version) { say('new version of Peer: restarting'); return; }
       const settings = machine();
       apiFollows(settings.api.port);
-      // This loop may have just been updated: the model server takes the same version, once.
-      if (!followed) { const done = refreshEngine(); followed = done !== 'busy'; if (done === 'restarted') say('the model server starts again with this version of Peer'); }
+      // Peer or the model server's program may have just been updated: it starts again, once for each version.
+      const latest = latestEngine();
+      if (followed !== latest) { const done = refreshEngine(); if (done !== 'busy') followed = latest; if (done === 'restarted') say('the model server starts again: Peer or its program has a new version'); }
       const block = hindrance(settings);
       if (block) { await wait(block, 5); continue; }
       trimLogs();

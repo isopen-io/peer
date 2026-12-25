@@ -2,7 +2,7 @@
 
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { HOME, machine, same, stop } from './config.mjs';
@@ -49,9 +49,12 @@ export const restart = (name) => run('launchctl', ['kickstart', '-k', `${domain(
 // The engine service lives for weeks: after an update it still runs the old code. It says which one it started with,
 // and starts again when that has changed and nobody is using the model.
 const engineCode = () => createHash('sha256').update(['agents', 'config', 'host', 'rules', 'services'].map((f) => readFileSync(join(APP, 'src', `${f}.mjs`), 'utf8')).join('\0')).digest('hex');
+// The program behind the model, as its real file: Homebrew gives each version its own folder.
+export const programOf = (engine) => { const name = engine?.serve?.trim().split(/\s+/)[0]; const file = name && PATH.split(':').map((d) => join(d, name)).find((f) => existsSync(f)); return file ? realpathSync(file) : ''; };
+export const latestEngine = (engine = served()?.engine) => `${engineCode()} ${programOf(engine)}`;
 export const refreshEngine = () => {
   if (serviceState('engine') !== 'running') return 'off';
-  if (served()?.code === engineCode()) return 'same';
+  if (served()?.code === latestEngine()) return 'same';
   if (activity() || besideWork()) return 'busy';
   restart('engine');
   return 'restarted';
@@ -61,8 +64,8 @@ export const updated = () => {
   machine();
   if (serviceState('loop') === 'running') return say('the loop and the model server follow by themselves, between two tasks');
   const done = refreshEngine();
-  if (done === 'restarted') return say('the model server starts again with this version');
-  return done === 'busy' ? say('a command is using the model: once it ends, "peer stop" then "peer start" gives the model server this version') : undefined;
+  if (done === 'restarted') return say('the model server starts again with these versions');
+  return done === 'busy' ? say('a command is using the model: once it ends, "peer stop" then "peer start" gives the model server these versions') : undefined;
 };
 export const removeServices = () => SERVICES.forEach((name) => { run('launchctl', ['bootout', `${domain()}/${label(name)}`]); rmSync(plist(name), { force: true }); });
 
@@ -72,7 +75,7 @@ export const engine = async () => {
   let current = goal(); let child; const code = engineCode();
   process.on('exit', () => serving());
   const start = () => {
-    serving(current, code);
+    serving(current, `${code} ${programOf(current)}`);
     if (current === null) { child = undefined; say('engine: memory given back'); return; }
     say(`engine: ${current.model} on port ${current.port}`);
     child = adopt(spawn('/bin/sh', ['-c', `exec ${fill(current.serve, current)}`], { stdio: ['ignore', 'inherit', 'inherit'], detached: true, env: { ...process.env, PATH } }));

@@ -28,7 +28,7 @@ Replace the string with a structured probe list, each entry
 | battery | `pmset` (today) | yes, only on battery | wait / plug in |
 | network | DNS + `gh api` heartbeat | yes for claim/PR, no for local checks | retry with backoff, keep local work going |
 | model | engine health endpoint | yes for agent calls | restart engine once, then `SICK` |
-| thermal | `pmset -g therm` / power state | soft: degrade to S profile | shed parallel work first |
+| thermal | `pmset -g therm` / power state | soft: degrade one profile down (e.g. 96 → 48), never below the 24 floor | shed parallel work first |
 | driver | acceptance port responds | only that target | mark target unverifiable, continue others |
 
 `hindrance` returns the first *blocking* cause; soft causes are recorded

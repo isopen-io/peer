@@ -27,9 +27,9 @@ fast model where it is enough and the strong model where it is not.
 3. **Report, don't guess.** `peer bench` prints correctness per model
    and speed per model side by side; routing changes only when both
    numbers say so.
-4. **Tier-aware.** On S the bench runs once and routes to the single
-   model; on L it benchmarks the fleet and routes reviews to the big
-   model.
+4. **Profile-aware.** On profile 24 the bench runs once and routes to
+   the single model; on profiles 96+ it benchmarks the fleet and routes
+   reviews to the big model.
 
 ## Tiers
 

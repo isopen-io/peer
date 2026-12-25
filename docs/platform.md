@@ -13,7 +13,7 @@ Peer is one engine of proven production with three branches: software, music and
 ## What exists today
 
 - The software branch, as the [README](../README.md) describes it: hidden checks, the tests nearest to a change played first, a second start when every try fails, and ordered issues from an idea with `peer design`. These were tested with scripted agents; what they gain with a real model is still to measure.
-- `peer talk` and its local API: work asked for without an issue, clarified, accepted, then developed like one ([requests.md](requests.md)). Tested with scripted agents only.
+- `peer talk` and its local API: work asked for without an issue, clarified, accepted, then developed like one ([requests.md](requests.md)). The conversation was tried with the default model; what follows it, with scripted agents only.
 - `peer bench`: closed issues done again and judged by the tests people wrote ([bench.md](bench.md)). No reference rate exists yet.
 - A model for each project, each part of a project, each step and each kind of work: [peer.yaml](peer-yaml.md#models).
 - Agents that read pictures and search the web: [peer.yaml](peer-yaml.md#agents).

@@ -49,6 +49,6 @@ curl -H "authorization: Bearer $token" -H "content-type: application/json" -d '{
 
 ## Limits
 
-- Tested with scripted agents. How good the questions of a real model are is not measured yet.
+- Tried with the default model on a vague sentence and on a screenshot: it asked useful questions in about four minutes, then wrote a proposal in six. How often it does so is not measured.
 - There is no web page and no Slack or Telegram connection: the API is what they would use.
 - A request belongs to the machine that received it. Another Peer sees its branch, not its conversation.

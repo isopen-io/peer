@@ -63,12 +63,13 @@ export const init = async (repo, base) => {
 };
 
 // Asked about a picture made here, whose answer cannot be guessed from the words.
+// A model that thinks first needs room before its one word.
 const seesPictures = async (agent) => {
   const [name, rgb] = [['red', [230, 0, 0]], ['green', [0, 160, 0]], ['blue', [0, 0, 230]]][Math.floor(Math.random() * 3)];
   try {
     const r = await fetch(`${agent.url}/v1/chat/completions`, {
       method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer local' }, signal: AbortSignal.timeout(180_000),
-      body: JSON.stringify({ model: agent.model, max_tokens: 400, messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: `data:image/png;base64,${plainPicture(rgb).toString('base64')}` } }, { type: 'text', text: 'Which colour fills this picture? One English word.' }] }] }),
+      body: JSON.stringify({ model: agent.model, max_tokens: 4000, messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: `data:image/png;base64,${plainPicture(rgb).toString('base64')}` } }, { type: 'text', text: 'Which colour fills this picture? One English word.' }] }] }),
     });
     return r.ok && new RegExp(`\\b${name}\\b`, 'i').test((await r.json()).choices?.[0]?.message?.content ?? '');
   } catch { return false; }

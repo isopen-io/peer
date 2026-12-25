@@ -3,9 +3,9 @@
 
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { hostFailure, stop } from './config.mjs';
-import { check, CODE_BOX, genuine, git, inSandbox, NOTES, P, placeNative, policy, project, reapOrphans, say, tryGit } from './host.mjs';
+import { check, CODE_BOX, genuine, git, inSandbox, NOTES, noteTime, now, P, placeNative, policy, project, reapOrphans, say, tryGit, usualTime } from './host.mjs';
 import { escapingLines, filesFor, fill, interrupted, isTest, matches, newFailures, overBudget, protectedPaths, signatures, zonesOf } from './rules.mjs';
 
 const isFile = (p) => lstatSync(join(P.work, p), { throwIfNoEntry: false })?.isFile() ?? false;
@@ -28,6 +28,7 @@ export const startFresh = async (trace) => {
   git('reset', '-q', '--hard');
   git('clean', '-ffdxq', '-e', `/${NOTES}`);
   say('dependencies and build products, from scratch');
+  now({ doing: 'installing dependencies', log: trace });
   const r = await prepare(trace);
   return r.code === 0 ? null : r.output.trim().slice(-3000);
 };
@@ -38,7 +39,7 @@ const commandOf = (c, paths) => {
   if (c.files && files.length === 0) return null;
   return fill(c.run, { files, dot_files: files.map((f) => (f.startsWith('..') ? f : `./${f}`)) });
 };
-const named = (c, shell) => ({ name: c.name, shell, cwd: c.cwd ?? '', accept: c.accept ?? [0], host: c.host ?? false });
+const named = (c, shell) => ({ name: c.name, shell, cwd: c.cwd ?? '', accept: c.accept ?? [0], host: c.host ?? false, slow: c.slow ?? false });
 
 export const testChecks = (tests) => {
   const { zones } = project();
@@ -48,6 +49,23 @@ export const testChecks = (tests) => {
     const shell = commandOf({ ...z.tests, files: z.tests.files ?? z.paths }, own);
     return shell ? [named({ name: `${name} tests`, cwd: z.tests.cwd }, shell)] : [];
   });
+};
+
+// The tests that a change concerns first: its own, and those that import a file it changed. A guess, for a quick
+// answer while the code is being written; the final judgement plays the whole suites.
+const NEARBY = 30;
+const concerned = (base, paths) => {
+  const { tests, sources } = separate(paths);
+  const stems = [...new Set(sources.filter(isFile).map((p) => basename(p).replace(/\..*$/, '')))].filter((s) => s.length > 2 && s !== 'index');
+  const found = stems.length === 0 ? [] : tryGit('grep', '-lzE', `/(${stems.map((s) => s.replace(/[^\w-]/g, '\\$&')).join('|')})(\\.[a-z]+)?['"]`).raw.split('\0').filter(Boolean);
+  const nearby = separate(found).tests.filter((p) => !tests.includes(p) && isFile(p));
+  if (nearby.length > NEARBY) say(`  ${nearby.length} tests import the changed files: the first ${NEARBY} are played now`);
+  const known = (p) => tryGit('cat-file', '-e', `${base}:${p}`).code === 0;
+  const own = tests.filter(isFile);
+  return [
+    ...testChecks(own.filter((p) => !known(p))).map((c) => ({ ...c, name: `${c.name} of the task`, isNew: true })),
+    ...testChecks([...own.filter(known), ...nearby.slice(0, NEARBY).filter(known)]).map((c) => ({ ...c, name: `${c.name} around the change` })),
+  ];
 };
 
 export const separate = (paths) => { const extra = project().test_files; return { tests: paths.filter((p) => isTest(p, extra)), sources: paths.filter((p) => !isTest(p, extra)) }; };
@@ -128,6 +146,7 @@ const verdictOfBase = async (base, c, trace, clean) => {
   const trusted = join(folder, `${id}.clean.json`); const kept = clean || c.host ? trusted : join(folder, `${id}.json`);
   const found = [trusted, kept].find((f) => existsSync(f));
   if (found) return JSON.parse(readFileSync(found, 'utf8'));
+  now({ doing: `${c.name}, on the base`, usual: usualTime(c.name), log: trace });
   const played = await playOnBase(base, c, trace, clean);
   mkdirSync(folder, { recursive: true });
   readdirSync(folder).filter((f) => !f.startsWith(base.slice(0, 12))).forEach((f) => rmSync(join(folder, f)));
@@ -151,7 +170,7 @@ export const nativeGate = (base, approved) => {
   if (policy().native !== 'auto') stop(`this native task runs outside the sandbox. ${how}`);
 };
 
-export const judge = async (base, paths, trace, approved, { skipHost = false, clean = false, own = async () => [], passed = null, beforeNative = () => {} } = {}) => {
+export const judge = async (base, paths, trace, approved, { skipHost = false, clean = false, own = async () => [], passed = null, beforeNative = () => {}, targeted = false, full = true } = {}) => {
   const { zones, checks } = project();
   const touched = zonesTouched(paths);
   const human = touched.find((z) => zones[z].human_only);
@@ -170,17 +189,20 @@ export const judge = async (base, paths, trace, approved, { skipHost = false, cl
   const failures = []; const proofs = [...(passed ?? [])];
   const play = async (c) => {
     const start = Date.now();
+    now({ doing: c.name, usual: usualTime(c.name), log: trace });
     if (c.host) placeNative(git('rev-parse', 'HEAD')); else if (clean) asCommitted('HEAD');
     const task = await check(c.shell, { host: c.host, trace, cwd: c.cwd, locked: clean });
     if (task.code === 75) hostFailure('the build lock stayed taken for 90 minutes');
     const seconds = Math.round((Date.now() - start) / 1000);
+    noteTime(c.name, seconds);
     if (c.accept.includes(task.code)) {
       proofs.push({ name: c.name, state: task.code === 0 ? 'passes' : 'passes, partial verdict', seconds, host: c.host });
       say(`  ✓ ${c.name} (${seconds} s)`);
       return;
     }
-    if (!interrupted(task)) say(`  … ${c.name} fails: playing the same check on the base`);
-    const fresh = newFailures(task, interrupted(task) ? { known: [] } : await verdictOfBase(base, c, trace, clean));
+    const lonely = c.isNew || interrupted(task);
+    if (!lonely) say(`  … ${c.name} fails: comparing with the base`);
+    const fresh = newFailures(task, lonely ? { known: [] } : await verdictOfBase(base, c, trace, clean));
     if (fresh.length === 0) {
       proofs.push({ name: c.name, state: 'same failures as the base, none new', seconds, host: c.host });
       say(`  ✓ ${c.name}: same failures as the base`);
@@ -190,8 +212,16 @@ export const judge = async (base, paths, trace, approved, { skipHost = false, cl
     say(`  ✗ ${c.name}: ${fresh.length} new failure(s)`);
   };
   if (!passed) {
-    for (const c of list.filter((x) => !x.host)) await play(c);
+    // From the quickest answer to the slowest. A failure is corrected before anything slow is played.
+    for (const c of [...(targeted ? concerned(base, paths) : []), ...list.filter((x) => !x.host && !x.slow)]) await play(c);
     failures.push(...(await own()));
+    const slow = list.filter((c) => !c.host && c.slow); const names = slow.map((c) => c.name).join(', ');
+    // While the code is being written they wait for the final judgement, unless it has already refused this task, or a
+    // native suite follows: you are asked only about a change that passed everything else.
+    const due = full || list.some((c) => c.host);
+    if (slow.length > 0 && failures.length > 0) say(`  · ${names}: not played, there is already something to correct`);
+    else if (slow.length > 0 && !due) say(`  · ${names}: slow, played on the merged tree`);
+    else for (const c of slow) await play(c);
   }
   // You are asked last, and only for a change that everything else accepts: any correction would void your answer.
   const native = list.filter((c) => c.host);

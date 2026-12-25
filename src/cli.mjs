@@ -43,7 +43,7 @@ const main = async () => {
   const commands = {
     help: () => console.log(help(args[0])),
     // daily
-    status, pause, resume,
+    status: () => status({ watch: args.includes('--watch') || args.includes('-w') }), pause, resume,
     logs: () => {
       if (/^\d+$/.test(args[0] ?? '')) {
         choose(named);

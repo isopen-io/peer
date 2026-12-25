@@ -5,16 +5,17 @@
 
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, rmSync, statfsSync, statSync, truncateSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, rmSync, statfsSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { BadSettings, HOME, HostFailure, machine, policyFor, Stop, stop } from './config.mjs';
 import {
-  adopt, agentNamed, alone, APP, cloneGit, engineReady, fetchBase, gh, LOGS, P, PAUSE_FILE, policy, project, readTask, replaceWorkTree, run, say, sleep, useProject, writeTask, baseRef,
+  activity, adopt, agentNamed, alone, APP, cloneGit, engineReady, fetchBase, gh, LOGS, P, PAUSE_FILE, policy, project, readTask, replaceWorkTree, run, say, sleep, useProject, writeTask, baseRef,
 } from './host.mjs';
 import { closeTask, runTask, tidy } from './pipeline.mjs';
 import { restart, serviceState } from './services.mjs';
 import { taskOrder } from './rules.mjs';
+import { plain, statusText } from './status.mjs';
 
 const WORKED = 0; const IDLE = 10; const RETRY = 11; const NO_MODEL = 12;
 
@@ -143,19 +144,32 @@ export const loop = async () => {
   }
 };
 
-export const status = async () => {
-  const m = machine();
-  console.log(`engine ${serviceState('engine')} · loop ${serviceState('loop')}${existsSync(PAUSE_FILE) ? ' (paused)' : ''}`);
-  if (Object.keys(m.projects).length === 0) stop('no project yet: "peer init owner/name"');
-  for (const name of Object.keys(m.projects)) {
-    useProject(name);
-    const p = policy();
-    console.log(`\n${name}  ${p.repo}@${p.base}${p.enabled ? '' : '  (disabled)'}`);
-    console.log(`  pick ${p.pick} · merge ${p.merge} · native ${p.native} · flow ${p.flow.map((s) => `${s.step}(${agentNamed(s.agent).tool})`).join(' → ')}`);
-    const known = tasks();
-    if (known.length === 0) console.log('  no task yet');
-    known.forEach((t) => console.log(`  #${t.number}  ${t.stopped ? `STOPPED at ${t.stage}` : t.stage}  ${t.url ?? t.branch ?? ''}${t.stopped ? `\n          ${t.stopped.reason.replace(/\u001b\[[0-9;]*m/g, '').split('\n')[0].slice(0, 160)}` : ''}`));
-    console.log(`  logs of a task: ${join(P.state, '<issue>')}`);
+const lastLine = (file) => {
+  try {
+    const { size } = statSync(file); const length = Math.min(size, 8192); const bytes = Buffer.alloc(length);
+    const fd = openSync(file, 'r'); try { readSync(fd, bytes, 0, length, size - length); } finally { closeSync(fd); }
+    return bytes.toString('utf8').split('\n').map(plain).findLast((l) => l !== '') ?? '';
+  } catch { return ''; }
+};
+const picture = () => {
+  const m = machine(); const doing = activity();
+  return {
+    engine: serviceState('engine'), loop: serviceState('loop'), paused: existsSync(PAUSE_FILE),
+    now: doing && { ...doing, last: doing.log ? lastLine(doing.log) : '' },
+    projects: Object.keys(m.projects).map((name) => {
+      useProject(name);
+      const p = policy();
+      return { name, repo: p.repo, base: p.base, enabled: p.enabled, settings: `pick ${p.pick} · merge ${p.merge} · native ${p.native} · flow ${p.flow.map((s) => `${s.step}(${agentNamed(s.agent).tool})`).join(' → ')}`, tasks: tasks() };
+    }),
+  };
+};
+export const status = async ({ watch = false } = {}) => {
+  if (Object.keys(machine().projects).length === 0) stop('no project yet: "peer init owner/name"');
+  if (!watch || !process.stdout.isTTY) return console.log(statusText(picture()));
+  for (;;) {
+    let text; try { text = statusText(picture(), { width: process.stdout.columns }); } catch (e) { text = e.message; }
+    process.stdout.write(`\u001b[H\u001b[2J${text}\n\nCtrl-C to leave; Peer goes on.\n`);
+    await sleep(2000);
   }
 };
 

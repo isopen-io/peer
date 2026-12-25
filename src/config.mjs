@@ -59,7 +59,7 @@ const machineShape = shape({
   }),
   projects: mapOf(shape({ ...POLICY, repo: text, base: text, enabled: flag }, ['repo'])),
 });
-const command = { name: text, run: text, cwd: text, files: patterns, accept: list(number), host: flag };
+const command = { name: text, run: text, cwd: text, files: patterns, accept: list(number), host: flag, slow: flag };
 const step = shape({ if: words, wait: words, gone: words, for: number, because: text, tap: text, type: text, password: flag, secure_field: flag, key: text, open: text, xy: list(number), pause: number, done: flag });
 const projectShape = shape({
   instructions: text, language: text, max_file_lines: number, test_files: patterns, protected: patterns,

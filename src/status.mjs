@@ -1,0 +1,46 @@
+// WHAT YOU SEE of the work, as text. No input or output here: the loop gathers the facts, this file words them.
+
+// Logs hold what a model or a program printed: nothing in them may drive the terminal.
+export const plain = (text) => text.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(\u0007|\u001b\\)?/g, '').replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim();
+export const spent = (ms) => {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`;
+};
+
+const working = (now, at) => {
+  if (!now) return ['NOW', '  nothing is running'];
+  if (!now.number) return ['NOW', '  a command is using the model'];
+  const attempt = now.attempt ? `, attempt ${now.attempt} of ${now.tries}` : '';
+  const usual = now.usual ? ` (${spent(now.usual * 1000)} last time)` : '';
+  return ['NOW',
+    `  ${now.project} #${now.number}  ${plain(now.title ?? '')}`,
+    `  ${now.stage}${attempt}, for ${spent(at - now.stageSince)}`,
+    `  ▸ ${now.doing}, for ${spent(at - now.since)}${usual}`,
+    ...(now.last ? [`    ${now.last}`] : [])];
+};
+const why = (task) => {
+  const reason = task.stopped.reason ?? '';
+  const approve = reason.match(/peer run \S+ --native (\w+)/);
+  return approve ? `your approval, to run its native suite: once you have read the change (peer logs loop):\n    peer run ${task.number} -p ${task.project} --native ${approve[1].slice(0, 40)}` : `stopped at ${task.stage}: ${plain(reason.split('\n')[0])}`;
+};
+
+export const statusText = ({ engine, loop, paused, now, projects }, { at = Date.now(), width = 160 } = {}) => {
+  const all = projects.flatMap((p) => p.tasks.map((t) => ({ ...t, project: p.name })));
+  const mine = (t) => now?.number === t.number && now?.project === t.project;
+  const waiting = all.filter((t) => t.stopped || t.stage === 'open');
+  const queue = all.filter((t) => !t.stopped && !['open', 'closed'].includes(t.stage) && !mine(t));
+  const closed = all.filter((t) => t.stage === 'closed' && !t.stopped);
+  const line = (t, text) => `  ${t.project} #${t.number}  ${text}`;
+  const group = (title, list) => (list.length > 0 ? ['', title, ...list] : []);
+  return [
+    `engine ${engine} · loop ${loop}${paused ? ' (paused)' : ''}`, '',
+    ...working(now, at),
+    ...group('WAITING FOR YOU', waiting.map((t) => line(t, t.stopped ? why(t) : `pull request to read: ${t.url}`))),
+    ...group('UNDER WAY, WAITING FOR ITS TURN', queue.map((t) => line(t, `at ${t.stage}  ${t.branch ?? ''}`))),
+    ...group('DONE', closed.map((t) => line(t, t.url ?? ''))),
+    ...projects.flatMap((p) => ['', `${p.name}  ${p.repo}@${p.base}${p.enabled ? '' : '  (disabled)'}`, `  ${p.settings}`]),
+    '', 'peer logs <issue> shows a task in detail; peer status --watch stays up to date.',
+  ].flatMap((l) => l.split('\n')).map((l) => ([...l].length > width && !l.startsWith('    peer run ') ? `${[...l].slice(0, width - 1).join('')}…` : l)).join('\n');
+};

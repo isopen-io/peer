@@ -40,7 +40,7 @@ the same gates — only the host seams change.
 ## Proof
 
 - `test/platform.test.mjs`: each host seam returns a value on every
-  platform (fake implementations); `peer doctor` prints OS, tier and
+  platform (fake implementations); `peer doctor` prints OS, profile and
   sandbox mode.
 - CI: `npm test` green on macOS, Linux and Windows runners.
 

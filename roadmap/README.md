@@ -6,7 +6,7 @@ never what the result must prove. A check that passes on 8 GB passes on
 128 GB; a 128 GB machine simply does more of them at the same minute.
 
 Each plan in this folder is one lot: what exists today (measured in the code),
-the design, how it behaves on each tier, and the proof that it is done.
+the design, how it behaves on each profile, and the proof that it is done.
 Plans are written in English, like the rest of the repository. Nothing here
 is a promise: a lot is done when its proof runs green.
 

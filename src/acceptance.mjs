@@ -1,4 +1,4 @@
-// THE ACCEPTANCE TEST: the task's application, in a browser or a simulator, facing a test server.
+// THE ACCEPTANCE TEST: the task's application, in a browser, a simulator or on Android, facing a test server.
 //
 // Peer builds, starts and signs in, following the project file; the model then drives the screen from the
 // sandbox. The account's password lives in the keychain and never goes through the model.
@@ -6,13 +6,14 @@
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { nativeGate, startFresh } from './checks.mjs';
 import { hostFailure, stop } from './config.mjs';
 import {
   APP, baseRef, bytesFromAgent, check, cloneGit, CODE_BOX, fetchBase, git, hostValues, must, NOTES, open, P, placeNative, PORTS, project, reapOrphans, run, say, sleep, taskFolder,
 } from './host.mjs';
 import { fill, isTest, matches, readAcceptance } from './rules.mjs';
+import { parseDevices } from '../tools/android.mjs';
 import { screen } from '../tools/screen.mjs';
 
 const plan = () => project().acceptance ?? {};
@@ -83,6 +84,35 @@ const openSimulator = async ({ number, target, name, server }) => {
   };
 };
 
+// Android, like the simulator, runs outside the sandbox: Gradle, adb and the emulator are the host's.
+const androidDevice = (target, server) => {
+  const named = target.devices?.[server];
+  if (named) return named;
+  const r = run('adb', ['devices']);
+  if (r.code !== 0) hostFailure(`adb does not answer (${r.output.trim().slice(-200)}): install Android platform-tools, then run "peer setup"`);
+  return parseDevices(r.output)[0] ?? hostFailure('no Android device is attached: start an emulator or plug in a phone, then run "peer setup"');
+};
+const openAndroid = async ({ number, target, name, server }) => {
+  const port = PORTS.android; const device = androidDevice(target, server);
+  const readOnly = plan().servers[server].read_only;
+  const v = values(server, { device, port, work: P.native, package: target.package ?? '', activity: target.activity ?? '' });
+  mkdirSync(P.derived, { recursive: true });
+  if (target.build) {
+    const r = await check(fill(target.build, v), { host: true, trace: join(taskFolder(number), `build-${name}.log`) });
+    if (r.code !== 0) stop(`the application does not build for Android:\n${r.output.split('\n').filter((l) => /error:/.test(l)).slice(0, 8).join('\n') || r.output.slice(-800)}`);
+  }
+  if (target.before) must('/bin/sh', ['-c', fill(target.before, v)]);
+  if (readOnly && target.package) run('adb', ['-s', device, 'shell', 'pm', 'clear', target.package]);
+  if (target.start) must('/bin/sh', ['-c', fill(target.start, v)]);
+  else if (target.package) must('adb', ['-s', device, 'shell', 'am', 'start', '-W', '-n', `${target.package}/${target.activity ?? '.MainActivity'}`]);
+  const runner = open('node', [join(APP, 'tools/android.mjs'), JSON.stringify({ device, port, adb: target.adb ?? 'adb' })], { host: true, trace: join(taskFolder(number), `${name}.log`), env: environmentOf(target, v) });
+  return {
+    port, alive: runner.alive,
+    capture: async (f) => { mkdirSync(dirname(f), { recursive: true }); run('adb', ['-s', device, 'shell', 'screencap', '-p', '/sdcard/peer-screen.png']); run('adb', ['-s', device, 'pull', '/sdcard/peer-screen.png', f]); },
+    close: async () => { runner.close(); await sleep(1000); },
+  };
+};
+
 const openBrowser = async ({ number, target, name, server }) => {
   const port = PORTS.browser;
   const v = values(server, { port: port + 1, work: P.work, udid: '' });
@@ -106,7 +136,7 @@ const openTarget = async (options) => {
   reapOrphans();
   const port = PORTS[target.driver];
   for (const p of [port, port + 1]) if (await busy(p)) hostFailure(`port ${p} is already in use: the acceptance test needs it`);
-  const session = await (target.driver === 'simulator' ? openSimulator : openBrowser)(options);
+  const session = await (target.driver === 'simulator' ? openSimulator : target.driver === 'android' ? openAndroid : openBrowser)(options);
   try {
     if (!(await until(async () => (await screen(session.port, 'wait', '0')).ok, 300, session.alive))) hostFailure(`${name}: the driver does not start, see ${join(taskFolder(number), `${name}.log`)}`);
     if (target.ready && !(await until(() => shows(session.port, target.ready), 90))) stop(`${name}: the application does not show its first screen`);
@@ -144,7 +174,7 @@ export const accept = async (task, paths, ask, { sees = false } = {}) => {
   for (const [name, target] of chosen) {
     const platform = target.platform ?? name;
     say(`acceptance test on ${platform}`);
-    if (target.driver === 'simulator') { nativeGate(task.base, task.approved); placeNative(git('rev-parse', 'HEAD')); }
+    if (target.driver === 'simulator' || target.driver === 'android') { nativeGate(task.base, task.approved); placeNative(git('rev-parse', 'HEAD')); }
     else {
       const failed = await startFresh(join(taskFolder(number), 'prepare.log'));
       if (failed) hostFailure(`the preparation failed: ${failed.slice(-800)}`);
@@ -152,7 +182,7 @@ export const accept = async (task, paths, ask, { sees = false } = {}) => {
     const session = await openTarget({ number, target, name, server });
     try {
       await session.capture(join(taskFolder(number), `${name}-before.png`));
-      const output = await ask('', { __SCREEN__: `node ${join(APP, 'tools/screen.mjs')} ${session.port}`, __PLATFORM__: platform, __LOOK__: sees && target.driver === 'browser' ? LOOK(session.port) : '' });
+      const output = await ask('', { __SCREEN__: `node ${join(APP, 'tools/screen.mjs')} ${session.port}`, __PLATFORM__: platform, __LOOK__: sees && (target.driver === 'browser' || target.driver === 'android') ? LOOK(session.port) : '' });
       await session.capture(join(taskFolder(number), `${name}-after.png`));
       findings.push(...readAcceptance(output));
     } finally { await session.close(); }
@@ -197,7 +227,7 @@ export const smoke = async (server, only) => {
     if (failed) hostFailure(`the preparation failed: ${failed.slice(-800)}`);
   }
   for (const [name, target] of Object.entries(targets).filter(([n]) => !only || n === only)) {
-    if (target.driver === 'simulator') placeNative(head);
+    if (target.driver === 'simulator' || target.driver === 'android') placeNative(head);
     const session = await openTarget({ number: 0, target, name, server });
     try {
       const f = join(taskFolder(0), `smoke-${server}-${name}.png`);

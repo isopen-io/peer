@@ -156,7 +156,7 @@ const sandboxEnvironment = (box) => ({
 // Two of them, which cannot read or write each other: one for the agent, emptied before every call, and one for
 // what the task's code does (dependencies, tests, development server). So code never reaches an agent's settings.
 // A driver, then the application it shows.
-export const PORTS = { simulator: 8130, browser: 8140 };
+export const PORTS = { simulator: 8130, browser: 8140, android: 8150 };
 const ACCEPTANCE_PORTS = Object.values(PORTS).flatMap((p) => [p, p + 1]);
 const FOLDERS = ['tmp', 'config', 'data', 'cache', 'state'];
 // The model could try to put a link in the place of a folder it may write: what this Mac does there would follow it.

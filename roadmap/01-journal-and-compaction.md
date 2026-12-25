@@ -1,5 +1,9 @@
 # 01 — Journal and compaction: resume without losing what a stage learned
 
+**As built** (commit `f596254`, merged to `main` 2026-12-25): `stageNotes`
+markers, `compactPlan` pure rebuild into `plan.md`, `resumeBrief` v2, and a
+loud failure on a broken journal chain.
+
 ## Goal
 
 A cut, a crash or a restart resumes the *stage*, not the task from zero,
@@ -27,11 +31,12 @@ a replayed transcript.
    appends 3–8 lines (`decided`, `rejected`, `discovered`) via a fixed
    marker in its output; `pipeline` extracts them into a `stage-notes`
    journal entry. No raw transcript is ever stored or re-sent.
-2. **Compaction into `plan.md`.** After every stage, the next call first
-   rewrites `plan.md` from journal + `git diff --stat` (one short agent
-   call, or a pure function when nothing changed). `plan.md` becomes a
-   living brief: goal, done, decided, rejected, next. The cut-resume
-   prompt uses the compacted plan, not the bare relaunch phrase.
+2. **Compaction into `plan.md`.** After every stage, `compactPlan`
+   rebuilds the journal section of `plan.md` from journal facts +
+   `git diff --stat` — a pure function, no extra model call on any
+   profile. `plan.md` becomes a living brief: goal, done, decided,
+   rejected, next. The cut-resume prompt uses the compacted plan, not
+   the bare relaunch phrase.
 3. **`resumeBrief` v2.** Lists every `step-done` in order, every `cut`,
    and the latest `stage-notes` per stage. A corrupted chain
    (`journalProblems` non-empty) fails the resume loudly — never silently
@@ -39,10 +44,9 @@ a replayed transcript.
 
 ## Tiers
 
-- Profile 24: compaction runs only after a cut or a stage boundary,
-  never mid-call; one extra short call per stage.
-- Profiles 48+: compaction may run in parallel with the next stage's
-  first draft (read-only investigator), merged before the stage starts.
+- Every profile: compaction is a pure rebuild at the stage boundary,
+  never mid-call, and costs no model call — the profile changes how
+  fast the *next* stage starts, never what the brief contains.
 
 ## Proof
 

@@ -43,7 +43,9 @@ test('beside a task, the ports of its acceptance test can be neither taken nor r
   const tries = (script) => spawnSync('/usr/bin/sandbox-exec', ['-p', rules(), process.execPath, '-e', script], { encoding: 'utf8', cwd: home }).stdout.trim();
   const bind = (port) => tries(`require('net').createServer().on('error', (e) => { console.log(e.code); process.exit(); }).listen(${port}, '127.0.0.1', () => { console.log('ok'); process.exit(); })`);
   const reach = (port) => tries(`require('net').connect(${port}, '127.0.0.1').on('error', (e) => { console.log(e.code); process.exit(); }).on('connect', () => { console.log('ok'); process.exit(); })`);
+  assert.equal(host.besideWork(), false);
   host.aside(); markBoxes();
+  assert.equal(host.besideWork(), true, 'an update must not restart the model now');
   for (const port of [8130, 8131, 8140, 8141]) { assert.equal(bind(port), 'EPERM'); assert.equal(reach(port), 'EPERM'); }
   assert.equal(bind(0), 'ok'); assert.equal(reach(listening.address().port), 'ok', 'the model still answers');
   listening.close();

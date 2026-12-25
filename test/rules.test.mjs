@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   assertsFailure, branchName, escapingLines, filesFor, fill, flowProblems, hooksFor, isTest, journalEntry, journalProblems, lostNetwork, matches, missingReview, newFailures, nextStep, notReady, overBudget, placeholdersIn, protectedPaths,
-  readAcceptance, readReview, resumeBrief, sensitiveReasons, sequence, signatures, taskOrder, taskToResume, zonesOf,
+  compactPlan, decidedIn, journalSection, readAcceptance, readReview, resumeBrief, sensitiveReasons, sequence, signatures, stageNotes, stripJournalSection, taskOrder, taskToResume, unannounced, zonesOf,
 } from '../src/rules.mjs';
 import { MACHINE_DEFAULTS, PROJECT_DEFAULTS } from '../src/config.mjs';
 
@@ -220,9 +220,33 @@ test('a tampered journal entry is detected', () => {
   assert.match(journalProblems([{ ...broken[0], facts: { step: 'test' } }, ...broken.slice(1)]).join(' '), /hash/);
 });
 
-test('the resume brief names the last done step, the current step and the last cut, without transcript text', () => {
-  const brief = resumeBrief(chain, { number: 12, stage: 'code', branch: 'peer/12' });
-  assert.match(brief, /#12/); assert.match(brief, /last done: test/); assert.match(brief, /now: code/);
-  assert.match(brief, /branch peer\/12/); assert.match(brief, /last cut: code/);
+test('the resume brief lists every done step, every cut and the latest notes, without transcript text', () => {
+  const withNotes = [...chain, journalEntry('2026-12-25T10:04:00.000Z', 'stage-notes', { step: 'test', notes: ['decided: keep the retry'] }, chain[2].hash)];
+  const brief = resumeBrief(withNotes, { number: 12, stage: 'code', branch: 'peer/12' });
+  assert.match(brief, /#12/); assert.match(brief, /done: plan, test/); assert.match(brief, /now: code/);
+  assert.match(brief, /branch peer\/12/); assert.match(brief, /cuts: code/);
+  assert.match(brief, /- test: decided: keep the retry/);
   assert.doesNotMatch(brief, /VERDICT|Bonjour/);
+});
+
+test('stage notes keep only the fixed marker, capped and deduplicated', () => {
+  const notes = stageNotes('work\nNOTE decided: use the cache\nNOTE rejected: polling\nNOTE decided: use the cache\nNOTE discovered: the retry is flaky\nNOTE other: ignored\nplain text');
+  assert.deepEqual(notes, ['decided: use the cache', 'rejected: polling', 'discovered: the retry is flaky']);
+});
+
+test('the compacted brief is rebuilt from journal facts and the diff stat only', () => {
+  const brief = compactPlan({ number: 12, stage: 'code', branch: 'peer/12', goal: 'resume without loss', entries: chain, diffStat: ' src/a.ts | 2 +-\n 1 file changed' });
+  assert.match(brief, /now: code/); assert.match(brief, /goal: resume without loss/); assert.match(brief, /- plan/); assert.match(brief, /- test/);
+  assert.match(brief, /src\/a\.ts/); assert.doesNotMatch(brief, /VERDICT|Bonjour/);
+});
+
+test('the journal section lives inside the plan, is rebuilt in place, and gates see the plan alone', () => {
+  const plan = '# Plan\n\nChange `src/a.ts` only.\n\n## Decided by default\nNone\n';
+  const first = journalSection(plan, compactPlan({ number: 12, stage: 'test', branch: 'peer/12', entries: chain, diffStat: ' src/secret.ts | 1 +' }));
+  assert.match(first, /# Plan/); assert.match(first, /src\/secret\.ts/);
+  const second = journalSection(first, compactPlan({ number: 12, stage: 'code', branch: 'peer/12', entries: chain, diffStat: ' src/a.ts | 2 +-' }));
+  assert.equal(second.match(/peer-journal/g).length, 2); assert.match(second, /src\/a\.ts/); assert.doesNotMatch(second, /secret/);
+  const alone = stripJournalSection(second);
+  assert.doesNotMatch(alone, /peer-journal|src\/a\.ts \|/); assert.equal(decidedIn(alone), '');
+  assert.deepEqual(unannounced(['src/secret.ts'], alone), ['src/secret.ts']);
 });

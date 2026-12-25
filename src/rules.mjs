@@ -383,13 +383,52 @@ export const journalProblems = (entries = []) => entries.flatMap((entry, i) => {
   ];
 });
 export const resumeBrief = (entries = [], task = {}) => {
-  const done = [...entries].reverse().find((e) => e.type === 'step-done');
-  const cut = [...entries].reverse().find((e) => e.type === 'cut');
+  const done = entries.filter((e) => e.type === 'step-done').map((e) => e.facts?.step).filter(Boolean);
+  const cuts = entries.filter((e) => e.type === 'cut').map((e) => e.facts?.step).filter(Boolean);
+  const notes = entries.filter((e) => e.type === 'stage-notes' && Array.isArray(e.facts?.notes));
+  const latest = new Map(notes.map((e) => [e.facts.step, e.facts.notes]));
   return [
     `Resume #${task.number ?? '?'} — branch ${task.branch ?? 'unknown'} — now: ${task.stage ?? 'unknown'}`,
-    `last done: ${done?.facts?.step ?? 'none'}`,
-    ...(cut ? [`last cut: ${cut.facts?.step ?? 'unknown'}`] : []),
+    `done: ${done.length ? done.join(', ') : 'none'}`,
+    ...(cuts.length ? [`cuts: ${cuts.join(', ')}`] : []),
+    ...(latest.size ? ['notes:', ...[...latest].flatMap(([step, list]) => list.map((n) => `- ${step}: ${n}`))] : []),
     `entries: ${entries.length}`,
+  ].join('\n');
+};
+// Compaction lives inside plan.md: the agent's own plan stays, and the journal section between markers is
+// rebuilt on every stage, so the plan grows with what the task learned instead of freezing at the first stage.
+export const journalSection = (planText = '', brief = '') => {
+  const section = `<!-- peer-journal -->\n## Journal (compacted)\n${brief}\n<!-- /peer-journal -->`;
+  if (!planText.trim()) return `${section}\n`;
+  const marked = planText.replace(/<!-- peer-journal -->[\s\S]*?<!-- \/peer-journal -->/, section);
+  return marked === planText ? `${planText.trimEnd()}\n\n${section}\n` : marked;
+};
+// The machine-written section is not the agent's announcement: gates that read the plan see the plan alone.
+export const stripJournalSection = (planText = '') => planText.replace(/<!-- peer-journal -->[\s\S]*?<!-- \/peer-journal -->\n?/, '');
+// Stage notes: the agent's own distillation, one fixed marker per line, capped so a stage cannot flood the journal.
+// Kinds that end with a machine verdict (review, acceptance) never carry notes: their output is parsed, not read.
+export const stageNotes = (output = '') => {
+  const seen = new Set(); const out = [];
+  for (const line of String(output).split('\n')) {
+    const m = line.match(/^\s*NOTE\s+(decided|rejected|discovered):\s*(.+?)\s*$/i);
+    if (!m) continue;
+    const note = `${m[1].toLowerCase()}: ${m[2].slice(0, 300)}`;
+    if (!seen.has(note)) { seen.add(note); out.push(note); }
+    if (out.length >= 8) break;
+  }
+  return out;
+};
+// A living brief rebuilt from journal facts and the diff stat: deterministic, no model call, no transcript.
+// It is the body of the journal section inside plan.md: goal, done, decided, rejected, next, changed.
+export const compactPlan = ({ number, stage, branch, goal = '', entries = [], diffStat = '' } = {}) => {
+  const done = entries.filter((e) => e.type === 'step-done').map((e) => e.facts?.step).filter(Boolean);
+  const latest = new Map(entries.filter((e) => e.type === 'stage-notes').map((e) => [e.facts.step, e.facts.notes]));
+  return [
+    `- now: ${stage ?? 'unknown'} — branch ${branch ?? 'unknown'}${goal ? ` — goal: ${goal}` : ''}`,
+    '### Done', ...(done.length ? done.map((s) => `- ${s}`) : ['- none']),
+    '### Decided, rejected, discovered',
+    ...(latest.size ? [...latest].flatMap(([step, list]) => (Array.isArray(list) ? list : []).map((n) => `- ${step}: ${n}`)) : ['- none']),
+    '### Changed', ...(diffStat.trim() ? diffStat.trim().split('\n') : ['- none']),
   ].join('\n');
 };
 

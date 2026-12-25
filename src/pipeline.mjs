@@ -9,7 +9,7 @@ import { existsSync, lstatSync, readFileSync, realpathSync, rmSync, writeFileSyn
 import { homedir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { accept, testSimulator, touchesScreen } from './acceptance.mjs';
-import { bringsDependencies, checkShape, judge, regenerate, separate, startFresh, testChecks, zonesTouched } from './checks.mjs';
+import { bringsDependencies, checkShape, judge, regenerate, separate, startFresh, testChecks, withoutCode, zonesTouched } from './checks.mjs';
 import { hostFailure, stop } from './config.mjs';
 import {
   agentNamed, APP, baseRef, callAgent, check, cloneGit, engineReady, ensureWorkTree, fetchBase, freshNotes, gh, git, gitList, NOTES, onBase, P, policy,
@@ -64,8 +64,9 @@ const blocked = () => { const why = readFromAgent('blocked.md'); if (why !== nul
 // Python or Go cannot load such a copy beside the original: there, a proven test does not change at all.
 const removes = (p) => !/\.[cm]?[jt]sx?$/.test(p) || !/^\d+\t0\t/.test(git('diff', '--numstat', 'HEAD', '--', p));
 const provenTests = async (task) => {
-  const changed = task.provenAt ? task.tests.filter((p) => tryGit('diff', '--quiet', task.provenAt, 'HEAD', '--', p).code !== 0) : [];
-  const copies = changed.map((p) => ({ copy: p.replace(/([^/]*?)(\.[^/]+)$/, '$1.proven$2'), text: `${cloneGit('show', `${task.provenAt}:${p}`)}\n` }));
+  const provenAt = (p) => task.corrected?.[p]?.at ?? task.provenAt;
+  const changed = task.provenAt ? task.tests.filter((p) => tryGit('diff', '--quiet', provenAt(p), 'HEAD', '--', p).code !== 0) : [];
+  const copies = changed.map((p) => ({ copy: p.replace(/([^/]*?)(\.[^/]+)$/, '$1.proven$2'), text: `${cloneGit('show', `${provenAt(p)}:${p}`)}\n` }));
   try {
     copies.forEach(({ copy, text }) => { rmSync(join(P.work, copy), { force: true }); writeFileSync(join(P.work, copy), text, { flag: 'wx' }); });
     const failures = [];
@@ -76,6 +77,25 @@ const provenTests = async (task) => {
     }
     return failures;
   } finally { copies.forEach(({ copy }) => rmSync(join(P.work, copy), { force: true })); }
+};
+
+// What each test file says, played alone in a tree that nobody may change meanwhile.
+const MISSING = 'fails only because a file is missing';
+const playEach = async (tests, trace, allowed = tests) => {
+  const state = {};
+  const contents = () => tests.map((f) => (lstatSync(join(P.work, f), { throwIfNoEntry: false })?.isFile() ? readFileSync(join(P.work, f), 'base64') : null)).join('|');
+  const written = contents(); let moved = false;
+  for (const file of tests) {
+    for (const t of testChecks([file])) {
+      const r = await check(t.shell, { cwd: t.cwd, trace, locked: true });
+      moved ||= contents() !== written || changes().some((p) => !allowed.includes(p));
+      if (r.code === 75) hostFailure('the build lock stayed taken for 90 minutes');
+      const verdict = r.code === 0 ? 'passes' : interrupted(r) || signatures(r.output).length === 0 ? `gives no readable failure:\n${r.output.trim().slice(-1500)}` : assertsFailure(r.output) ? 'fails' : MISSING;
+      // Two zones may play the same file: it holds only if both say so.
+      if (!state[file] || state[file] === 'fails') state[file] = verdict;
+    }
+  }
+  return { state, moved };
 };
 
 const CALLS = 3;
@@ -193,7 +213,45 @@ const follow = async (task) => {
 const next = (task, paths) => nextStep(policy().flow, task.stage, paths);
 const codeStep = () => policy().flow.find((s) => kindOf(s) === 'code').step;
 // Each kind of step, played by the agent that the flow gives it.
-const kinds = {
+// A proven test may itself be wrong. The agent that writes the code may then propose a correction, never impose it:
+// the new version must pass with the code, fail without it, and be accepted by a session that has only read the two
+// versions, not the reasons of the one who wrote it. Otherwise the proven test stands.
+const correctTests = async (task, texts, why) => {
+  const { number } = task.issue; const files = [...texts.keys()];
+  const names = files.join(', ');
+  const log = join(taskFolder(number), 'corrected-tests.log');
+  const refuse = (reason) => { restore(changes()); say(`the correction of ${names} is refused: ${reason.split('\n')[0].slice(0, 200)}`); return { refused: `Your correction of ${names} is refused, the proven version stands: ${reason}` }; };
+  say(`the model says a proven test is wrong: ${names}`);
+  const unplayed = files.filter((f) => testChecks([f]).length === 0);
+  if (unplayed.length > 0) stop(`the model says a proven test is wrong, and Peer cannot replay it alone: ${unplayed.join(', ')}\n${why}`);
+  const put = () => texts.forEach((text, f) => writeFileSync(join(P.work, f), text));
+  // Whatever judges the correction is installed again: the one who proposes it could write there.
+  const fresh = async () => { const failed = await startFresh(join(taskFolder(number), 'prepare.log')); if (failed) hostFailure(`the preparation failed: ${failed.slice(-800)}`); };
+  await fresh();
+  put();
+  const long = checkShape(task.base, files);
+  if (long.length > 0) return refuse(long.join('\n'));
+  const wrong = ({ state, moved }, accepted) => (moved ? 'it changes files of the repository while it runs' : files.filter((f) => !accepted(f, state[f])).map((f) => `${f} ${state[f]}`).join('\n'));
+  const withCode = wrong(await playEach(files, log), (f, s) => s === 'passes');
+  if (withCode) return refuse(`with the code, ${withCode}`);
+  // A file that could only fail for want of the code's own file was accepted as such, and the pull request says so.
+  const without = await withoutCode(task.base, since(task.base), put, log, async (tests) => wrong(await playEach(files, log, [...tests, ...files]), (f, s) => s === 'fails' || (s === MISSING && task.red?.includes(f))));
+  if (without) return refuse(`without the code, ${without}`);
+  put();
+  const reader = policy().flow.find((s) => kindOf(s) === 'review') ?? policy().flow.find((s) => kindOf(s) === 'code');
+  handOver(number);
+  const verdict = readReview(await ask(task, { step: 'test-review', kind: 'dispute', agent: reader.agent, minutes: reader.minutes }, `Files: ${files.map((f) => `\`${f}\``).join(', ')}`));
+  restore(changes());
+  if (!verdict.accepted) return refuse(verdict.findings.map((f) => f?.text ?? '').join('\n').slice(0, 3000) || 'the reviewer gave no reason');
+  put();
+  commit(`test(${zonesTouched(files)[0] ?? 'repo'}): correct a wrong test of #${number}\n\nRefs #${number}`);
+  const at = git('rev-parse', 'HEAD');
+  say(`${names}: corrected, and proven again`);
+  return { corrected: { ...task.corrected, ...Object.fromEntries(files.map((f) => [f, { at, why }])) } };
+};
+const DISPUTES = 2;
+
+export const kinds = {
   ready: async (task) => { await claim(task); return { stage: next(task), base: git('merge-base', 'HEAD', baseRef()) }; },
 
   plan: async (task, step) => {
@@ -224,26 +282,14 @@ const kinds = {
       }
       if (runs.length === 0) { feedback = 'Peer found no new or changed test file.'; continue; }
       // File by file: one that already passes proves nothing and leaves, without taking the good ones with it.
-      const state = {};
-      const contents = () => tests.map((f) => (lstatSync(join(P.work, f), { throwIfNoEntry: false })?.isFile() ? readFileSync(join(P.work, f), 'base64') : null)).join('|');
-      const written = contents(); let moved = false;
-      for (const file of tests) {
-        for (const t of testChecks([file])) {
-          const r = await check(t.shell, { cwd: t.cwd, trace: join(taskFolder(number), 'red.log'), locked: true });
-          moved ||= contents() !== written || changes().some((p) => !tests.includes(p));
-          if (r.code === 75) hostFailure('the build lock stayed taken for 90 minutes');
-          const verdict = r.code === 0 ? 'passes' : interrupted(r) || signatures(r.output).length === 0 ? `gives no readable failure:\n${r.output.trim().slice(-1500)}` : assertsFailure(r.output) ? 'fails' : 'fails only because a file is missing';
-          // Two zones may play the same file: it is proven only if both say so.
-          if (!state[file] || state[file] === 'fails') state[file] = verdict;
-        }
-      }
+      const { state, moved } = await playEach(tests, join(taskFolder(number), 'red.log'));
       // The proof is about what was played, in a tree that nobody changed meanwhile.
       if (moved) { restore(changes().filter((p) => !tests.includes(p))); feedback = 'These tests change files of the repository while they run, so their result proves nothing: a test only writes in a temporary folder.'; continue; }
       const these = (...states) => tests.filter((f) => states.includes(state[f]));
       const silent = tests.filter((f) => state[f]?.startsWith('gives'));
       if (silent.length > 0) { feedback = `These tests prove nothing:\n${silent.map((f) => `${f} ${state[f]}`).join('\n\n')}`; continue; }
       const passing = these('passes'); const kept = tests.filter((f) => !passing.includes(f));
-      if (these('fails', 'fails only because a file is missing').length === 0) { feedback = `These tests already pass without any code (${passing.join(', ')}): they prove nothing. Write the ones that fail today.`; continue; }
+      if (these('fails', MISSING).length === 0) { feedback = `These tests already pass without any code (${passing.join(', ')}): they prove nothing. Write the ones that fail today.`; continue; }
       if (passing.length > 0) { say(`put back, they already pass: ${passing.join(', ')}`); restore(passing); }
       commit(`test(${scope}): failing tests for #${number}\n\nRefs #${number}`);
       git('push', '-q', 'origin', `HEAD:refs/heads/${task.branch}`);
@@ -265,10 +311,15 @@ const kinds = {
       if (!written) await ask(task, feedback === '' ? step : { ...step, kind: 'fix', prompt: undefined }, feedback);
       // If it changed the code, the checks judge, not its opinion.
       if (changes().length === 0) blocked();
-      restore(changes().filter((p) => tests.includes(p) && task.provenAt && removes(p)));
+      let notes = '';
+      const why = readFromAgent('wrong-test.md')?.trim().slice(0, 1500);
+      const rewritten = changes().filter((p) => tests.includes(p) && task.provenAt && removes(p));
+      const contested = new Map((why ? rewritten : []).filter((p) => lstatSync(join(P.work, p), { throwIfNoEntry: false })?.isFile()).map((p) => [p, readFileSync(join(P.work, p))]));
+      if (why && contested.size === 0) notes = 'You wrote that a proven test is wrong, but you did not correct it. Correct it in its own file, and explain it again in `.peer-task/wrong-test.md`.';
+      restore(rewritten);
       await regenerate(task.base, changes());
       const changed = changes();
-      if (changed.length === 0 && feedback !== '' && !written) stop(`the model changes nothing more while failures remain:\n${feedback.slice(0, 1200)}`);
+      if (changed.length === 0 && contested.size === 0 && feedback !== '' && !written) stop(`the model changes nothing more while failures remain:\n${feedback.slice(0, 1200)}`);
       if (changed.length > 0) {
         checkShape(task.base, changed);
         commit(`${feedback === '' ? 'feat' : 'fix'}(${zonesTouched(changed)[0] ?? 'docs'}): ${task.issue.title}\n\nRefs #${number}`);
@@ -277,11 +328,25 @@ const kinds = {
       }
       const paths = since(task.base);
       if (separate(paths).sources.length === 0) { feedback = 'No production code has changed.'; continue; }
+      if (contested.size > 0) {
+        const disputes = (task.disputes ?? 0) + 1;
+        if (disputes > DISPUTES) stop(`the model still says that a proven test is wrong, a human decides: ${[...contested.keys()].join(', ')}\n${why}`);
+        const { refused, corrected } = await correctTests(task, contested, why);
+        notes = refused ?? '';
+        task = { ...task, disputes, ...(corrected ? { corrected } : {}) };
+        writeTask(number, { ...readTask(number), disputes, corrected: task.corrected });
+      }
       say(`checks of the task, attempt ${attempt}`);
-      const { failures, proofs } = await judge(task.base, paths, join(taskFolder(number), 'checks.log'), task.approved);
-      failures.push(...(await provenTests(task)));
+      const head = git('rev-parse', 'HEAD');
+      const passed = task.passed?.head === head && task.passed.base === task.base ? task.passed.proofs : null;
+      const { failures, proofs } = await judge(task.base, paths, join(taskFolder(number), 'checks.log'), task.approved, {
+        passed,
+        own: () => provenTests(task),
+        // Written down before you are asked: your answer does not have them played again.
+        beforeNative: (done) => writeTask(number, { ...readTask(number), passed: { head, base: task.base, proofs: done } }),
+      });
       if (failures.length === 0) return { stage: next(task, paths), feedback: '', accepted: {}, proofs, judged: git('rev-parse', 'HEAD') };
-      feedback = digest(failures);
+      feedback = [notes, digest(failures)].filter(Boolean).join('\n\n');
     }
     return stop(`the checks still fail after ${attempts} attempts:\n${feedback.slice(0, 1200)}`);
   },
@@ -322,8 +387,7 @@ const kinds = {
     if (failed) hostFailure(`the preparation failed: ${failed.slice(-800)}`);
     say('checks played again on the merged tree, dependencies from scratch');
     const unchanged = git('rev-parse', 'HEAD') === task.judged;
-    const { failures, proofs: again } = await judge(base, since(base), log('checks.log'), task.approved, { skipHost: unchanged, clean: true });
-    failures.push(...(await provenTests(task)));
+    const { failures, proofs: again } = await judge(base, since(base), log('checks.log'), task.approved, { skipHost: unchanged, clean: true, own: () => provenTests(task) });
     if (failures.length > 0) return { stage: codeStep(), base, feedback: digest(failures) };
     return { stage: next(task, since(base)), base, proofs: [...again, ...(unchanged ? task.proofs.filter((p) => p.host) : [])], judged: git('rev-parse', 'HEAD') };
   },
@@ -379,6 +443,7 @@ const kinds = {
       `- screen: ${{ yes: 'verified on the test server', none: 'not applicable, no interface touched' }[seen] ?? 'NOT VERIFIED'}`,
       ...(task.screen ?? []).map((c) => `  - ${c.state}: ${c.criterion} (${c.seen})`), '',
       '## Left for a human', '- Read the change, and look at the screen when it touches an interface.',
+      ...Object.entries(task.corrected ?? {}).map(([p, c]) => `- Test corrected while writing the code, then proven again: \`${p}\`. Reason given by the model: \`${c.why.replace(/[`\s]+/g, ' ').slice(0, 500)}\``),
       ...touched.map((p) => `- Existing test changed, to review: \`${p}\``),
       ...findings.map((f) => `- Minor finding: ${f.where ?? ''} ${f.text ?? ''}`), '',
       ...(existsSync(planFile) ? ['<details><summary>Plan followed</summary>\n', readFileSync(planFile, 'utf8').slice(0, 20_000), '\n</details>', ''] : []),

@@ -78,6 +78,8 @@ const TOPICS = {
   plan         an agent writes what it will change and how it will prove it
   test         it writes tests, and Peer checks that they FAIL without the code
   code         it writes the code; Peer runs your checks and compares any failure with the base branch
+               If it says a proven test is wrong, it proposes a correction: Peer accepts one that passes with
+               the code, fails without it, and that another session finds no weaker. The pull request says so.
   review       a fresh session tries to prove the work wrong; several reviews may follow each other
   (follow)     before test and code, the task takes what others delivered; the agent joins a conflict
   merge        always: the base is merged in, dependencies reinstalled, every check played again
@@ -100,7 +102,8 @@ const TOPICS = {
   Repository  read-only for it. Peer commits and pushes, only on branches named peer/<issue>-…
   Protected   build files, CI, scripts, lockfiles, tool settings and .peer/ stop the task. A human changes them.
   Sensitive   access, cryptography, payments and migrations never merge by themselves.
-  Native      an iOS or Android suite runs with your rights, outside the sandbox: Peer asks first, commit by commit.
+  Native      an iOS or Android suite runs with your rights, outside the sandbox: Peer asks first, commit by commit,
+              once every other check has passed.
   Issues      only those written by the repository's team reach an agent.
   Production  mark a server "read_only": Peer never signs in there; agents and tests cannot reach it by its name.
   Limits      a sandbox contains mistakes and ordinary attacks, not every attack. Use a test account without rights.`,

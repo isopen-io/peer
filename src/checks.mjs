@@ -104,6 +104,22 @@ const playOnBase = async (base, c, trace, clean) => {
     await ready();
   }
 };
+// The base with the task's tests and none of its code: there, a test that proves something fails.
+export const withoutCode = async (base, paths, put, trace, play) => {
+  const branch = git('symbolic-ref', '--short', 'HEAD');
+  const tests = separate(paths).tests.filter((p) => tryGit('cat-file', '-e', `HEAD:${p}`).code === 0);
+  const again = async () => { if (bringsDependencies(paths)) { const r = await prepare(trace); if (r.code !== 0) hostFailure(`the preparation failed: ${r.output.trim().slice(-800)}`); } };
+  try {
+    git('checkout', '-q', '-f', '--detach', base);
+    await again();
+    if (tests.length > 0) git('checkout', '-q', branch, '--', ...tests);
+    put();
+    return await play(tests);
+  } finally {
+    git('checkout', '-q', '-f', branch);
+    await again();
+  }
+};
 // The base does not change from one attempt to the next: its verdict is kept for as long as the commit is the same.
 // One obtained while the code was being written only serves there: the final judgement accepts a clean one alone.
 const verdictOfBase = async (base, c, trace, clean) => {
@@ -135,7 +151,7 @@ export const nativeGate = (base, approved) => {
   if (policy().native !== 'auto') stop(`this native task runs outside the sandbox. ${how}`);
 };
 
-export const judge = async (base, paths, trace, approved, { skipHost = false, clean = false } = {}) => {
+export const judge = async (base, paths, trace, approved, { skipHost = false, clean = false, own = async () => [], passed = null, beforeNative = () => {} } = {}) => {
   const { zones, checks } = project();
   const touched = zonesTouched(paths);
   const human = touched.find((z) => zones[z].human_only);
@@ -146,15 +162,13 @@ export const judge = async (base, paths, trace, approved, { skipHost = false, cl
   const list = [...touched.flatMap((z) => zones[z].checks ?? []), ...checks]
     .map((c) => ({ c, shell: commandOf(c, paths) })).filter(({ shell }) => shell).map(({ c, shell }) => named(c, shell)).filter((c) => !(skipHost && c.host));
   if (list.length === 0 && !skipHost) stop('no check covers this change: describe its zone in .peer/project.yaml');
-  if (needsPrepare(paths)) {
+  if (!passed && needsPrepare(paths)) {
     const r = await prepare(trace);
     if (r.code !== 0) return { failures: [{ name: 'preparation', details: r.output.slice(-6000) }], proofs: [] };
   }
 
-  if (list.some((c) => c.host)) nativeGate(base, approved);
-
-  const failures = []; const proofs = [];
-  for (const c of list) {
+  const failures = []; const proofs = [...(passed ?? [])];
+  const play = async (c) => {
     const start = Date.now();
     if (c.host) placeNative(git('rev-parse', 'HEAD')); else if (clean) asCommitted('HEAD');
     const task = await check(c.shell, { host: c.host, trace, cwd: c.cwd, locked: clean });
@@ -163,17 +177,28 @@ export const judge = async (base, paths, trace, approved, { skipHost = false, cl
     if (c.accept.includes(task.code)) {
       proofs.push({ name: c.name, state: task.code === 0 ? 'passes' : 'passes, partial verdict', seconds, host: c.host });
       say(`  ✓ ${c.name} (${seconds} s)`);
-      continue;
+      return;
     }
     if (!interrupted(task)) say(`  … ${c.name} fails: playing the same check on the base`);
     const fresh = newFailures(task, interrupted(task) ? { known: [] } : await verdictOfBase(base, c, trace, clean));
     if (fresh.length === 0) {
       proofs.push({ name: c.name, state: 'same failures as the base, none new', seconds, host: c.host });
       say(`  ✓ ${c.name}: same failures as the base`);
-      continue;
+      return;
     }
     failures.push({ name: c.name, details: `To fix, and nothing else:\n${fresh.slice(0, 40).join('\n')}\n\nEnd of the log. Any failure missing from the list above already exists on the base: ignore it.\n${task.output.slice(-6000)}` });
     say(`  ✗ ${c.name}: ${fresh.length} new failure(s)`);
+  };
+  if (!passed) {
+    for (const c of list.filter((x) => !x.host)) await play(c);
+    failures.push(...(await own()));
+  }
+  // You are asked last, and only for a change that everything else accepts: any correction would void your answer.
+  const native = list.filter((c) => c.host);
+  if (native.length > 0 && failures.length === 0) {
+    beforeNative(proofs);
+    nativeGate(base, approved);
+    for (const c of native) await play(c);
   }
   return { failures, proofs };
 };

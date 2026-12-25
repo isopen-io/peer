@@ -63,7 +63,7 @@ A list of steps, in order.
 | `minutes` | longest call to the model |
 | `when` | for a review or an acceptance test: only when a changed file matches |
 
-There is exactly one `code` step. `plan` and `test` come before it, reviews after it, and acceptance tests last. Peer always adds the claim at the start, the final checks on the merged tree, and the pull request. A task is merged automatically only if each of its test files failed on what it expects before the code, and if every review accepted that code. If you change the flow while a task is under way, it goes back to its code, or to the review you added.
+There is exactly one `code` step. `plan` and `test` come before it, reviews after it, and acceptance tests last. Peer always adds the claim at the start, the final checks on the merged tree, and the pull request. A task is merged automatically only if each of its test files failed on what it expects before the code, and if every review accepted that code. A test corrected on the way counts when its new version was proven the same way. If you change the flow while a task is under way, it goes back to its code, or to the review you added.
 
 ## What Peer may do alone
 
@@ -71,7 +71,7 @@ There is exactly one `code` step. `plan` and `test` come before it, reviews afte
 |---|---|
 | `pick` | `label`: only labelled issues · `auto`: any ready issue it can check by itself |
 | `merge` | `draft`: you merge · `auto`: it merges what is proven, not sensitive, and changes no existing test |
-| `native` | `ask`: you approve each native build · `auto`: they run outside the sandbox without asking |
+| `native` | `ask`: you approve each native build, once everything else passes · `auto`: they run outside the sandbox without asking |
 
 ## limits
 

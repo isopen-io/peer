@@ -19,7 +19,7 @@ import {
 } from './host.mjs';
 import { requestIssue } from './requests.mjs';
 import {
-  assertsFailure, branchName, decidedIn, dependsOn, draftDependencies, draftProblems, fill, formatOf, hooksFor, imagesIn, interrupted, isMedia, isRequest, journalEntry, journalProblems, linkDependencies, placeholdersIn, readRequirements, kindOf, matches, missingReview, nameOf, nextStep, notReady, partOf, protectedPaths, readReview, reasonFor, resumeBrief, unannounced, sensitiveReasons, sequence, signatures, trailer,
+  assertsFailure, branchName, compactPlan, decidedIn, dependsOn, draftDependencies, draftProblems, fill, formatOf, hooksFor, imagesIn, interrupted, isMedia, isRequest, journalEntry, journalProblems, journalSection, linkDependencies, placeholdersIn, readRequirements, kindOf, matches, missingReview, nameOf, nextStep, notReady, partOf, protectedPaths, readReview, reasonFor, resumeBrief, sensitiveReasons, sequence, signatures, stageNotes, stripJournalSection, trailer, unannounced,
 } from './rules.mjs';
 
 // A step's own prompt comes from this machine (absolute path) or from the project's base branch.
@@ -45,6 +45,21 @@ const appendJournal = (number, type, facts) => {
   if (journalProblems([...entries, entry]).length > 0) hostFailure('the journal chain broke: refusing to append');
   writeFileSync(journalFile(number), `${JSON.stringify(entry)}\n`, { flag: 'a' });
   return entry;
+};
+// A broken chain is never resumed silently: the resume stops and says why.
+const checkedJournal = (number) => {
+  const entries = readJournal(number);
+  const problems = journalProblems(entries);
+  if (problems.length > 0) hostFailure(`the journal chain is broken: ${problems.join('; ')}`);
+  return entries;
+};
+// Compaction inside plan.md: the agent's plan stays, its journal section is rebuilt from journal facts and the
+// diff, never from a transcript. Returns the brief so a cut can put it in the relaunch prompt.
+const compact = (number, task, goal = '', diffStat = tryGit('diff', '--stat', `${baseRef()}...HEAD`).text ?? '') => {
+  const brief = compactPlan({ number, stage: task.stage, branch: task.branch, goal, entries: checkedJournal(number), diffStat });
+  const plan = join(taskFolder(number), 'plan.md');
+  if (existsSync(plan)) writeFileSync(plan, journalSection(readFileSync(plan, 'utf8'), brief));
+  return brief;
 };
 // The plan is all that passes from one session to the next: an agent leaves no word for the one that will judge it.
 const handOver = (number) => {
@@ -168,21 +183,32 @@ export const ask = async (task, step, more = '', holes = {}) => {
     const agent = agentNamed(step.agent, step.model);
     if (!(await serve(agent))) hostFailure('the model does not answer: "peer status", then "peer logs engine"');
     prepareSandbox(agent);
+    const notesKind = ['plan', 'test', 'code', 'hidden'].includes(kindOf(step));
     const text = [
       Object.entries({ __BASE__: task.base ?? '', ...holes }).reduce((t, [k, v]) => t.replaceAll(k, v), promptOf(step)),
       `# ${isRequest(issue.number) ? 'Request' : 'Issue'} ${nameOf(issue.number)}: ${issue.title}\n\n<issue>\n${issue.body}\n</issue>`, showPictures(seen, agent), more, resume,
+      ...(notesKind ? ['End with up to 8 lines of the form `NOTE decided: …`, `NOTE rejected: …` or `NOTE discovered: …` — the only part of your session a later call will keep.'] : []),
     ].filter(Boolean).join('\n\n');
     say(`${stage}: ${agent.name} is working with ${agent.tool}, ${agent.entry ?? agent.model}${call > 1 ? ` (call ${call})` : ''}`);
     const trace = join(taskFolder(issue.number), `${stage}.log`);
     now({ doing: `${agent.name}, with ${agent.tool}, ${agent.entry ?? agent.model}`, log: trace });
     const r = await callAgent(agent, text, { title: `${nameOf(issue.number)} ${stage}`, minutes: step.minutes, trace });
-    if (r.code === 0 && !r.cut) return r.output;
+    if (r.code === 0 && !r.cut) {
+      const notes = stageNotes(r.output);
+      if (notes.length > 0) appendJournal(issue.number, 'stage-notes', { step: stage, kind: kindOf(step), notes });
+      return r.output;
+    }
     if (!r.cut) stop(`the agent failed during "${stage}" (code ${r.code}): ${r.output.trim().slice(-800)}`);
     // A call that was cut is not a task that failed: the files are still there, and the work goes on.
     if (call >= CALLS) stop(`the model was cut ${CALLS} times during "${stage}": the task may be too large, split the issue`);
     say(`${stage}: the call was cut, I start it again`);
     appendJournal(issue.number, 'cut', { step: stage, kind: kindOf(step) });
-    resume = `${resumeBrief(readJournal(issue.number), { number: issue.number, stage, branch: task.branch })}\n\nYour previous session on this stage was cut before its end. What you wrote is still in the working tree: read \`git status\` and \`git diff\` first, then finish. Do not start over.`;
+    // The relaunch starts from the compacted plan, not from a bare phrase: the plan on disk and the prompt both carry it.
+    const brief = compact(issue.number, task, issue.title, tryGit('diff', '--stat').text ?? '');
+    const handed = join(P.work, NOTES, 'plan.md');
+    const stored = join(taskFolder(issue.number), 'plan.md');
+    if (existsSync(handed) && existsSync(stored)) writeFileSync(handed, readFileSync(stored, 'utf8'));
+    resume = `${resumeBrief(checkedJournal(issue.number), { number: issue.number, stage, branch: task.branch })}\n\n## Compacted plan\n${brief}\n\nYour previous session on this stage was cut before its end. What you wrote is still in the working tree: read \`git status\` and \`git diff\` first, then finish. Do not start over.`;
   }
 };
 
@@ -525,7 +551,7 @@ export const kinds = {
     const attempts = step.tries ?? 4; const tests = task.tests ?? [];
     let feedback = task.feedback ?? '';
     const planFile = join(taskFolder(number), 'plan.md');
-    const near = existsSync(planFile) ? testsReaching(filesNamed(readFileSync(planFile, 'utf8'), gitList('ls-files', '-z'))).filter((t) => !tests.includes(t)) : [];
+    const near = existsSync(planFile) ? testsReaching(filesNamed(stripJournalSection(readFileSync(planFile, 'utf8')), gitList('ls-files', '-z'))).filter((t) => !tests.includes(t)) : [];
     const map = near.length > 0 ? `Existing tests that reach the files of the plan. Run those your change may break, and keep them passing:\n${near.slice(0, 15).map((t) => `- ${t}`).join('\n')}` : '';
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
       now({ attempt, tries: attempts });
@@ -674,7 +700,7 @@ export const kinds = {
     // So may a proven test that the model rewrote.
     const corrected = Object.keys(task.corrected ?? {}).length > 0;
     const planFile = join(taskFolder(number), 'plan.md');
-    const plan = existsSync(planFile) ? readFileSync(planFile, 'utf8') : '';
+    const plan = existsSync(planFile) ? stripJournalSection(readFileSync(planFile, 'utf8')) : '';
     const decided = decidedIn(plan);
     const surprises = unannounced(separate(paths).sources, plan);
     const alone = merge === 'auto' && sensitive.length === 0 && touched.length === 0 && !corrected && (decided === '' || (decided === null && questions !== 'decide')) && ['yes', 'none'].includes(seen) && task.red === 'proven' && (!flow.some((s) => kindOf(s) === 'hidden') || (task.hidden && !readHidden(number)?.doubt)) && Object.keys(task.accepted ?? {}).length > 0;
@@ -814,6 +840,7 @@ export const advance = async (task, issue, branch, approved, until, between) => 
     await runHooks('after', { number, branch, step: step?.step, kind, agent: step?.agent });
     task = writeTask(number, { ...task, branch, approved, ...result });
     appendJournal(number, 'step-done', { step: step?.step ?? task.stage, kind, branch });
+    compact(number, task, issue.title);
   }
   return task;
 };

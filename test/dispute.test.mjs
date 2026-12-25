@@ -38,7 +38,7 @@ limits: { build_lock: "${home}/lock" }
 projects: { demo: { repo: me/demo, base: main, native: ask } }
 `);
 };
-const PROJECT = (native) => `zones:
+const PROJECT = (native, slow) => `${slow ? 'checks: [{ name: long, run: "node long.mjs", slow: true }]\n' : ''}zones:
   code:
     paths: ["src/**", "test/**"]
     tests: { run: "node --test {files}", files: ["test/**"] }
@@ -48,11 +48,14 @@ ${native ? '      - { name: phone, run: "true", host: true }\n' : ''}      - { n
 const sh = (cwd, ...args) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
 
 // A task whose proven test is wrong: it wants 5.
-const world = (number, native = false) => {
+const world = (number, native = false, slow = false) => {
   rmSync(host.P.root, { recursive: true, force: true });
   const origin = join(home, `origin-${number}`);
   mkdirSync(origin); sh(origin, 'init', '-q', '-b', 'main');
-  put(origin, 'src/double.mjs', 'export const double = () => 0;\n'); put(origin, '.peer/project.yaml', PROJECT(native));
+  put(origin, 'src/double.mjs', 'export const double = () => 0;\n'); put(origin, '.peer/project.yaml', PROJECT(native, slow));
+  if (slow) put(origin, 'long.mjs', slow);
+  put(origin, 'src/user.mjs', "import { double } from './double.mjs';\nexport const use = () => double(1);\n");
+  put(origin, 'test/user.test.mjs', "import { test } from 'node:test';\nimport '../src/double.mjs';\ntest('nearby', () => {});\n");
   sh(origin, 'add', '-A'); sh(origin, 'commit', '-qm', 'base');
   mkdirSync(dirname(host.P.clone), { recursive: true }); sh(home, 'clone', '-q', origin, host.P.clone);
   cloneGit('config', 'user.name', 't'); cloneGit('config', 'user.email', 't@t');
@@ -102,12 +105,12 @@ test('a correction that the other session refuses changes nothing', { skip }, as
 test('the native approval is asked after every other check, and answering it plays none of them again', { skip }, async () => {
   settings(port);
   const task = world(4, true);
-  await assert.rejects(code(task), /runs outside the sandbox/);
+  await assert.rejects(code(task), (e) => /runs outside the sandbox/.test(e.message) && e.native.head === git('rev-parse', 'HEAD'));
   const { passed } = readTask(4);
-  assert.deepEqual(passed.proofs.map((p) => p.name), ['suite']);
+  assert.deepEqual(passed.proofs.map((p) => p.name), ['code tests of the task', 'code tests around the change', 'suite']);
   const trace = join(taskFolder(4), 'checks.log'); rmSync(trace, { force: true });
   const r = await code({ ...task, ...readTask(4), approved: passed.head });
-  assert.deepEqual(r.proofs.map((p) => p.name), ['suite', 'phone']);
+  assert.deepEqual(r.proofs.map((p) => p.name), ['code tests of the task', 'code tests around the change', 'suite', 'phone']);
   assert.ok(!existsSync(trace) || !readFileSync(trace, 'utf8').includes('doubles'), 'the suite was not played again');
 });
 test('while another check fails, the native approval is not asked', { skip }, async () => {
@@ -120,4 +123,14 @@ test('a folder replaced by a link receives nothing', { skip }, async () => {
   put(home, 'fake/agent.sh', `rm -rf test; ln -s ${elsewhere} test; echo 'export const double = (x) => x * 2;' > src/double.mjs; echo wrong > .peer-task/wrong-test.md; echo x > test/double.test.mjs 2>/dev/null; true\n`);
   await assert.rejects(code(task), /link/);
   assert.deepEqual(readdirSync(elsewhere), []);
+});
+test('a slow check waits for the merged tree, and is played in the code step once it has refused the task', { skip }, async () => {
+  settings(port);
+  // It fails only with the code of the task: the base passes.
+  const task = world(7, false, "import { double } from './src/double.mjs'; if (double(2)) { console.log('not ok 1 - long'); process.exit(1); }\n");
+  const r = await code(task);
+  assert.deepEqual(r.proofs.map((p) => p.name), ['code tests of the task', 'code tests around the change', 'suite']);
+  const merged = await kinds.merge({ ...task, ...r, accepted: { review: true } });
+  assert.equal(merged.stage, 'code'); assert.equal(merged.full, true); assert.match(merged.feedback, /not ok long/);
+  await assert.rejects(kinds.code({ ...task, ...r, ...merged, feedback: '' }, { step: 'code', kind: 'code', agent: 'builder', tries: 1 }), /checks still fail[\s\S]*long/);
 });

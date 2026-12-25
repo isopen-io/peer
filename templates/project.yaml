@@ -25,4 +25,4 @@ zones:
       run: npx jest --runTestsByPath {files}
     checks:
       - { name: types, run: npx tsc --noEmit }
-      - { name: suite, run: npm test }
+      - { name: suite, run: npm test }   # add "slow: true" if it takes minutes: it then waits for the final judgement

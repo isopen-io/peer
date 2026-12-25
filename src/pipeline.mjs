@@ -9,10 +9,10 @@ import { existsSync, lstatSync, readFileSync, realpathSync, rmSync, writeFileSyn
 import { homedir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { accept, testSimulator, touchesScreen } from './acceptance.mjs';
-import { bringsDependencies, checkShape, judge, regenerate, separate, startFresh, testChecks, withoutCode, zonesTouched } from './checks.mjs';
+import { asCommitted, bringsDependencies, checkShape, judge, regenerate, separate, startFresh, testChecks, withoutCode, zonesTouched } from './checks.mjs';
 import { hostFailure, stop } from './config.mjs';
 import {
-  agentNamed, APP, baseRef, callAgent, check, cloneGit, ensureWorkTree, fetchBase, freshNotes, gh, git, gitList, NOTES, onBase, P, policy,
+  agentNamed, APP, baseRef, callAgent, check, cloneGit, ensureWorkTree, fetchBase, freshNotes, gh, git, gitList, NOTES, now, onBase, P, policy,
   prepareSandbox, project, readFromAgent, reapOrphans, readTask, say, serve, taskFolder, tryGit, usePart, writeTask,
 } from './host.mjs';
 import { assertsFailure, branchName, interrupted, kindOf, matches, missingReview, nextStep, notReady, partOf, protectedPaths, readReview, sensitiveReasons, sequence, signatures } from './rules.mjs';
@@ -67,15 +67,18 @@ const blocked = () => { const why = readFromAgent('blocked.md'); if (why !== nul
 // still switch off what comes before it, so the version that was proven to fail is played again as it was.
 // Python or Go cannot load such a copy beside the original: there, a proven test does not change at all.
 const removes = (p) => !/\.[cm]?[jt]sx?$/.test(p) || !/^\d+\t0\t/.test(git('diff', '--numstat', 'HEAD', '--', p));
-const provenTests = async (task) => {
+const provenTests = async (task, { clean = false } = {}) => {
   const provenAt = (p) => task.corrected?.[p]?.at ?? task.provenAt;
   const changed = task.provenAt ? task.tests.filter((p) => tryGit('diff', '--quiet', provenAt(p), 'HEAD', '--', p).code !== 0) : [];
   const copies = changed.map((p) => ({ copy: p.replace(/([^/]*?)(\.[^/]+)$/, '$1.proven$2'), text: `${cloneGit('show', `${provenAt(p)}:${p}`)}\n` }));
   try {
-    copies.forEach(({ copy, text }) => place(copy, text));
+    const put = () => copies.forEach(({ copy, text }) => place(copy, text));
+    put();
     const failures = [];
     for (const c of testChecks(copies.map((x) => x.copy))) {
-      const r = await check(c.shell, { cwd: c.cwd, trace: join(taskFolder(task.issue.number), 'proven-tests.log') });
+      // In the final judgement, nothing that an earlier check left in the tree may help these.
+      if (clean) { asCommitted('HEAD'); put(); }
+      const r = await check(c.shell, { cwd: c.cwd, trace: join(taskFolder(task.issue.number), 'proven-tests.log'), locked: clean });
       say(`  ${r.code === 0 ? '✓' : '✗'} ${c.name}, as they were when proven to fail`);
       if (r.code !== 0) failures.push({ name: `${c.name}, original version`, details: r.output.slice(-6000) });
     }
@@ -86,6 +89,7 @@ const provenTests = async (task) => {
 // What each test file says, played alone in a tree that nobody may change meanwhile.
 const MISSING = 'fails only because a file is missing';
 const playEach = async (tests, trace, allowed = tests) => {
+  now({ doing: 'the tests of the task, one by one', log: trace });
   const state = {};
   const contents = () => tests.map((f) => (lstatSync(join(P.work, f), { throwIfNoEntry: false })?.isFile() ? readFileSync(join(P.work, f), 'base64') : null)).join('|');
   const written = contents(); let moved = false;
@@ -116,7 +120,9 @@ export const ask = async (task, step, more = '', holes = {}) => {
       `# Issue #${issue.number}: ${issue.title}\n\n<issue>\n${issue.body}\n</issue>`, more, resume,
     ].filter(Boolean).join('\n\n');
     say(`${stage}: ${agent.name} is working with ${agent.tool}, ${agent.entry ?? agent.model}${call > 1 ? ` (call ${call})` : ''}`);
-    const r = await callAgent(agent, text, { title: `#${issue.number} ${stage}`, minutes: step.minutes, trace: join(taskFolder(issue.number), `${stage}.log`) });
+    const trace = join(taskFolder(issue.number), `${stage}.log`);
+    now({ doing: `${agent.name}, with ${agent.tool}, ${agent.entry ?? agent.model}`, log: trace });
+    const r = await callAgent(agent, text, { title: `#${issue.number} ${stage}`, minutes: step.minutes, trace });
     if (r.code === 0 && !r.cut) return r.output;
     if (!r.cut) stop(`the agent failed during "${stage}" (code ${r.code}): ${r.output.trim().slice(-800)}`);
     // A call that was cut is not a task that failed: the files are still there, and the work goes on.
@@ -272,6 +278,7 @@ export const kinds = {
     const { number } = task.issue;
     let feedback = '';
     for (let attempt = 1; attempt <= (step.tries ?? 4); attempt += 1) {
+      now({ attempt, tries: step.tries ?? 4 });
       if (feedback) say(`tests refused: ${feedback.split('\n').slice(0, 2).join(' ').slice(0, 300)}`);
       await ask(task, step, feedback);
       blocked();
@@ -310,6 +317,7 @@ export const kinds = {
     const attempts = step.tries ?? 4; const tests = task.tests ?? [];
     let feedback = task.feedback ?? '';
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
+      now({ attempt, tries: attempts });
       // Work found after an interruption is judged before it is continued.
       const written = attempt === 1 && (changes().length > 0 || (feedback === '' && separate(since(task.base)).sources.length > 0));
       if (!written) await ask(task, feedback === '' ? step : { ...step, kind: 'fix', prompt: undefined }, feedback);
@@ -344,12 +352,12 @@ export const kinds = {
       const head = git('rev-parse', 'HEAD');
       const passed = task.passed?.head === head && task.passed.base === task.base ? task.passed.proofs : null;
       const { failures, proofs } = await judge(task.base, paths, join(taskFolder(number), 'checks.log'), task.approved, {
-        passed,
+        passed, targeted: true, full: Boolean(task.full),
         own: () => provenTests(task),
         // Written down before you are asked: your answer does not have them played again.
         beforeNative: (done) => writeTask(number, { ...readTask(number), passed: { head, base: task.base, proofs: done } }),
       });
-      if (failures.length === 0) return { stage: next(task, paths), feedback: '', accepted: {}, proofs, judged: git('rev-parse', 'HEAD'), disputes: task.disputes, corrected: task.corrected };
+      if (failures.length === 0) return { stage: next(task, paths), feedback: '', accepted: {}, proofs, judged: git('rev-parse', 'HEAD'), disputes: task.disputes, corrected: task.corrected, full: false };
       feedback = [notes, digest(failures)].filter(Boolean).join('\n\n');
     }
     return stop(`the checks still fail after ${attempts} attempts:\n${feedback.slice(0, 1200)}`);
@@ -391,13 +399,15 @@ export const kinds = {
     if (failed) hostFailure(`the preparation failed: ${failed.slice(-800)}`);
     say('checks played again on the merged tree, dependencies from scratch');
     const unchanged = git('rev-parse', 'HEAD') === task.judged;
-    const { failures, proofs: again } = await judge(base, since(base), log('checks.log'), task.approved, { skipHost: unchanged, clean: true, own: () => provenTests(task) });
-    if (failures.length > 0) return { stage: codeStep(), base, feedback: digest(failures) };
+    const { failures, proofs: again } = await judge(base, since(base), log('checks.log'), task.approved, { skipHost: unchanged, clean: true, own: (how) => provenTests(task, how) });
+    // From now on the code step plays everything: a correction made without what refused it would be blind.
+    if (failures.length > 0) return { stage: codeStep(), base, full: true, feedback: digest(failures) };
     return { stage: next(task, since(base)), base, proofs: [...again, ...(unchanged ? task.proofs.filter((p) => p.host) : [])], judged: git('rev-parse', 'HEAD') };
   },
 
   acceptance: async (task, step) => {
     const allowed = step.tries ?? 3;
+    now({ doing: 'opening the application' });
     const { seen, findings, failures } = await accept(task, since(task.base), (more, holes) => ask(task, step, more, holes));
     restore(changes());
     if (failures.length === 0) return { stage: next(task, since(task.base)), seen: task.seen === 'no' ? 'no' : seen, screen: [...(task.screen ?? []), ...findings] };
@@ -525,6 +535,7 @@ export const runTask = async (number, approved) => {
     // The flow may have changed since this task started: a step that no longer exists sends it back to its code, judged again.
     if (!sequence(policy().flow).includes(task.stage)) { say(`"${task.stage}" is no longer in the flow: back to the code`); task = { ...task, stage: codeStep() }; }
     say(`#${number} · ${task.stage}`);
+    now({ project: P.name, number, title: issue.title, stage: task.stage, doing: 'getting ready' });
     if (['test', 'code'].includes(kindNow(task))) task = writeTask(number, { ...task, ...(await follow({ ...task, issue, branch, approved })) });
     task = writeTask(number, { ...task, branch, approved, ...(await kinds[kindNow(task)]({ ...task, issue, branch, approved }, stepNow(task))) });
   }

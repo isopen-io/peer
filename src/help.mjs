@@ -3,7 +3,7 @@ import { HOME, MACHINE_FILE } from './config.mjs';
 
 export const COMMANDS = {
   Daily: {
-    status: ['', 'What is running, and where each task stands'],
+    status: ['[--watch]', 'What is being done right now and for how long, what waits for you, and the other tasks. --watch stays up to date'],
     logs: ['[engine|loop|<issue>]', 'Follow a log; an issue number shows that task\'s last stage'],
     start: ['[tool]', 'Work day and night, and come back with the Mac. With a tool (opencode, claude, codex or yours), every agent uses it'],
     stop: ['', 'Stop everything and free the model\'s memory; the current task resumes where it was'],
@@ -106,7 +106,8 @@ const TOPICS = {
   ready        the issue is complete, from a team member, claimed; a branch is pushed
   plan         an agent writes what it will change and how it will prove it
   test         it writes tests, and Peer checks that they FAIL without the code
-  code         it writes the code; Peer runs your checks and compares any failure with the base branch
+  code         it writes the code; Peer plays the tests around the change, then your checks, and compares any
+               failure with the base branch. A check marked "slow" waits for the merged tree
                If it says a proven test is wrong, it proposes a correction: Peer accepts one that passes with
                the code, fails without it, and that another session finds no weaker. The pull request says so, and waits for you.
   review       a fresh session tries to prove the work wrong; several reviews may follow each other

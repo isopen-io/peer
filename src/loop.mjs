@@ -5,16 +5,17 @@
 
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, rmSync, statfsSync, statSync, truncateSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, rmSync, statfsSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { BadSettings, HOME, HostFailure, machine, policyFor, Stop, stop } from './config.mjs';
 import {
-  adopt, agentNamed, alone, APP, cloneGit, engineReady, fetchBase, gh, LOGS, P, PAUSE_FILE, policy, project, readTask, replaceWorkTree, run, say, sleep, useProject, writeTask, baseRef,
+  activity, adopt, agentNamed, alone, APP, cloneGit, engineReady, fetchBase, gh, LOGS, P, PAUSE_FILE, policy, project, readTask, replaceWorkTree, run, say, sleep, tryGit, useProject, writeTask, baseRef,
 } from './host.mjs';
 import { closeTask, runTask, tidy } from './pipeline.mjs';
 import { restart, serviceState } from './services.mjs';
-import { taskOrder } from './rules.mjs';
+import { taskOrder, taskToResume } from './rules.mjs';
+import { plain, statusText } from './status.mjs';
 
 const WORKED = 0; const IDLE = 10; const RETRY = 11; const NO_MODEL = 12;
 
@@ -45,8 +46,8 @@ export const syncClone = () => {
   if (r.code !== 0) { say(`${P.clone} was modified, it is set back to ${baseRef()}`); cloneGit('reset', '-q', '--hard', baseRef()); }
 };
 
-const noteStop = (number, reason) => {
-  writeTask(number, { ...readTask(number), retries: 0, stopped: { reason: reason.slice(0, 4000), when: new Date().toISOString() } });
+const noteStop = (number, reason, native) => {
+  writeTask(number, { ...readTask(number), retries: 0, stopped: { reason: reason.slice(0, 4000), ...(native ? { native } : {}), when: new Date().toISOString() } });
   say(`#${number} stopped: ${reason}`);
   alert(`#${number} stopped: ${reason}`);
 };
@@ -62,7 +63,7 @@ export const turn = async () => {
   const known = tasks();
   // A pull request that GitHub refuses to read does not stop the others.
   known.filter((t) => t.stage === 'open').forEach((t) => { try { closeTask(t.number, { quiet: true }); } catch (e) { say(`#${t.number}: not followed, ${e.message.slice(0, 200)}`); } });
-  const current = known.find((t) => t.stage !== 'open' && t.stage !== 'closed' && !t.stopped);
+  const current = taskToResume(known, existsSync(P.work) ? tryGit('symbolic-ref', '-q', '--short', 'HEAD').text : '');
   const waiting = known.filter((t) => t.stage === 'open' && readTask(t.number).stage === 'open').length;
   if (!current && waiting >= limits.open_prs) { say(`${P.name}: ${waiting} pull requests wait for you, I open no other`); return IDLE; }
   const { number } = current ?? candidates()[0] ?? {};
@@ -77,7 +78,7 @@ export const turn = async () => {
     const itsFault = e instanceof Stop && !(e instanceof HostFailure);
     const retries = itsFault ? 0 : (readTask(number).retries ?? 0) + 1;
     if (!itsFault && retries < 3) { writeTask(number, { ...readTask(number), retries }); say(`#${number}: this machine failed, I will try again: ${e.message.slice(0, 600)}`); return RETRY; }
-    noteStop(number, e instanceof Stop ? e.message : `Peer crashed: ${e.stack}`);
+    noteStop(number, e instanceof Stop ? e.message : `Peer crashed: ${e.stack}`, e.native);
     // Two tasks in a row fell on the machine: it is not them. The queue waits for a human.
     if (itsFault) rmSync(SICK, { force: true });
     else if (existsSync(SICK)) { rmSync(SICK); pause(); alert('two failures in a row come from this Mac: Peer is paused'); }
@@ -145,20 +146,32 @@ export const loop = async () => {
   }
 };
 
-export const status = async () => {
-  const m = machine();
-  console.log(`engine ${serviceState('engine')} · loop ${serviceState('loop')}${existsSync(PAUSE_FILE) ? ' (paused)' : ''}`);
-  if (Object.keys(m.projects).length === 0) stop('no project yet: "peer init owner/name"');
-  for (const name of Object.keys(m.projects)) {
-    useProject(name);
-    const p = policy();
-    console.log(`\n${name}  ${p.repo}@${p.base}${p.enabled ? '' : '  (disabled)'}`);
-    console.log(`  pick ${p.pick} · merge ${p.merge} · native ${p.native} · flow ${p.flow.map((s) => { const a = agentNamed(s.agent, s.model); return `${s.step}(${a.tool}${a.entry ? `, ${a.entry}` : ''})`; }).join(' → ')}`);
-    if (p.parts.length > 0) console.log(`  parts ${p.parts.map((x) => x.part).join(', ')}: "peer models" shows the models of each`);
-    const known = tasks();
-    if (known.length === 0) console.log('  no task yet');
-    known.forEach((t) => console.log(`  #${t.number}  ${t.stopped ? `STOPPED at ${t.stage}` : t.stage}  ${t.url ?? t.branch ?? ''}${t.stopped ? `\n          ${t.stopped.reason.replace(/\u001b\[[0-9;]*m/g, '').split('\n')[0].slice(0, 160)}` : ''}`));
-    console.log(`  logs of a task: ${join(P.state, '<issue>')}`);
+const lastLine = (file) => {
+  try {
+    const { size } = statSync(file); const length = Math.min(size, 8192); const bytes = Buffer.alloc(length);
+    const fd = openSync(file, 'r'); try { readSync(fd, bytes, 0, length, size - length); } finally { closeSync(fd); }
+    return bytes.toString('utf8').split('\n').map(plain).findLast((l) => l !== '') ?? '';
+  } catch { return ''; }
+};
+const picture = () => {
+  const m = machine(); const doing = activity();
+  return {
+    engine: serviceState('engine'), loop: serviceState('loop'), paused: existsSync(PAUSE_FILE),
+    now: doing && { ...doing, last: doing.log ? lastLine(doing.log) : '' },
+    projects: Object.keys(m.projects).map((name) => {
+      useProject(name);
+      const p = policy();
+      return { name, clone: P.clone, repo: p.repo, base: p.base, enabled: p.enabled, settings: `pick ${p.pick} · merge ${p.merge} · native ${p.native} · flow ${p.flow.map((s) => { const a = agentNamed(s.agent, s.model); return `${s.step}(${a.tool}${a.entry ? `, ${a.entry}` : ''})`; }).join(' → ')}${p.parts.length > 0 ? ` · parts ${p.parts.map((x) => x.part).join(', ')}` : ''}`, tasks: tasks() };
+    }),
+  };
+};
+export const status = async ({ watch = false } = {}) => {
+  if (Object.keys(machine().projects).length === 0) stop('no project yet: "peer init owner/name"');
+  if (!watch || !process.stdout.isTTY) return console.log(statusText(picture()));
+  for (;;) {
+    let text; try { text = statusText(picture(), { width: process.stdout.columns }); } catch (e) { text = e.message; }
+    process.stdout.write(`\u001b[H\u001b[2J${text}\n\nCtrl-C to leave; Peer goes on.\n`);
+    await sleep(2000);
   }
 };
 

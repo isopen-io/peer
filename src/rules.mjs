@@ -181,14 +181,30 @@ export const taskOrder = (issues, { pick, native, seen, issues: rules, selection
 // A native suite runs outside the sandbox. What these added lines name has no place in an app:
 // starting a program, reading the host Mac.
 const ESCAPES = /\bProcess\s*\(|ProcessBuilder|getRuntime\s*\(|\bposix_spawn|\bpopen\s*\(|\bdlopen\s*\(|\bdlsym\s*\(|[^.\w"]system\s*\(|NSUserName|homeDirectoryForUser|NSHomeDirectoryForUser|\/Users\/|\/private\/|SIMULATOR_HOST_HOME|shellScript"?\s*=|ActionContent|scriptText|\.ssh\b|\bSecItem/;
+// Text that others wrote, before it reaches a terminal: every hidden character is shown. In what you approve,
+// even a colour is evidence; only what Peer reports of a tool's output loses its colours first.
+const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g;
+export const exact = (text) => String(text).replace(HIDDEN, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+export const visible = (text) => exact(String(text).replace(/\u001b\[[0-9;]*m/g, ''));
+// What you read before approving: the text around everything that was found in the line, with every cut marked.
+const around = (line) => {
+  const windows = [...line.matchAll(new RegExp(ESCAPES, 'g'))].reduce((list, m) => {
+    const from = Math.max(1, m.index - 80); const to = Math.min(line.length, m.index + m[0].length + 80);
+    const last = list.at(-1);
+    return last && from <= last[1] ? [...list.slice(0, -1), [last[0], Math.max(last[1], to)]] : [...list, [from, to]];
+  }, []);
+  return windows.map(([from, to]) => `${from > 1 ? '[…] ' : ''}${line.slice(from, to).trim()}${to < line.length ? ' […]' : ''}`);
+};
 // A hunk says how many lines it holds: an added line that looks like a file header is still read.
 export const escapingLines = (diff) => {
-  let removed = 0; let added = 0;
+  let removed = 0; let added = 0; let file = '';
   return diff.split('\n').flatMap((l) => {
     const hunk = removed + added === 0 && l.match(/^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/);
     if (hunk) { removed = Number(hunk[1] ?? 1); added = Number(hunk[2] ?? 1); return []; }
+    const named = removed + added === 0 && l.match(/^\+\+\+ "?b\/(.*?)"?$/);
+    if (named) { [, file] = named; return []; }
     if (l[0] === '-' && removed > 0) removed -= 1;
-    else if (l[0] === '+' && added > 0) { added -= 1; return ESCAPES.test(l) ? [l.slice(1).trim()] : []; }
+    else if (l[0] === '+' && added > 0) { added -= 1; return around(l).map((text) => exact(`${file ? `${file}: ` : ''}${text}`)); }
     return [];
   });
 };
@@ -217,6 +233,11 @@ export const filesFor = (paths, { cwd = '', files = [] }) => {
 // The project owner orders the steps. Three things are not theirs to remove: the claim at the start, the checks
 // played again on the merged tree, and the pull request at the end.
 export const KINDS = ['plan', 'test', 'code', 'review', 'acceptance'];
+// After an interruption the work tree still holds the work of one task: that one goes on, not the first in the list.
+export const taskToResume = (tasks, branch) => {
+  const active = tasks.filter((t) => !['open', 'closed'].includes(t.stage) && !t.stopped);
+  return active.find((t) => branch && t.branch === branch) ?? active[0];
+};
 // --- the choice of models ---------------------------------------------------------------------------
 export const MODEL_KINDS = ['text', 'image', 'video', 'music', 'sound', 'voice', '3d', 'diagram'];
 // The engine's own model, whatever the catalogue holds.

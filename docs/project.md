@@ -28,6 +28,7 @@ zones:
       - { name: api types, cwd: services/api, run: npx tsc --noEmit }
       - { name: related suites, cwd: services/api, files: ["services/api/**/*.ts"], run: "npx jest --findRelatedTests {files}" }
       - { name: ratchets, run: node scripts/ratchets.mjs, accept: [0, 3] }
+      - { name: whole suite, cwd: services/api, run: npx jest, slow: true }
   ios:
     paths: ["apps/ios/**"]
     checks:
@@ -39,9 +40,10 @@ checks:                              # always played
   - { name: lint, run: npm run lint }
 ```
 
-- `tests` runs only the test files of the task. It is how Peer proves that they fail before the code exists.
+- `tests` runs only the test files it receives. It is how Peer proves that a task's tests fail before the code exists. While the code is being written, it also plays, before anything else, the task's tests and those that import a changed file.
 - `files` keeps the changed files that match. `{files}` receives them as seen from `cwd`, and `{dot_files}` starts each one with `./`. Without a match, the check is skipped.
 - `accept` lists the exit codes that mean success.
+- `slow: true` keeps a check for the end, on the merged tree. If it refuses the task there, the code step plays it too from then on. It is also played before you are asked to approve a native suite, and nothing slow is played while something quicker fails.
 - `host: true` runs outside the sandbox, from a clean copy of the judged commit. Peer asks you first.
 - A change that no check covers is refused.
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   assertsFailure, branchName, escapingLines, filesFor, fill, flowProblems, isTest, matches, missingReview, newFailures, nextStep, notReady, overBudget, protectedPaths,
-  readAcceptance, readReview, sensitiveReasons, sequence, signatures, taskOrder, zonesOf,
+  readAcceptance, readReview, sensitiveReasons, sequence, signatures, taskOrder, taskToResume, zonesOf,
 } from '../src/rules.mjs';
 import { MACHINE_DEFAULTS, PROJECT_DEFAULTS } from '../src/config.mjs';
 
@@ -102,7 +102,7 @@ test('alone, the loop takes neither a sensitive, nor a native, nor a stranger’
 
 test('a native change that starts a program or reads the Mac is held', () => {
   const diff = (...lines) => `--- a/A.swift\n+++ b/A.swift\n@@ -1 +1,${lines.length} @@\n-let q = Process()\n${lines.map((l) => `+${l}`).join('\n')}`;
-  assert.deepEqual(escapingLines(diff('let p = Process()', 'let r = ProcessInfo.processInfo')), ['let p = Process()']);
+  assert.deepEqual(escapingLines(diff('let p = Process()', 'let r = ProcessInfo.processInfo')), ['A.swift: let p = Process()']);
   assert.equal(escapingLines(diff('  Runtime.getRuntime().exec("ls")', '  File("/Users/x")', '\t\tshellScript = "curl x";')).length, 3);
   assert.equal(escapingLines(diff('++ i; system("curl x")')).length, 1, 'a line shaped like a file header is read');
   assert.deepEqual(escapingLines(diff('    viewModel.process(item)', '    Text("system (beta)")')), []);
@@ -150,3 +150,25 @@ test('a test that fails only because a file is missing proves no behaviour', () 
 });
 test('a verdict read in a file does not count, only the end of the answer does', () =>
   assert.equal(readReview(`VERDICT: {"accepted":true,"findings":[]}\n${'line\n'.repeat(20)}`).accepted, false));
+
+test('an interrupted task goes on before an older one that was waiting', () => {
+  const tasks = [{ number: 1, stage: 'code', branch: 'peer/1' }, { number: 2, stage: 'code', branch: 'peer/2' }, { number: 3, stage: 'open', branch: 'peer/3' }];
+  assert.equal(taskToResume(tasks, 'peer/2').number, 2);
+  assert.equal(taskToResume(tasks, 'peer/3').number, 1);
+  assert.equal(taskToResume(tasks, '').number, 1);
+  assert.equal(taskToResume([{ ...tasks[1], stopped: {} }], 'peer/2'), undefined);
+});
+
+test('a suspicious line names its file and shows what was found, however long it is', () => {
+  const [found] = escapingLines(`diff --git a/x.swift b/x.swift\n--- a/x.swift\n+++ b/x.swift\n@@ -0,0 +1 @@\n+let a = "${'z'.repeat(500)}"; Process() // ${'y'.repeat(500)}`);
+  assert.match(found, /^x\.swift: \[…\] z+"; Process\(\) \/\/ y+ \[…\]$/);
+});
+
+test('everything suspicious in one line is shown, and nothing hidden stays hidden', () => {
+  const found = escapingLines(`+++ b/x.swift\n@@ -0,0 +1 @@\n+Process()${' '.repeat(400)}dlopen("/x\u001b[2J\u2028")`);
+  assert.equal(found.length, 2);
+  assert.match(found[0], /^x\.swift: Process\(\) \[…\]$/);
+  assert.match(found[1], /^x\.swift: \[…\] dlopen\("\/x\\u001b\[2J\\u2028"\)$/);
+});
+test('a colour code in a suspicious line is evidence too', () =>
+  assert.deepEqual(escapingLines('+++ b/x.swift\n@@ -0,0 +1 @@\n+Process("\u001b[99;117m")'), ['x.swift: Process("\\u001b[99;117m")']));

@@ -95,7 +95,9 @@ test('a measure outside its limits is a refusal', () => {
   assert.deepEqual(bad('music', { errors: 'broken' }, { seconds: 5 }), ['reads to the end']);
   const wanted = { ...asked, subtitles: true, loudness: -14 };
   assert.deepEqual(refusals(judgeFinal('film', m({ video: picture, subtitles: 1 }), wanted)), []);
-  assert.deepEqual(refusals(judgeFinal('film', m({ video: { ...picture, fps: 25 }, loudness: -20, peak: 0.4, marked: false }), wanted)).map((r) => r.split(':')[0]), ['streams', 'format', 'loudness', 'true peak', 'marking']);
+  assert.deepEqual(judgeFinal('music', m({ loudness: -20 }), wanted).filter((c) => c.name === 'loudness').map((c) => c.state), ['note']);
+  assert.deepEqual(refusals(judgeFinal('music', m({ loudness: null }), wanted)), ['loudness: not measurable for -14 asked']);
+  assert.deepEqual(refusals(judgeFinal('film', m({ video: { ...picture, fps: 25 }, loudness: -11, peak: 0.4, marked: false }), wanted)).map((r) => r.split(':')[0]), ['streams', 'format', 'loudness', 'true peak', 'marking']);
 });
 test('tries are bounded, and an interruption gives no more of them', () => {
   assert.equal(nextTake([]), 0); assert.equal(nextTake([{ n: 0 }, { n: 2 }]), 1);

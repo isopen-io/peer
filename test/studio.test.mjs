@@ -9,7 +9,7 @@ import { after, test } from 'node:test';
 const home = mkdtempSync(join(tmpdir(), 'peer-studio-'));
 process.env.PEER_HOME = home;
 const { MACHINE_FILE, setValue, removeValue } = await import('../src/config.mjs');
-const { measure } = await import('../src/media.mjs');
+const { masterTrack, measure, mixGraph } = await import('../src/media.mjs');
 const { approve, newProduction, produce } = await import('../src/studio.mjs');
 const skip = ['ffmpeg', 'ffprobe'].every((p) => spawnSync(p, ['-version']).status === 0) ? false : 'ffmpeg is not installed here: brew install ffmpeg';
 
@@ -133,6 +133,18 @@ test('a film, from its approved plan to its approved file', { skip, timeout: 60_
   assert.deepEqual((await during(() => produce(folder))).map((c) => [c.kind, c.seed]), [['sound', '1']]);
 });
 
+test('the music steps back while someone speaks, and peaks do not get crushed', { skip }, () => {
+  const run = (...a) => { const r = spawnSync('ffmpeg', ['-hide_banner', '-y', ...a], { cwd: home, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stderr; };
+  run('-f', 'lavfi', '-i', 'sine=frequency=2000:duration=1', 'say.wav'); run('-f', 'lavfi', '-i', 'sine=frequency=200:duration=5', 'bed.wav');
+  run('-i', 'say.wav', '-i', 'bed.wav', '-filter_complex', mixGraph({ total: 5, voices: [{ start: 1.5, seconds: 1, loudness: -20 }], sounds: [], music: { loudness: -20 } }), '-map', '[mix]', 'mix.wav');
+  const level = (at) => Number(run('-ss', at, '-t', '0.4', '-i', 'mix.wav', '-af', 'lowpass=f=300,lowpass=f=300,volumedetect', '-f', 'null', '-').match(/mean_volume: (\S+)/)[1]);
+  assert.ok(level('0.5') - level('2') > 6, `${level('0.5')} then ${level('2')}`);
+  run('-f', 'lavfi', '-i', "aevalsrc='if(lt(mod(t,1),0.005),0.9*sin(6280*t),0.0005*sin(1256*t))':d=5:s=48000", 'clicks.wav');
+  masterTrack({ take: join(home, 'clicks.wav'), title: 't', loudness: -14 }, home, join(home, 'clicks.flac'));
+  const m = measure(join(home, 'clicks.flac'));
+  assert.ok(m.peak <= -0.5 && m.loudness < -15 && m.flat < 1, JSON.stringify(m));
+});
+
 test('what fails is made again with another seed, then Peer stops', { skip, timeout: 60_000 }, async () => {
   const one = (more, line) => ({ ...FILM, music: undefined, shots: [{ seconds: 1.5, image: 'x', motion: 'y', dialogue: [{ speaker: 'Ana', line }], ...more }] });
   const again = place('again', one({}, 'SILENT at first')); approve(again);
@@ -177,6 +189,12 @@ test('music: takes, checks, a choice, stems and the words', { skip, timeout: 60_
   approve(two);
   writeFileSync(track, 'x');
   assert.throws(() => approve(two), /not the file Peer finished/);
+});
+
+test('a model that is not chosen is said before anything is made', { skip }, async () => {
+  removeValue('use.sound'); setValue('models.noise.kind', 'voice'); setValue('use.sound', 'stable-audio');
+  const folder = place('early', { ...FILM, use: { sound: 'song' } }); approve(folder);
+  assert.deepEqual(await during(() => assert.rejects(produce(folder), /use\.sound: "song" is not a sound model \(known: stable-audio\)/)), []);
 });
 
 test('a folder cannot lead Peer elsewhere', { skip, timeout: 30_000 }, async () => {

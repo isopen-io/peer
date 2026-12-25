@@ -189,6 +189,7 @@ ${lines.join('\n\n')}
 Topics
   peer help config              The YAML files: tools, agents, flow, projects
   peer help models              Choose a model for each project, part and kind of work
+  peer help studio              Films and music: from an idea to an approved file
   peer help flow                What happens to an issue, step by step
   peer help safety              What the model can and cannot do
   peer help together            How several sessions and machines work at once

@@ -44,6 +44,8 @@ const main = async () => {
   const take = argv[0] === 'approve' ? flag('--take') : undefined;
   const [command, ...args] = argv;
   const inProject = (work) => () => { choose(named); if (part) usePart(part); return work(); };
+  // Outside any project, the machine's own models serve.
+  const chooseModels = () => { choose(named, { optional: true }); if (part) { if (!P) stop('--part needs a project: -p <name>'); usePart(part); } };
   const issue = () => (/^[1-9]\d*$/.test(args[0] ?? '') ? Number(args[0]) : stop(`usage: ${help(command).split('\n')[0]}`));
   const label = (action, done) => { const n = issue(); gh('issue', 'edit', String(n), '-R', P.repo, `--${action}-label`, project().issues.priority_label); say(`#${n} ${done}`); };
 
@@ -81,14 +83,13 @@ const main = async () => {
     // models
     models: () => (args[0] === 'try' && args[1] ? alone(() => tryModel(args[1]), { wait: true }) : args[0] ? stop(help('models').split('\n')[0]) : listModels()),
     make: () => {
-      choose(named, { optional: true });
-      if (part) { if (!P) stop('--part needs a project: -p <name>'); usePart(part); }
+      chooseModels();
       return alone(() => make(args[0], args.slice(1).join(' '), choices), { wait: true });
     },
     // music and films
-    new: () => { choose(named, { optional: true }); if (args.length > 3) stop(`the idea goes between quotes: ${help('new').split('\n')[0]}`); return alone(() => newProduction(args[0], args[1], args[2]), { wait: true }); },
+    new: () => { chooseModels(); if (args.length > 3) stop(`the idea goes between quotes: ${help('new').split('\n')[0]}`); return alone(() => newProduction(args[0], args[1], args[2]), { wait: true }); },
     approve: () => approve(args[0], { take }),
-    produce: () => { choose(named, { optional: true }); return alone(() => produce(args[0]), { wait: true }); },
+    produce: () => { chooseModels(); return alone(() => produce(args[0]), { wait: true }); },
     // setup
     init: () => init(args[0], args[1]), setup, doctor,
     config: () => {

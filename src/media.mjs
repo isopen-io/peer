@@ -59,7 +59,9 @@ export const measure = (file) => {
   if (!probe.video && !probe.audio) return { ...nothing, errors: info.output.trim().slice(-300) || 'neither picture nor sound' };
   // -xerror: the first damaged packet is a failure, not a warning.
   const read = run('ffmpeg', ['-hide_banner', '-nostdin', '-v', 'error', '-xerror', '-i', file, '-map', '0:v?', '-map', '0:a?', '-f', 'null', '-'], { timeout: HOUR });
-  const errors = read.code !== 0 || read.output.trim() !== '' ? read.output.trim().slice(-300) || `ffmpeg ended with code ${read.code}` : '';
+  // The null output complains about uneven timestamps: that says nothing of the file.
+  const said = read.output.split('\n').filter((l) => l.trim() && !/^\[null @/.test(l)).join('\n');
+  const errors = read.code !== 0 || said !== '' ? said.slice(-300) || `ffmpeg ended with code ${read.code}` : '';
   if (errors) return { ...nothing, ...probe, errors };
   if (['png', 'jpg', 'webp'].includes(formatOf(readFileSync(file)))) return { ...nothing, ...probe, seconds: 0, marked: readFileSync(file).includes('trainedAlgorithmicMedia') };
   const seen = run('ffmpeg', ['-hide_banner', '-nostdin', '-nostats', '-v', 'info', '-i', file,
@@ -121,15 +123,17 @@ export const mixGraph = ({ total, voices, sounds, music }) => {
 };
 
 // One gain for the whole piece, then a limiter for the peaks: the dynamics of the music stay. Measured again after each pass.
+// The limiter never takes more than 9 dB: a sound made of short peaks stays quieter than asked rather than crushed.
 const normalise = (from, to, target) => {
   let level = measure(from);
   if (level.loudness === null) { ffmpeg(['-i', from, '-ar', '48000', '-c:a', 'pcm_s24le', to]); return; }
-  let up = target - level.loudness;
+  const most = 9 - 2 - (level.peak ?? -2);
+  let up = Math.min(most, target - level.loudness);
   for (let pass = 0; pass < 4; pass += 1) {
     ffmpeg(['-i', from, '-map', '0:a:0', '-af', `aresample=192000,volume=${up.toFixed(2)}dB,alimiter=limit=0.794:level=0:attack=2:release=60,aresample=48000`, '-c:a', 'pcm_s24le', '-map_metadata', '-1', to]);
     level = measure(to);
-    if (level.loudness === null || Math.abs(level.loudness - target) <= 0.3) return;
-    up += target - level.loudness;
+    if (level.loudness === null || Math.abs(level.loudness - target) <= 0.3 || (up === most && level.loudness < target)) return;
+    up = Math.min(most, up + target - level.loudness);
   }
 };
 

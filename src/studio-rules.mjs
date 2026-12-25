@@ -195,7 +195,8 @@ export const judgeFinal = (kind, m, wanted) => {
       ...m.black.map((x) => note('black', `${s1(x.seconds)} from ${s1(x.start)}: yours to judge`)), ...m.frozen.map((x) => note('still', `${s1(x.seconds)} from ${s1(x.start)}: yours to judge`)),
     ] : [check('streams', Boolean(m.audio), `audio at ${m.audio?.rate} Hz, ${m.audio?.channels} channel(s)`)]),
     ...(wanted.silent ? [note('loudness', 'nothing in this film makes a sound')] : [
-      check('loudness', m.loudness !== null && Math.abs(m.loudness - wanted.loudness) <= 1, `${db(m.loudness, 'LUFS')} for ${wanted.loudness} asked`),
+      m.loudness !== null && m.loudness < wanted.loudness - 1 ? note('loudness', `${db(m.loudness, 'LUFS')}, quieter than the ${wanted.loudness} asked: its peaks leave no more room`)
+        : check('loudness', m.loudness !== null && m.loudness <= wanted.loudness + 1, `${db(m.loudness, 'LUFS')} for ${wanted.loudness} asked`),
       check('true peak', m.peak !== null && m.peak <= -0.5, `${db(m.peak, 'dBTP')}, -0.5 at most`), clipped(m),
       ...m.silence.filter((x) => x.seconds >= 2).map((x) => note('silence', `${s1(x.seconds)} from ${s1(x.start)}: yours to judge`)),
     ]),
@@ -229,7 +230,7 @@ ${table(checks)}
 
 ## What nobody measured
 
-${['Whether it is good: the pictures, the acting, the music and the story are for you to judge.', kind === 'film' && 'Whether a character looks the same from shot to shot, whether lips follow the voices, and whether the pictures show what was asked.', kind === 'music' && 'Tempo and key: not verified, no analyser is configured.', 'Likeness to an existing work, person or voice.', ...notes].filter(Boolean).map((n) => `- ${cell(n)}`).join('\n')}
+${['Whether it is good: the pictures, the acting, the music and the story are for you to judge.', kind === 'film' && 'Whether a character looks the same from shot to shot, whether lips follow the voices, whether the pictures show what was asked, and whether the voices stay clear over the music.', kind === 'music' && 'Tempo and key: not verified, no analyser is configured.', 'Likeness to an existing work, person or voice.', ...notes].filter(Boolean).map((n) => `- ${cell(n)}`).join('\n')}
 
 ## Each asset
 

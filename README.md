@@ -80,6 +80,17 @@ peer make image "a lighthouse at dawn" -p shop            # one file, with its p
 
 Generators are programs you install yourself; `peer models` gives the command and the licence. [Where the platform is going](docs/platform.md) covers music and film.
 
+### Films and music
+
+```bash
+peer new film "a lighthouse keeper finds a letter" keeper   # the model writes a plan
+peer approve keeper                                         # you have read and corrected it
+peer produce keeper                                         # make, check, assemble; run again to resume
+peer approve keeper                                         # you have watched the film
+```
+
+`peer new music` does the same for a track. [The studio](docs/studio.md) says what is checked and what is not. It needs `brew install ffmpeg`.
+
 Reference: [peer.yaml](docs/peer-yaml.md) and [project.yaml](docs/project.md). A complete example is [Meeshy's](https://github.com/isopen-io/meeshy/blob/dev/.peer/project.yaml).
 
 ## What keeps it honest
@@ -118,7 +129,7 @@ The sandbox limits mistakes and ordinary prompt injection. It is not a guarantee
 - The default model reads text, not images. It uses the screen through the names and positions of its elements.
 - Android has no acceptance test on screen yet.
 - One task at a time, and one heavy model in memory at a time.
-- `peer make` makes one file at a time; no task calls it. The generators have not been run by Peer's authors yet: their commands come from each project's documentation.
+- `peer make` makes one file at a time; no task calls it. The generators have not been run by Peer's authors yet, alone or through `peer produce`: their commands come from each project's documentation.
 
 ## Develop Peer
 

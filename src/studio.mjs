@@ -110,7 +110,7 @@ export const newProduction = async (kind, idea, folder) => {
 // --- peer approve -----------------------------------------------------------------------------------
 const outline = ({ kind, plan }) => (kind === 'film' ? [
   `${plan.title}: ${plan.shots.length} shots, ${filmSeconds(plan)} s, ${plan.format.width}×${plan.format.height}, ${plan.language}`,
-  ...plan.characters.map((c) => `  ${c.name}: ${c.look ?? 'never seen'}`),
+  ...plan.characters.map((c) => `  ${c.name}: ${plain(c.look ?? c.picture ?? 'never seen')}`),
   ...plan.shots.map((s, i) => `  ${i + 1}. ${s.seconds} s  ${plain(s.image)}${(s.dialogue ?? []).map((d) => `\n       ${plain(d.speaker)}: ${plain(d.line)}`).join('')}`),
   ...(plan.music ? [`  music: ${plain(plan.music.brief)}`] : []),
 ] : [
@@ -235,12 +235,12 @@ const production = (work) => {
     // A spare take that used its tries stays lost while another one is good.
     const enough = spare && jobs.some((j) => j.taken);
     jobs.forEach((j) => { const made = state.takes[j.key].length; j.end = enough && made > 0 && made % tries === 0 ? made : lastTake(made, tries); });
-    for (let open = jobs; ;) {
-      open = open.filter((j) => !j.taken && state.takes[j.key].length < j.end);
-      if (open.length === 0) break;
+    for (let left = jobs; ;) {
+      left = left.filter((j) => !j.taken && state.takes[j.key].length < j.end);
+      if (left.length === 0) break;
       // Two identical wants share one asset: the second finds it made.
-      for (const j of open) if (state.takes[j.key].length === j.tried.size) await render(j.want, j.key, nextTake(state.takes[j.key]));
-      for (const j of open) { await look(j); if (!j.taken) say(`${j.want.label} refused: ${refusals([...j.tried.values()].at(-1).checks).join(' · ')}`); }
+      for (const j of left) if (state.takes[j.key].length === j.tried.size) await render(j.want, j.key, nextTake(state.takes[j.key]));
+      for (const j of left) { await look(j); if (!j.taken) say(`${j.want.label} refused: ${refusals([...j.tried.values()].at(-1).checks).join(' · ')}`); }
     }
     const lost = jobs.filter((j) => !j.taken);
     if (lost.length > 0 && !(spare && lost.length < jobs.length)) {
@@ -301,6 +301,8 @@ const film = async (p) => {
   const language = { language: plan.language, language_name: languageName(plan.language) };
   // The cheapest first: a line that does not fit is known before an hour of video.
   const lines = plan.shots.flatMap((s, i) => (s.dialogue ?? []).map((d) => ({ ...d, shot: i })));
+  // A model that is not chosen yet is said now, not after the others have worked.
+  ['video', ...(lines.length > 0 ? ['voice'] : []), ...(plan.shots.some((s) => s.sound) ? ['sound'] : []), ...(plan.music ? ['music'] : [])].forEach(needed);
   let voices = [];
   if (lines.length > 0) {
     const model = needed('voice'); const known = Object.keys(model.entry.voices ?? {});

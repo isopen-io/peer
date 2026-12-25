@@ -20,20 +20,25 @@ Any server with an OpenAI-compatible API works with OpenCode. Codex also needs t
 
 ## models
 
-A catalogue, by name. `peer models` prints it, with what each project uses. Yours are added to these: `qwen4-35b`, `flux2-klein`, `ltx-2.5`, `ace-step`, `stable-audio`, `qwen3-tts`. `default` always means the `engine`'s own model.
+A catalogue, by name. `peer models` prints it, with what each project uses. Yours are added to these: `qwen4-35b`, `flux2-klein`, `ltx-2.5`, `ace-step`, `stable-audio`, `qwen3-tts`, `whisper`, `demucs`. `default` always means the `engine`'s own model.
 
 | Key | Meaning |
 |---|---|
-| `kind` | `text`, `image`, `video`, `music`, `sound`, `voice`, `3d` or `diagram` |
+| `kind` | `text`, `image`, `video`, `music`, `sound`, `voice`, `3d`, `diagram`, `stems` or `transcript` |
 | `model` | its identifier |
 | `context`, `memory`, `serve` | text: replaces the same key of `engine` while this model is served |
 | `url` | text: it already runs elsewhere, for example on another machine; Peer then starts nothing |
 | `run` | other kinds: the command that writes the file |
+| `with_image` | the command used instead of `run` when the work starts from pictures: `{image}` holds their paths |
+| `options` | a list of pieces, each added at the end of the command, or of `config` when there is one, if every value it names is known |
+| `voices` | voice: the names it accepts, each with a few words the text model reads to choose |
 | `file` | other kinds: the extension it writes, such as `png` |
 | `config` | a settings file for that command; its placeholders are written as JSON strings |
 | `license`, `install` | shown by `peer models`, and `install` again when the program is missing |
 
 `run` and `config` receive `{prompt}`, `{seed}`, `{model}`, `{lyrics}` (a file), `{out}` (the file to write), `{folder}` (its folder, for a program that chooses its own names) and `{config}`. In `run` they are already quoted.
+
+`options` and `with_image` may also name `{width}`, `{height}`, `{seconds}`, `{frames}`, `{fps}`, `{voice}`, `{voice_notes}`, `{language}` (`fr`), `{language_name}` (`french`), `{bpm}` and `{key}`. [`peer produce`](studio.md) fills them; its report says which settings a generator has no place for. `stems` and `transcript` receive `{audio}`, the sound to read. To change a built-in command, describe your own under another name: a changed `run` would keep the built-in `options` and `with_image`.
 
 ```yaml
 models:
@@ -52,7 +57,7 @@ Which model serves each kind of work. It may be written for the machine, for a p
 use: { text: default, image: flux2-klein, video: ltx-2.5, music: ace-step, sound: stable-audio, voice: qwen3-tts, diagram: default }
 ```
 
-The choice closest to the work wins: machine, project, part, then the `model` of a step in the flow. `use.text` applies to every agent; an agent that names its own `model` at the same level keeps it. `diagram` accepts a text model, which then writes Mermaid.
+The choice closest to the work wins: machine, project, part, then the `model` of a step in the flow. `use.text` applies to every agent; an agent that names its own `model` at the same level keeps it. `diagram` accepts a text model, which then writes Mermaid. `stems` and `transcript` have no default: `peer config set use.transcript whisper`, `peer config set use.stems demucs`.
 
 ### peer make
 
@@ -119,7 +124,7 @@ There is exactly one `code` step. `plan` and `test` come before it, reviews afte
 
 ## limits
 
-`open_prs`, `free_disk_gb`, `battery_percent`, `agent_minutes`, `agent_silence_minutes`, `check_minutes`, `make_minutes` (one call of `peer make`), and `build_lock`, a file that other builds on this Mac can share through `lockf`.
+`open_prs`, `free_disk_gb`, `battery_percent`, `agent_minutes`, `agent_silence_minutes`, `check_minutes`, `make_minutes` (one call of a generator), and `build_lock`, a file that other builds on this Mac can share through `lockf`.
 
 ## projects
 

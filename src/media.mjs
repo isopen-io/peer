@@ -63,19 +63,22 @@ export const readLevels = (text) => {
 
 // Changes with the way of measuring: a measure kept from an older way is made again.
 export const MEASURED = 2;
+// A picture is opened by what it holds. By its name, ffmpeg would read %d as a series of pictures, and a jpg called .png as a broken png.
+const PICTURES = { png: 'png_pipe', jpg: 'jpeg_pipe', webp: 'webp_pipe' };
 export const measure = (file) => {
-  const info = child('ffprobe', ['-v', 'error', '-count_frames', '-show_streams', '-show_format', '-of', 'json', file]);
+  const bytes = readFileSync(file); const picture = PICTURES[formatOf(bytes)]; const opened = picture ? ['-f', picture] : [];
+  const info = child('ffprobe', ['-v', 'error', '-count_frames', '-show_streams', '-show_format', '-of', 'json', ...opened, file]);
   const nothing = { by: MEASURED, errors: '', seconds: 0, video: null, audio: null, subtitles: 0, marked: false, black: [], frozen: [], silence: [], loudness: null, peak: null, top: null, flat: 0, peaks: 0 };
   let probe;
   try { probe = readProbe(info.raw); } catch { return { ...nothing, errors: 'not a readable file' }; }
   if (!probe.video && !probe.audio) return { ...nothing, errors: info.output.trim().slice(-300) || 'neither picture nor sound' };
   // -xerror: the first damaged packet is a failure, not a warning.
-  const read = child('ffmpeg', ['-hide_banner', '-nostdin', '-v', 'error', '-xerror', '-i', file, '-map', '0:v?', '-map', '0:a?', '-f', 'null', '-']);
+  const read = child('ffmpeg', ['-hide_banner', '-nostdin', '-v', 'error', '-xerror', ...opened, '-i', file, '-map', '0:v?', '-map', '0:a?', '-f', 'null', '-']);
   // The null output complains about uneven timestamps: that says nothing of the file.
   const said = read.output.split('\n').filter((l) => l.trim() && !/^\[null @/.test(l)).join('\n');
   const errors = read.code !== 0 || said !== '' ? said.slice(-300) || `ffmpeg ended with code ${read.code}` : '';
   if (errors) return { ...nothing, ...probe, errors };
-  if (['png', 'jpg', 'webp'].includes(formatOf(readFileSync(file)))) return { ...nothing, ...probe, seconds: 0, marked: readFileSync(file).includes('trainedAlgorithmicMedia') };
+  if (picture) return { ...nothing, ...probe, seconds: 0, marked: bytes.includes('trainedAlgorithmicMedia') };
   const seen = child('ffmpeg', ['-hide_banner', '-nostdin', '-nostats', '-v', 'info', '-i', file,
     ...(probe.video ? ['-map', '0:v:0', '-vf', 'blackdetect=d=0.4:pix_th=0.10,freezedetect=n=-60dB:d=0.5'] : []),
     ...(probe.audio ? ['-map', '0:a:0', '-af', 'silencedetect=n=-50dB:d=0.4,ebur128=peak=true:framelog=verbose,astats=measure_perchannel=none'] : []),

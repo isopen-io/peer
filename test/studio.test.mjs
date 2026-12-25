@@ -310,6 +310,17 @@ test('flat tops are clipping only near full scale', { skip }, () => {
   assert.equal(heard('sine=frequency=2000:duration=1'), 'passed');
 });
 
+test('a folder with a percent sign holds pictures like any other', { skip }, () => {
+  const folder = join(home, '100%done'); mkdirSync(folder);
+  for (const [name, codec] of [['a.png', 'png'], ['a.jpg', 'mjpeg'], ['a.webp', 'libwebp']]) {
+    const file = join(folder, name);
+    assert.equal(spawnSync('ffmpeg', ['-y', '-f', 'lavfi', '-i', 'testsrc=size=64x48', '-frames:v', '1', '-c:v', codec, name], { cwd: folder }).status, 0, name);
+    mark(file); const m = measure(file);
+    assert.deepEqual([m.errors, m.video?.width], ['', 64], name);
+    writeFileSync(file, readFileSync(file).subarray(0, 60)); assert.notEqual(measure(file).errors, '', name);
+  }
+});
+
 test('a killed run goes on where it was', { skip, timeout: 60_000 }, async () => {
   const folder = place('killed', { kind: 'music', title: 't', language: 'fr', brief: 'SLOW', seconds: 10, seeds: [1, 2] });
   const cli = new URL('../src/cli.mjs', import.meta.url).pathname;

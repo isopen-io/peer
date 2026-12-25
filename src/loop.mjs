@@ -16,7 +16,7 @@ import { apiFollows } from './api.mjs';
 import { answerAll } from './clarify.mjs';
 import { closeTask, runTask, tidy } from './pipeline.mjs';
 import { requests, unanswered } from './requests.mjs';
-import { restart, serviceState } from './services.mjs';
+import { refreshEngine, restart, serviceState } from './services.mjs';
 import { isRequest, nameOf, taskOrder, taskToResume } from './rules.mjs';
 import { plain, statusText } from './status.mjs';
 
@@ -119,7 +119,7 @@ const playTurn = (name) => new Promise((done) => {
 
 export const loop = async () => {
   const version = fingerprint();
-  let said = ''; let mute = 0; let mark = '';
+  let said = ''; let mute = 0; let mark = ''; let followed = false;
   // A pause lifted, a setting changed or a message received is seen at once, even when it came during the turn.
   const seen = () => ['peer.yaml', 'paused', 'inbox'].map((f) => (existsSync(join(HOME, f)) ? statSync(join(HOME, f)).mtimeMs : 0)).join();
   const wait = async (reason, minutes) => {
@@ -133,6 +133,8 @@ export const loop = async () => {
       if (fingerprint() !== version) { say('new version of Peer: restarting'); return; }
       const settings = machine();
       apiFollows(settings.api.port);
+      // This loop may have just been updated: the model server takes the same version, once.
+      if (!followed) { const done = refreshEngine(); followed = done !== 'busy'; if (done === 'restarted') say('the model server starts again with this version of Peer'); }
       const block = hindrance(settings);
       if (block) { await wait(block, 5); continue; }
       trimLogs();

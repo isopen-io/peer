@@ -18,6 +18,12 @@ Or from a copy of this repository, with a project to work on: `./installer-peer.
 
 It installs the model server, the agent tools, the sandbox and Peer. Then it starts the model, about 21 GB to download the first time. Run it again whenever something is missing.
 
+To take the latest Peer at any time: `peer update` (or `peer upgrade`). The loop goes on with it between two tasks. If the new version cannot start, the one before comes back. Running the installer again updates too, and it repairs a Peer that no longer starts:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/isopen-io/peer/main/installer-peer.sh | bash -s update
+```
+
 ## First steps
 
 ```bash

@@ -3,6 +3,8 @@ on:
   push: { branches: [main] }
   pull_request:
 permissions: { contents: read }
+# Mac runners are few: a run that has not started yet leaves its place to the next one of the same branch.
+concurrency: { group: "ci-${{ github.ref }}" }
 jobs:
   test:
     runs-on: macos-latest

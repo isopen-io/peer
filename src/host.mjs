@@ -341,7 +341,7 @@ const readNote = (file) => { try { return JSON.parse(readFileSync(file, 'utf8'))
 const note = (file, value) => { writeFileSync(`${file}.${process.pid}`, JSON.stringify({ pid: process.pid, ...value })); renameSync(`${file}.${process.pid}`, file); };
 export const want = (name) => note(WANTED, { name });
 export const wanted = () => { const w = readNote(WANTED); return w?.name === null && running(w.pid) ? null : w?.name ?? DEFAULT_MODEL; };
-export const serving = (engine) => (engine === undefined ? rmSync(SERVED, { force: true }) : note(SERVED, { engine, since: Date.now() }));
+export const serving = (engine, code) => (engine === undefined ? rmSync(SERVED, { force: true }) : note(SERVED, { engine, code, since: Date.now() }));
 export const served = () => { const s = readNote(SERVED); return s && running(s.pid) ? s : null; };
 
 // The agent's model answers, whatever was in memory before. The first time, a model is also downloaded.

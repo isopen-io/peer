@@ -10,11 +10,11 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { BadSettings, HOME, HostFailure, machine, policyFor, Stop, stop } from './config.mjs';
 import {
-  activity, adopt, agentNamed, alone, APP, cloneGit, engineReady, fetchBase, gh, LOGS, P, PAUSE_FILE, policy, project, readTask, replaceWorkTree, run, say, sleep, useProject, writeTask, baseRef,
+  activity, adopt, agentNamed, alone, APP, cloneGit, engineReady, fetchBase, gh, LOGS, P, PAUSE_FILE, policy, project, readTask, replaceWorkTree, run, say, sleep, tryGit, useProject, writeTask, baseRef,
 } from './host.mjs';
 import { closeTask, runTask, tidy } from './pipeline.mjs';
 import { restart, serviceState } from './services.mjs';
-import { taskOrder } from './rules.mjs';
+import { taskOrder, taskToResume } from './rules.mjs';
 import { plain, statusText } from './status.mjs';
 
 const WORKED = 0; const IDLE = 10; const RETRY = 11; const NO_MODEL = 12;
@@ -61,7 +61,7 @@ export const turn = async () => {
   const known = tasks();
   // A pull request that GitHub refuses to read does not stop the others.
   known.filter((t) => t.stage === 'open').forEach((t) => { try { closeTask(t.number, { quiet: true }); } catch (e) { say(`#${t.number}: not followed, ${e.message.slice(0, 200)}`); } });
-  const current = known.find((t) => t.stage !== 'open' && t.stage !== 'closed' && !t.stopped);
+  const current = taskToResume(known, existsSync(P.work) ? tryGit('symbolic-ref', '-q', '--short', 'HEAD').text : '');
   const waiting = known.filter((t) => t.stage === 'open' && readTask(t.number).stage === 'open').length;
   if (!current && waiting >= limits.open_prs) { say(`${P.name}: ${waiting} pull requests wait for you, I open no other`); return IDLE; }
   const { number } = current ?? candidates()[0] ?? {};

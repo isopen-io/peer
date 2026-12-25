@@ -217,6 +217,11 @@ export const filesFor = (paths, { cwd = '', files = [] }) => {
 // The project owner orders the steps. Three things are not theirs to remove: the claim at the start, the checks
 // played again on the merged tree, and the pull request at the end.
 export const KINDS = ['plan', 'test', 'code', 'review', 'acceptance'];
+// After an interruption the work tree still holds the work of one task: that one goes on, not the first in the list.
+export const taskToResume = (tasks, branch) => {
+  const active = tasks.filter((t) => !['open', 'closed'].includes(t.stage) && !t.stopped);
+  return active.find((t) => branch && t.branch === branch) ?? active[0];
+};
 export const kindOf = (s) => s.kind ?? s.step;
 export const flowProblems = (flow, agents) => {
   const at = (kind) => flow.map((s, i) => (kindOf(s) === kind ? i : -1)).filter((i) => i >= 0);

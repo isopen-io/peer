@@ -76,25 +76,30 @@ export const regenerate = async (base, changed) => {
   }
 };
 
-const playOnBase = async (base, c, trace) => {
+// "Clean" is the final judgement: the task's own tests have just run, and could have broken what judges the base.
+const playOnBase = async (base, c, trace, clean) => {
   if (c.host) { placeNative(base); return check(c.shell, { host: true, trace, cwd: c.cwd }); }
   const branch = git('symbolic-ref', '--short', 'HEAD');
   const again = needsPrepare(git('diff', '--name-only', base, 'HEAD').split('\n'));
+  const ready = async () => { if (clean) { const failed = await startFresh(trace); if (failed) hostFailure(`the preparation failed: ${failed.slice(-800)}`); } else if (again) await prepare(trace); };
   try {
     git('checkout', '-q', '--detach', base);
-    if (again) await prepare(trace);
+    await ready();
     return await check(c.shell, { trace, cwd: c.cwd });
   } finally {
     git('checkout', '-q', '-f', branch);
-    if (again) await prepare(trace);
+    await ready();
   }
 };
 // The base does not change from one attempt to the next: its verdict is kept for as long as the commit is the same.
-const verdictOfBase = async (base, c, trace) => {
+// One obtained while the code was being written only serves there: the final judgement accepts a clean one alone.
+const verdictOfBase = async (base, c, trace, clean) => {
   const folder = join(P.state, 'base');
-  const kept = join(folder, `${base.slice(0, 12)}-${createHash('sha256').update(`${c.cwd}\0${c.shell}`).digest('hex').slice(0, 16)}.json`);
-  if (existsSync(kept)) return JSON.parse(readFileSync(kept, 'utf8'));
-  const played = await playOnBase(base, c, trace);
+  const id = `${base.slice(0, 12)}-${createHash('sha256').update(`${c.cwd}\0${c.shell}`).digest('hex').slice(0, 16)}`;
+  const trusted = join(folder, `${id}.clean.json`); const kept = clean || c.host ? trusted : join(folder, `${id}.json`);
+  const found = [trusted, kept].find((f) => existsSync(f));
+  if (found) return JSON.parse(readFileSync(found, 'utf8'));
+  const played = await playOnBase(base, c, trace, clean);
   mkdirSync(folder, { recursive: true });
   readdirSync(folder).filter((f) => !f.startsWith(base.slice(0, 12))).forEach((f) => rmSync(join(folder, f)));
   // A timeout or a crash says nothing about the base: it is not kept.
@@ -103,7 +108,21 @@ const verdictOfBase = async (base, c, trace) => {
   return played;
 };
 
-export const judge = async (base, paths, trace, approved, { skipHost = false } = {}) => {
+// Xcode, Gradle and the simulator do not run in the sandbox: they execute the model's code with your rights.
+// So a human has read it, and that approval is worth THIS commit. Every way out of the sandbox goes through here.
+// The search for suspicious lines covers the whole change, whatever the folder: it warns, it does not prove.
+export const nativeGate = (base, approved) => {
+  // Without a named simulator, the suite would take the one of another session.
+  if (Object.values(project().host_env).some((v) => v.includes('{udid}')) && !process.env.PEER_UDID) hostFailure('the test simulator is missing: run "peer setup"');
+  const head = git('rev-parse', 'HEAD');
+  if (approved === head) return;
+  const how = `Read the change:\n  git -C ${P.clone} diff ${base.slice(0, 10)} ${head.slice(0, 10)}\nthen, if you accept running it:\n  peer run <issue> --native ${head}`;
+  const suspect = escapingLines(git('diff', '--no-color', '--no-ext-diff', '--text', '-U0', base, 'HEAD'));
+  if (suspect.length > 0) stop(`this native task adds lines that reach outside an app.\n${suspect.slice(0, 10).join('\n')}\n${how}`);
+  if (policy().native !== 'auto') stop(`this native task runs outside the sandbox. ${how}`);
+};
+
+export const judge = async (base, paths, trace, approved, { skipHost = false, clean = false } = {}) => {
   const { zones, checks } = project();
   const touched = zonesTouched(paths);
   const human = touched.find((z) => zones[z].human_only);
@@ -119,18 +138,7 @@ export const judge = async (base, paths, trace, approved, { skipHost = false } =
     if (r.code !== 0) return { failures: [{ name: 'preparation', details: r.output.slice(-6000) }], proofs: [] };
   }
 
-  // Xcode and Gradle do not run in the sandbox: their suite executes the model's code with your rights.
-  // So a human has read it, and that approval is worth THIS commit.
-  if (list.some((c) => c.host)) {
-    // Without a named simulator, the suite would take the one of another session.
-    if (Object.values(project().host_env).some((v) => v.includes('{udid}')) && !process.env.PEER_UDID) hostFailure('the test simulator is missing: run "peer setup"');
-    const head = git('rev-parse', 'HEAD');
-    const natives = touched.filter((z) => (zones[z].checks ?? []).some((c) => c.host));
-    const suspect = escapingLines(git('diff', '--no-color', '-U0', base, 'HEAD', '--', ...paths.filter((p) => natives.some((z) => matches(p, zones[z].paths)))));
-    const how = `Read the change:\n  git -C ${P.clone} diff ${base.slice(0, 10)} ${head.slice(0, 10)}\nthen, if you accept running it:\n  peer run <issue> --native ${head}`;
-    if (approved !== head && suspect.length > 0) stop(`this native task adds lines that reach outside an app.\n${suspect.slice(0, 10).join('\n')}\n${how}`);
-    if (approved !== head && policy().native !== 'auto') stop(`this native task runs outside the sandbox. ${how}`);
-  }
+  if (list.some((c) => c.host)) nativeGate(base, approved);
 
   const failures = []; const proofs = [];
   for (const c of list) {
@@ -145,7 +153,7 @@ export const judge = async (base, paths, trace, approved, { skipHost = false } =
       continue;
     }
     if (!interrupted(task)) say(`  … ${c.name} fails: playing the same check on the base`);
-    const fresh = newFailures(task, interrupted(task) ? { known: [] } : await verdictOfBase(base, c, trace));
+    const fresh = newFailures(task, interrupted(task) ? { known: [] } : await verdictOfBase(base, c, trace, clean));
     if (fresh.length === 0) {
       proofs.push({ name: c.name, state: 'same failures as the base, none new', seconds, host: c.host });
       say(`  ✓ ${c.name}: same failures as the base`);

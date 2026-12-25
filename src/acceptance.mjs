@@ -6,6 +6,7 @@
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { nativeGate, startFresh } from './checks.mjs';
 import { hostFailure, stop } from './config.mjs';
 import {
   baseRef, BOX, bytesFromAgent, check, cloneGit, fetchBase, git, hostValues, must, NOTES, open, P, placeNative, project, run, say, sleep, taskFolder,
@@ -137,7 +138,7 @@ export const accept = async (task, paths, ask) => {
   for (const [name, target] of chosen) {
     const platform = target.platform ?? name;
     say(`acceptance test on ${platform}`);
-    if (target.driver === 'simulator') placeNative(git('rev-parse', 'HEAD'));
+    if (target.driver === 'simulator') { nativeGate(task.base, task.approved); placeNative(git('rev-parse', 'HEAD')); }
     const session = await openTarget({ number, target, name, server });
     try {
       await session.capture(join(taskFolder(number), `${name}-before.png`));
@@ -182,7 +183,6 @@ export const smoke = async (server, only) => {
   if (Object.entries(targets).some(([n, t]) => t.driver === 'browser' && (!only || n === only))) {
     if (git('status', '--porcelain', '--', '.', `:!${NOTES}`) !== '') stop(`${P.work} holds a task's uncommitted work`);
     git('checkout', '-q', '--detach', head);
-    const { startFresh } = await import('./checks.mjs');
     const failed = await startFresh(join(taskFolder(0), 'prepare.log'));
     if (failed) hostFailure(`the preparation failed: ${failed.slice(-800)}`);
   }

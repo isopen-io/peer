@@ -101,10 +101,14 @@ test('alone, the loop takes neither a sensitive, nor a native, nor a stranger’
 });
 
 test('a native change that starts a program or reads the Mac is held', () => {
-  assert.deepEqual(escapingLines('+++ b/A.swift\n+let p = Process()\n-let q = Process()\n+let r = ProcessInfo.processInfo'), ['let p = Process()']);
-  assert.equal(escapingLines('+  Runtime.getRuntime().exec("ls")\n+  File("/Users/x")\n+\t\tshellScript = "curl x";').length, 3);
-  assert.deepEqual(escapingLines('+    viewModel.process(item)\n+    Text("system (beta)")'), []);
+  const diff = (...lines) => `--- a/A.swift\n+++ b/A.swift\n@@ -1 +1,${lines.length} @@\n-let q = Process()\n${lines.map((l) => `+${l}`).join('\n')}`;
+  assert.deepEqual(escapingLines(diff('let p = Process()', 'let r = ProcessInfo.processInfo')), ['let p = Process()']);
+  assert.equal(escapingLines(diff('  Runtime.getRuntime().exec("ls")', '  File("/Users/x")', '\t\tshellScript = "curl x";')).length, 3);
+  assert.equal(escapingLines(diff('++ i; system("curl x")')).length, 1, 'a line shaped like a file header is read');
+  assert.deepEqual(escapingLines(diff('    viewModel.process(item)', '    Text("system (beta)")')), []);
 });
+test('another case or a look-alike letter does not open a protected file', () =>
+  assert.equal(protectedPaths(['Package.JSON', 'web/VITE.config.ts', '.GitHub/x.yml', 'pac\u212Aage.json', 'gnumakefile', 'pytest.ini', '.mocharc.cjs', 'Conftest.py']).length, 8));
 
 test('values enter a command quoted, and an unknown name is an error', () => {
   assert.equal(fill('run {files} ${KEEP}', { files: ['a b.ts', "it's.ts"] }), "run 'a b.ts' 'it'\\''s.ts' ${KEEP}");

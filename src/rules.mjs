@@ -80,13 +80,16 @@ export const sensitiveReasons = (paths, extra = []) =>
 // What builds, judges or configures the work. The model never changes it, and no setting opens it.
 const PROTECTED = [
   '/^\\.(peer|githooks|github|claude|opencode|codex|vscode|husky|circleci)\\//', 'scripts/**', 'infrastructure/**', '.gitlab-ci.yml',
-  '**/{package.json,bun.lock,bun.lockb,pnpm-lock.yaml,package-lock.json,yarn.lock,pnpm-workspace.yaml,turbo.json,nx.json,bunfig.toml,.npmrc,Makefile}',
-  '**/{Dockerfile,docker-compose}*', '**/{pyproject.toml,setup.py,setup.cfg,conftest.py,requirements*.txt,Cargo.toml,Cargo.lock,build.rs,go.mod,go.sum,Gemfile,Gemfile.lock}',
-  '/(^|\\/)(jest\\.(config|setup)|vite\\.config|vitest\\.(config|setup|workspace)|tsconfig|\\.?eslint|babel\\.config|postcss\\.config|playwright\\.config|webpack\\.config|next\\.config)[^\\/]*$/',
+  '**/{package.json,bun.lock,bun.lockb,pnpm-lock.yaml,package-lock.json,yarn.lock,pnpm-workspace.yaml,turbo.json,nx.json,bunfig.toml,.npmrc,Makefile,GNUmakefile,.mise.toml,mise.toml,.tool-versions,.nvmrc,.node-version}',
+  '**/{Dockerfile,docker-compose}*', '**/{pyproject.toml,setup.py,setup.cfg,conftest.py,requirements*.txt,pytest.ini,.pytest.ini,tox.ini,noxfile.py,sitecustomize.py,Cargo.toml,Cargo.lock,build.rs,go.mod,go.sum,Gemfile,Gemfile.lock}',
+  '/(^|\\/)(jest\\.(config|setup)|vite\\.config|vitest\\.(config|setup|workspace)|tsconfig|\\.?eslint|babel\\.config|postcss\\.config|playwright\\.config|\\.?mocharc|\\.?nycrc|\\.?c8rc|karma\\.conf|ava\\.config|\\.?swcrc|\\.babelrc|rollup\\.config|webpack\\.config|next\\.config)[^\\/]*$/',
   '/(^|\\/)\\.env/', '**/*.sh', '**/{project.yml,Package.swift,Package.resolved,Fastfile,Podfile}',
   '/\\.gradle(\\.kts)?$|(^|\\/)gradle(\\/|w|\\.properties)/', '**/{CLAUDE,AGENTS}.md', '/(^|\\/)\\.git(attributes|modules)$/',
 ];
-export const protectedPaths = (paths, extra = []) => paths.filter((p) => matches(p, [...PROTECTED, ...extra]));
+// This Mac's disk ignores case, and folds some letters into others: `Package.JSON` is `package.json` for a tool.
+const folded = (p) => p.normalize('NFKC').toLowerCase().replaceAll('ß', 'ss').normalize('NFC');
+const anyCase = (p, patterns) => patterns.some((x) => { const r = toRegExp(x); return r.test(p) || new RegExp(r.source, r.flags.includes('i') ? r.flags : `${r.flags}i`).test(folded(p)); });
+export const protectedPaths = (paths, extra = []) => paths.filter((p) => anyCase(p, [...PROTECTED, ...extra]));
 
 export const overBudget = (measures, limit) => measures.filter(({ before, after }) => after > limit && after > before);
 
@@ -172,8 +175,17 @@ export const taskOrder = (issues, { pick, native, seen, issues: rules, selection
 // A native suite runs outside the sandbox. What these added lines name has no place in an app:
 // starting a program, reading the host Mac.
 const ESCAPES = /\bProcess\s*\(|ProcessBuilder|getRuntime\s*\(|\bposix_spawn|\bpopen\s*\(|\bdlopen\s*\(|\bdlsym\s*\(|[^.\w"]system\s*\(|NSUserName|homeDirectoryForUser|NSHomeDirectoryForUser|\/Users\/|\/private\/|SIMULATOR_HOST_HOME|shellScript\s*=|ActionContent|scriptText|\.ssh\b|\bSecItem/;
-export const escapingLines = (diff) =>
-  diff.split('\n').filter((l) => /^\+(?!\+\+ )/.test(l) && ESCAPES.test(l)).map((l) => l.slice(1).trim());
+// A hunk says how many lines it holds: an added line that looks like a file header is still read.
+export const escapingLines = (diff) => {
+  let removed = 0; let added = 0;
+  return diff.split('\n').flatMap((l) => {
+    const hunk = removed + added === 0 && l.match(/^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/);
+    if (hunk) { removed = Number(hunk[1] ?? 1); added = Number(hunk[2] ?? 1); return []; }
+    if (l[0] === '-' && removed > 0) removed -= 1;
+    else if (l[0] === '+' && added > 0) { added -= 1; return ESCAPES.test(l) ? [l.slice(1).trim()] : []; }
+    return [];
+  });
+};
 
 export const quote = (s) => `'${String(s).replaceAll("'", "'\\''")}'`;
 

@@ -11,7 +11,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentCommand, opencodeConfig, resolveAgent } from './agents.mjs';
-import { HOME, hostFailure, machine, policyFor, readProjectFile, stop } from './config.mjs';
+import { HOME, hostFailure, machine, MACHINE_FILE, policyFor, readProjectFile, stop } from './config.mjs';
 import { fill, quote } from './rules.mjs';
 
 export const APP = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -109,7 +109,6 @@ export const hostValues = () => ({ home: homedir(), derived: P.derived, udid: pr
 const hostEnvironment = () => ({ ...environment(), ...Object.fromEntries(Object.entries(project().host_env).map(([k, v]) => [k, fill(v, hostValues(), { quoted: false })]).filter(([, v]) => v !== '')) });
 // Set INSIDE the sandbox only: nono keeps its own state under XDG_STATE_HOME and refuses to start if the agent could write there.
 const sandboxEnvironment = () => ({
-  PEER_SANDBOX: '1',
   TMPDIR: join(BOX, 'tmp'), XDG_CONFIG_HOME: join(BOX, 'config'), XDG_DATA_HOME: join(BOX, 'data'),
   XDG_CACHE_HOME: join(BOX, 'cache'), XDG_STATE_HOME: join(BOX, 'state'), BUN_INSTALL_CACHE_DIR: join(BOX, 'cache/bun'), npm_config_cache: join(BOX, 'cache/npm'),
   GIT_CONFIG_GLOBAL: '/dev/null', GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0',
@@ -163,20 +162,22 @@ const sandboxed = (cmd, { env = {}, read = [] } = {}) => [
   '/usr/bin/env', ...Object.entries({ ...sandboxEnvironment(), ...env }).map(([k, v]) => `${k}=${v}`), ...cmd,
 ];
 
-// A process detached by the agent outlives it, and could rewrite the tree after the judgement. Only orphans
-// started from these folders are targeted: your own terminal has a parent.
+// A process detached by the agent outlives it, and could rewrite the tree after the judgement. The kernel says who
+// lives in this sandbox. What Peer is running right now is spared: the browser of an acceptance test is one of them.
 export const reapOrphans = () => {
-  const table = run('ps', ['-axo', 'pid=,ppid=']).text.split('\n').map((l) => l.trim().split(/\s+/).map(Number));
-  const folders = new Map();
-  let pid = 0;
-  run('lsof', ['-a', '-u', String(process.getuid()), '-d', 'cwd', '-Fpn']).text.split('\n').forEach((l) => { if (l[0] === 'p') pid = Number(l.slice(1)); else if (l[0] === 'n') folders.set(pid, l.slice(1)); });
-  const roots = [BOX, ...(P ? [P.work] : [])];
-  const inside = (d = '') => roots.some((r) => d === r || d.startsWith(`${r}/`));
-  // An orphan may have changed folder: its environment still gives it away.
-  const marked = new Set(run('ps', ['-Eww', '-axo', 'pid=,command=']).text.split('\n').filter((l) => l.includes(' PEER_SANDBOX=1')).map((l) => Number(l.trim().split(' ')[0])));
-  const targets = new Set(table.filter(([p, parent]) => parent === 1 && (marked.has(p) || inside(folders.get(p)))).map(([p]) => p));
-  for (let before = -1; before !== targets.size;) { before = targets.size; table.forEach(([p, parent]) => { if (targets.has(parent)) targets.add(p); }); }
-  targets.forEach((p) => { try { process.kill(p, 'SIGKILL'); } catch { /* already gone */ } });
+  mkdirSync(BOX, { recursive: true });
+  const ours = () => must('/usr/bin/python3', ['-I', join(APP, 'src/sandboxed.py'), BOX, MACHINE_FILE]).split('\n').filter(Boolean).map(Number);
+  for (let turn = 0; turn < 10; turn += 1) {
+    const found = ours();
+    if (found.length === 0) return;
+    const table = run('ps', ['-axo', 'pid=,ppid=']).text.split('\n').map((l) => l.trim().split(/\s+/).map(Number));
+    const spared = new Set(children);
+    for (let before = -1; before !== spared.size;) { before = spared.size; table.forEach(([p, parent]) => { if (spared.has(parent)) spared.add(p); }); }
+    const targets = found.filter((p) => !spared.has(p));
+    if (targets.length === 0) return;
+    targets.forEach((p) => { try { process.kill(p, 'SIGKILL'); } catch { /* already gone */ } });
+  }
+  hostFailure('processes left by the model keep coming back: restart this Mac before going on');
 };
 
 // A detached child outlives its parent: interrupting Peer also stops the agent.

@@ -2,7 +2,8 @@
 //
 //   ready → [your flow: plan, test, code, reviews] → merge → [acceptance] → pr → open → closed
 //
-// peer.yaml orders the steps between brackets and says which agent plays them. // Each stage is judged by a program, and its result is written down: an interruption resumes where it was.
+// peer.yaml orders the steps between brackets and says which agent plays them.
+// Each stage is judged by a program, and its result is written down: an interruption resumes where it was.
 
 import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -234,7 +235,7 @@ const kinds = {
     if (failed) hostFailure(`the preparation failed: ${failed.slice(-800)}`);
     say('checks played again on the merged tree, dependencies from scratch');
     const unchanged = git('rev-parse', 'HEAD') === task.judged;
-    const { failures, proofs: again } = await judge(base, since(base), log('checks.log'), task.approved, { skipHost: unchanged });
+    const { failures, proofs: again } = await judge(base, since(base), log('checks.log'), task.approved, { skipHost: unchanged, clean: true });
     failures.push(...(await provenTests(task)));
     if (failures.length > 0) return { stage: codeStep(), base, feedback: digest(failures) };
     return { stage: next(task, since(base)), base, proofs: [...again, ...(unchanged ? task.proofs.filter((p) => p.host) : [])], judged: git('rev-parse', 'HEAD') };
@@ -329,6 +330,8 @@ export const runTask = async (number, approved) => {
   const reasons = notReady(issue, project().issues);
   if (reasons.length > 0) stop(`issue #${number} is not ready:\n- ${reasons.join('\n- ')}`);
   let task = readTask(number);
+  // Kept with the task: worth this commit only, it survives an interruption.
+  approved ??= task.approved;
   if (['open', 'closed'].includes(task.stage)) { say(`already done: ${task.url}`); return; }
   const branch = task.branch ?? branchName(issue);
   if (task.stage !== 'ready') {
@@ -352,7 +355,7 @@ export const runTask = async (number, approved) => {
     // The flow may have changed since this task started: a step that no longer exists sends it back to its code, judged again.
     if (!sequence(policy().flow).includes(task.stage)) { say(`"${task.stage}" is no longer in the flow: back to the code`); task = { ...task, stage: codeStep() }; }
     say(`#${number} · ${task.stage}`);
-    task = writeTask(number, { ...task, branch, ...(await kinds[kindNow(task)]({ ...task, issue, branch, approved }, stepNow(task))) });
+    task = writeTask(number, { ...task, branch, approved, ...(await kinds[kindNow(task)]({ ...task, issue, branch, approved }, stepNow(task))) });
   }
 };
 

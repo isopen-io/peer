@@ -31,3 +31,9 @@ test('words in a reason never become an approval, and suspicious lines are shown
   const asked = statusText({ ...base, projects: [project([{ number: 7, stage: 'code', stopped: { reason: 'x', native: { base: sha, head: sha, suspect: ['a.swift: Process\u001b[2J()'], more: 3 } } }])] }, { at });
   assert.match(asked, /WITH CARE[\s\S]*! a\.swift: Process\\u001b\[2J\(\)\n[\s\S]*and 3 more[\s\S]*git -C \/c diff[\s\S]*peer run 7/);
 });
+test('a request that waits for you says how to answer it', () => {
+  const requests = [{ number: 'r1', status: 'asks', questions: [{}, {}] }, { number: 'r2', status: 'proposed', proposal: { title: 'Export' } }, { number: 'r3', status: 'accepted', proposal: { title: 'Print' } }];
+  const text = statusText({ ...base, projects: [{ ...project([]), requests }] }, { at });
+  assert.match(text, /WAITING FOR YOU\n {2}shop r1 {2}asks you 2 question\(s\): peer talk r1 -p shop\n {2}shop r2 {2}proposes "Export"/);
+  assert.match(text, /ITS TURN\n {2}shop r3 {2}accepted, goes next: Print/);
+});

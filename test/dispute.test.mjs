@@ -34,6 +34,7 @@ esac\n`);
   writeFileSync(MACHINE_FILE, `engine: { port: ${port} }
 tools: { fake: { run: "/bin/sh ${home}/fake/agent.sh {prompt}", read: ["${home}/fake"] } }
 agents: { builder: { tool: fake }, reviewer: { tool: fake } }
+flow: [{ step: code, agent: builder, tries: 4 }, { step: review, agent: reviewer }]
 limits: { build_lock: "${home}/lock" }
 projects: { demo: { repo: me/demo, base: main, native: ask } }
 `);

@@ -17,8 +17,9 @@ import {
   agentNamed, APP, baseRef, callAgent, check, cloneGit, ensureWorkTree, fetchBase, freshNotes, gh, git, gitList, NOTES, now, onBase, P, policy,
   prepareSandbox, project, readFromAgent, reapOrphans, readTask, run, say, serve, taskFolder, tryGit, usePart, writeTask,
 } from './host.mjs';
+import { requestIssue } from './requests.mjs';
 import {
-  assertsFailure, branchName, dependsOn, draftDependencies, draftProblems, interrupted, linkDependencies, readRequirements, kindOf, matches, missingReview, nextStep, notReady, partOf, protectedPaths, readReview, sensitiveReasons, sequence, signatures,
+  assertsFailure, branchName, dependsOn, draftDependencies, draftProblems, interrupted, isRequest, linkDependencies, readRequirements, kindOf, matches, missingReview, nameOf, nextStep, notReady, partOf, protectedPaths, readReview, sensitiveReasons, sequence, signatures, trailer,
 } from './rules.mjs';
 
 // A step's own prompt comes from this machine (absolute path) or from the project's base branch.
@@ -40,6 +41,7 @@ const handOver = (number) => {
 const digest = (failures) => failures.map((f) => `## ${f.name}\n${f.details}`).join('\n\n').slice(0, 16_000);
 
 export const readIssue = (n) => {
+  if (isRequest(n)) return requestIssue(P.name, n);
   const i = JSON.parse(gh('api', `repos/${P.repo}/issues/${n}`));
   if (i.pull_request) stop(`#${n} is a pull request, not an issue`);
   return { number: i.number, title: i.title, body: i.body ?? '', state: i.state.toUpperCase(), authorAssociation: i.author_association, milestone: i.milestone, labels: i.labels };
@@ -121,12 +123,12 @@ export const ask = async (task, step, more = '', holes = {}) => {
     prepareSandbox(agent);
     const text = [
       Object.entries({ __BASE__: task.base ?? '', ...holes }).reduce((t, [k, v]) => t.replaceAll(k, v), promptOf(step)),
-      `# Issue #${issue.number}: ${issue.title}\n\n<issue>\n${issue.body}\n</issue>`, more, resume,
+      `# ${isRequest(issue.number) ? 'Request' : 'Issue'} ${nameOf(issue.number)}: ${issue.title}\n\n<issue>\n${issue.body}\n</issue>`, more, resume,
     ].filter(Boolean).join('\n\n');
     say(`${stage}: ${agent.name} is working with ${agent.tool}, ${agent.entry ?? agent.model}${call > 1 ? ` (call ${call})` : ''}`);
     const trace = join(taskFolder(issue.number), `${stage}.log`);
     now({ doing: `${agent.name}, with ${agent.tool}, ${agent.entry ?? agent.model}`, log: trace });
-    const r = await callAgent(agent, text, { title: `#${issue.number} ${stage}`, minutes: step.minutes, trace });
+    const r = await callAgent(agent, text, { title: `${nameOf(issue.number)} ${stage}`, minutes: step.minutes, trace });
     if (r.code === 0 && !r.cut) return r.output;
     if (!r.cut) stop(`the agent failed during "${stage}" (code ${r.code}): ${r.output.trim().slice(-800)}`);
     // A call that was cut is not a task that failed: the files are still there, and the work goes on.
@@ -151,9 +153,10 @@ const heldBy = (number, own) => {
 const claim = async (task) => {
   const { number } = task.issue;
   fetchBase();
-  const { claim: hooks = {} } = project();
+  // The project's own hooks speak of issues, and nobody else can hold a request made on this machine.
+  const direct = isRequest(number); const { claim: hooks = {} } = direct ? {} : project();
   const values = { issue: number, branch: task.branch };
-  if (tryGit('rev-parse', '--verify', '-q', `refs/heads/${task.branch}`).code !== 0) { const holder = heldBy(number, task.branch); if (holder) stop(`someone else already holds this task: ${holder}`); }
+  if (!direct && tryGit('rev-parse', '--verify', '-q', `refs/heads/${task.branch}`).code !== 0) { const holder = heldBy(number, task.branch); if (holder) stop(`someone else already holds this task: ${holder}`); }
   if (hooks.check) {
     const r = onBase(hooks.check, values);
     if (r.code === 1) stop(`someone else already holds this task:\n${r.output.trim()}`);
@@ -164,7 +167,7 @@ const claim = async (task) => {
   if (tryGit('rev-parse', '--verify', '-q', `refs/heads/${task.branch}`).code === 0) git('switch', '-q', task.branch);
   else {
     git('switch', '-q', '--no-track', '-c', task.branch, baseRef());
-    git('commit', '-q', '--allow-empty', '-m', `chore(peer): claim #${number}`);
+    git('commit', '-q', '--allow-empty', '-m', `chore(peer): claim ${nameOf(number)}`);
     // The push is the claim: git creates the branch only if nobody has, so two machines cannot both win.
     const claimed = tryGit('push', '-q', `--force-with-lease=refs/heads/${task.branch}:`, 'origin', `HEAD:refs/heads/${task.branch}`);
     if (claimed.code !== 0) {
@@ -258,7 +261,7 @@ const correctTests = async (task, texts, why) => {
   restore(changes());
   if (!verdict.accepted) return refuse(verdict.findings.map((f) => f?.text ?? '').join('\n').slice(0, 3000) || 'the reviewer gave no reason');
   put();
-  commit(`test(${zonesTouched(files)[0] ?? 'repo'}): correct a wrong test of #${number}\n\nRefs #${number}`);
+  commit(`test(${zonesTouched(files)[0] ?? 'repo'}): correct a wrong test of ${nameOf(number)}\n\n${trailer(number)}`);
   const at = git('rev-parse', 'HEAD');
   say(`${names}: corrected, and proven again`);
   return { corrected: { ...task.corrected, ...Object.fromEntries(files.map((f) => [f, { at, why }])) } };
@@ -411,7 +414,7 @@ const startOver = (task, why) => {
     else rmSync(join(P.work, p), { force: true });
   });
   git('add', '-A', '--', '.', `:!${NOTES}`);
-  git('commit', '-q', '--allow-empty', '-m', `chore(peer): start #${number} again from its tests\n\nRefs #${number}`);
+  git('commit', '-q', '--allow-empty', '-m', `chore(peer): start ${nameOf(number)} again from its tests\n\n${trailer(number)}`);
   say(`starting again from the tests, another way (${restarts} of ${step.restarts})`);
   const lesson = `A first version of this code was abandoned. Do not write it again: take another way. What it could not solve:\n${why.slice(0, 4000)}`;
   return { stage: codeStep(), restarts, lesson, corrected: task.corrected, disputes: task.disputes, feedback: '', accepted: {}, rounds: {}, findings: {}, hiddenRounds: 0, vetted: [], acceptances: 0, seen: undefined, screen: [], judged: undefined, proofs: [], passed: undefined };
@@ -444,7 +447,7 @@ export const kinds = {
       const runs = testChecks(tests);
       const scope = zonesTouched(tests)[0] ?? 'repo';
       if (tests.length > 0 && runs.length === 0) {
-        commit(`test(${scope}): tests for #${number}\n\nRefs #${number}`);
+        commit(`test(${scope}): tests for ${nameOf(number)}\n\n${trailer(number)}`);
         return { stage: next(task), tests, testsAt: git('rev-parse', 'HEAD'), red: 'not replayed: this zone has no quick test command, the whole suite judges it' };
       }
       if (runs.length === 0) { feedback = 'Peer found no new or changed test file.'; continue; }
@@ -458,7 +461,7 @@ export const kinds = {
       const passing = these('passes'); const kept = tests.filter((f) => !passing.includes(f));
       if (these('fails', MISSING).length === 0) { feedback = `These tests already pass without any code (${passing.join(', ')}): they prove nothing. Write the ones that fail today.`; continue; }
       if (passing.length > 0) { say(`put back, they already pass: ${passing.join(', ')}`); restore(passing); }
-      commit(`test(${scope}): failing tests for #${number}\n\nRefs #${number}`);
+      commit(`test(${scope}): failing tests for ${nameOf(number)}\n\n${trailer(number)}`);
       git('push', '-q', 'origin', `HEAD:refs/heads/${task.branch}`);
       const weak = kept.filter((f) => state[f] !== 'fails');
       const red = weak.length === 0 ? 'proven' : `partly proven, to read: ${weak.map((f) => `${f} (${state[f] ?? 'not played: its zone has no quick test command'})`).join(', ')}`;
@@ -493,7 +496,7 @@ export const kinds = {
       if (changed.length === 0 && contested.size === 0 && feedback !== '' && !written) stop(`the model changes nothing more while failures remain:\n${feedback.slice(0, 1200)}`);
       if (changed.length > 0) {
         checkShape(task.base, changed);
-        commit(`${feedback === '' ? 'feat' : 'fix'}(${zonesTouched(changed)[0] ?? 'docs'}): ${task.issue.title}\n\nRefs #${number}`);
+        commit(`${feedback === '' ? 'feat' : 'fix'}(${zonesTouched(changed)[0] ?? 'docs'}): ${task.issue.title}\n\n${trailer(number)}`);
         // These remarks are handled: a resume will judge this commit instead of asking again.
         writeTask(number, { ...readTask(number), feedback: '' });
       }
@@ -640,7 +643,7 @@ export const kinds = {
     const played = hiddenFiles(number).map((x) => x.path);
     const models = [...new Set(flow.map((s) => agentNamed(s.agent, s.model)).map((a) => `\`${a.model}\` with ${a.tool}`))];
     const body = [
-      `Refs #${number}`, '',
+      isRequest(number) ? `Asked for directly in Peer (${number}), without an issue. The text its author accepted is below.` : `Refs #${number}`, '',
       sensitive.length > 0 ? `> **Sensitive (${sensitive.join(', ')}).** Do not merge before a security review.\n` : '',
       '## Proof', `Judged locally at \`${head.slice(0, 10)}\`, which contains \`${branch}\` at \`${task.base.slice(0, 10)}\`.`, '',
       `- failing test before the code: ${task.red ?? 'none, the flow has no test step'}`, ...task.proofs.map((p) => `- ${p.name}: ${p.state} (${p.seconds} s)`),
@@ -653,13 +656,14 @@ export const kinds = {
       ...Object.entries(task.corrected ?? {}).map(([p, c]) => `- Test corrected while writing the code, then proven again: \`${p}\`. Reason given by the model: \`${c.why.replace(/[`\s]+/g, ' ').slice(0, 500)}\``),
       ...touched.map((p) => `- Existing test changed, to review: \`${p}\``),
       ...findings.map((f) => `- Minor finding: ${f.where ?? ''} ${f.text ?? ''}`), '',
+      ...(isRequest(number) ? ['<details><summary>What was asked for</summary>\n', task.issue.body.slice(0, 20_000), '\n</details>', ''] : []),
       ...(existsSync(planFile) ? ['<details><summary>Plan followed</summary>\n', readFileSync(planFile, 'utf8').slice(0, 20_000), '\n</details>', ''] : []),
       `Written by ${models.join(', ')}, driven by [Peer](https://github.com/isopen-io/peer).`,
     ].join('\n');
     const file = join(taskFolder(number), 'pr.md');
     writeFileSync(file, body);
     const [existing] = JSON.parse(gh('pr', 'list', '-R', P.repo, '--head', task.branch, '--state', 'all', '--json', 'url,state,isCrossRepository')).filter((p) => !p.isCrossRepository);
-    const url = existing?.url ?? gh('pr', 'create', '-R', P.repo, '--base', branch, '--head', task.branch, '--title', `${title} (#${number})`, '--body-file', file, '--draft');
+    const url = existing?.url ?? gh('pr', 'create', '-R', P.repo, '--base', branch, '--head', task.branch, '--title', isRequest(number) ? title : `${title} (#${number})`, '--body-file', file, '--draft');
     writeTask(number, { ...readTask(number), url });
     if (existing) gh('pr', 'edit', url, '--body-file', file);
     say(`draft pull request: ${url}`);
@@ -695,20 +699,21 @@ const bringBack = (number) => {
   else say('the work set aside no longer applies: it stays in the task folder');
 };
 
-export const runTask = async (number, approved) => {
+// `between` is played between two steps: the model is then free, and somebody may be waiting for an answer.
+export const runTask = async (number, approved, { between } = {}) => {
   const issue = readIssue(number);
   const reasons = notReady(issue, project().issues);
-  if (reasons.length > 0) stop(`issue #${number} is not ready:\n- ${reasons.join('\n- ')}`);
+  if (reasons.length > 0) stop(`${nameOf(number)} is not ready:\n- ${reasons.join('\n- ')}`);
   const waits = dependsOn(issue.body).filter((n) => n !== number && JSON.parse(gh('api', `repos/${P.repo}/issues/${n}`)).state === 'open');
-  if (waits.length > 0) stop(`issue #${number} waits for ${waits.map((n) => `#${n}`).join(', ')}`);
-  const part = partOf(issue, policy().parts);
+  if (waits.length > 0) stop(`${nameOf(number)} waits for ${waits.map((n) => `#${n}`).join(', ')}`);
+  const part = issue.part ?? partOf(issue, policy().parts);
   usePart(part);
-  if (part) say(`#${number} belongs to "${part}"`);
+  if (part) say(`${nameOf(number)} belongs to "${part}"`);
   let task = readTask(number);
   // Kept with the task: worth this commit only, it survives an interruption.
   approved ??= task.approved;
   if (['open', 'closed'].includes(task.stage)) { say(`already done: ${task.url}`); return; }
-  const branch = task.branch ?? branchName(issue);
+  const branch = task.branch ?? `${branchName(issue)}${issue.key ? `-${issue.key}` : ''}`;
   if (task.stage !== 'ready') {
     ensureWorkTree();
     prepareSandbox();
@@ -726,14 +731,15 @@ export const runTask = async (number, approved) => {
   }
   // A task without native code does not need the simulator: its absence does not stop it.
   try { process.env.PEER_UDID ??= testSimulator(); } catch { say('simulator missing: a native task would stop'); }
-  await advance(task, issue, branch, approved, ['open']);
+  await advance(task, issue, branch, approved, ['open'], between);
 };
-export const advance = async (task, issue, branch, approved, until) => {
+export const advance = async (task, issue, branch, approved, until, between) => {
   const { number } = issue;
   while (!until.includes(task.stage)) {
+    await between?.();
     // The flow may have changed since this task started: a step that no longer exists sends it back to its code, judged again.
     if (!sequence(policy().flow).includes(task.stage)) { say(`"${task.stage}" is no longer in the flow: back to the code`); task = { ...task, stage: codeStep() }; }
-    say(`#${number} · ${task.stage}`);
+    say(`${nameOf(number)} · ${task.stage}`);
     now({ project: P.name, number, title: issue.title, stage: task.stage, doing: 'getting ready' });
     if (['test', 'code'].includes(kindNow(task))) task = writeTask(number, { ...task, ...(await follow({ ...task, issue, branch, approved })) });
     task = writeTask(number, { ...task, branch, approved, ...(await kinds[kindNow(task)]({ ...task, issue, branch, approved }, stepNow(task))) });
@@ -757,20 +763,20 @@ export const closeTask = (number, { quiet = false } = {}) => {
   const { base } = policy();
   if (!url) stop('Peer opened no pull request for this issue');
   const pr = JSON.parse(gh('pr', 'view', url, '--json', 'state,mergeCommit,number'));
-  if (pr.state === 'CLOSED') { writeTask(number, { ...readTask(number), stage: 'closed' }); return say(`#${number}: pull request #${pr.number} was refused`); }
+  if (pr.state === 'CLOSED') { writeTask(number, { ...readTask(number), stage: 'closed' }); return say(`${nameOf(number)}: pull request #${pr.number} was refused`); }
   if (pr.state !== 'MERGED') return quiet ? undefined : stop(`pull request #${pr.number} is not merged`);
   fetchBase();
   const green = JSON.parse(gh('run', 'list', '-R', P.repo, '--workflow', project().ci.workflow, '--branch', base, '--status', 'success', '--limit', '30', '--json', 'headSha,url'));
   const passed = green.find((r) => tryGit('merge-base', '--is-ancestor', pr.mergeCommit.oid, r.headSha).code === 0);
   if (!passed) return quiet ? undefined : stop(`no green CI run of ${base} contains this task yet`);
   // An interface nobody has seen is not declared delivered: the issue stays open.
-  gh('issue', ...(seen === 'no' ? ['comment', String(number), '-R', P.repo, '--body'] : ['close', String(number), '-R', P.repo, '--comment']), [
+  if (!isRequest(number)) gh('issue', ...(seen === 'no' ? ['comment', String(number), '-R', P.repo, '--body'] : ['close', String(number), '-R', P.repo, '--comment']), [
     `Delivered by #${pr.number}, on \`${base}\` at \`${pr.mergeCommit.oid.slice(0, 10)}\`. Green CI: ${passed.url}`, '',
     ...proofs.map((p) => `- ${p.name}: ${p.state}`), ...(findings.length > 0 ? ['', 'Still noted by the review:', ...findings.map((f) => `- ${f.where ?? ''} ${f.text ?? ''}`)] : []),
     ...(seen === 'no' ? ['', 'Nobody has verified the screen on a device: the issue stays open for that.'] : []),
   ].join('\n'));
   writeTask(number, { ...readTask(number), stage: 'closed' });
-  return say(`#${number} ${seen === 'no' ? 'delivered, screen still to verify' : 'closed'}`);
+  return say(`${nameOf(number)} ${seen === 'no' ? 'delivered, screen still to verify' : 'closed'}`);
 };
 
 export const draftIssue = async (text) => {

@@ -1,6 +1,6 @@
 # Peer
 
-Peer turns GitHub issues into proven pull requests, day and night, with a model that runs on your own machine.
+Peer turns GitHub issues, or what you ask it in a chat, into proven pull requests, day and night, with a model that runs on your own machine.
 
 You write an issue. Peer plans it, writes a test that fails, writes the code, runs your checks, has the work reviewed by a fresh session, uses the application on screen, and opens a pull request with the evidence. No code goes to a model vendor, and nothing is billed per token.
 
@@ -31,7 +31,15 @@ peer help                # everything else
 
 `peer init` writes a starter `project.yaml` that says how to install, test and try your project. Correct it, check it with `peer doctor`, then commit it to your repository as `.peer/project.yaml`.
 
-Starting from an idea rather than an issue:
+Without an issue, ask in your own words. Peer asks what it must know, says what it will do, and starts once you accept:
+
+```bash
+peer talk "let people export their cart"
+```
+
+Your own programs can hold the same conversation over a local API: [requests](docs/requests.md).
+
+Starting from an idea that needs several issues:
 
 ```bash
 peer design "let customers save a cart"   # a product description and ordered issues, on your disk
@@ -101,7 +109,7 @@ peer approve keeper                                         # you have watched t
 
 `peer new music` does the same for a track. [The studio](docs/studio.md) says what is checked and what is not. It needs `brew install ffmpeg`.
 
-Reference: [peer.yaml](docs/peer-yaml.md) and [project.yaml](docs/project.md). A complete example is [Meeshy's](https://github.com/isopen-io/meeshy/blob/dev/.peer/project.yaml).
+Reference: [requests](docs/requests.md), [peer.yaml](docs/peer-yaml.md) and [project.yaml](docs/project.md). A complete example is [Meeshy's](https://github.com/isopen-io/meeshy/blob/dev/.peer/project.yaml).
 
 ## What keeps it honest
 

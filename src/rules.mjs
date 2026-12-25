@@ -346,6 +346,44 @@ export const readRequirements = (text, files) => {
   return { requirements };
 };
 
+// --- a request without an issue ---------------------------------------------------------------------
+// A task has a number, its issue's, or the name of a request made to Peer directly: r1, r2…
+export const isRequest = (n) => /^r[1-9]\d*$/.test(String(n));
+export const nameOf = (n) => (isRequest(n) ? String(n) : `#${n}`);
+export const trailer = (n) => (isRequest(n) ? `Peer request ${n}` : `Refs #${n}`);
+// The conversation is a list of events that only grows. Where it stands is read from them, never stored: two programs
+// may write at the same time. An answer to an older message, or an agreement on text that has changed since, counts for nothing.
+export const conversationOf = (events) => events.reduce((c, e, i) => {
+  if (c.status === 'cancelled') return c;
+  if (e.type === 'cancelled') return { ...c, status: 'cancelled' };
+  if (c.status === 'accepted') return c;
+  if (e.type === 'opened') return { ...c, key: e.key, part: e.part };
+  if (e.type === 'said') return { ...c, status: 'thinking', last: i, proposal: null, questions: [] };
+  if (e.type === 'accepted') return c.status === 'proposed' && e.revision === c.proposal.revision ? { ...c, status: 'accepted' } : c;
+  const rounds = c.rounds + (e.type === 'asked' ? 1 : 0);
+  if (!(e.read > c.last)) return { ...c, rounds };
+  if (e.type === 'asked') return { ...c, rounds, status: 'asks', questions: e.questions };
+  if (e.type === 'proposed') return { ...c, status: 'proposed', proposal: { revision: e.revision, title: e.title, body: e.body } };
+  return e.type === 'failed' ? { ...c, status: 'failed', why: e.text } : c;
+}, { status: 'thinking', last: -1, rounds: 0, questions: [], proposal: null });
+export const listed = (questions) => questions.map((q, i) => `${i + 1}. ${q.question}${q.options.length > 0 ? `\n   ${q.options.map((o, k) => `${'abcd'[k]}) ${o}`).join('\n   ')}` : ''}`).join('\n');
+export const transcript = (events) => events.flatMap((e) => ({
+  said: [`THE PERSON:\n${e.text}`], asked: [`YOU ASKED:\n${listed(e.questions ?? [])}`], proposed: [`YOU PROPOSED:\n# ${e.title}\n\n${e.body}`],
+}[e.type] ?? [])).join('\n\n');
+const oneLine = (s, most) => String(s).replace(/\s+/g, ' ').trim().slice(0, most);
+export const QUESTIONS = 3;
+export const readQuestions = (text) => {
+  let read;
+  try { read = JSON.parse(text); } catch { return { problem: '`.peer-task/questions.json` is not JSON.' }; }
+  if (!Array.isArray(read) || read.length === 0 || read.length > QUESTIONS || read.some((q) => typeof q?.question !== 'string' || q.question.trim() === '')) return { problem: `\`.peer-task/questions.json\` must be a list of 1 to ${QUESTIONS} {"question","options"}.` };
+  return { questions: read.map((q) => ({ question: oneLine(q.question, 400), options: (Array.isArray(q.options) ? q.options : []).slice(0, 4).map((o) => oneLine(o, 200)).filter(Boolean) })) };
+};
+export const readProposal = (text, rules) => {
+  const [first, ...rest] = text.trim().split('\n'); const body = rest.join('\n').trim(); const title = first.startsWith('# ') ? oneLine(first.slice(2), 200) : '';
+  const problems = [...(title === '' ? ['its first line must be "# " followed by the title'] : []), ...notReady({ state: 'OPEN', authorAssociation: 'OWNER', milestone: {}, labels: [], body }, rules)];
+  return problems.length > 0 ? { problem: `\`.peer-task/request.md\` is refused:\n- ${problems.join('\n- ')}` } : { title, body };
+};
+
 // --- from an idea to issues -------------------------------------------------------------------------
 // "Depends on: 01, 03" in a draft names other drafts; once opened, it names issues.
 const drafted = (body) => [...body.matchAll(DEPENDS)].flatMap(([, rest]) => rest.match(/#?\b\d+\b/g) ?? []);

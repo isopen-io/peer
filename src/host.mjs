@@ -46,6 +46,12 @@ export const useProject = (name, root = join(HOME, 'projects', name), guide = jo
   mkdirSync(P.state, { recursive: true });
   return P;
 };
+// The same project in another work tree: a question is answered there while a task waits in its own.
+export const inTree = async (folder, work) => {
+  const before = P;
+  P = { ...before, work: join(before.root, folder), part: undefined };
+  try { return await work(); } finally { P = before; }
+};
 export const policy = () => policyFor(P.name, P.part);
 // The models of one part of the project, from here on.
 export const usePart = (part) => {

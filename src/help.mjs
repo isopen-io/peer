@@ -22,6 +22,12 @@ export const COMMANDS = {
     design: ['"<idea>"', 'The model turns an idea into a product description and ordered issues, for you to read'],
     open: ['<file or folder> ["<milestone>"]', 'Open on GitHub the issue, or the set of issues, you have read'],
   },
+  'Without an issue': {
+    talk: ['["<request>" | <request id> ["<message>"]] [--part <part>]', 'Ask for something in your own words. Peer reads the repository, asks what it must know, then says what it will do. Alone, it lists your requests'],
+    go: ['<request id>', 'Accept what Peer proposes: it is then done like an issue, before the others'],
+    drop: ['<request id>', 'Give up a request whose work has not started'],
+    api: ['', 'The same conversation for your own programs, over HTTP on this machine: how to turn it on and use it'],
+  },
   Models: {
     models: ['[try <name>]', 'The models you may choose, and where each is used. try loads a text model and downloads it the first time'],
     make: ['<kind> "<description>" [--part <part>] [--model <name>] [--out <file>] [--seed <n>] [--lyrics <file>]', 'Make an image, video, music, sound, voice, 3d or diagram on this Mac, with the model chosen for it'],
@@ -115,6 +121,7 @@ const TOPICS = {
     pick       auto: any ready issue Peer can check by itself · label: only the ones you labelled
     merge      draft: you merge · auto: Peer merges what is proven and not sensitive
     native     ask: you approve each native build · auto: they run without asking, outside the sandbox
+    api        port: the conversation for your own programs, on this machine only (0, the default: closed)
     limits     open pull requests, free disk, battery, time given to the model
     projects   the repositories; each may override agents, use, flow, pick, merge and native, and have parts
 
@@ -129,6 +136,19 @@ const TOPICS = {
     peer config edit
 
   A mistake is refused with the exact key. If the file is broken by hand, Peer waits and says why.`,
+  requests: `Ask for work without writing an issue. Peer asks its questions, and nothing starts before you say so.
+
+    peer talk "let people export their cart"
+    (Peer answers with at most three questions, or with what it understood: the result, the context, the criteria)
+    answer in your own words, as many times as you like
+    go             it is then planned, tested, coded and reviewed like an issue, up to a pull request
+
+  Later       leave with Ctrl-C at any time: nothing is lost. peer talk lists your requests, peer talk r1 goes on.
+  Busy        while Peer works on a task, it answers between two steps of that task.
+  Order       an accepted request goes before the issues.
+  Same rules  protected files, sensitive changes, native approval and reviews apply as they do to an issue.
+  Published   the pull request holds the text you accepted. The conversation stays on this machine.
+  Programs    peer api`,
   flow: `An issue becomes a proven pull request in these steps. Your flow orders the middle ones.
 
   ready        the issue is complete, from a team member, claimed; a branch is pushed
@@ -173,6 +193,7 @@ const TOPICS = {
   ${HOME}/peer.yaml                 your settings
   ${HOME}/app                       Peer itself
   ${HOME}/logs                      engine.log, loop.log
+  ${HOME}/api-token                 what a program must show to use the API; delete it to change it
   ${HOME}/projects/<name>/repo      its clone, always on the base branch
   ${HOME}/projects/<name>/work      where the model works
   ${HOME}/projects/<name>/native    where native suites run, out of the model's reach
@@ -188,7 +209,7 @@ export const help = (what) => {
     const left = `  ${name} ${args}`;
     return left.length > 30 ? `${left}\n${' '.repeat(32)}${text}` : `${left.padEnd(32)}${text}`;
   }).join('\n')}`);
-  return `Peer turns GitHub issues into proven pull requests, day and night, with a model that runs on this machine.
+  return `Peer turns GitHub issues, or what you ask it in a chat, into proven pull requests, day and night, with a model that runs on this machine.
 
 Usage: peer <command> [-p <project>]
 
@@ -198,6 +219,7 @@ Topics
   peer help config              The YAML files: tools, agents, flow, projects
   peer help models              Choose a model for each project, part and kind of work
   peer help studio              Films and music: from an idea to an approved file
+  peer help requests            Ask for work without an issue
   peer help flow                What happens to an issue, step by step
   peer help safety              What the model can and cannot do
   peer help together            How several sessions and machines work at once

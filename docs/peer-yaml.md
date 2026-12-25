@@ -131,6 +131,10 @@ A `hidden` step has another session list the requirements of the issue and write
 
 `open_prs`, `free_disk_gb`, `battery_percent`, `agent_minutes`, `agent_silence_minutes`, `check_minutes`, `make_minutes` (one call of a generator), and `build_lock`, a file that other builds on this Mac can share through `lockf`.
 
+## api
+
+`port`: where `peer talk`'s conversation is offered to your own programs, on this machine only. `0`, the default, keeps it closed. [Requests](requests.md) says how to use it.
+
 ## projects
 
 ```yaml

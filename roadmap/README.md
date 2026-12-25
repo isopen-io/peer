@@ -24,33 +24,62 @@ is a promise: a lot is done when its proof runs green.
 `00-tiers.md` defines the profiles: memory caps, model routing by difficulty,
 and the rule that a profile never changes a verdict, only its speed.
 
+## What was asked, and where it stands
+
+Read in the code on 25 December 2026. "Proven" means run for real on a Mac.
+
+| Asked | Exists | Proven | Lots |
+|---|---|---|---|
+| Software from an issue to a proven pull request | yes | on Meeshy; no success rate | 15, 11 |
+| The same without an issue, by chat or API | yes | the conversation; not the development that follows | 15 |
+| Music from an idea | yes | no | 15, 18 |
+| Film from an idea | yes | no | 15, 19 |
+| The three at the same time | no: the loop only knows software | no | 17 |
+| A model for each kind and each part of a project | text: yes. Media: only by hand, with `peer make` | text on one Mac | 16 |
+| Fully local, open models | yes; LTX-2.5 and Stable Audio have conditions | no | 15 |
+| Large models with colibri | described, never offered | no | 21 |
+| `peer update` and `peer upgrade` | yes | not on a Mac | 15 |
+
 ## Order
 
-Continuity first — a lot that loses work is worse than a lot that is slow:
+The chains are written; what is missing is proof, then the link between the
+three branches. So proof comes first, and speed comes last.
 
-1. `01-journal-and-compaction.md` — resume without losing what a stage learned.
-2. `02-hindrance.md` — know *why* the loop is waiting, and wait only when it must.
-3. `03-fleet.md` — several machines, one claim per task, big models where they fit.
-4. `04-parallel-tasks.md` — parallel work beside the main task, writers never colliding.
+**1. Prove it on a real Mac**
+- `15-proof-on-this-mac.md`, then `11-bench.md` (its speed part is in 15).
 
-Then the eyes and the face:
+**2. Never lose work, never wait without saying why**
+- `01-journal-and-compaction.md`, `02-hindrance.md`, `10-notifications.md`.
 
-5. `05-vision.md` — the model sees screens, not only trees.
-6. `06-screen-and-visual-tests.md` — launch programs, observe, diff screens.
-7. `07-dashboard.md` — a local web view of the loop, read-only by default.
-8. `10-notifications.md` — be told when a human is needed, and only then.
+**3. One platform instead of three tools**
+- `16-media-in-a-task.md`, `17-studio-in-the-loop.md`.
 
-Then trust and speed:
+**4. Music and film to maturity**
+- `18-music-to-maturity.md`, `19-film-to-maturity.md`, `20-provenance.md`.
 
-9. `08-security-review.md` — a security pass per folder, before merge.
-10. `09-auto-merge.md` — merge automatically only what is proven.
-11. `11-bench.md` — a reference rate, then route by difficulty.
-12. `12-agent-tools.md` — more tools for agents, all denied by default.
+**5. Software that can be trusted alone**
+- `08-security-review.md`, `06-screen-and-visual-tests.md`, `05-vision.md`,
+  `12-agent-tools.md`, `09-auto-merge.md`.
 
-Last, the widest moves:
+**6. Larger machines, more machines**
+- `00-tiers.md`, `21-large-models.md`, `03-fleet.md`, `07-dashboard.md`,
+  `04-parallel-tasks.md`, `13-windows-linux.md`, `14-remote-control.md`.
 
-13. `13-windows-linux.md` — the same engine on Windows and Linux.
-14. `14-remote-control.md` — start, pause and read Peer from anywhere, model stays local.
+Stages 2 and 3 need no Mac to be written and tested: they go on while the
+measures of stage 1 run. Stage 4 needs its figures.
+
+## Decisions
+
+| Question | Decision | Why |
+|---|---|---|
+| More agents on one task? | No. One writer and an independent review of the change | Parallel agents add 1 to 5 points for 2.6 to 3.8 times the cost ([study](https://arxiv.org/pdf/2611.33893)); an independent review adds 3.9 to 9.5 points for at most 1.25 times ([study](https://arxiv.org/pdf/2610.34577)). Both used larger models than ours |
+| Two writers at once on 96 GB? | Later, and only on separate issues | Two agents that share work succeed about 30 % less often than one ([CooperBench](https://arxiv.org/html/2601.13295v1)) |
+| "At the same time" on one Mac? | Taking turns, one group of assets each | Two heavy models do not fit in 48 GB |
+| Default text model? | Muse stays, on every profile that holds it | 34.8 % against 21.2 % on Terminal-Bench 4.1; Qwen4 stays a choice for simple parts |
+| May an agent start a generator? | No. It asks with a list, Peer makes it, you approve | A generator runs outside the sandbox |
+| A model chosen by hand that looks too big? | Peer warns and measures, it does not refuse, unless it exceeds the memory of the machine | Free choice was asked for |
+| Lip sync? | Not promised | No open model checked on a Mac yet |
+| Colibri? | Offered on a PC with an NVIDIA card, not on a 48 GB Mac | 0.30 token/s there |
 
 ## Rules for every lot
 

@@ -46,9 +46,10 @@ Detection is by total RAM (`os.totalmem()`): ≤ 40 GB → 24, ≤ 56 GB → 48,
 sandbox and the acceptance drivers; it only bites inside profile 24
 (16 GB → 8G) and at the bottom of profile 96 (64 GB → 56G).
 
-A profile never changes a verdict: a model whose catalogue `memory`
-exceeds the effective cap is refused with a reason, and the same hidden
-checks judge every model.
+A profile never changes a verdict: the same hidden checks judge every model.
+A model whose catalogue `memory` exceeds the effective cap is never chosen by
+Peer. Chosen by hand, it is served with a warning, and refused only when it
+exceeds the memory of the machine.
 
 `limits.free_disk_gb`: 25 on profile 24, 40 from profile 48 up (purge
 of `derived` first, as today).
@@ -61,14 +62,14 @@ Routing is a setting, never a verdict.
 ## Proof
 
 - `test/config.test.mjs`: each of the four profiles resolves its cap
-  (including the RAM − 8 GB clamp at 16 and 64 GB) and refuses a model
-  whose catalogue `memory` exceeds it.
+  (including the RAM − 8 GB clamp at 16 and 64 GB), warns about a model
+  above it, and refuses one above the memory of the machine.
 - `peer doctor` prints the detected profile and the model it will serve.
 - Bench (`11-bench.md`) is measured first on 48 and 96, then on 24;
   128+ reports the same numbers plus tasks finished per hour.
 
 ## Done when
 
-`peer doctor` on a 48 GB machine says profile 48, serves Qwen4-35B with
-a 36 GB cap, and refuses NemoChonk with a reason. On 96 GB it says
+`peer doctor` on a 48 GB machine says profile 48, serves the default model,
+allows Qwen4-35B, and warns about NemoChonk with a reason. On 96 GB it says
 profile 96, allows two writers, and changes no check.

@@ -125,6 +125,23 @@ A `hidden` step has another session list the requirements of the issue and write
 
  Peer always adds the claim at the start, the final checks on the merged tree, and the pull request. A task is merged automatically only if each of its test files failed on what it expects before the code, and if every review accepted that code. A test corrected on the way leaves the pull request to you. If you change the flow while a task is under way, it goes back to its code, or to the review you added.
 
+## hooks
+
+Your own commands, run on this machine in the working tree around a flow step: `before` the step, `after` it. A hook with no selector runs for every step; `step`, `kind` and `agent` narrow it, and every selector present must match. `{issue}`, `{branch}`, `{step}`, `{kind}` and `{agent}` are replaced in `run`. `minutes` bounds one hook; without it, it runs as long as it takes. A hook that exits non-zero is a failure of the machine, not of the task: the step is not written down and is played again.
+
+```yaml
+hooks:
+  before:
+    - run: "echo starting {step} for #{issue} on {branch}"
+    - run: "make lint"
+      kind: review
+  after:
+    - run: "peer notify done #{issue}"
+      step: code
+```
+
+Hooks belong to the machine only: a repository cannot grant itself one, and `hooks` in a `project.yaml` is refused.
+
 ## What Peer may do alone
 
 | Key | Values |

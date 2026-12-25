@@ -357,6 +357,11 @@ export const flowProblems = (flow, agents) => {
 export const sequence = (flow) => [
   'ready', ...flow.filter((s) => kindOf(s) !== 'acceptance').map((s) => s.step), 'merge', ...flow.filter((s) => kindOf(s) === 'acceptance').map((s) => s.step), 'pr',
 ];
+// A hook without a selector runs for every step; with one, every selector must match the step that is about to run.
+export const hooksFor = (hooks = {}, { step, kind, agent } = {}) => {
+  const runs = (list) => (list ?? []).filter((h) => (h.step === undefined || h.step === step) && (h.kind === undefined || h.kind === kind) && (h.agent === undefined || h.agent === agent));
+  return { before: runs(hooks.before), after: runs(hooks.after) };
+};
 // `when` skips a step that no changed file concerns. Before the code exists, nothing is skipped.
 // The first review of the flow that has not accepted this code. Without its word, there is no pull request.
 export const missingReview = (flow, accepted = {}, paths = []) =>

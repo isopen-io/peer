@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse, parseDocument } from 'yaml';
 import { BUILT_IN } from './agents.mjs';
-import { chooseAgents, DEFAULT_MODEL, flowProblems, MODEL_KINDS, PLACEHOLDERS, placeholdersIn, SETTINGS, toRegExp } from './rules.mjs';
+import { chooseAgents, DEFAULT_MODEL, flowProblems, KINDS, MODEL_KINDS, PLACEHOLDERS, placeholdersIn, SETTINGS, toRegExp } from './rules.mjs';
 
 export const HOME = process.env.PEER_HOME ?? join(homedir(), '.peer');
 export const MACHINE_FILE = join(HOME, 'peer.yaml');
@@ -54,8 +54,12 @@ const flow = list(shape({ step: text, kind: text, agent: text, model: text, prom
 const use = shape(Object.fromEntries(MODEL_KINDS.map((k) => [k, text])));
 const parts = list(shape({ part: text, titles: patterns, labels: patterns, agents, use }, ['part']));
 const POLICY = { agents, use, flow, pick: one('auto', 'label'), merge: one('draft', 'auto'), native: one('ask', 'auto'), questions: one('ask', 'decide') };
+// A command of the machine, run on the host around a flow step. A repository cannot grant itself one: it is not in POLICY.
+const hook = shape({ run: text, step: text, kind: text, agent: text, minutes: number }, ['run']);
+const hooks = shape({ before: list(hook), after: list(hook) });
 const machineShape = shape({
   ...POLICY,
+  hooks,
   tools: mapOf(shape({ run: text, env: mapOf(text), read: words }, ['run'])),
   models: mapOf(shape({ kind: one(...MODEL_KINDS), model: text, url: text, context: number, vision: flag, memory: text, serve: text, run: text, with_image: text, options: words, voices: mapOf(text), config: text, file: text, install: text, license: text }, ['kind'])),
   engine: shape({ model: text, port: number, context: number, vision: flag, memory: text, serve: text }),
@@ -171,6 +175,7 @@ export const MACHINE_DEFAULTS = {
     agent_minutes: 90, agent_silence_minutes: 25, check_minutes: 150, make_minutes: 240, build_lock: '/tmp/peer-build.lock',
   },
   projects: {},
+  hooks: { before: [], after: [] },
 };
 export const PROJECT_DEFAULTS = {
   language: 'English', max_file_lines: 1200, affected_tests: 40, test_files: [], protected: [], sensitive: [],
@@ -250,6 +255,17 @@ const checkMachine = (raw, at) => {
     ...names.filter((n) => !/^[a-z0-9][a-z0-9-]*$/.test(n)).map((n) => `projects.${n}: use lower-case letters, digits and dashes`),
     ...names.filter((n) => !/^[\w.-]+\/[\w.-]+$/.test(raw.projects[n]?.repo ?? '')).map((n) => `projects.${n}.repo: expected owner/name`),
     ...names.filter((n) => raw.projects[n]?.base !== undefined && !/^[\w][\w./-]*$/.test(raw.projects[n].base)).map((n) => `projects.${n}.base: not a branch name`),
+    ...['before', 'after'].flatMap((when) => (Array.isArray(raw?.hooks?.[when]) ? raw.hooks[when] : []).flatMap((h, i) => {
+      const at = `hooks.${when}[${i}]`;
+      const knownAgents = Object.keys({ ...MACHINE_DEFAULTS.agents, ...(isMap(raw?.agents) ? raw.agents : {}) });
+      return [
+        ...(h?.kind !== undefined && !KINDS.includes(h.kind) ? [`${at}.kind: "${h.kind}" is not one of ${KINDS.join(', ')}`] : []),
+        ...(h?.agent !== undefined && !knownAgents.includes(h.agent) ? [`${at}.agent: "${h.agent}" is not one of ${knownAgents.join(', ')}`] : []),
+        ...(h?.step !== undefined && !/^[a-z][a-z0-9-]*$/.test(h.step) ? [`${at}.step: "${h.step}" should be lower-case letters, digits and dashes`] : []),
+        ...(typeof h?.run === 'string' ? placeholdersIn(h.run).filter((p) => !['issue', 'branch', 'step', 'kind', 'agent'].includes(p))
+          .map((p) => `${at}.run: unknown placeholder {${p}} (known: issue, branch, step, kind, agent)`) : []),
+      ];
+    })),
   ];
 };
 const checkProject = (raw, at) => {

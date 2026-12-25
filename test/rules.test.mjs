@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  assertsFailure, branchName, escapingLines, filesFor, fill, flowProblems, isTest, lostNetwork, matches, missingReview, newFailures, nextStep, notReady, overBudget, protectedPaths,
+  assertsFailure, branchName, escapingLines, filesFor, fill, flowProblems, hooksFor, isTest, lostNetwork, matches, missingReview, newFailures, nextStep, notReady, overBudget, protectedPaths,
   readAcceptance, readReview, sensitiveReasons, sequence, signatures, taskOrder, taskToResume, zonesOf,
 } from '../src/rules.mjs';
 import { MACHINE_DEFAULTS, PROJECT_DEFAULTS } from '../src/config.mjs';
@@ -136,6 +136,27 @@ test('a flow that cannot work is refused', () => {
 });
 test('a step removed from the flow sends the task back to its code, never to the start', () =>
   assert.equal(nextStep([{ step: 'code' }, { step: 'review' }], 'security'), 'code'));
+test('hooks run for every step unless a selector narrows them, and every selector must match', () => {
+  const hooks = {
+    before: [
+      { run: 'always' }, { run: 'this step', step: 'code' }, { run: 'this kind', kind: 'review' },
+      { run: 'this agent', agent: 'builder' }, { run: 'all three', step: 'code', kind: 'code', agent: 'builder' },
+      { run: 'wrong agent', step: 'code', kind: 'code', agent: 'reviewer' },
+    ],
+    after: [{ run: 'after code', kind: 'code' }, { run: 'after everything' }],
+  };
+  assert.deepEqual(hooksFor(hooks, { step: 'code', kind: 'code', agent: 'builder' }).before.map((h) => h.run),
+    ['always', 'this step', 'this agent', 'all three']);
+  assert.deepEqual(hooksFor(hooks, { step: 'review', kind: 'review', agent: 'reviewer' }).before.map((h) => h.run), ['always', 'this kind']);
+  assert.deepEqual(hooksFor(hooks, { step: 'plan', kind: 'plan', agent: 'researcher' }).before.map((h) => h.run), ['always']);
+  assert.deepEqual(hooksFor(hooks, { step: 'code', kind: 'code', agent: 'builder' }).after.map((h) => h.run), ['after code', 'after everything']);
+  assert.deepEqual(hooksFor(hooks, { step: 'plan', kind: 'plan', agent: 'researcher' }).after.map((h) => h.run), ['after everything']);
+});
+test('no hooks configured means no hooks run', () => {
+  assert.deepEqual(hooksFor({}, { step: 'code', kind: 'code', agent: 'builder' }), { before: [], after: [] });
+  assert.deepEqual(hooksFor(undefined, { step: 'code', kind: 'code', agent: 'builder' }), { before: [], after: [] });
+  assert.deepEqual(hooksFor({ before: [{ run: 'x', agent: 'builder' }] }, { step: 'code', kind: 'code' }), { before: [], after: [] });
+});
 test('a review added or refused is still owed before a pull request', () => {
   const own = [{ step: 'code' }, { step: 'review' }, { step: 'security', kind: 'review', when: ['api/**'] }];
   assert.equal(missingReview(own, { review: true }, ['web/a.ts']), undefined);

@@ -12,14 +12,14 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { accept, testSimulator, touchesScreen } from './acceptance.mjs';
 import { asCommitted, bringsDependencies, checkShape, judge, regenerate, separate, startFresh, testChecks, testsReaching, withoutCode, zonesTouched } from './checks.mjs';
 import { filesNamed } from './impact.mjs';
-import { hostFailure, stop } from './config.mjs';
+import { hostFailure, machine, stop } from './config.mjs';
 import {
-  agentNamed, APP, baseRef, callAgent, check, cloneGit, ensureWorkTree, fetchBase, freshNotes, gh, git, gitList, giveAgent, NOTES, now, onBase, P, policy,
+  agentNamed, APP, baseRef, callAgent, check, cloneGit, ensureWorkTree, fetchBase, freshNotes, gh, git, gitList, giveAgent, NOTES, now, onBase, onHost, P, policy,
   prepareSandbox, project, readFromAgent, reapOrphans, readTask, run, say, serve, taskFolder, tryGit, usePart, writeTask,
 } from './host.mjs';
 import { requestIssue } from './requests.mjs';
 import {
-  assertsFailure, branchName, decidedIn, dependsOn, draftDependencies, draftProblems, formatOf, imagesIn, interrupted, isMedia, isRequest, linkDependencies, readRequirements, kindOf, matches, missingReview, nameOf, nextStep, notReady, partOf, protectedPaths, readReview, reasonFor, unannounced, sensitiveReasons, sequence, signatures, trailer,
+  assertsFailure, branchName, decidedIn, dependsOn, draftDependencies, draftProblems, fill, formatOf, hooksFor, imagesIn, interrupted, isMedia, isRequest, linkDependencies, placeholdersIn, readRequirements, kindOf, matches, missingReview, nameOf, nextStep, notReady, partOf, protectedPaths, readReview, reasonFor, unannounced, sensitiveReasons, sequence, signatures, trailer,
 } from './rules.mjs';
 
 // A step's own prompt comes from this machine (absolute path) or from the project's base branch.
@@ -719,6 +719,16 @@ export const kinds = {
 const shown = (text) => { const line = text.replace(/[`\s]+/g, ' ').trim(); return `\`${line.slice(0, 1500)}\`${line.length > 1500 ? ' (cut)' : ''}`; };
 const stepNow = (task) => policy().flow.find((s) => s.step === task.stage);
 const kindNow = (task) => { const s = stepNow(task); return s ? kindOf(s) : task.stage; };
+// A command of the machine, run on the host in the working tree around a flow step. A hook that fails is a failure
+// of this machine, not of the task: the step is not written down, and it is played again.
+const runHooks = async (when, { number, branch, step, kind, agent }) => {
+  const values = { issue: number, branch, ...(step ? { step } : {}), ...(kind ? { kind } : {}), ...(agent ? { agent } : {}) };
+  for (const h of hooksFor(machine().hooks, { step, kind, agent })[when]) {
+    if (placeholdersIn(h.run).some((p) => !Object.hasOwn(values, p))) continue;
+    const r = await onHost(fill(h.run, values), { cwd: P.work, minutes: h.minutes });
+    if (r.code !== 0) hostFailure(`the ${when} hook "${h.run}" failed: ${r.output.trim().slice(-400)}`);
+  }
+};
 
 // Uncommitted work leaves the tree without being lost, and comes back when the code stage resumes.
 const leftover = (number) => join(taskFolder(number), 'uncommitted.patch');
@@ -783,7 +793,11 @@ export const advance = async (task, issue, branch, approved, until, between) => 
     say(`${nameOf(number)} · ${task.stage}`);
     now({ project: P.name, number, title: issue.title, stage: task.stage, doing: 'getting ready' });
     if (['test', 'code'].includes(kindNow(task))) task = writeTask(number, { ...task, ...(await follow({ ...task, issue, branch, approved })) });
-    task = writeTask(number, { ...task, branch, approved, ...(await kinds[kindNow(task)]({ ...task, issue, branch, approved }, stepNow(task))) });
+    const step = stepNow(task); const kind = kindNow(task);
+    await runHooks('before', { number, branch, step: step?.step, kind, agent: step?.agent });
+    const result = await kinds[kind]({ ...task, issue, branch, approved }, step);
+    await runHooks('after', { number, branch, step: step?.step, kind, agent: step?.agent });
+    task = writeTask(number, { ...task, branch, approved, ...result });
   }
   return task;
 };

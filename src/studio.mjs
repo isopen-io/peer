@@ -14,7 +14,7 @@ import { HOME, stop } from './config.mjs';
 import { APP, say, withoutModel } from './host.mjs';
 import { ask, generate, settings } from './make.mjs';
 import { editFilm, mark, masterTrack, measure, MEASURED, needFfmpeg } from './media.mjs';
-import { ignoredSettings, isMedia } from './rules.mjs';
+import { formatOf, ignoredSettings, isMedia } from './rules.mjs';
 import {
   approvalState, filmPrompts, filmSeconds, framesFor, judge, judgeFinal, keyOf, lastTake, levelOf, musicPrompt, nextTake, placeLines, plain, plainLines, planIn, productionProblems,
   rankTakes, refusals, renderSize, reportOf, seedFor, sha256, srt, timeline, withDefaults, wordCheck, wordErrors,
@@ -33,7 +33,7 @@ const inside = (root, name) => {
 const put = (file, content) => {
   const next = join(dirname(file), `.${basename(file)}.peer-new`);
   rmSync(next, { force: true });
-  if (typeof content === 'object' && content.copy) copyFileSync(content.copy, next, constants.COPYFILE_EXCL);
+  if (typeof content.copy === 'string') copyFileSync(content.copy, next, constants.COPYFILE_EXCL);
   else writeFileSync(next, content, { flag: 'wx' });
   renameSync(next, file);
 };
@@ -76,7 +76,7 @@ const ownPicture = (root, name, at) => {
   if (!lstatSync(file, { throwIfNoEntry: false })?.isFile()) stop(`${at}: no file ${name}`);
   const bytes = readFileSync(file);
   if (!isMedia('image', bytes)) stop(`${at}: ${name} is not a png, jpg or webp picture`);
-  return { file, sha256: sha256(bytes) };
+  return { bytes, sha256: sha256(bytes) };
 };
 
 const open = (folder) => {
@@ -329,13 +329,19 @@ const production = (work) => {
     say(`${target}: ${approved ? 'approved' : `${work.kind === 'film' ? 'watch' : 'listen to'} all of it, then "peer approve"`}. Details: ${join(root, 'report.md')}`);
     return target;
   };
-  return { ...work, modelFor, needed, fulfil, assemble, finish };
+  // The generators get the approved bytes, not whatever is under that name hours later.
+  const own = (name) => {
+    const { bytes, sha256: sha } = work.pictures.get(name); const file = `own-${sha}.${formatOf(bytes)}`;
+    if (hashOf(join(assets, file)) !== sha) put(join(assets, file), bytes);
+    return { path: join(assets, file), sha256: sha };
+  };
+  return { ...work, own, modelFor, needed, fulfil, assemble, finish };
 };
 
 const languageName = (code) => { try { return (new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code).toLowerCase(); } catch { return code; } };
 
 const film = async (p) => {
-  const { plan, needed, fulfil, assemble, finish, pictures } = p;
+  const { plan, needed, fulfil, assemble, finish, own } = p;
   const notes = [];
   const { fps } = plan.format; const size = renderSize(plan.format); const cuts = timeline(plan.shots, fps);
   const language = { language: plan.language, language_name: languageName(plan.language) };
@@ -372,14 +378,13 @@ const film = async (p) => {
 
   // Pictures come first only when the video model starts from one.
   const video = needed('video'); const fromPicture = Boolean(video.entry.with_image) || /\{image\}/.test(video.entry.run);
-  const mine = (name) => ({ path: pictures.get(name).file, sha256: pictures.get(name).sha256 });
   const prompts = plan.shots.map((s) => filmPrompts(plan, s));
   let references = []; let stills = [];
   if (fromPicture) {
     const drawn = plan.shots.map((s, i) => ({ ...s, i })).filter((s) => !s.picture);
     const model = drawn.length > 0 ? needed('image') : null;
     const cast = plan.characters.filter((c) => drawn.some((s) => (s.characters ?? []).includes(c.name)));
-    const seen = Object.fromEntries(cast.filter((c) => c.picture).map((c) => [c.name, mine(c.picture)]));
+    const seen = Object.fromEntries(cast.filter((c) => c.picture).map((c) => [c.name, own(c.picture)]));
     if (model?.entry.with_image) {
       const looks = cast.filter((c) => c.look && !c.picture);
       references = looks.length === 0 ? [] : await fulfil(looks.map((c) => ({ label: `reference picture of ${c.name}`, model, prompt: plain(`One character alone, whole body, plain background, soft light. ${plain(c.look)}. ${plan.style ?? ''}`), seed: plan.seed, settings: { width: 1024, height: 1024 } })));
@@ -389,7 +394,7 @@ const film = async (p) => {
       const image = model.entry.with_image ? (s.characters ?? []).filter((n) => seen[n]).map((n) => seen[n]) : [];
       return { label: `shot ${s.i + 1}, key picture`, model, prompt: prompts[s.i].image, seed: s.seed ?? plan.seed, settings: size, ...(image.length > 0 ? { inputs: { image } } : {}) };
     }));
-    stills = plan.shots.map((s, i) => (s.picture ? mine(s.picture) : drawings[drawn.findIndex((d) => d.i === i)]));
+    stills = plan.shots.map((s, i) => (s.picture ? own(s.picture) : drawings[drawn.findIndex((d) => d.i === i)]));
     references = [...references, ...drawings];
   } else notes.push('Shots were made from words alone: the video model takes no picture.');
   const clips = await fulfil(plan.shots.map((s, i) => ({

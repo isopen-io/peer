@@ -294,6 +294,18 @@ test('the approved take stays when the ranking changes', { skip, timeout: 60_000
   rmSync(join(home, 'mute'));
 });
 
+test('a picture is given to the generators as it was approved', { skip, timeout: 60_000 }, async () => {
+  const folder = place('own', { ...FILM, characters: [], music: undefined, shots: [{ seconds: 0.5, image: 'x', motion: 'y', picture: 'mine.jpeg', dialogue: [] }, { seconds: 0.5, image: 'z', motion: 'y' }] });
+  const mine = join(folder, 'mine.jpeg'); spawnSync('ffmpeg', ['-y', '-f', 'lavfi', '-i', 'testsrc=size=128x128', '-frames:v', '1', '-f', 'image2', '-c:v', 'mjpeg', '-update', '1', mine]);
+  const before = readFileSync(mine);
+  approve(folder);
+  const run = produce(folder); // The file changes while the first generator works.
+  writeFileSync(mine, 'something else');
+  const [first] = (await during(() => run)).filter((c) => c.kind === 'video');
+  assert.match(first.image, /assets\/own-[0-9a-f]{64}\.jpg$/); assert.ok(before.equals(readFileSync(first.image)));
+  await assert.rejects(produce(folder), /not a png, jpg or webp/);
+});
+
 test('an idea is cleaned before the model is asked', async () => {
   answers = [JSON.stringify({ title: 'T', language: 'fr', brief: 'b', seconds: 30 })];
   const folder = join(home, 'pasted');

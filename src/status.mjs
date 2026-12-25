@@ -20,14 +20,20 @@ const working = (now, at) => {
     `  ▸ ${now.doing}, for ${spent(at - now.since)}${usual}`,
     ...(now.last ? [`    ${now.last}`] : [])];
 };
+// The approval comes from what the native gate recorded, never from words found in a reason, and it says what is known.
 const why = (task) => {
-  const reason = task.stopped.reason ?? '';
-  const approve = reason.match(/peer run \S+ --native (\w+)/);
-  return approve ? `your approval, to run its native suite: once you have read the change (peer logs loop):\n    peer run ${task.number} -p ${task.project} --native ${approve[1].slice(0, 40)}` : `stopped at ${task.stage}: ${plain(reason.split('\n')[0])}`;
+  const { reason = '', native } = task.stopped;
+  if (!native) return `stopped at ${task.stage}: ${plain(reason.split('\n')[0])}`;
+  return [
+    native.suspect.length > 0 ? 'your approval, WITH CARE: these lines reach outside an app' : 'your approval, to run its native suite outside the sandbox',
+    ...native.suspect.map((l) => `    ! ${plain(l)}`),
+    '    read:', `    git -C ${task.clone} diff --text --no-ext-diff ${native.base.slice(0, 10)} ${native.head.slice(0, 10)}`,
+    '    then, if you accept:', `    peer run ${task.number} -p ${task.project} --native ${native.head}`,
+  ].join('\n');
 };
 
 export const statusText = ({ engine, loop, paused, now, projects }, { at = Date.now(), width = 160 } = {}) => {
-  const all = projects.flatMap((p) => p.tasks.map((t) => ({ ...t, project: p.name })));
+  const all = projects.flatMap((p) => p.tasks.map((t) => ({ ...t, project: p.name, clone: p.clone })));
   const mine = (t) => now?.number === t.number && now?.project === t.project;
   const waiting = all.filter((t) => t.stopped || t.stage === 'open');
   const queue = all.filter((t) => !t.stopped && !['open', 'closed'].includes(t.stage) && !mine(t));
@@ -42,5 +48,5 @@ export const statusText = ({ engine, loop, paused, now, projects }, { at = Date.
     ...group('DONE', closed.map((t) => line(t, t.url ?? ''))),
     ...projects.flatMap((p) => ['', `${p.name}  ${p.repo}@${p.base}${p.enabled ? '' : '  (disabled)'}`, `  ${p.settings}`]),
     '', 'peer logs <issue> shows a task in detail; peer status --watch stays up to date.',
-  ].flatMap((l) => l.split('\n')).map((l) => ([...l].length > width && !l.startsWith('    peer run ') ? `${[...l].slice(0, width - 1).join('')}…` : l)).join('\n');
+  ].flatMap((l) => l.split('\n')).map((l) => ([...l].length > width && !/^    (peer run|git -C) /.test(l) ? `${[...l].slice(0, width - 1).join('')}…` : l)).join('\n');
 };

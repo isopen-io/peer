@@ -105,7 +105,7 @@ test('a correction that the other session refuses changes nothing', { skip }, as
 test('the native approval is asked after every other check, and answering it plays none of them again', { skip }, async () => {
   settings(port);
   const task = world(4, true);
-  await assert.rejects(code(task), /runs outside the sandbox/);
+  await assert.rejects(code(task), (e) => /runs outside the sandbox/.test(e.message) && e.native.head === git('rev-parse', 'HEAD'));
   const { passed } = readTask(4);
   assert.deepEqual(passed.proofs.map((p) => p.name), ['code tests of the task', 'code tests around the change', 'suite']);
   const trace = join(taskFolder(4), 'checks.log'); rmSync(trace, { force: true });

@@ -67,7 +67,7 @@ const blocked = () => { const why = readFromAgent('blocked.md'); if (why !== nul
 // still switch off what comes before it, so the version that was proven to fail is played again as it was.
 // Python or Go cannot load such a copy beside the original: there, a proven test does not change at all.
 const removes = (p) => !/\.[cm]?[jt]sx?$/.test(p) || !/^\d+\t0\t/.test(git('diff', '--numstat', 'HEAD', '--', p));
-const provenTests = async (task) => {
+const provenTests = async (task, { locked = false } = {}) => {
   const provenAt = (p) => task.corrected?.[p]?.at ?? task.provenAt;
   const changed = task.provenAt ? task.tests.filter((p) => tryGit('diff', '--quiet', provenAt(p), 'HEAD', '--', p).code !== 0) : [];
   const copies = changed.map((p) => ({ copy: p.replace(/([^/]*?)(\.[^/]+)$/, '$1.proven$2'), text: `${cloneGit('show', `${provenAt(p)}:${p}`)}\n` }));
@@ -75,7 +75,7 @@ const provenTests = async (task) => {
     copies.forEach(({ copy, text }) => place(copy, text));
     const failures = [];
     for (const c of testChecks(copies.map((x) => x.copy))) {
-      const r = await check(c.shell, { cwd: c.cwd, trace: join(taskFolder(task.issue.number), 'proven-tests.log') });
+      const r = await check(c.shell, { cwd: c.cwd, trace: join(taskFolder(task.issue.number), 'proven-tests.log'), locked });
       say(`  ${r.code === 0 ? '✓' : '✗'} ${c.name}, as they were when proven to fail`);
       if (r.code !== 0) failures.push({ name: `${c.name}, original version`, details: r.output.slice(-6000) });
     }
@@ -396,7 +396,7 @@ export const kinds = {
     if (failed) hostFailure(`the preparation failed: ${failed.slice(-800)}`);
     say('checks played again on the merged tree, dependencies from scratch');
     const unchanged = git('rev-parse', 'HEAD') === task.judged;
-    const { failures, proofs: again } = await judge(base, since(base), log('checks.log'), task.approved, { skipHost: unchanged, clean: true, own: () => provenTests(task) });
+    const { failures, proofs: again } = await judge(base, since(base), log('checks.log'), task.approved, { skipHost: unchanged, clean: true, own: (how) => provenTests(task, how) });
     // From now on the code step plays everything: a correction made without what refused it would be blind.
     if (failures.length > 0) return { stage: codeStep(), base, full: true, feedback: digest(failures) };
     return { stage: next(task, since(base)), base, proofs: [...again, ...(unchanged ? task.proofs.filter((p) => p.host) : [])], judged: git('rev-parse', 'HEAD') };

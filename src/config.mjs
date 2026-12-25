@@ -19,6 +19,8 @@ export const MACHINE_FILE = join(HOME, 'peer.yaml');
 
 export class Stop extends Error {}
 export const stop = (reason) => { throw new Stop(reason); };
+// Only the native gate asks for an approval: it is a fact kept with the task, never read back from a text.
+export class NeedsApproval extends Stop { constructor(reason, native) { super(reason); this.native = native; } }
 // A failure of this machine (network, disk, simulator, model), not of the task: the loop tries again.
 export class HostFailure extends Stop {}
 // A setting that cannot be read is nobody's failure: Peer waits for it, and no task pays for it.

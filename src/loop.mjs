@@ -46,8 +46,8 @@ export const syncClone = () => {
   if (r.code !== 0) { say(`${P.clone} was modified, it is set back to ${baseRef()}`); cloneGit('reset', '-q', '--hard', baseRef()); }
 };
 
-const noteStop = (number, reason) => {
-  writeTask(number, { ...readTask(number), retries: 0, stopped: { reason: reason.slice(0, 4000), when: new Date().toISOString() } });
+const noteStop = (number, reason, native) => {
+  writeTask(number, { ...readTask(number), retries: 0, stopped: { reason: reason.slice(0, 4000), ...(native ? { native } : {}), when: new Date().toISOString() } });
   say(`#${number} stopped: ${reason}`);
   alert(`#${number} stopped: ${reason}`);
 };
@@ -76,7 +76,7 @@ export const turn = async () => {
     const itsFault = e instanceof Stop && !(e instanceof HostFailure);
     const retries = itsFault ? 0 : (readTask(number).retries ?? 0) + 1;
     if (!itsFault && retries < 3) { writeTask(number, { ...readTask(number), retries }); say(`#${number}: this machine failed, I will try again: ${e.message.slice(0, 600)}`); return RETRY; }
-    noteStop(number, e instanceof Stop ? e.message : `Peer crashed: ${e.stack}`);
+    noteStop(number, e instanceof Stop ? e.message : `Peer crashed: ${e.stack}`, e.native);
     // Two tasks in a row fell on the machine: it is not them. The queue waits for a human.
     if (itsFault) rmSync(SICK, { force: true });
     else if (existsSync(SICK)) { rmSync(SICK); pause(); alert('two failures in a row come from this Mac: Peer is paused'); }
@@ -159,7 +159,7 @@ const picture = () => {
     projects: Object.keys(m.projects).map((name) => {
       useProject(name);
       const p = policy();
-      return { name, repo: p.repo, base: p.base, enabled: p.enabled, settings: `pick ${p.pick} · merge ${p.merge} · native ${p.native} · flow ${p.flow.map((s) => `${s.step}(${agentNamed(s.agent).tool})`).join(' → ')}`, tasks: tasks() };
+      return { name, clone: P.clone, repo: p.repo, base: p.base, enabled: p.enabled, settings: `pick ${p.pick} · merge ${p.merge} · native ${p.native} · flow ${p.flow.map((s) => `${s.step}(${agentNamed(s.agent).tool})`).join(' → ')}`, tasks: tasks() };
     }),
   };
 };

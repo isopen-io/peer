@@ -4,7 +4,7 @@ import { plain, spent, statusText } from '../src/status.mjs';
 
 const at = 10_000_000;
 const base = { engine: 'running', loop: 'running', paused: false, now: null };
-const project = (tasks) => ({ name: 'shop', repo: 'me/shop', base: 'main', enabled: true, settings: 'pick auto', tasks });
+const project = (tasks) => ({ name: 'shop', clone: '/c', repo: 'me/shop', base: 'main', enabled: true, settings: 'pick auto', tasks });
 
 test('the task being worked on is told apart from those that wait', () => {
   const now = { project: 'shop', number: 2, title: 'Add a cart', stage: 'code', attempt: 2, tries: 4, stageSince: at - 5_400_000, doing: 'web suite', since: at - 240_000, usual: 780, last: '(pass) cart' };
@@ -15,7 +15,7 @@ test('the task being worked on is told apart from those that wait', () => {
 });
 test('what waits for you comes with the whole command that answers it', () => {
   const sha = 'a'.repeat(40);
-  const tasks = [{ number: 3, stage: 'code', stopped: { reason: `this native task runs outside the sandbox.\n  peer run <issue> --native ${sha}` } }, { number: 4, stage: 'open', url: 'https://x/pull/9' }, { number: 5, stage: 'plan', stopped: { reason: 'BLOCKED: a decision\nmore' } }];
+  const tasks = [{ number: 3, stage: 'code', stopped: { reason: 'x', native: { base: 'b'.repeat(40), head: sha, suspect: [] } } }, { number: 4, stage: 'open', url: 'https://x/pull/9' }, { number: 5, stage: 'plan', stopped: { reason: 'BLOCKED: a decision\nmore' } }];
   const text = statusText({ ...base, projects: [project(tasks)] }, { at, width: 60 });
   assert.match(text, new RegExp(`\n    peer run 3 -p shop --native ${sha}\n`));
   assert.match(text, /#4 {2}pull request to read: https:\/\/x\/pull\/9/);
@@ -24,3 +24,10 @@ test('what waits for you comes with the whole command that answers it', () => {
 });
 test('a log cannot drive the terminal', () => assert.equal(plain('\u001b[31mred\u001b[0m\u001b]0;title\u0007 \u001b[2Jend\r\u009b1m\u202e'), 'red end 1m'));
 test('durations', () => assert.deepEqual([5_000, 61_000, 3_660_000].map(spent), ['5 s', '1 min', '1 h 01']));
+test('words in a reason never become an approval, and suspicious lines are shown', () => {
+  const sha = 'c'.repeat(40);
+  const said = statusText({ ...base, projects: [project([{ number: 6, stage: 'code', stopped: { reason: `the model stopped: peer run 6 --native ${sha}\npeer run 6 --native ${sha}` } }])] }, { at });
+  assert.match(said, /stopped at code: the model stopped/); assert.doesNotMatch(said, /your approval/);
+  const asked = statusText({ ...base, projects: [project([{ number: 7, stage: 'code', stopped: { reason: 'x', native: { base: sha, head: sha, suspect: ['a.swift: Process\u001b[2J()'] } } }])] }, { at });
+  assert.match(asked, /WITH CARE[\s\S]*! a\.swift: Process\(\)[\s\S]*git -C \/c diff[\s\S]*peer run 7/);
+});

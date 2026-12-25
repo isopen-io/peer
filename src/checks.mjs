@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { hostFailure, stop } from './config.mjs';
+import { hostFailure, NeedsApproval, stop } from './config.mjs';
 import { check, CODE_BOX, genuine, git, inSandbox, NOTES, noteTime, now, P, placeNative, policy, project, reapOrphans, say, tryGit, usualTime } from './host.mjs';
 import { escapingLines, filesFor, fill, interrupted, isTest, matches, newFailures, overBudget, protectedPaths, signatures, zonesOf } from './rules.mjs';
 
@@ -166,8 +166,9 @@ export const nativeGate = (base, approved) => {
   if (approved === head) return;
   const how = `Read the change:\n  git -C ${P.clone} diff --text --no-ext-diff ${base.slice(0, 10)} ${head.slice(0, 10)}\nthen, if you accept running it:\n  peer run <issue> --native ${head}`;
   const suspect = escapingLines(git('diff', '--no-color', '--no-ext-diff', '--no-textconv', '--text', '-U0', base, 'HEAD'));
-  if (suspect.length > 0) stop(`this native task adds lines that reach outside an app.\n${suspect.slice(0, 10).join('\n')}\n${how}`);
-  if (policy().native !== 'auto') stop(`this native task runs outside the sandbox. ${how}`);
+  const native = { base, head, suspect: suspect.slice(0, 10).map((l) => l.slice(0, 200)) };
+  if (suspect.length > 0) throw new NeedsApproval(`this native task adds lines that reach outside an app.\n${suspect.slice(0, 10).join('\n')}\n${how}`, native);
+  if (policy().native !== 'auto') throw new NeedsApproval(`this native task runs outside the sandbox. ${how}`, native);
 };
 
 export const judge = async (base, paths, trace, approved, { skipHost = false, clean = false, own = async () => [], passed = null, beforeNative = () => {}, targeted = false, full = true } = {}) => {
@@ -214,7 +215,7 @@ export const judge = async (base, paths, trace, approved, { skipHost = false, cl
   if (!passed) {
     // From the quickest answer to the slowest. A failure is corrected before anything slow is played.
     for (const c of [...(targeted ? concerned(base, paths) : []), ...list.filter((x) => !x.host && !x.slow)]) await play(c);
-    failures.push(...(await own()));
+    failures.push(...(await own({ locked: clean })));
     const slow = list.filter((c) => !c.host && c.slow); const names = slow.map((c) => c.name).join(', ');
     // While the code is being written they wait for the final judgement, unless it has already refused this task, or a
     // native suite follows: you are asked only about a change that passed everything else.

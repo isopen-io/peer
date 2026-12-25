@@ -16,6 +16,7 @@ import { apiFollows } from './api.mjs';
 import { answerAll } from './clarify.mjs';
 import { closeTask, runTask, tidy } from './pipeline.mjs';
 import { requests, unanswered } from './requests.mjs';
+import { advanceProduction, nextProduction, productionOf } from './productions.mjs';
 import { latestEngine, refreshEngine, restart, serviceState } from './services.mjs';
 import { isRequest, nameOf, taskOrder, taskToResume } from './rules.mjs';
 import { plain, statusText } from './status.mjs';
@@ -29,7 +30,7 @@ const alert = (text) => run('osascript', ['-e', 'on run a', '-e', 'display notif
 const readable = (n) => { try { return readTask(n); } catch (e) { return { stage: 'unreadable', stopped: { reason: `unreadable state: ${e.message}` } }; } };
 export const tasks = () => (existsSync(P.state) ? readdirSync(P.state) : []).filter((n) => /^[1-9]\d*$/.test(n) || isRequest(n)).map((n) => ({ number: isRequest(n) ? n : Number(n), ...readable(n) }))
   // A folder with neither a branch nor a stop is a false start: the issue is still to take.
-  .filter((t) => t.branch || t.stopped);
+  .filter((t) => (t.branch || t.stopped) && t.stage !== 'studio');
 
 export const openIssues = () => JSON.parse(gh('api', '--paginate', '--slurp', `repos/${P.repo}/issues?state=open&per_page=100`)).flat()
   .filter((i) => !i.pull_request)
@@ -49,15 +50,49 @@ export const syncClone = () => {
   if (r.code !== 0) { say(`${P.clone} was modified, it is set back to ${baseRef()}`); cloneGit('reset', '-q', '--hard', baseRef()); }
 };
 
-const noteStop = (number, reason, native) => {
-  writeTask(number, { ...readTask(number), retries: 0, stopped: { reason: reason.slice(0, 4000), ...(native ? { native } : {}), when: new Date().toISOString() } });
+const noteStop = (number, reason, more = {}) => {
+  writeTask(number, { ...readTask(number), retries: 0, stopped: { reason: reason.slice(0, 4000), ...more, when: new Date().toISOString() } });
   say(`${nameOf(number)} stopped: ${reason}`);
   alert(`${nameOf(number)} stopped: ${reason}`);
 };
 const SICK = join(HOME, 'sick');
 
-// One turn for one project: follow its pull requests, then carry one task as far as it goes.
+// The machine failed, or the work did: the first is tried again, the second waits for a human.
+const failed = (number, e, more) => {
+  if (e instanceof BadSettings) { say(`waiting for a setting to be corrected: ${e.message}`); return RETRY; }
+  const itsFault = e instanceof Stop && !(e instanceof HostFailure);
+  const retries = itsFault ? 0 : (readTask(number).retries ?? 0) + 1;
+  if (!itsFault && retries < 3) { writeTask(number, { ...readTask(number), retries }); say(`${nameOf(number)}: this machine failed, I will try again: ${e.message.slice(0, 600)}`); return RETRY; }
+  noteStop(number, e instanceof Stop ? e.message : `Peer crashed: ${e.stack}`, more);
+  // Two tasks in a row fell on the machine: it is not them. The queue waits for a human.
+  if (itsFault) rmSync(SICK, { force: true });
+  else if (existsSync(SICK)) { rmSync(SICK); pause(); alert('two failures in a row come from this Mac: Peer is paused'); }
+  else writeFileSync(SICK, String(number));
+  return WORKED;
+};
+const LAST = () => join(P.root, 'last-turn');
+const studioTurn = async (r) => {
+  writeFileSync(LAST(), 'studio');
+  const { digest } = productionOf(P.name, r);
+  writeTask(r.number, { ...readTask(r.number), stage: 'studio' });
+  try {
+    if (await alone(() => advanceProduction(r.number), { wait: true })) alert(`${r.number} is finished: ${r.proposal.title}`);
+    rmSync(SICK, { force: true });
+    writeTask(r.number, { stage: 'studio' });
+    return WORKED;
+  } catch (e) { return failed(r.number, e, { digest }); }
+};
+
+// One turn for one project. Software and studio alternate when both have work: neither waits for the other to end.
 export const turn = async () => {
+  const made = nextProduction(P.name);
+  // A film needs neither GitHub nor the text model. Whoever sent a message is answered first.
+  if (made && unanswered(P.name).length === 0 && !(existsSync(LAST()) && readFileSync(LAST(), 'utf8') === 'studio')) return studioTurn(made);
+  let code; try { code = await softwareTurn(); } catch (e) { if (!made) throw e; say(`no software this time: ${e.message.slice(0, 300)}`); code = IDLE; }
+  return code === WORKED || !made ? code : studioTurn(nextProduction(P.name) ?? made);
+};
+// Follow the pull requests, then carry one task as far as it goes.
+const softwareTurn = async () => {
   syncClone();
   const { limits } = policy();
   // On this Mac, any model that answers will do here: each step then asks for its own.
@@ -70,25 +105,19 @@ export const turn = async () => {
   const current = taskToResume(known, existsSync(P.work) ? tryGit('symbolic-ref', '-q', '--short', 'HEAD').text : '');
   const waiting = known.filter((t) => t.stage === 'open' && readTask(t.number).stage === 'open').length;
   // What you asked for yourself, and accepted, goes before the issues and does not wait for your other pull requests.
-  const asked = current ? undefined : requests(P.name).find((r) => r.status === 'accepted' && !known.some((t) => t.number === r.number));
+  const asked = current ? undefined : requests(P.name).find((r) => r.status === 'accepted' && !r.kind && !known.some((t) => t.number === r.number));
   if (!current && !asked && waiting >= limits.open_prs) { say(`${P.name}: ${waiting} pull requests wait for you, I open no other`); return IDLE; }
   const { number } = current ?? asked ?? candidates()[0] ?? {};
   if (!number) { say(`${P.name}: no issue is ready`); return IDLE; }
+  writeFileSync(LAST(), 'software');
   try {
     await alone(() => runTask(number, undefined, { between: answerAll }), { wait: true });
     rmSync(SICK, { force: true });
     if (readTask(number).retries) writeTask(number, { ...readTask(number), retries: 0 });
     return WORKED;
   } catch (e) {
-    if (e instanceof BadSettings) { say(`waiting for a setting to be corrected: ${e.message}`); return RETRY; }
-    const itsFault = e instanceof Stop && !(e instanceof HostFailure);
-    const retries = itsFault ? 0 : (readTask(number).retries ?? 0) + 1;
-    if (!itsFault && retries < 3) { writeTask(number, { ...readTask(number), retries }); say(`${nameOf(number)}: this machine failed, I will try again: ${e.message.slice(0, 600)}`); return RETRY; }
-    noteStop(number, e instanceof Stop ? e.message : `Peer crashed: ${e.stack}`, e.native);
-    // Two tasks in a row fell on the machine: it is not them. The queue waits for a human.
-    if (itsFault) rmSync(SICK, { force: true });
-    else if (existsSync(SICK)) { rmSync(SICK); pause(); alert('two failures in a row come from this Mac: Peer is paused'); }
-    else writeFileSync(SICK, String(number));
+    const code = failed(number, e, { ...(e.native && { native: e.native }), ...(e.assets && { assets: e.assets }) });
+    if (code !== WORKED) return code;
     // Whatever the model left behind, the next task finds a clean tree.
     await alone(() => { try { tidy(number); } catch (x) { if (x instanceof BadSettings) throw x; say(`the tree cannot be cleaned (${x.message.slice(0, 200)}): it is set aside, a new one takes its place`); replaceWorkTree(); } }, { wait: true });
     return WORKED;
@@ -171,7 +200,7 @@ const picture = () => {
     projects: Object.keys(m.projects).map((name) => {
       useProject(name);
       const p = policy();
-      return { name, clone: P.clone, repo: p.repo, base: p.base, enabled: p.enabled, settings: `pick ${p.pick} · merge ${p.merge} · native ${p.native} · flow ${p.flow.map((s) => { const a = agentNamed(s.agent, s.model); return `${s.step}(${a.tool}${a.entry ? `, ${a.entry}` : ''})`; }).join(' → ')}${p.parts.length > 0 ? ` · parts ${p.parts.map((x) => x.part).join(', ')}` : ''}`, tasks: tasks(), requests: requests(name) };
+      return { name, clone: P.clone, repo: p.repo, base: p.base, enabled: p.enabled, settings: `pick ${p.pick} · merge ${p.merge} · native ${p.native} · flow ${p.flow.map((s) => { const a = agentNamed(s.agent, s.model); return `${s.step}(${a.tool}${a.entry ? `, ${a.entry}` : ''})`; }).join(' → ')}${p.parts.length > 0 ? ` · parts ${p.parts.map((x) => x.part).join(', ')}` : ''}`, tasks: tasks(), requests: requests(name).map((r) => ({ ...r, production: productionOf(name, r) })) };
     }),
   };
 };

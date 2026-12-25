@@ -19,8 +19,8 @@ export const MACHINE_FILE = join(HOME, 'peer.yaml');
 
 export class Stop extends Error {}
 export const stop = (reason) => { throw new Stop(reason); };
-// Only the native gate asks for an approval: it is a fact kept with the task, never read back from a text.
-export class NeedsApproval extends Stop { constructor(reason, native) { super(reason); this.native = native; } }
+// The native gate and the list of media ask for an approval: it is a fact kept with the task, never read back from a text.
+export class NeedsApproval extends Stop { constructor(reason, { native, assets } = {}) { super(reason); this.native = native; this.assets = assets; } }
 // A failure of this machine (network, disk, simulator, model), not of the task: the loop tries again.
 export class HostFailure extends Stop {}
 // A setting that cannot be read is nobody's failure: Peer waits for it, and no task pays for it.
@@ -46,6 +46,7 @@ const shape = (spec, required = []) => (v, at) => {
 const pattern = (v, at) => { if (typeof v !== 'string') return [`${at}: expected a pattern`]; try { toRegExp(v); return []; } catch (e) { return [`${at}: ${e.message}`]; } };
 const patterns = list(pattern);
 const words = list(text);
+const hours = (v, at) => (typeof v === 'string' && /^([01]?\d|2[0-3])-([01]?\d|2[0-3])$/.test(v) && Number(v.split('-')[0]) !== Number(v.split('-')[1]) ? [] : [`${at}: expected two different hours, such as "22-7"`]);
 export const schema = { shape, list };
 
 const server = shape({ command: words, env: mapOf(text), url: text, headers: mapOf(text) });
@@ -53,7 +54,7 @@ const agents = mapOf(shape({ tool: text, model: text, url: text, context: number
 const flow = list(shape({ step: text, kind: text, agent: text, model: text, prompt: text, when: patterns, tries: number, restarts: number, minutes: number }, ['step']));
 const use = shape(Object.fromEntries(MODEL_KINDS.map((k) => [k, text])));
 const parts = list(shape({ part: text, titles: patterns, labels: patterns, agents, use }, ['part']));
-const POLICY = { agents, use, flow, pick: one('auto', 'label'), merge: one('draft', 'auto'), native: one('ask', 'auto'), questions: one('ask', 'decide') };
+const POLICY = { agents, use, flow, pick: one('auto', 'label'), merge: one('draft', 'auto'), native: one('ask', 'auto'), assets: one('ask', 'auto'), questions: one('ask', 'decide') };
 // A command of the machine, run on the host around a flow step. A repository cannot grant itself one: it is not in POLICY.
 const hook = shape({ run: text, step: text, kind: text, agent: text, minutes: number }, ['run']);
 const hooks = shape({ before: list(hook), after: list(hook) });
@@ -66,10 +67,11 @@ const machineShape = shape({
   api: shape({ port: number }),
   limits: shape({
     open_prs: number, free_disk_gb: number, battery_percent: number,
-    agent_minutes: number, agent_silence_minutes: number, check_minutes: number, make_minutes: number, build_lock: text,
+    agent_minutes: number, agent_silence_minutes: number, check_minutes: number, make_minutes: number, studio_minutes: number, studio_hours: hours, build_lock: text,
   }),
   projects: mapOf(shape({ ...POLICY, parts, repo: text, base: text, enabled: flag }, ['repo'])),
 });
+const ASSETS = ['image', 'video', 'music', 'sound', 'voice'];
 const command = { name: text, run: text, cwd: text, files: patterns, accept: list(number), host: flag, slow: flag };
 const step = shape({ if: words, wait: words, gone: words, for: number, because: text, tap: text, type: text, password: flag, secure_field: flag, key: text, open: text, xy: list(number), pause: number, done: flag });
 const projectShape = shape({
@@ -84,6 +86,7 @@ const projectShape = shape({
   regenerate: list(shape({ name: text, when: patterns, run: text }, ['when', 'run'])),
   host_env: mapOf(text),
   ci: shape({ workflow: text }),
+  assets: shape({ paths: patterns, kinds: list(one(...ASSETS)), max_mb: number }, ['paths']),
   acceptance: shape({
     servers: mapOf(shape({ url: text, health: text, read_only: flag }, ['url'])), server: text,
     account: shape({ username: text, keychain: text, register: shape({ url: text, body: mapOf(text) }, ['url', 'body']) }, ['username', 'keychain']),
@@ -97,7 +100,7 @@ const projectShape = shape({
 
 // --- defaults ---------------------------------------------------------------------------------------
 export const MACHINE_DEFAULTS = {
-  pick: 'label', merge: 'draft', native: 'ask', questions: 'ask',
+  pick: 'label', merge: 'draft', native: 'ask', assets: 'ask', questions: 'ask',
   tools: {},
   agents: {
     builder: { tool: 'opencode', edit: true },
@@ -172,7 +175,7 @@ export const MACHINE_DEFAULTS = {
   api: { port: 0 },
   limits: {
     open_prs: 8, free_disk_gb: 40, battery_percent: 40,
-    agent_minutes: 90, agent_silence_minutes: 25, check_minutes: 150, make_minutes: 240, build_lock: '/tmp/peer-build.lock',
+    agent_minutes: 90, agent_silence_minutes: 25, check_minutes: 150, make_minutes: 240, studio_minutes: 60, build_lock: '/tmp/peer-build.lock',
   },
   projects: {},
   hooks: { before: [], after: [] },
@@ -199,7 +202,9 @@ const load = (file, check, defaults, source = readFileSync(file, 'utf8')) => {
   try { raw = parse(source) ?? {}; } catch (e) { return unreadable(`${file} is not valid YAML: ${e.message.split('\n')[0]}`); }
   const problems = check(raw, '');
   if (problems.length > 0) unreadable(`${file} has ${problems.length} problem(s):\n${problems.map((p) => `  - ${p}`).join('\n')}`);
-  return merge(defaults, raw);
+  const read = merge(defaults, raw);
+  // Without the section, a task may ask for no media.
+  return isMap(read.assets) ? { ...read, assets: { kinds: ASSETS, max_mb: 10, ...read.assets } } : read;
 };
 
 const checkMachine = (raw, at) => {

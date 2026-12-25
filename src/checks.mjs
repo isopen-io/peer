@@ -197,8 +197,8 @@ export const nativeGate = (base, approved) => {
   const how = `Read the change:\n  git -C ${P.clone} diff --text --no-ext-diff ${base.slice(0, 10)} ${head.slice(0, 10)}\nthen, if you accept running it:\n  peer run <issue> --native ${head}`;
   const suspect = escapingLines(git('diff', '--no-color', '--no-ext-diff', '--no-textconv', '--text', '-U0', base, 'HEAD'));
   const native = { base, head, suspect: suspect.slice(0, 10), more: Math.max(0, suspect.length - 10) };
-  if (suspect.length > 0) throw new NeedsApproval(`this native task adds lines that reach outside an app.\n${suspect.slice(0, 10).join('\n')}${native.more > 0 ? `\n… and ${native.more} more` : ''}\n${how}`, native);
-  if (policy().native !== 'auto') throw new NeedsApproval(`this native task runs outside the sandbox. ${how}`, native);
+  if (suspect.length > 0) throw new NeedsApproval(`this native task adds lines that reach outside an app.\n${suspect.slice(0, 10).join('\n')}${native.more > 0 ? `\n… and ${native.more} more` : ''}\n${how}`, { native });
+  if (policy().native !== 'auto') throw new NeedsApproval(`this native task runs outside the sandbox. ${how}`, { native });
 };
 
 export const judge = async (base, paths, trace, approved, { skipHost = false, clean = false, own = async () => [], passed = null, beforeNative = () => {}, targeted = false, full = true } = {}) => {

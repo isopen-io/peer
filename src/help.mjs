@@ -15,7 +15,7 @@ export const COMMANDS = {
     add: ['<issue>', 'Put an issue first (it adds the priority label)'],
     remove: ['<issue>', 'Take that priority away'],
     check: ['<issue>', 'Say whether an issue is ready, and what it lacks'],
-    run: ['<issue> [--native <commit>]', 'Carry one task now, or resume it. --native approves running that exact commit outside the sandbox'],
+    run: ['<issue> [--native <commit>] [--assets <list>]', 'Carry one task now, or resume it. --native approves running that exact commit outside the sandbox, --assets making that exact list of media'],
     retry: ['<issue>', 'Forget why a task stopped: the loop will take it again at the same stage'],
     close: ['<issue>', 'Close an issue whose pull request is merged and green'],
     draft: ['"<request>"', 'The model writes an issue from your words, for you to read'],
@@ -23,9 +23,9 @@ export const COMMANDS = {
     open: ['<file or folder> ["<milestone>"]', 'Open on GitHub the issue, or the set of issues, you have read'],
   },
   'Without an issue': {
-    talk: ['["<request>" | <issue> | <request id> ["<message>"]] [--image <file>]... [--part <part>]', 'Ask for something in your own words, even vague. Peer reads the repository, your pictures and the web, asks what only you can say, then says what it will do. With the number of an issue, it makes that issue clear. Alone, it lists your requests'],
-    go: ['<request id>', 'Accept what Peer proposes: it is then done like an issue, before the others'],
-    drop: ['<request id>', 'Give up a request whose work has not started'],
+    talk: ['["<request>" | <issue> | <request id> ["<message>"]] [--film | --music] [--image <file>]... [--part <part>]', 'Ask for something in your own words, even vague: software, or a film or a piece of music. Peer reads the repository, your pictures and the web, asks what only you can say, then says what it will do. With the number of an issue, it makes that issue clear. Alone, it lists your requests'],
+    go: ['<request id>', 'Accept what Peer proposes: it is then done like an issue, before the others; a film or a track takes turns with them'],
+    drop: ['<request id>', 'Give up a request whose work has not started, or a film or a track at any time'],
     api: ['', 'The same conversation for your own programs, over HTTP on this machine: how to turn it on and use it'],
   },
   Models: {
@@ -34,8 +34,8 @@ export const COMMANDS = {
   },
   Studio: {
     new: ['music|film "<idea>" [folder]', 'The text model writes a plan, production.yaml, for you to read and correct. Nothing is made yet'],
-    approve: ['<folder> [--take <n>]', 'Approve the plan as it is now, then the finished file. Any later change to the plan voids it. --take chooses another take of a track'],
-    produce: ['<folder>', 'Make everything the approved plan asks for, check it and assemble it. Run it again after an interruption: what is made stays'],
+    approve: ['<folder | request id> [--take <n>]', 'Approve the plan as it is now, then the finished file. Any later change to the plan voids it. --take chooses another take of a track'],
+    produce: ['<folder | request id>', 'Make everything the approved plan asks for, check it and assemble it. Run it again after an interruption: what is made stays'],
   },
   Measure: {
     bench: ['[report | list | fill [<n>] | add <issue> [commit] | remove <issue> | run [--passes <n>]]', 'Do closed issues again without their answer, and have the tests people wrote judge the result. fill finds the issues by itself'],
@@ -79,7 +79,7 @@ const TOPICS = {
     peer config set projects.shop.use.text qwen4-35b
     peer make image "a lighthouse at dawn" -p shop --part web
 
-  peer make runs a program you installed, with your rights. No agent can start it.
+  peer make runs a program you installed, with your rights. No agent can start it: a task asks with a list you approve.
   Each file comes with a .json beside it: model, licence, words and seed.`,
   studio: `A film of 60 seconds at most, or a piece of music, from one idea. You approve twice; Peer does the rest.
 
@@ -88,6 +88,10 @@ const TOPICS = {
     peer approve keeper        the plan
     peer produce keeper        pictures, voices, sounds, music, video, edit
     peer approve keeper        the finished film, once you have watched it
+
+  In the loop  peer talk --film "…" or --music "…" asks for it in a project: Peer asks its questions, peer go approves
+              the plan, and the loop makes it between two software tasks. peer status shows it, peer approve r3 ends it.
+              limits.studio_minutes: the longest studio turn (60). limits.studio_hours: only then, such as 22-7.
 
   Checks      each asset is decoded to its end and measured: length, black or still pictures, silence, clipping.
               A refused one is made again with another seed, then Peer stops and says why (limits.tries).
@@ -125,9 +129,10 @@ const TOPICS = {
     merge      draft: you merge · auto: Peer merges what is proven and not sensitive
     questions  ask: a product choice waits for you · decide: Peer takes the safest one, says so, and leaves you the merge
     native     ask: you approve each native build · auto: they run without asking, outside the sandbox
+    assets     ask: you approve the media a task asks for · auto: Peer makes them, and the pull request waits for you
     api        port: the conversation for your own programs, on this machine only (0, the default: closed)
-    limits     open pull requests, free disk, battery, time given to the model
-    projects   the repositories; each may override agents, use, flow, pick, merge and native, and have parts
+    limits     open pull requests, free disk, battery, time given to the model, time and hours of the studio
+    projects   the repositories; each may override agents, use, flow, pick, merge, native and assets, and have parts
 
   <repository>/.peer/project.yaml
     how to prepare, test and try that project: zones, checks, acceptance, what is sensitive or protected
@@ -152,11 +157,14 @@ const TOPICS = {
   Order       an accepted request goes before the issues.
   Same rules  protected files, sensitive changes, native approval and reviews apply as they do to an issue.
   Published   the pull request holds the text you accepted. The conversation stays on this machine.
+  Film, music peer talk --film "…", peer talk --music "…": peer help studio
   Programs    peer api`,
   flow: `An issue becomes a proven pull request in these steps. Your flow orders the middle ones.
 
   ready        the issue is complete, from a team member, claimed; a branch is pushed
   plan         an agent writes what it will change and how it will prove it
+  (media)      if the plan asks for pictures or sounds, and the project accepts some (assets in project.yaml), you approve
+               the list, then Peer makes them
   test         it writes tests, and Peer checks that they FAIL without the code
   code         it writes the code; Peer plays the tests around the change, then your checks, and compares any
                failure with the base branch. A check marked "slow" waits for the merged tree
@@ -189,6 +197,7 @@ const TOPICS = {
   Sensitive   access, cryptography, payments and migrations never merge by themselves.
   Native      an iOS or Android suite runs with your rights, outside the sandbox: Peer asks first, commit by commit,
               once every other check has passed.
+  Media       an agent never starts a generator. It asks with a list: places allowed by the project, words you approve.
   Issues      only those written by the repository's team reach an agent.
   Production  mark a server "read_only": Peer never signs in there; agents and tests cannot reach it by its name.
   Limits      a sandbox contains mistakes and ordinary attacks, not every attack. Use a test account without rights.`,

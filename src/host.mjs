@@ -376,7 +376,7 @@ export const withoutModel = async (work) => {
   const before = wanted();
   want(null);
   try {
-    for (const start = Date.now(); served()?.engine;) { if (Date.now() - start > 90_000) stop('the text model does not leave the memory: "peer logs engine"'); await sleep(1000); }
+    for (const start = Date.now(); served()?.engine;) { if (Date.now() - start > 90_000) hostFailure('the text model does not leave the memory: "peer logs engine"'); await sleep(1000); }
     return await work();
   } finally { want(before ?? DEFAULT_MODEL); }
 };

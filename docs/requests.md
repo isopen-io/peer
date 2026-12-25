@@ -27,9 +27,18 @@ The pull request holds the text you accepted, not the conversation, which stays 
 
 `peer talk 42` starts from issue 42 instead: `go` then writes the clear text into that issue, and restarts it if Peer had stopped on its plan.
 
+## A film or a piece of music
+
+```bash
+peer talk --film "a lighthouse keeper finds a letter" --image lighthouse.png
+peer talk --music "slow piano, the rain, two minutes"
+```
+
+The same conversation leads to a plan instead of a list of criteria: `go` approves it, and Peer makes it in `~/.peer/projects/<name>/productions/r1`. `peer status` says when it is ready to watch or to listen to, then `peer approve r1` approves the file. [The studio](studio.md#in-the-loop) says how it shares the machine with your software.
+
 ## When you get an answer
 
-In the terminal, at once: if a task is under way, the answer is worked out beside it, in a sandbox and a copy of the project of its own. Both share the model, so both are slower. A message sent by the API is answered by the loop, between two steps. You may leave the chat: nothing is lost, and `peer status` shows what waits for you.
+In the terminal, at once: if a task is under way, the answer is worked out beside it, in a sandbox and a copy of the project of its own. Both share the model, so both are slower. A message sent by the API is answered by the loop, between two steps. While the studio works, the text model is out of memory: the answer comes after the picture, the shot or the take under way. You may leave the chat: nothing is lost, and `peer status` shows what waits for you.
 
 ## From another program
 
@@ -44,6 +53,7 @@ curl -H "authorization: Bearer $token" -H "content-type: application/json" -d '{
 ```
 
 - Accepting names the revision that was read. If the text has changed since, the answer is 409 and nothing starts.
+- `"kind": "film"` or `"music"` asks for a production. Its `production` says its step, its folder and its file; `/approve` takes the `sha256` of the file that was watched, so nobody approves another one.
 - The API only files messages. The loop answers them, so it must run (`peer start`), and a paused loop answers when it resumes.
 - **Whoever holds the token can have code written in your repositories.** It is readable by you alone, and out of the sandbox's reach. Do not forward this port to a network; a chat elsewhere should go through a program of yours that decides who may speak.
 

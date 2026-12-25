@@ -7,6 +7,7 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { HOME, machine, Stop, stop } from './config.mjs';
 import { PAUSE_FILE, say, sleep } from './host.mjs';
+import { approveProduction, productionOf } from './productions.mjs';
 import { accept, answer, cancel, openRequest, requestOf, requests } from './requests.mjs';
 
 const TOKEN = join(HOME, 'api-token');
@@ -30,8 +31,8 @@ const bodyOf = async (request) => {
   return read !== null && typeof read === 'object' && !Array.isArray(read) ? read : refuse(400, 'expected a JSON object');
 };
 const taskOf = (project, id) => { const f = join(HOME, 'projects', project, 'state', id, 'task.json'); if (!existsSync(f)) return null; const { stage, url, stopped } = JSON.parse(readFileSync(f, 'utf8')); return { stage, url: url ?? null, stopped: stopped?.reason ?? null }; };
-const told = ({ number, project, status, questions, proposal, why, events }) => ({
-  id: number, project, status, questions, proposal, why: status === 'failed' ? why : null, task: taskOf(project, number), count: events.length,
+const told = ({ number, project, status, questions, proposal, why, events, kind, pictures }) => ({
+  id: number, project, kind: kind ?? 'software', status, questions, proposal, why: status === 'failed' ? why : null, ...(kind ? { production: productionOf(project, { number, kind, status, proposal, pictures }) } : { task: taskOf(project, number) }), count: events.length,
   events: events.map(({ key, read, ...e }) => e),
 });
 const brief = (r) => { const { events, ...rest } = told(r); return rest; };
@@ -44,7 +45,7 @@ const route = async (request, url, gone) => {
   if (head !== 'requests' || project === undefined || rest.length > 0) return refuse(404, 'no such address: "peer api" lists them');
   known(project);
   if (id === undefined && method === 'GET') return [200, { requests: requests(project).map(brief) }];
-  if (id === undefined && method === 'POST') { const { text, part } = await bodyOf(request); return [201, told(openRequest(project, text, part))]; }
+  if (id === undefined && method === 'POST') { const { text, part, kind } = await bodyOf(request); return [201, told(openRequest(project, text, part, { kind: kind === 'software' ? undefined : kind }))]; }
   if (id === undefined) return refuse(405, 'GET or POST');
   if (!requests(project).some((r) => r.number === id)) refuse(404, `no request "${id}"`);
   if (action === undefined && method === 'GET') {
@@ -58,6 +59,15 @@ const route = async (request, url, gone) => {
   const body = await bodyOf(request);
   if (action === 'messages') return [200, told(answer(project, id, body.text))];
   if (action === 'accept') return [200, told(accept(project, id, Number.isInteger(body.revision) ? body.revision : refuse(400, 'give the "revision" of the proposal you have read')))];
+  if (action === 'approve') {
+    // Like a proposal, the file is named: what was finished since is another one.
+    const { step, sha256 } = productionOf(project, requestOf(project, id)) ?? refuse(409, `${id} is not an accepted film or piece of music`);
+    if (step !== 'finished' && step !== 'approved') refuse(409, `${id} is not finished`);
+    if (body.sha256 !== sha256) refuse(409, `give the "sha256" of the finished file: it is ${sha256} now`);
+    if (body.take !== undefined && !Number.isInteger(body.take)) refuse(400, '"take" is a number');
+    approveProduction(project, id, { take: body.take === undefined ? undefined : String(body.take) });
+    return [200, told(requestOf(project, id))];
+  }
   if (action === 'cancel') return [200, told(cancel(project, id))];
   return refuse(404, 'no such address: "peer api" lists them');
 };
@@ -106,14 +116,16 @@ export const apiHelp = () => {
 
   GET   /projects                              the projects and their parts
   GET   /requests/<project>                    the requests
-  POST  /requests/<project>                    {"text":"…","part":"…"}   a new one ("part" is optional)
+  POST  /requests/<project>                    {"text":"…","part":"…","kind":"…"}   a new one ("part" is optional; "kind": film or music, software otherwise)
   GET   /requests/<project>/<id>               the conversation; ?after=<count>&wait=30 waits for what comes next
   POST  /requests/<project>/<id>/messages      {"text":"…"}              your answer
   POST  /requests/<project>/<id>/accept        {"revision":1}            the proposal you have read: the work starts
+  POST  /requests/<project>/<id>/approve       {"sha256":"…"}         the finished film or track; with "take", another take of it
   POST  /requests/<project>/<id>/cancel        {}
 
   status   thinking (Peer's turn) · asks · proposed · failed (your turn) · accepted · cancelled
   task     once accepted: its stage, its pull request, and why it stopped
+  production   for a film or a track: its step (studio, finished, approved, changed), its folder, its file, and why it stopped
 
 Whoever holds the token can have code written in your repositories. Keep it on this machine.`;
 };

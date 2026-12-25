@@ -31,6 +31,13 @@ test('words in a reason never become an approval, and suspicious lines are shown
   const asked = statusText({ ...base, projects: [project([{ number: 7, stage: 'code', stopped: { reason: 'x', native: { base: sha, head: sha, suspect: ['a.swift: Process\u001b[2J()'], more: 3 } } }])] }, { at });
   assert.match(asked, /WITH CARE[\s\S]*! a\.swift: Process\\u001b\[2J\(\)\n[\s\S]*and 3 more[\s\S]*git -C \/c diff[\s\S]*peer run 7/);
 });
+test('a production says who has the next move', () => {
+  const r = (number, kind, production) => ({ number, kind, status: 'accepted', proposal: { title: 'Rain' }, production: { folder: '/p', ...production } });
+  const requests = [r('r1', 'film', { step: 'studio' }), r('r2', 'music', { step: 'finished', file: '/p/track.flac', takes: [1, 2] }), r('r3', 'film', { step: 'approved', file: '/p/film.mp4' }), r('r4', 'film', { step: 'studio', stopped: 'no take passes\nmore' }), r('r5', 'music', { step: 'studio', hours: '22-7' })];
+  const text = statusText({ ...base, projects: [{ ...project([]), requests }] }, { at, width: 400 });
+  assert.match(text, /WAITING FOR YOU\n.*r2 {2}Rain {2}piece of music to listen to: \/p\/track\.flac, then peer approve r2 -p shop \[--take 1\|2\]\n.*r4 .*stopped: no take passes; correct \/p\/production\.yaml/);
+  assert.match(text, /ITS TURN\n.*r1 {2}Rain {2}film\n.*r5 .*made from 22 to 7 h/); assert.match(text, /DONE\n.*r3 .*\/p\/film\.mp4/);
+});
 test('a request that waits for you says how to answer it', () => {
   const requests = [{ number: 'r1', status: 'asks', questions: [{}, {}] }, { number: 'r2', status: 'proposed', proposal: { title: 'Export' } }, { number: 'r3', status: 'accepted', proposal: { title: 'Print' } }];
   const text = statusText({ ...base, projects: [{ ...project([]), requests }] }, { at });

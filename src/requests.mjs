@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { HOME, machine, policyFor, stop } from './config.mjs';
-import { conversationOf, formatOf, isMedia, isRequest } from './rules.mjs';
+import { conversationOf, formatOf, isMedia, isRequest, KIND_WORDS } from './rules.mjs';
 
 const stateOf = (project) => join(HOME, 'projects', Object.hasOwn(machine().projects, project) ? project : stop(`unknown project "${project}"`), 'state');
 const file = (project, id) => join(stateOf(project), id, 'talk.jsonl');
@@ -31,7 +31,7 @@ const keepPictures = (project, id, pictures) => pictures.map((bytes) => { const 
 // The line break in front keeps this event readable when the one before it was cut.
 export const note = (project, id, event) => appendFileSync(file(project, id), `\n${JSON.stringify({ ...event, at: new Date().toISOString() })}\n`);
 // The loop sleeps when it has nothing to do: this wakes it.
-const wake = () => writeFileSync(join(HOME, 'inbox'), '');
+export const wake = () => writeFileSync(join(HOME, 'inbox'), '');
 
 export const eventsOf = (project, id) => {
   if (!isRequest(id) || !existsSync(file(project, id))) stop(`${project} has no request "${id}"`);
@@ -46,7 +46,10 @@ export const requests = (project) => {
 };
 export const unanswered = (project) => requests(project).filter((r) => r.status === 'thinking' && r.last >= 0);
 
-export const openRequest = (project, text, part, { files = [], issue } = {}) => {
+const noPicture = (kind, files) => { if (kind === 'music' && files.length > 0) stop('a picture says nothing to a music model: describe what it makes you hear'); };
+export const openRequest = (project, text, part, { files = [], issue, kind } = {}) => {
+  if (kind !== undefined && !Object.hasOwn(KIND_WORDS, kind)) stop(`kind: ${Object.keys(KIND_WORDS).join(' or ')}, or nothing for software`);
+  noPicture(kind, files);
   const words = worded(text); const pictures = readPictures(files); const state = stateOf(project);
   const { parts } = policyFor(project);
   if (part !== undefined && !parts.some((p) => p.part === part)) stop(`part: ${parts.map((p) => p.part).join(' or ') || `${project} has none`}`);
@@ -55,7 +58,7 @@ export const openRequest = (project, text, part, { files = [], issue } = {}) => 
   const last = Math.max(0, ...readdirSync(state).filter(isRequest).map((n) => Number(n.slice(1))));
   for (let n = last + 1; ; n += 1) {
     try { mkdirSync(join(state, `r${n}`)); } catch (e) { if (e.code === 'EEXIST') continue; throw e; }
-    note(project, `r${n}`, { type: 'opened', key: randomBytes(3).toString('hex'), ...(part === undefined ? {} : { part }), ...(issue === undefined ? {} : { issue }) });
+    note(project, `r${n}`, { type: 'opened', key: randomBytes(3).toString('hex'), ...(part === undefined ? {} : { part }), ...(issue === undefined ? {} : { issue }), ...(kind === undefined ? {} : { kind }) });
     note(project, `r${n}`, { type: 'said', text: words, pictures: keepPictures(project, `r${n}`, pictures) });
     wake();
     return requestOf(project, `r${n}`);
@@ -64,7 +67,8 @@ export const openRequest = (project, text, part, { files = [], issue } = {}) => 
 const started = (project, id) => existsSync(join(stateOf(project), id, 'task.json'));
 export const answer = (project, id, text, { files = [] } = {}) => {
   const pictures = readPictures(files);
-  const { status } = requestOf(project, id); const words = worded(text);
+  const { status, kind } = requestOf(project, id); const words = worded(text);
+  noPicture(kind, files);
   if (['accepted', 'cancelled'].includes(status)) stop(`${id} is ${status}: make another request`);
   note(project, id, { type: 'said', text: words, pictures: keepPictures(project, id, pictures) });
   wake();
@@ -83,8 +87,8 @@ export const accept = (project, id, revision) => {
   return after.status === 'accepted' ? after : stop(`${id} has just changed: read it again`);
 };
 export const cancel = (project, id) => {
-  requestOf(project, id);
-  if (started(project, id)) stop(`${id} has started: close its pull request instead`);
+  // A production publishes nothing: it can be given up at any time, and its folder stays.
+  if (!requestOf(project, id).kind && started(project, id)) stop(`${id} has started: close its pull request instead`);
   note(project, id, { type: 'cancelled' });
   return requestOf(project, id);
 };
@@ -94,7 +98,8 @@ export const settled = (project, id) => note(project, id, { type: 'cancelled', t
 // What the pipeline works from: the accepted text, with the shape of an issue.
 // `key` tells apart the r1 of two machines that work on the same repository.
 export const requestIssue = (project, id) => {
-  const { status, proposal, part, key, pictures } = requestOf(project, id);
+  const { status, proposal, part, key, pictures, kind } = requestOf(project, id);
+  if (kind) stop(`${id} is a ${KIND_WORDS[kind]}: peer produce ${id}`);
   if (status !== 'accepted') stop(`${id} is not accepted, it is ${status}: peer talk ${id}`);
   return { number: id, title: proposal.title, body: proposal.body, state: 'OPEN', authorAssociation: 'OWNER', milestone: {}, labels: [], part, key, pictures };
 };

@@ -64,6 +64,25 @@ selection:                           # with "pick: auto", what the loop leaves t
   native_labels: [ios, android]
 ```
 
+## Media
+
+```yaml
+assets:
+  paths: ["public/media/**"]      # the only places a task may ask files for
+  kinds: [image, sound]           # among image, video, music, sound and voice; all of them by default
+  max_mb: 10                      # for each file
+```
+
+Without this section, a task never asks for media. With it, the plan may hold a list: a place, a kind, words, a size or a length. The agent names no program and no model. Peer refuses a list that leaves these paths or touches a protected file, and asks the model again.
+
+You then approve the list (`assets: ask` in [peer.yaml](peer-yaml.md), the default): `peer status` shows each file, its model and its words, with the command that accepts exactly that list. You may correct its file by hand first. Peer frees the memory, makes each file with the model of the [part](peer-yaml.md#use), checks it like the [studio](studio.md#what-is-checked), marks it as AI-generated and commits it before the tests are written. The code may use these files and cannot change them.
+
+- The pull request names each file, its model, licence, seed and words. It never merges by itself: nobody has looked at the files yet.
+- A file refused by the checks is made again, 3 times in all, then the task stops.
+- The extension is the one your model writes: Peer converts nothing.
+- Files kept in Git LFS are refused: Peer does not push them yet.
+- An issue that only wants a picture has no test that can fail: use `peer make`.
+
 ## Limits of the model
 
 - `sensitive`: `[{ reason: billing, match: ["src/billing/**"] }]`. These tasks never merge by themselves.

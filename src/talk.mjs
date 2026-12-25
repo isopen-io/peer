@@ -9,11 +9,13 @@ import { activity, alone, aside, gh, isAside, P, readTask, say, sleep } from './
 import { retry } from './loop.mjs';
 import { readIssue } from './pipeline.mjs';
 import { accept, answer, cancel, openRequest, requestOf, requests, settled } from './requests.mjs';
-import { exact, fromTeam, isRequest, listed, nameOf } from './rules.mjs';
+import { exact, fromTeam, isRequest, KIND_WORDS, listed, nameOf } from './rules.mjs';
+import { productionOf } from './productions.mjs';
+import { productionText } from './status.mjs';
 
 const show = (r) => console.log(`\n${exact({
   asks: () => listed(r.questions), proposed: () => `# ${r.proposal.title}\n\n${r.proposal.body}`, failed: () => `No answer: ${r.why}`,
-  accepted: () => `Accepted: ${r.proposal.title}`, cancelled: () => 'Given up.', thinking: () => 'Peer has not answered yet.',
+  accepted: () => `Accepted: ${r.proposal.title}${r.kind ? `\n${productionText(r, productionOf(P.name, r), P.name)}` : ''}`, cancelled: () => 'Given up.', thinking: () => 'Peer has not answered yet.',
 }[r.status]())}\n`);
 
 // The model is asked here. While a task is under way it is asked beside it, in a sandbox of its own: the two calls
@@ -24,6 +26,11 @@ const answered = async (id) => {
     const r = requestOf(P.name, id);
     if (r.status !== 'thinking') return r;
     const busy = activity();
+    // The studio holds the memory: it gives it back after the asset it is making.
+    if (busy?.stage === 'studio' && !isAside()) {
+      if (!told) { say(`Peer is making ${busy.number}, and answers you when it gives the memory back, after the asset under way. You may leave with Ctrl-C, then: peer talk ${id} -p ${P.name}`); told = true; }
+      await sleep(3000); continue;
+    }
     if (!busy && !isAside()) {
       try { await alone(() => clarify(id)); continue; } catch (e) { if (!activity()) throw e; continue; }
     }
@@ -32,11 +39,11 @@ const answered = async (id) => {
     await clarify(id);
   }
 };
-const next = (id) => say(`${id} goes next. "peer status" shows it; without the loop: peer run ${id} -p ${P.name}`);
+const next = ({ number: id, kind }) => say(`${id} ${kind ? 'takes turns with the software' : 'goes next'}. "peer status" shows it; without the loop: peer ${kind ? 'produce' : 'run'} ${id} -p ${P.name}`);
 
 // Accepted: a request is developed; an issue is written again on GitHub, then taken like any other.
 const finish = (r) => {
-  if (r.issue === undefined) { accept(P.name, r.number, r.proposal?.revision); return next(r.number); }
+  if (r.issue === undefined) { accept(P.name, r.number, r.proposal?.revision); return next(r); }
   if (r.status !== 'proposed') return stop(`${r.number} has no proposal to accept yet: it is ${r.status}`);
   const file = join(HOME, 'projects', P.name, 'state', r.number, 'issue.md');
   writeFileSync(file, r.proposal.body);
@@ -60,15 +67,16 @@ export const agree = (id) => {
 };
 export const drop = (id) => { cancel(P.name, id ?? stop('usage: peer drop <request id>')); say(`${id} is given up`); };
 
-export const talk = async (args, part, files = []) => {
+export const talk = async (args, part, files = [], kind) => {
   const known = isRequest(args[0]); const words = args.slice(known ? 1 : 0).join(' ');
+  if (kind && (known || words === '')) stop(`usage: peer talk --${kind} "<your idea>"`);
   const person = process.stdin.isTTY && process.stdout.isTTY;
   if (!known && words === '') {
     const all = requests(P.name).filter((r) => r.status !== 'cancelled');
-    return console.log(all.map((r) => `${r.number}  ${r.status.padEnd(8)}  ${exact(r.proposal?.title ?? r.events.find((e) => e.type === 'said')?.text ?? '').replace(/\s+/g, ' ').slice(0, 100)}`).join('\n') || 'no request yet: peer talk "<what you want>"');
+    return console.log(all.map((r) => `${r.number}  ${r.status.padEnd(8)}  ${r.kind ? `${KIND_WORDS[r.kind]}: ` : ''}${exact(r.proposal?.title ?? r.events.find((e) => e.type === 'said')?.text ?? '').replace(/\s+/g, ' ').slice(0, 100)}`).join('\n') || 'no request yet: peer talk "<what you want>"');
   }
-  const issue = !known && args.length === 1 && /^[1-9]\d*$/.test(args[0]) ? Number(args[0]) : undefined;
-  let r = known ? (words === '' ? requestOf(P.name, args[0]) : answer(P.name, args[0], words, { files })) : openRequest(P.name, issue === undefined ? words : fromIssue(issue), part, { files, issue });
+  const issue = !known && !kind && args.length === 1 && /^[1-9]\d*$/.test(args[0]) ? Number(args[0]) : undefined;
+  let r = known ? (words === '' ? requestOf(P.name, args[0]) : answer(P.name, args[0], words, { files })) : openRequest(P.name, issue === undefined ? words : fromIssue(issue), part, { files, issue, kind });
   const { number } = r;
   if (!known) say(`${number}: received`);
   for (;;) {

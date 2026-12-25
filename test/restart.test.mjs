@@ -18,12 +18,19 @@ test('when every try fails, the task starts again once from its proven tests, to
   assert.match(seen('.prompt')[2], /was abandoned[\s\S]*doubles two/);
   rmSync(join(home, 'fake/second'));
 });
+const failing = { code: file('src/double.mjs', 'export const double = () => 5;'), fix: "echo '// again' >> src/double.mjs", examiner };
+test('the second start keeps the media Peer made for the task', async () => {
+  agents(failing, { restarts: 1 });
+  const task = world(18);
+  put(host.P.work, 'src/cart.png', 'drawn'); git('add', '-A'); git('commit', '-qm', 'media');
+  await assert.rejects(go(18, { ...task, assets: [{ path: 'src/cart.png', kind: 'image', words: 'a cart' }] }), /checks still fail/);
+  assert.equal(readTask(18).restarts, 1); assert.equal(git('show', 'HEAD:src/cart.png'), 'drawn');
+});
 test('a task that fails again after its second start stops for a person', async () => {
   agents({ code: file('src/double.mjs', CHEAT), fix: "echo '// again' >> src/double.mjs", examiner, fair: ACCEPT }, { restarts: 1 });
   await assert.rejects(go(5, world(5)), /hidden checks still fail after 2 rounds:\n- any number is doubled[\s\S]*peer retry 5/);
   assert.equal(readTask(5).restarts, 1);
 });
-const failing = { code: file('src/double.mjs', 'export const double = () => 5;'), fix: "echo '// again' >> src/double.mjs", examiner };
 const T = 'test/double.test.mjs';
 test('the second start keeps tests that could not be played alone, and those that were corrected', async () => {
   agents(failing, { restarts: 1 });

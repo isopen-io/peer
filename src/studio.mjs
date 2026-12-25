@@ -10,11 +10,11 @@
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path';
 import { parse, stringify } from 'yaml';
-import { HOME, stop } from './config.mjs';
-import { APP, say, withoutModel } from './host.mjs';
-import { ask, generate, settings } from './make.mjs';
+import { HOME, Stop, stop } from './config.mjs';
+import { APP, now, say, withoutModel } from './host.mjs';
+import { ask, generate, settings, textAgent } from './make.mjs';
 import { editFilm, mark, masterTrack, measure, MEASURED, needFfmpeg } from './media.mjs';
-import { formatOf, ignoredSettings, isMedia } from './rules.mjs';
+import { formatOf, ignoredSettings, isMedia, languageName, QUESTIONS, readQuestions } from './rules.mjs';
 import {
   approvalState, filmPrompts, filmSeconds, framesFor, judge, judgeFinal, keyOf, lastTake, levelOf, musicPrompt, nextTake, placeLines, plain, plainLines, planIn, productionProblems,
   rankTakes, refusals, renderSize, reportOf, seedFor, sha256, srt, timeline, withDefaults, wordCheck, wordErrors,
@@ -104,6 +104,40 @@ const open = (folder) => {
 
 // --- peer new ---------------------------------------------------------------------------------------
 const slug = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-+|-+$/g, '') || 'production';
+// The text model writes the plan until it is valid, or asks when a person is there to answer (`questions`).
+// `pictures` are those the person showed: the plan may name them, and a model that sees looks at them.
+const writePlan = async (kind, said, { head, idea, pictures = [], more = '', questions = false }) => {
+  const all = settings();
+  const voices = kind === 'film' ? all.models[all.use.voice]?.voices ?? {} : {};
+  const seen = pictures.length > 0 && textAgent(all, all.use.text).vision;
+  const messages = [
+    { role: 'system', content: [
+      readFileSync(join(APP, `prompts/${kind}.md`), 'utf8').trimEnd(),
+      ...(Object.keys(voices).length > 0 ? [`The voices you may choose, by name:\n${Object.entries(voices).map(([n, v]) => `- ${n}: ${v}`).join('\n')}`] : []),
+      ...(pictures.length > 0 ? [`The person gives these pictures${seen ? ', shown to you in this order' : ', which you cannot see: do not guess what they show'}. A character or a shot may start from one, with the key "picture" and its exact name:\n${pictures.map((p) => `- ${p.name}`).join('\n')}`] : []),
+      ...(more ? [more] : []),
+    ].join('\n\n') },
+    { role: 'user', content: seen ? [{ type: 'text', text: said }, ...pictures.map((p) => ({ type: 'image_url', image_url: { url: `data:image/${formatOf(p.bytes) === 'jpg' ? 'jpeg' : formatOf(p.bytes)};base64,${p.bytes.toString('base64')}` } }))] : said },
+  ];
+  for (let turn = 1; turn <= 3; turn += 1) {
+    say(`${all.use.text} writes the plan${turn > 1 ? `, try ${turn} of 3` : ''}`);
+    const answer = await ask(all, all.use.text, messages);
+    let raw; let problems;
+    try {
+      raw = parse(planIn(answer));
+      if (questions && raw?.questions !== undefined) { const read = readQuestions(JSON.stringify(raw.questions)); if (!read.problem) return read; problems = [`questions: 1 to ${QUESTIONS} of them, each with "question" and "options"`]; }
+      else problems = productionProblems(kind, raw, { byModel: true, voices: Object.keys(voices), pictures: pictures.map((p) => p.name) });
+    } catch (e) { problems = [`not readable as JSON: ${e.message.split('\n')[0]}`]; }
+    if (problems.length === 0) {
+      const { title, ...rest } = withDefaults(kind, raw);
+      return { title, body: `${head}\n${stringify({ kind, title, idea, ...rest }, { lineWidth: 0 })}` };
+    }
+    say(`refused: ${problems.slice(0, 5).join(' · ')}`);
+    messages.push({ role: 'assistant', content: answer }, { role: 'user', content: `Peer refuses this plan:\n${problems.slice(0, 30).map((p) => `- ${p}`).join('\n')}\nAnswer with the whole corrected JSON object and nothing else.` });
+  }
+  return null;
+};
+
 export const newProduction = async (kind, words, folder) => {
   if (!Object.hasOwn(RESULT, kind)) stop('usage: peer new music|film "<idea>" [folder]');
   // Pasted words may hold characters a plan refuses: they go before the model works.
@@ -112,28 +146,41 @@ export const newProduction = async (kind, words, folder) => {
   if (idea.length > 4000) stop('the idea: 4000 characters at most');
   const target = resolve(folder ?? slug(idea));
   if (existsSync(target) && (!lstatSync(target).isDirectory() || readdirSync(target).length > 0)) stop(`${target} is not an empty folder: name another one`);
-  const all = settings();
-  const voices = kind === 'film' ? all.models[all.use.voice]?.voices ?? {} : {};
-  const messages = [
-    { role: 'system', content: `${readFileSync(join(APP, `prompts/${kind}.md`), 'utf8')}${Object.keys(voices).length > 0 ? `\nThe voices you may choose, by name:\n${Object.entries(voices).map(([n, v]) => `- ${n}: ${v}`).join('\n')}\n` : ''}` },
-    { role: 'user', content: idea },
-  ];
-  for (let turn = 1; turn <= 3; turn += 1) {
-    say(`${all.use.text} writes the plan${turn > 1 ? `, try ${turn} of 3` : ''}`);
-    const answer = await ask(all, all.use.text, messages);
-    let raw; let problems;
-    try { raw = parse(planIn(answer)); problems = productionProblems(kind, raw, { byModel: true, voices: Object.keys(voices) }); } catch (e) { problems = [`not readable as JSON: ${e.message.split('\n')[0]}`]; }
-    if (problems.length === 0) {
-      const { title, ...rest } = withDefaults(kind, raw);
-      mkdirSync(target, { recursive: true });
-      put(inside(target, PLAN), `# Written by a model from your idea. Read it, change what you like, then: peer approve\n# Any later change asks for your approval again. The keys are in docs/studio.md.\n${stringify({ kind, title, idea, ...rest }, { lineWidth: 0 })}`);
-      say(`${join(target, PLAN)}: read it, correct it, then "peer approve ${folder ?? basename(target)}"`);
-      return target;
-    }
-    say(`refused: ${problems.slice(0, 5).join(' · ')}`);
-    messages.push({ role: 'assistant', content: answer }, { role: 'user', content: `Peer refuses this plan:\n${problems.slice(0, 30).map((p) => `- ${p}`).join('\n')}\nAnswer with the whole corrected JSON object and nothing else.` });
+  const plan = await writePlan(kind, idea, { idea, head: '# Written by a model from your idea. Read it, change what you like, then: peer approve\n# Any later change asks for your approval again. The keys are in docs/studio.md.' });
+  if (plan) {
+    mkdirSync(target, { recursive: true });
+    put(inside(target, PLAN), plan.body);
+    say(`${join(target, PLAN)}: read it, correct it, then "peer approve ${folder ?? basename(target)}"`);
+    return target;
   }
   return stop('the model gave no valid plan in 3 tries: say your idea in other words, or write production.yaml by hand (docs/studio.md)');
+};
+
+// --- a production asked for in a conversation --------------------------------------------------------
+// The same model, prompt and rules as `peer new`; the answer is a question or a plan, and nothing is written.
+const shown = (pictures) => pictures.map((file, i) => { const bytes = readFileSync(file); return { name: `pictures/${i + 1}.${formatOf(bytes)}`, bytes }; });
+export const planRequest = async ({ number, kind, words, said, pictures }, { over }) => writePlan(kind, said, {
+  idea: plainLines(words).trim().slice(0, 4000), pictures: shown(pictures), questions: !over, head: `# Accepted in the conversation ${number}. Any later change asks for your approval again: peer approve ${number}\n# The keys are in docs/studio.md.`,
+  more: `You talk with the person: the conversation so far follows. When they ask to change a plan you proposed, keep the rest of it.\n${over ?? `If only they can say something the plan depends on, ask instead of planning: answer with {"questions":[{"question":"...","options":["...","..."]}]} and nothing else, ${QUESTIONS} questions at most. What you can choose well yourself is not a question.`}`,
+});
+// The text the person accepted becomes the folder, and their agreement is the approval of its plan.
+export const adoptPlan = (folder, text, pictures) => {
+  mkdirSync(join(folder, 'pictures'), { recursive: true });
+  shown(pictures).filter((p) => !existsSync(join(folder, p.name))).forEach((p) => put(inside(folder, p.name), p.bytes));
+  const file = inside(folder, PLAN);
+  if (!existsSync(file)) put(file, text);
+  // A plan changed before this approval was written is another plan: it waits for the person.
+  if (existsSync(join(folder, 'approvals.json')) || hashOf(file) !== sha256(text)) return;
+  put(inside(folder, 'approvals.json'), json({ plan: { sha256: open(folder).digest, at: new Date().toISOString() } }));
+};
+// Where it stands, read from the folder alone: whatever the person does there by hand counts.
+export const progress = (folder) => {
+  let work; try { work = open(folder); } catch (e) { if (!(e instanceof Stop)) throw e; return { step: 'changed', why: e.message }; }
+  const { approvals, digest, state: { finished }, kind } = work;
+  const now = approvalState(approvals, { digest, finished: finished?.digest === digest ? finished.sha256 : null });
+  if (!now.plan) return { step: 'changed', why: `${PLAN} is not the plan you approved` };
+  if (finished?.digest !== digest || (approvals.take !== undefined && approvals.take !== finished.take)) return { step: 'studio', digest };
+  return { step: now.final ? 'approved' : 'finished', file: join(work.root, RESULT[kind]), sha256: finished.sha256, ...(finished.takes ? { take: finished.take, takes: finished.takes } : {}) };
 };
 
 // --- peer approve -----------------------------------------------------------------------------------
@@ -175,8 +222,10 @@ export const approve = (folder, { take } = {}) => {
 };
 
 // --- peer produce -----------------------------------------------------------------------------------
-const production = (work) => {
-  const { root, plan, state } = work;
+// The memory goes to other work between two assets: what is made stays, and the next call goes on from there.
+class HandedOver extends Error {}
+const production = (work, leave) => {
+  const { root, plan, state } = work; let rendered = 0;
   const all = settings();
   const assets = inside(root, 'assets');
   mkdirSync(assets, { recursive: true });
@@ -227,6 +276,7 @@ const production = (work) => {
   const render = async (want, key, n) => {
     const seed = seedFor(want.seed, n);
     say(`${want.label} with ${want.model.name}${n > 0 ? `, take ${n + 1}` : ''}`);
+    now({ doing: `${want.label} with ${want.model.name}` });
     const { folder, files, ignored } = await call(want, seed);
     const kept = (want.several ? files : files.slice(0, 1)).map((from, i) => {
       const part = want.several ? `-${basename(from, extname(from)).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 40) || i}` : '';
@@ -275,7 +325,13 @@ const production = (work) => {
       left = left.filter((j) => !j.taken && state.takes[j.key].length < j.end);
       if (left.length === 0) break;
       // Two identical wants share one asset: the second finds it made.
-      for (const j of left) if (state.takes[j.key].length === j.tried.size) await render(j.want, j.key, nextTake(state.takes[j.key]));
+      for (const j of left) {
+        if (state.takes[j.key].length !== j.tried.size) continue;
+        // Once one of them has used its tries, the others finish the round: coming back would give it more.
+        if (rendered > 0 && leave() && !jobs.some((x) => !x.taken && state.takes[x.key].length >= x.end)) throw new HandedOver();
+        await render(j.want, j.key, nextTake(state.takes[j.key]));
+        rendered += 1;
+      }
       for (const j of left) { await look(j); if (!j.taken) say(`${j.want.label} refused: ${refusals([...j.tried.values()].at(-1).checks).join(' · ')}`); }
     }
     const lost = jobs.filter((j) => !j.taken);
@@ -292,6 +348,7 @@ const production = (work) => {
     const cached = Boolean(edit) && intact(edit);
     if (!cached) {
       say('assembling');
+      now({ doing: 'assembling' });
       mkdirSync(join(HOME, 'made'), { recursive: true });
       const folder = mkdtempSync(join(HOME, 'made', 'edit-'));
       const out = join(folder, `result.${extension}`);
@@ -338,7 +395,6 @@ const production = (work) => {
   return { ...work, own, modelFor, needed, fulfil, assemble, finish };
 };
 
-const languageName = (code) => { try { return (new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code).toLowerCase(); } catch { return code; } };
 
 const film = async (p) => {
   const { plan, needed, fulfil, assemble, finish, own } = p;
@@ -438,11 +494,12 @@ const music = async (p) => {
   return finish({ final, items: [...ranked, ...stems], notes, more: { takes: takes.map((t) => t.number), take: best.number } });
 };
 
-export const produce = async (folder) => {
+// `leave` says when to give the machine back. True is returned once the result is finished, false when work is left.
+export const produce = async (folder, { leave = () => false } = {}) => {
   const work = open(folder);
   const now = approvalState(work.approvals, { digest: work.digest });
   if (!now.plan) stop(`${now.edited ? `${PLAN} changed since you approved it` : 'nobody approved this plan yet'}: read ${join(work.root, PLAN)}, then "peer approve ${folder}"`);
   needFfmpeg();
-  const p = production(work);
-  return withoutModel(() => (work.kind === 'film' ? film(p) : music(p)));
+  const p = production(work, leave);
+  try { await withoutModel(() => (work.kind === 'film' ? film(p) : music(p))); return true; } catch (e) { if (e instanceof HandedOver) return false; throw e; }
 };

@@ -108,6 +108,10 @@ export const signatures = (output) => {
     if (/^● .+ › /.test(l)) return [l];
     if (/^● Test suite failed to run/.test(l)) return [`${failed(lines.slice(0, i).findLast((x) => /^FAIL\s+\S/.test(x)) ?? 'FAIL')}: does not start`];
     if (/^# Unhandled error between tests/.test(l)) return ['error outside any test'];
+    // XCTest, as xcodebuild writes it, then as xcpretty sums it up: the class on one line, its failures below.
+    const xc = l.match(/^Test Case '-\[(\S+) (\w+)\]' failed/); if (xc) return [`${xc[1]} ${xc[2]}`];
+    const listed = l.match(/^(test\w*), \S/)?.[1]; const suite = listed && lines.slice(0, i).findLast((x) => /^\w+\.\w+$/.test(x));
+    if (suite) return [`${suite} ${listed}`];
     if (/^--- FAIL: /.test(l)) return [l.replace(/\s*\([\d.]+s\)$/, '')];
     if (/^not ok \d+ - /.test(l)) return [l.replace(/^not ok \d+ - /, 'not ok ')];
     if (/^test .+ \.\.\. FAILED$/.test(l)) return [l];
@@ -120,6 +124,9 @@ export const signatures = (output) => {
 
 // A check that was killed or timed out judged nothing: failures known on the base do not excuse what it never read.
 export const interrupted = ({ code, output = '' }) => code === 70 || code === 75 || code >= 128 || /^TIMED OUT/m.test(output);
+
+// A script that stops halfway leaves what follows unjudged, however familiar its first failures are.
+export const reaches = (ends, output = '') => !ends || output.replace(/\u001b\[[0-9;]*[A-Za-z]/g, '').includes(ends);
 
 // An installation that failed for the network, not for the project.
 export const lostNetwork = (output = '') => /^TIMED OUT \(silent/m.test(output) || /failed to download|Fail extracting tarball|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ConnectionRefused|Could not resolve host|Temporary failure in name resolution/i.test(output);

@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { hostFailure, NeedsApproval, stop } from './config.mjs';
 import { check, CODE_BOX, genuine, git, gitList, inSandbox, NOTES, noteTime, now, P, placeNative, policy, project, reapOrphans, say, sleep, tryGit, usualTime } from './host.mjs';
 import { affectedTests, READABLE } from './impact.mjs';
-import { escapingLines, filesFor, fill, interrupted, isTest, lostNetwork, matches, newFailures, overBudget, protectedPaths, signatures, zonesOf } from './rules.mjs';
+import { escapingLines, filesFor, fill, interrupted, isTest, lostNetwork, matches, newFailures, reaches, overBudget, protectedPaths, signatures, zonesOf } from './rules.mjs';
 
 const isFile = (p) => lstatSync(join(P.work, p), { throwIfNoEntry: false })?.isFile() ?? false;
 const lineCount = (text) => (text === '' ? 0 : text.split('\n').length - (text.endsWith('\n') ? 1 : 0));
@@ -60,7 +60,7 @@ const commandOf = (c, paths) => {
   if (c.files && files.length === 0) return null;
   return fill(c.run, { files, dot_files: files.map((f) => (f.startsWith('..') ? f : `./${f}`)) });
 };
-const named = (c, shell) => ({ name: c.name, shell, cwd: c.cwd ?? '', accept: c.accept ?? [0], host: c.host ?? false, slow: c.slow ?? false });
+const named = (c, shell) => ({ name: c.name, shell, cwd: c.cwd ?? '', accept: c.accept ?? [0], ends: c.ends, host: c.host ?? false, slow: c.slow ?? false });
 
 export const testChecks = (tests) => {
   const { zones } = project();
@@ -172,7 +172,7 @@ export const withoutCode = async (base, paths, put, trace, play) => {
 // One obtained while the code was being written only serves there: the final judgement accepts a clean one alone.
 const verdictOfBase = async (base, c, trace, clean) => {
   const folder = join(P.state, 'base');
-  const id = `${base.slice(0, 12)}-${createHash('sha256').update(`${c.cwd}\0${c.shell}`).digest('hex').slice(0, 16)}`;
+  const id = `${base.slice(0, 12)}-${createHash('sha256').update(`${c.cwd}\0${c.shell}${c.ends ? `\0${c.ends}` : ''}`).digest('hex').slice(0, 16)}`;
   const trusted = join(folder, `${id}.clean.json`); const kept = clean || c.host ? trusted : join(folder, `${id}.json`);
   const found = [trusted, kept].find((f) => existsSync(f));
   if (found) return JSON.parse(readFileSync(found, 'utf8'));
@@ -182,7 +182,7 @@ const verdictOfBase = async (base, c, trace, clean) => {
   readdirSync(folder).filter((f) => !f.startsWith(base.slice(0, 12))).forEach((f) => rmSync(join(folder, f)));
   // A timeout or a crash says nothing about the base: it is not kept.
   const known = signatures(played.output);
-  if (!interrupted(played) && (known.length > 0 || played.code === 0)) writeFileSync(kept, JSON.stringify({ code: played.code, known }));
+  if (!interrupted(played) && reaches(c.ends, played.output) && (known.length > 0 || played.code === 0)) writeFileSync(kept, JSON.stringify({ code: played.code, known }));
   return played;
 };
 
@@ -226,7 +226,8 @@ export const judge = async (base, paths, trace, approved, { skipHost = false, cl
     if (task.code === 75) hostFailure('the build lock stayed taken for 90 minutes');
     const seconds = Math.round((Date.now() - start) / 1000);
     noteTime(c.name, seconds);
-    if (c.accept.includes(task.code)) {
+    const ended = reaches(c.ends, task.output);
+    if (c.accept.includes(task.code) && ended) {
       proofs.push({ name: c.name, state: task.code === 0 ? 'passes' : 'passes, partial verdict', seconds, host: c.host });
       say(`  ✓ ${c.name} (${seconds} s)`);
       return;
@@ -240,7 +241,10 @@ export const judge = async (base, paths, trace, approved, { skipHost = false, cl
     if (!lonely) say(`  … ${c.name} fails: comparing with the base`);
     const theirs = lonely ? { known: [] } : await verdictOfBase(base, c, trace, clean);
     if (c.near && mute(theirs)) return silent();
-    const fresh = newFailures(task, theirs);
+    // Nothing to compare, and nothing the agent could repair: it would be sent after a fault that is not its own.
+    const unjudged = (r, whole) => !r.known && (!whole || mute(r));
+    if (!lonely && unjudged(task, ended) && unjudged(theirs, reaches(c.ends, theirs.output))) stop(`"${c.name}" cannot judge this task: on the base too, it stops before its end or gives no readable failure. Repair the base, then: peer retry <issue>\n${task.output.trim().slice(-800)}`);
+    const fresh = [...(ended ? [] : [`"${c.name}" stops before its end`]), ...(ended || task.code !== 0 ? newFailures(task, theirs) : [])];
     if (fresh.length === 0) {
       proofs.push({ name: c.name, state: 'same failures as the base, none new', seconds, host: c.host });
       say(`  ✓ ${c.name}: same failures as the base`);

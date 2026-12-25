@@ -33,3 +33,22 @@ test('a model is reminded of what earlier attempts failed on', async () => {
   assert.doesNotMatch(prompts[1], /Already seen/);
   assert.match(prompts[2], /6 !== 4[\s\S]*Already seen in earlier attempts[\s\S]*5 !== 4/);
 });
+const suite = (number, script) => {
+  const task = world(number); const { work, guide } = host.P;
+  git('switch', '-q', '--detach', task.base); put(work, 'suite.sh', script); git('add', '-A'); git('commit', '-qm', 'suite'); const base = git('rev-parse', 'HEAD'); deliver(base);
+  git('switch', '-q', task.branch); git('merge', '-q', '--no-edit', base);
+  put(guide, '.peer/project.yaml', readFileSync(join(guide, '.peer/project.yaml'), 'utf8').replace(/checks:.*/, '$&') + '\nchecks: [{ name: long suite, run: "sh suite.sh", ends: "the end" }]\n');
+  return { ...task, base };
+};
+const right = file('src/double.mjs', 'export const double = (x) => x * 2;');
+test('a suite that stops before its end on the base too stops the task, without sending the model after it', async () => {
+  agents({ code: right, fix: "echo '// again' >> src/double.mjs" }, { tries: 3 });
+  await assert.rejects(go(22, suite(22, "echo 'FAIL old.test.ts'; exit 1")), /"long suite" cannot judge this task: on the base too/);
+  assert.equal(seen('.prompt').length, 1);
+});
+test('a suite that only the task stops halfway is a failure, even with the failures of the base', async () => {
+  agents({ code: right, fix: file('src/double.mjs', 'export const double = (x) => 2 * x;') }, { tries: 2 });
+  const r = await go(23, suite(23, "echo 'FAIL old.test.ts'; grep -q 'x \\* 2' src/double.mjs && exit 1; echo the end; exit 1"), ['hidden']);
+  assert.equal(r.stage, 'hidden'); assert.equal(seen('.prompt').length, 2);
+  assert.match(seen('.prompt')[1], /"long suite" stops before its end/);
+});

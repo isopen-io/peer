@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  assertsFailure, branchName, escapingLines, filesFor, fill, flowProblems, hooksFor, isTest, journalEntry, journalProblems, lostNetwork, matches, missingReview, newFailures, nextStep, notReady, overBudget, placeholdersIn, protectedPaths,
+  assertsFailure, branchName, escapingLines, filesFor, fill, flowProblems, hooksFor, isTest, journalEntry, journalProblems, lostNetwork, matches, missingReview, newFailures, reaches, nextStep, notReady, overBudget, placeholdersIn, protectedPaths,
   compactPlan, decidedIn, journalSection, readAcceptance, readReview, resumeBrief, sensitiveReasons, sequence, signatures, stageNotes, stripJournalSection, taskOrder, taskToResume, unannounced, zonesOf,
 } from '../src/rules.mjs';
 import { MACHINE_DEFAULTS, PROJECT_DEFAULTS } from '../src/config.mjs';
@@ -58,6 +58,15 @@ test('failure signatures survive durations and colours', () => {
   const output = ['\u001b[31mFAIL\u001b[0m src/a.test.ts (5.2 s)', '(fail) thread > keeps its place [12.00ms]', ' FAIL  b.test.ts > group > case', "src/c.ts(3,7): error TS2322: Type 'string'",
     '--- FAIL: TestX (0.01s)', 'not ok 3 - keeps', 'test a::b ... FAILED', 'FAILED tests/test_a.py::test_x - assert 1'].join('\n');
   assert.deepEqual(signatures(output), ['(fail) thread > keeps its place', '--- FAIL: TestX', 'FAIL b.test.ts > group > case', 'FAIL src/a.test.ts', 'FAILED tests/test_a.py::test_x - assert 1', 'not ok keeps', "src/c.ts: error TS2322: Type 'string'", 'test a::b ... FAILED']);
+});
+
+test('XCTest failures are read, from xcodebuild and from xcpretty', () => {
+  const pretty = ['\u001b[31m\u001b[0m', 'KitTests.SheetTests', '  test_open, \u001b[31mfailed - No reference was found\u001b[0m', '  /a/SheetTests.swift:14', '', 'CoreTests.QueueTests',
+    '  test_retry, XCTAssertEqual failed: ("1.2") is not equal to ("1")', '\t Executed 9 tests, with 2 failures (0 unexpected) in 3.1 (3.2) seconds'].join('\n');
+  assert.deepEqual(signatures(pretty), ['CoreTests.QueueTests test_retry', 'KitTests.SheetTests test_open']);
+  assert.deepEqual(signatures("Test Case '-[KitTests.SheetTests test_open]' failed (0.1 seconds)."), ['KitTests.SheetTests test_open']);
+  assert.deepEqual(signatures('test_alone, said in a sentence'), []);
+  assert.ok(reaches(undefined, '')); assert.ok(reaches('Phase 3', '\u001b[1mPhase\u001b[0m 3')); assert.ok(!reaches('Phase 3', 'Phase 1'));
 });
 
 test('a failure already on the base does not blame the task, an unreadable or interrupted one always does', () => {

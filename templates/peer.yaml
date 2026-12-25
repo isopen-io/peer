@@ -11,6 +11,15 @@ engine:
     splash serve --model {model} --port {port} --max-context {context} --max-concurrent-requests 1
     --max-memory {memory} --language-only --persistent-cache --no-webui
 
+# Which model serves each kind of work. "peer models" shows the catalogue; "peer help models" explains it.
+# A project, and each part of a project, may choose its own.
+use: { text: default, image: flux2-klein, video: ltx-2.5, music: ace-step, sound: stable-audio, voice: qwen3-tts, diagram: default }
+
+# Yours, added to the catalogue.
+models: {}
+#  mine:  { kind: text, model: owner/name-GGUF:quantization, memory: 32G }
+#  other: { kind: text, model: name, url: "http://192.168.1.20:8000" }      # a server on another machine
+
 # Programs that drive a model. opencode, claude and codex are built in. Another one is described by its command:
 # {prompt} {title} {model} {url} {context} {rules} {box}
 tools: {}
@@ -49,7 +58,9 @@ limits:
   agent_minutes: 90           # one call to the model
   agent_silence_minutes: 25   # a silent call is cut and started again
   check_minutes: 150
+  make_minutes: 240           # one call of "peer make"
   build_lock: /tmp/peer-build.lock
 
-# "peer init owner/name" adds one. Each may override agents, flow, pick, merge and native.
+# "peer init owner/name" adds one. Each may override agents, use, flow, pick, merge and native, and have parts:
+#   parts: [{ part: web, labels: [web], use: { text: qwen4-35b } }]
 projects: {}

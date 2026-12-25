@@ -12,10 +12,10 @@ import { accept, testSimulator, touchesScreen } from './acceptance.mjs';
 import { bringsDependencies, checkShape, judge, regenerate, separate, startFresh, testChecks, withoutCode, zonesTouched } from './checks.mjs';
 import { hostFailure, stop } from './config.mjs';
 import {
-  agentNamed, APP, baseRef, callAgent, check, cloneGit, engineReady, ensureWorkTree, fetchBase, freshNotes, gh, git, gitList, NOTES, onBase, P, policy,
-  prepareSandbox, project, readFromAgent, reapOrphans, readTask, say, taskFolder, tryGit, writeTask,
+  agentNamed, APP, baseRef, callAgent, check, cloneGit, ensureWorkTree, fetchBase, freshNotes, gh, git, gitList, NOTES, onBase, P, policy,
+  prepareSandbox, project, readFromAgent, reapOrphans, readTask, say, serve, taskFolder, tryGit, usePart, writeTask,
 } from './host.mjs';
-import { assertsFailure, branchName, interrupted, kindOf, matches, missingReview, nextStep, notReady, protectedPaths, readReview, sensitiveReasons, sequence, signatures } from './rules.mjs';
+import { assertsFailure, branchName, interrupted, kindOf, matches, missingReview, nextStep, notReady, partOf, protectedPaths, readReview, sensitiveReasons, sequence, signatures } from './rules.mjs';
 
 // A step's own prompt comes from this machine (absolute path) or from the project's base branch.
 const promptOf = (step) => {
@@ -108,14 +108,14 @@ export const ask = async (task, step, more = '', holes = {}) => {
   const stage = step.step;
   let resume = '';
   for (let call = 1; ; call += 1) {
-    const agent = agentNamed(step.agent);
-    if (!(await engineReady({ agent }))) hostFailure('the model does not answer: "peer status", then "peer logs engine"');
+    const agent = agentNamed(step.agent, step.model);
+    if (!(await serve(agent))) hostFailure('the model does not answer: "peer status", then "peer logs engine"');
     prepareSandbox(agent);
     const text = [
       Object.entries({ __BASE__: task.base ?? '', ...holes }).reduce((t, [k, v]) => t.replaceAll(k, v), promptOf(step)),
       `# Issue #${issue.number}: ${issue.title}\n\n<issue>\n${issue.body}\n</issue>`, more, resume,
     ].filter(Boolean).join('\n\n');
-    say(`${stage}: ${agent.name} is working with ${agent.tool}${call > 1 ? ` (call ${call})` : ''}`);
+    say(`${stage}: ${agent.name} is working with ${agent.tool}, ${agent.entry ?? agent.model}${call > 1 ? ` (call ${call})` : ''}`);
     const r = await callAgent(agent, text, { title: `#${issue.number} ${stage}`, minutes: step.minutes, trace: join(taskFolder(issue.number), `${stage}.log`) });
     if (r.code === 0 && !r.cut) return r.output;
     if (!r.cut) stop(`the agent failed during "${stage}" (code ${r.code}): ${r.output.trim().slice(-800)}`);
@@ -186,7 +186,7 @@ const joinBase = async (task, base) => {
   const list = () => `Files: ${files.map((f) => `\`${f}\``).join(', ')}`;
   try {
     for (let attempt = 1; attempt <= 2; attempt += 1) {
-      await ask(task, { step: 'conflict', kind: 'conflict', agent: code.agent }, attempt === 1 ? list() : `${list()}\nMarkers are still there in: ${marked().join(', ')}`, { __BASE__: base });
+      await ask(task, { step: 'conflict', kind: 'conflict', agent: code.agent, model: code.model }, attempt === 1 ? list() : `${list()}\nMarkers are still there in: ${marked().join(', ')}`, { __BASE__: base });
       blocked();
       if (marked().length === 0) break;
     }
@@ -244,7 +244,7 @@ const correctTests = async (task, texts, why) => {
   put();
   const reader = policy().flow.find((s) => kindOf(s) === 'review') ?? policy().flow.find((s) => kindOf(s) === 'code');
   handOver(number);
-  const verdict = readReview(await ask(task, { step: 'test-review', kind: 'dispute', agent: reader.agent, minutes: reader.minutes }, `Files: ${files.map((f) => `\`${f}\``).join(', ')}`));
+  const verdict = readReview(await ask(task, { step: 'test-review', kind: 'dispute', agent: reader.agent, model: reader.model, minutes: reader.minutes }, `Files: ${files.map((f) => `\`${f}\``).join(', ')}`));
   restore(changes());
   if (!verdict.accepted) return refuse(verdict.findings.map((f) => f?.text ?? '').join('\n').slice(0, 3000) || 'the reviewer gave no reason');
   put();
@@ -439,7 +439,7 @@ export const kinds = {
     }
     git('push', '-q', 'origin', `HEAD:refs/heads/${task.branch}`);
     const planFile = join(taskFolder(number), 'plan.md');
-    const models = [...new Set(flow.map((s) => agentNamed(s.agent)).map((a) => `\`${a.model}\` with ${a.tool}`))];
+    const models = [...new Set(flow.map((s) => agentNamed(s.agent, s.model)).map((a) => `\`${a.model}\` with ${a.tool}`))];
     const body = [
       `Refs #${number}`, '',
       sensitive.length > 0 ? `> **Sensitive (${sensitive.join(', ')}).** Do not merge before a security review.\n` : '',
@@ -496,6 +496,9 @@ export const runTask = async (number, approved) => {
   const issue = readIssue(number);
   const reasons = notReady(issue, project().issues);
   if (reasons.length > 0) stop(`issue #${number} is not ready:\n- ${reasons.join('\n- ')}`);
+  const part = partOf(issue, policy().parts);
+  usePart(part);
+  if (part) say(`#${number} belongs to "${part}"`);
   let task = readTask(number);
   // Kept with the task: worth this commit only, it survives an interruption.
   approved ??= task.approved;
@@ -564,7 +567,7 @@ export const draftIssue = async (text) => {
   fetchBase(); ensureWorkTree(); prepareSandbox();
   if (changes().length > 0) stop(`${P.work} holds uncommitted work`);
   freshNotes();
-  await ask({ issue: { number: 0, title: 'request', body: text } }, { step: 'draft', kind: 'specification', agent: policy().flow[0].agent }, `Required sections, in this order: ${project().issues.required_sections.map(([n]) => `"## ${n}"`).join(', ')}.`);
+  await ask({ issue: { number: 0, title: 'request', body: text } }, { step: 'draft', kind: 'specification', agent: policy().flow[0].agent, model: policy().flow[0].model }, `Required sections, in this order: ${project().issues.required_sections.map(([n]) => `"## ${n}"`).join(', ')}.`);
   restore(changes());
   const written = readFromAgent('issue.md') ?? stop('the model did not write the issue');
   const target = join(P.state, `issue-${Date.now()}.md`);

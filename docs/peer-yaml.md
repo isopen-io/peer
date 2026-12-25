@@ -18,6 +18,48 @@ The server that runs the model.
 
 Any server with an OpenAI-compatible API works with OpenCode. Codex also needs the Responses API, and Claude Code the Anthropic Messages API. A change here restarts the model.
 
+## models
+
+A catalogue, by name. `peer models` prints it, with what each project uses. Yours are added to these: `qwen4-35b`, `flux2-klein`, `ltx-2.5`, `ace-step`, `stable-audio`, `qwen3-tts`. `default` always means the `engine`'s own model.
+
+| Key | Meaning |
+|---|---|
+| `kind` | `text`, `image`, `video`, `music`, `sound`, `voice`, `3d` or `diagram` |
+| `model` | its identifier |
+| `context`, `memory`, `serve` | text: replaces the same key of `engine` while this model is served |
+| `url` | text: it already runs elsewhere, for example on another machine; Peer then starts nothing |
+| `run` | other kinds: the command that writes the file |
+| `file` | other kinds: the extension it writes, such as `png` |
+| `config` | a settings file for that command; its placeholders are written as JSON strings |
+| `license`, `install` | shown by `peer models`, and `install` again when the program is missing |
+
+`run` and `config` receive `{prompt}`, `{seed}`, `{model}`, `{lyrics}` (a file), `{out}` (the file to write), `{folder}` (its folder, for a program that chooses its own names) and `{config}`. In `run` they are already quoted.
+
+```yaml
+models:
+  flash:   { kind: text, model: qwen3.8-flash-next, url: "http://192.168.1.20:8000", context: 65536 }
+  z-image: { kind: image, file: png, license: Apache 2.0, model: filipstrand/Z-Image-Turbo-mflux-4bit,
+             run: "mflux-generate-z-image-turbo --model {model} --seed {seed} --prompt {prompt} --output {out}" }
+```
+
+One text model is in memory at a time. When a step needs another one, Peer stops the first and starts the second; `peer models try <name>` downloads it beforehand. An issue that alternates between two models pays that change at each step, so prefer one model for a whole part. After updating from a version without this catalogue, run `peer stop` then `peer start` once.
+
+## use
+
+Which model serves each kind of work. It may be written for the machine, for a project, and for a part of a project.
+
+```yaml
+use: { text: default, image: flux2-klein, video: ltx-2.5, music: ace-step, sound: stable-audio, voice: qwen3-tts, diagram: default }
+```
+
+The choice closest to the work wins: machine, project, part, then the `model` of a step in the flow. `use.text` applies to every agent; an agent that names its own `model` at the same level keeps it. `diagram` accepts a text model, which then writes Mermaid.
+
+### peer make
+
+`peer make <kind> "<description>"` makes one file with the model chosen for that kind: `-p` and `--part` say for which project and part, `--model`, `--out`, `--seed` and `--lyrics <file>` do the rest. The text model leaves the memory meanwhile. Peer checks that the file is what its kind says, never replaces an existing one, and writes a `.json` beside it with the model, its licence, the words and the seed.
+
+The command is a program you installed and it runs with your rights, outside the sandbox. Only you can start it: no agent, no issue and no repository can.
+
 ## tools
 
 `opencode`, `claude` and `codex` are built in. Any other program that drives a model is described by its command:
@@ -43,7 +85,8 @@ tools:
 | `mcp` | MCP servers: `{ name: { command: [...], env: {...} } }` or `{ name: { url: "...", headers: {...} } }` |
 | `instructions` | text added to its rules |
 | `env` | environment variables |
-| `model`, `url`, `context` | another model or another server, such as a second machine on your network |
+| `model` | a name of the catalogue, or a model's own identifier |
+| `url`, `context` | with an identifier: another server, such as a second machine on your network. A name of the catalogue says both itself |
 
 `edit`, `web` and `deny_commands` are applied by OpenCode and Claude Code. Codex applies only `web`; a tool of your own applies what its command says. Whatever the tool does, the sandbox holds, and Peer undoes the changes left by a plan, a review or an acceptance test.
 
@@ -58,6 +101,7 @@ A list of steps, in order.
 | `step` | its name |
 | `kind` | `plan`, `test`, `code`, `review` or `acceptance`; not needed when the name says it |
 | `agent` | who plays it |
+| `model` | a text model of the catalogue for this step only |
 | `prompt` | your own prompt: an absolute path, or a path in the project's base branch |
 | `tries` | attempts before the task stops |
 | `minutes` | longest call to the model |
@@ -75,7 +119,7 @@ There is exactly one `code` step. `plan` and `test` come before it, reviews afte
 
 ## limits
 
-`open_prs`, `free_disk_gb`, `battery_percent`, `agent_minutes`, `agent_silence_minutes`, `check_minutes`, and `build_lock`, a file that other builds on this Mac can share through `lockf`.
+`open_prs`, `free_disk_gb`, `battery_percent`, `agent_minutes`, `agent_silence_minutes`, `check_minutes`, `make_minutes` (one call of `peer make`), and `build_lock`, a file that other builds on this Mac can share through `lockf`.
 
 ## projects
 
@@ -85,8 +129,14 @@ projects:
     repo: me/shop
     base: main
     enabled: true
-    merge: draft                     # each project may override pick, merge, native, agents and flow
+    merge: draft                     # each project may override pick, merge, native, agents, use and flow
     agents: { reviewer: { tool: codex } }
+    use: { text: qwen4-35b }
+    parts:
+      - { part: web, labels: [web], use: { text: default, image: z-image } }
+      - { part: player, titles: ["/player|codec/i"], agents: { reviewer: { model: default } } }
 ```
+
+`parts` gives each part of a project its own models. An issue belongs to the first part with a matching label or title; `labels` and `titles` are patterns, as in project.yaml. A part may set `use` and `agents`. The pull request names the models that worked.
 
 Projects take turns, one task each.

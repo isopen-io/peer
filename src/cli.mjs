@@ -10,8 +10,9 @@ import { smoke } from './acceptance.mjs';
 import { BUILT_IN } from './agents.mjs';
 import { getValue, HOME, machine, MACHINE_FILE, removeValue, setValue, Stop, stop } from './config.mjs';
 import { help } from './help.mjs';
-import { alone, APP, engineReady, gh, LOGS, P, project, reapOrphans, run, say, taskFolder, useProject } from './host.mjs';
+import { alone, APP, engineReady, gh, LOGS, P, project, reapOrphans, run, say, taskFolder, usePart, useProject } from './host.mjs';
 import { candidates, loop, pause, resume, retry, status, turn } from './loop.mjs';
+import { listModels, make, tryModel } from './make.mjs';
 import { closeTask, draftIssue, openIssue, readIssue, runTask } from './pipeline.mjs';
 import { notReady } from './rules.mjs';
 import { engine, removeServices, SERVICES, startService, stopService } from './services.mjs';
@@ -22,21 +23,25 @@ const argv = process.argv.slice(2);
 const flag = (name) => { const i = argv.indexOf(name); if (i < 0) return undefined; const [, value] = argv.splice(i, 2); return value ?? stop(`${name} needs a value`); };
 const interactive = (cmd, args, options = {}) => { const r = spawnSync(cmd, args, { stdio: 'inherit', ...options }); if (r.error) stop(r.error.message); process.exitCode = r.status ?? 1; };
 
-const choose = (named) => {
+const choose = (named, { optional = false } = {}) => {
   const { projects } = machine();
   const names = Object.keys(projects);
   if (named) return useProject(named);
-  if (names.length === 0) return stop('no project yet: "peer init owner/name"');
+  if (names.length === 0) return optional ? null : stop('no project yet: "peer init owner/name"');
   const remote = run('git', ['remote', 'get-url', 'origin']).text.replace(/\.git$/, '').toLowerCase();
   const here = names.find((n) => remote.endsWith(`/${projects[n].repo.toLowerCase()}`) || remote.endsWith(`:${projects[n].repo.toLowerCase()}`));
+  if (!here && optional) return null;
   return useProject(here ?? (names.length === 1 ? names[0] : stop(`which project? -p ${names.join(' | -p ')}`)));
 };
 
 const main = async () => {
   const named = flag('-p') ?? flag('--project');
   const approved = flag('--native');
+  const part = flag('--part');
+  // Only `make` knows these: anywhere else, they belong to the request.
+  const choices = argv[0] === 'make' ? { name: flag('--model'), out: flag('--out'), seed: flag('--seed'), lyrics: flag('--lyrics') } : {};
   const [command, ...args] = argv;
-  const inProject = (work) => () => { choose(named); return work(); };
+  const inProject = (work) => () => { choose(named); if (part) usePart(part); return work(); };
   const issue = () => (/^[1-9]\d*$/.test(args[0] ?? '') ? Number(args[0]) : stop(`usage: ${help(command).split('\n')[0]}`));
   const label = (action, done) => { const n = issue(); gh('issue', 'edit', String(n), '-R', P.repo, `--${action}-label`, project().issues.priority_label); say(`#${n} ${done}`); };
 
@@ -71,6 +76,13 @@ const main = async () => {
     run: inProject(() => alone(() => runTask(issue(), approved))),
     retry: inProject(() => retry(issue())), close: inProject(() => closeTask(issue())),
     draft: inProject(() => alone(() => draftIssue(args.join(' ')))), open: inProject(() => openIssue(args[0], args[1])),
+    // models
+    models: () => (args[0] === 'try' && args[1] ? alone(() => tryModel(args[1]), { wait: true }) : args[0] ? stop(help('models').split('\n')[0]) : listModels()),
+    make: () => {
+      choose(named, { optional: true });
+      if (part) { if (!P) stop('--part needs a project: -p <name>'); usePart(part); }
+      return alone(() => make(args[0], args.slice(1).join(' '), choices), { wait: true });
+    },
     // setup
     init: () => init(args[0], args[1]), setup, doctor,
     config: () => {

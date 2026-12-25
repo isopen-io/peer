@@ -5,8 +5,8 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { HOME, machine, same, stop } from './config.mjs';
-import { adopt, APP, LOGS, PATH, run, say, sleep } from './host.mjs';
-import { fill } from './rules.mjs';
+import { adopt, APP, LOGS, PATH, run, say, serving, sleep, wanted } from './host.mjs';
+import { engineFor, fill } from './rules.mjs';
 
 export const SERVICES = ['engine', 'loop'];
 const label = (name) => `io.isopen.peer.${name}`;
@@ -47,25 +47,34 @@ export const stopService = (name) => { run('launchctl', ['bootout', `${domain()}
 export const restart = (name) => run('launchctl', ['kickstart', '-k', `${domain()}/${label(name)}`]);
 export const removeServices = () => SERVICES.forEach((name) => { run('launchctl', ['bootout', `${domain()}/${label(name)}`]); rmSync(plist(name), { force: true }); });
 
-// The model server follows peer.yaml: a changed `engine` restarts it. An unreadable file changes nothing.
+// The model server follows peer.yaml and the work under way: a changed `engine`, or another model wanted, restarts it. An unreadable file changes nothing.
 export const engine = async () => {
-  let current = machine().engine; let child;
+  const goal = () => { const name = wanted(); return name === null ? null : engineFor(machine(), name); };
+  let current = goal(); let child;
+  process.on('exit', () => serving());
   const start = () => {
+    serving(current);
+    if (current === null) { child = undefined; say('engine: memory given back'); return; }
     say(`engine: ${current.model} on port ${current.port}`);
     child = adopt(spawn('/bin/sh', ['-c', `exec ${fill(current.serve, current)}`], { stdio: ['ignore', 'inherit', 'inherit'], detached: true, env: { ...process.env, PATH } }));
-    child.on('close', (code) => { if (!child.replaced) process.exit(code || 1); });
+    const mine = child;
+    mine.on('close', (code) => { if (!mine.replaced) process.exit(code || 1); });
   };
   start();
   for (;;) {
-    await sleep(5000);
+    await sleep(3000);
     let next;
-    try { next = machine().engine; } catch { continue; }
+    try { next = goal(); } catch { continue; }
     if (same(next, current)) continue;
-    say('engine settings changed: restarting the model');
-    child.replaced = true;
-    const gone = new Promise((r) => child.on('close', r));
-    child.kill('SIGTERM');
-    await Promise.race([gone, sleep(30_000).then(() => child.kill('SIGKILL'))]);
+    if (child) {
+      say('another model or other settings: stopping this one');
+      child.replaced = true;
+      const gone = new Promise((r) => child.on('close', r));
+      child.kill('SIGTERM');
+      const late = setTimeout(() => child.kill('SIGKILL'), 30_000);
+      await gone;
+      clearTimeout(late);
+    }
     current = next;
     start();
   }

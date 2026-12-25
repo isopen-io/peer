@@ -217,6 +217,39 @@ export const filesFor = (paths, { cwd = '', files = [] }) => {
 // The project owner orders the steps. Three things are not theirs to remove: the claim at the start, the checks
 // played again on the merged tree, and the pull request at the end.
 export const KINDS = ['plan', 'test', 'code', 'review', 'acceptance'];
+// --- the choice of models ---------------------------------------------------------------------------
+export const MODEL_KINDS = ['text', 'image', 'video', 'music', 'sound', 'voice', '3d', 'diagram'];
+// The engine's own model, whatever the catalogue holds.
+export const DEFAULT_MODEL = 'default';
+// The part of a project an issue belongs to: the first one whose title or label pattern matches.
+export const partOf = (issue, parts = []) => parts.find((p) => matches(issue.title, p.titles) || issue.labels.some((l) => matches(l.name ?? l, p.labels)))?.part;
+// What the server must run for a name of the catalogue. An unknown name gives the engine's own model.
+export const engineFor = ({ engine, models }, name) => {
+  const { model, context, memory, serve } = Object.hasOwn(models, name) ? models[name] : {};
+  return { ...engine, ...Object.fromEntries(Object.entries({ model, context, memory, serve }).filter(([, v]) => v !== undefined)) };
+};
+// A choice made closer to the work wins: machine, then project, then part. `use.text` moves every agent; an agent named there moves alone.
+export const chooseAgents = (agents, { use, agents: own }, merge) => merge(use?.text === undefined ? agents
+  : Object.fromEntries(Object.entries(agents).map(([n, { url, context, ...a }]) => [n, { ...a, model: use.text }])), own ?? {});
+
+// What a file really holds, read from its first bytes: a generator that writes an error page writes no picture.
+const starts = (b, at, s) => b.subarray(at, at + s.length).toString('latin1') === s;
+export const formatOf = (b) => [
+  ['png', starts(b, 0, '\x89PNG')], ['jpg', starts(b, 0, '\xff\xd8\xff')], ['webp', starts(b, 0, 'RIFF') && starts(b, 8, 'WEBP')],
+  ['m4a', starts(b, 4, 'ftypM4A')], ['mp4', starts(b, 4, 'ftyp')], ['webm', starts(b, 0, '\x1aE\xdf\xa3')],
+  ['wav', starts(b, 0, 'RIFF') && starts(b, 8, 'WAVE')], ['flac', starts(b, 0, 'fLaC')], ['ogg', starts(b, 0, 'OggS')],
+  ['mp3', starts(b, 0, 'ID3') || (b[0] === 0xff && (b[1] & 0xe6) === 0xe2)], ['glb', starts(b, 0, 'glTF')],
+].find(([, yes]) => yes)?.[0] ?? null;
+const SOUNDS = ['wav', 'flac', 'mp3', 'ogg', 'm4a'];
+const FORMATS = { image: ['png', 'jpg', 'webp'], video: ['mp4', 'webm'], music: SOUNDS, sound: SOUNDS, voice: SOUNDS };
+export const isMedia = (kind, bytes) => (FORMATS[kind] ? FORMATS[kind].includes(formatOf(bytes)) : bytes.length > 0);
+
+// The diagram in a model's answer, or nothing when it wrote something else.
+export const mermaidIn = (answer) => {
+  const text = (answer.match(/```(?:mermaid)?\s*\n([\s\S]*?)```/)?.[1] ?? answer).trim();
+  return /^(flowchart|graph|sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|journey|mindmap|timeline|gitGraph|pie|C4\w+|architecture)\b/.test(text) ? `${text}\n` : null;
+};
+
 export const kindOf = (s) => s.kind ?? s.step;
 export const flowProblems = (flow, agents) => {
   const at = (kind) => flow.map((s, i) => (kindOf(s) === kind ? i : -1)).filter((i) => i >= 0);

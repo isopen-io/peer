@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse, parseDocument } from 'yaml';
 import { BUILT_IN } from './agents.mjs';
-import { flowProblems, toRegExp } from './rules.mjs';
+import { chooseAgents, DEFAULT_MODEL, flowProblems, MODEL_KINDS, toRegExp } from './rules.mjs';
 
 export const HOME = process.env.PEER_HOME ?? join(homedir(), '.peer');
 export const MACHINE_FILE = join(HOME, 'peer.yaml');
@@ -47,17 +47,20 @@ const words = list(text);
 
 const server = shape({ command: words, env: mapOf(text), url: text, headers: mapOf(text) });
 const agents = mapOf(shape({ tool: text, model: text, url: text, context: number, edit: flag, web: flag, deny_commands: words, mcp: mapOf(server), instructions: text, env: mapOf(text) }));
-const flow = list(shape({ step: text, kind: text, agent: text, prompt: text, when: patterns, tries: number, minutes: number }, ['step']));
-const POLICY = { agents, flow, pick: one('auto', 'label'), merge: one('draft', 'auto'), native: one('ask', 'auto') };
+const flow = list(shape({ step: text, kind: text, agent: text, model: text, prompt: text, when: patterns, tries: number, minutes: number }, ['step']));
+const use = shape(Object.fromEntries(MODEL_KINDS.map((k) => [k, text])));
+const parts = list(shape({ part: text, titles: patterns, labels: patterns, agents, use }, ['part']));
+const POLICY = { agents, use, flow, pick: one('auto', 'label'), merge: one('draft', 'auto'), native: one('ask', 'auto') };
 const machineShape = shape({
   ...POLICY,
   tools: mapOf(shape({ run: text, env: mapOf(text), read: words }, ['run'])),
+  models: mapOf(shape({ kind: one(...MODEL_KINDS), model: text, url: text, context: number, memory: text, serve: text, run: text, config: text, file: text, install: text, license: text }, ['kind'])),
   engine: shape({ model: text, port: number, context: number, memory: text, serve: text }),
   limits: shape({
     open_prs: number, free_disk_gb: number, battery_percent: number,
-    agent_minutes: number, agent_silence_minutes: number, check_minutes: number, build_lock: text,
+    agent_minutes: number, agent_silence_minutes: number, check_minutes: number, make_minutes: number, build_lock: text,
   }),
-  projects: mapOf(shape({ ...POLICY, repo: text, base: text, enabled: flag }, ['repo'])),
+  projects: mapOf(shape({ ...POLICY, parts, repo: text, base: text, enabled: flag }, ['repo'])),
 });
 const command = { name: text, run: text, cwd: text, files: patterns, accept: list(number), host: flag };
 const step = shape({ if: words, wait: words, gone: words, for: number, because: text, tap: text, type: text, password: flag, secure_field: flag, key: text, open: text, xy: list(number), pause: number, done: flag });
@@ -96,13 +99,40 @@ export const MACHINE_DEFAULTS = {
     { step: 'plan', agent: 'builder' }, { step: 'test', agent: 'builder', tries: 4 }, { step: 'code', agent: 'builder', tries: 4 },
     { step: 'review', agent: 'reviewer', tries: 3 }, { step: 'acceptance', agent: 'reviewer', tries: 3 },
   ],
+  // Each command was checked against its project's own documentation. "peer models" says which programs are missing.
+  models: {
+    'qwen4-35b': { kind: 'text', model: 'unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M', memory: '32G', license: 'Apache 2.0' },
+    'flux2-klein': {
+      kind: 'image', model: 'flux2-klein-4b', file: 'png', license: 'Apache 2.0', install: 'uv tool install --upgrade mflux',
+      run: 'mflux-generate-flux2 --model {model} --steps 4 --seed {seed} --prompt {prompt} --output {out}',
+    },
+    'ltx-2.5': {
+      kind: 'video', model: 'dgrauet/ltx-2.5-mlx-q8', file: 'mp4', license: 'LTX-2 community: free under 10 million dollars of yearly revenue',
+      install: 'git clone https://github.com/dgrauet/ltx-2-mlx ~/ltx-2-mlx && cd ~/ltx-2-mlx && uv sync --all-extras',
+      run: '~/ltx-2-mlx/.venv/bin/ltx-2-mlx generate --distilled --low-ram --model {model} --frame-rate 24 --seed {seed} --prompt {prompt} --output {out}',
+    },
+    'ace-step': {
+      kind: 'music', file: 'flac', license: 'MIT', install: 'git clone https://github.com/ace-step/ACE-Step-1.5 ~/ACE-Step-1.5 && cd ~/ACE-Step-1.5 && uv sync',
+      run: 'cd ~/ACE-Step-1.5 && uv run python cli.py --config {config}',
+      config: 'caption = {prompt}\nlyrics = {lyrics}\nseed = {seed}\nsave_dir = {folder}\naudio_format = "flac"\nbatch_size = 1\nthinking = false\n',
+    },
+    'stable-audio': {
+      kind: 'sound', file: 'wav', license: 'Stability AI community: free under 1 million dollars of yearly revenue', install: 'git clone https://github.com/Stability-AI/stable-audio-3 ~/stable-audio-3 && cd ~/stable-audio-3/optimized/mlx && ./install.sh',
+      run: 'cd ~/stable-audio-3/optimized/mlx && ./sa3 --dit sm-sfx --decoder same-s --seed {seed} --prompt {prompt} --out {out}',
+    },
+    'qwen3-tts': {
+      kind: 'voice', model: 'mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit', file: 'wav', license: 'Apache 2.0', install: 'uv tool install --force mlx-audio --prerelease=allow',
+      run: 'mlx_audio.tts.generate --model {model} --voice Vivian --join_audio --output_path {folder} --file_prefix voice --text {prompt}',
+    },
+  },
+  use: { text: 'default', image: 'flux2-klein', video: 'ltx-2.5', music: 'ace-step', sound: 'stable-audio', voice: 'qwen3-tts', diagram: 'default' },
   engine: {
     model: 'unsloth/Muse-Glimmer-1.5-30B-GGUF:UD-IQ4_XS', port: 8010, context: 131072, memory: '28G',
     serve: 'splash serve --model {model} --port {port} --max-context {context} --max-concurrent-requests 1 --max-memory {memory} --language-only --persistent-cache --no-webui',
   },
   limits: {
     open_prs: 8, free_disk_gb: 40, battery_percent: 40,
-    agent_minutes: 90, agent_silence_minutes: 25, check_minutes: 150, build_lock: '/tmp/peer-build.lock',
+    agent_minutes: 90, agent_silence_minutes: 25, check_minutes: 150, make_minutes: 240, build_lock: '/tmp/peer-build.lock',
   },
   projects: {},
 };
@@ -134,17 +164,50 @@ const load = (file, check, defaults, source = readFileSync(file, 'utf8')) => {
 const checkMachine = (raw, at) => {
   const names = isMap(raw?.projects) ? Object.keys(raw.projects) : [];
   const tools = [...BUILT_IN, ...Object.keys(isMap(raw?.tools) ? raw.tools : {})];
+  const engine = { ...MACHINE_DEFAULTS.engine, ...(isMap(raw?.engine) ? raw.engine : {}) };
+  const catalogue = merge(MACHINE_DEFAULTS.models, isMap(raw?.models) ? raw.models : {});
+  // A name that is not in the catalogue is refused: sent as it is, the model already in memory could answer in its place.
+  const named = (name, kinds, at) => (name === undefined || (name === DEFAULT_MODEL && kinds.includes('text')) || (Object.hasOwn(catalogue, name) && kinds.includes(catalogue[name]?.kind)) ? []
+    : [`${at}: "${name}" is not a ${kinds[0]} model (known: ${[...(kinds.includes('text') ? [DEFAULT_MODEL] : []), ...Object.keys(catalogue).filter((n) => kinds.includes(catalogue[n]?.kind))].join(', ') || 'none'})`]);
+  const chosen = (own, where) => [
+    ...Object.entries(isMap(own?.use) ? own.use : {}).flatMap(([kind, name]) => named(name, kind === 'diagram' ? ['diagram', 'text'] : [kind], `${where}use.${kind}`)),
+    ...Object.entries(isMap(own?.agents) ? own.agents : {}).filter(([, a]) => typeof a?.model === 'string').flatMap(([n, a]) => {
+      const listed = a.model === DEFAULT_MODEL || Object.hasOwn(catalogue, a.model);
+      if (listed && a.url !== undefined) return [`${where}agents.${n}.url: "${a.model}" comes from the catalogue, give its url in models.${a.model}`];
+      return listed || (a.url === undefined && !a.model.includes('/') && a.model !== engine.model) ? named(a.model, ['text'], `${where}agents.${n}.model`) : [];
+    }),
+  ];
   const team = (own, where) => {
     const all = { ...MACHINE_DEFAULTS.agents, ...(isMap(raw?.agents) ? raw.agents : {}), ...(isMap(own?.agents) ? own.agents : {}) };
     const steps = own?.flow ?? raw?.flow ?? MACHINE_DEFAULTS.flow;
     return [
       ...Object.entries(all).filter(([, a]) => a?.tool !== undefined && !tools.includes(a.tool)).map(([n, a]) => `${where}agents.${n}.tool: "${a.tool}" is not one of ${tools.join(', ')}`),
       ...Object.entries(all).flatMap(([n, a]) => Object.entries(isMap(a?.mcp) ? a.mcp : {}).filter(([, s]) => Boolean(s?.url) === Boolean(s?.command?.length)).map(([s]) => `${where}agents.${n}.mcp.${s}: give either "command" or "url"`)),
+      ...chosen(own, where),
+      ...(Array.isArray(steps) ? steps.flatMap((s) => named(s?.model, ['text'], `${where}flow: step "${s?.step}"`)) : []),
       ...(Array.isArray(steps) ? flowProblems(steps, Object.keys(all)).map((p) => `${where}flow: ${p}`) : []),
     ];
   };
   return [
-    ...machineShape(raw, at), ...team(raw, ''), ...names.flatMap((n) => (raw.projects[n]?.flow || raw.projects[n]?.agents ? team(raw.projects[n], `projects.${n}.`) : [])),
+    ...machineShape(raw, at), ...team(raw, ''), ...names.flatMap((n) => (raw.projects[n]?.flow || raw.projects[n]?.agents || raw.projects[n]?.use ? team(raw.projects[n], `projects.${n}.`) : [])),
+    ...names.flatMap((n) => {
+      const all = Array.isArray(raw.projects[n]?.parts) ? raw.projects[n].parts.filter(isMap) : [];
+      const agentsOf = Object.keys({ ...MACHINE_DEFAULTS.agents, ...raw.agents, ...raw.projects[n]?.agents });
+      return all.flatMap((p, i) => {
+        const where = `projects.${n}.parts[${i}].`;
+        return [
+          ...chosen(p, where), ...(all.findIndex((x) => x.part === p.part) !== i ? [`${where}part: "${p.part}" appears twice`] : []),
+          ...Object.keys(isMap(p.agents) ? p.agents : {}).filter((a) => !agentsOf.includes(a)).map((a) => `${where}agents.${a}: unknown agent (known: ${agentsOf.join(', ')})`),
+          ...Object.entries(isMap(p.agents) ? p.agents : {}).filter(([, a]) => a?.tool !== undefined && !tools.includes(a.tool)).map(([a, v]) => `${where}agents.${a}.tool: "${v.tool}" is not one of ${tools.join(', ')}`),
+        ];
+      });
+    }),
+    ...Object.entries(catalogue).flatMap(([n, m]) => [
+      ...(n === DEFAULT_MODEL || !/^[a-z0-9][a-z0-9.-]*$/.test(n) ? [`models.${n}: choose another name (lower-case letters, digits, dots, dashes; not "${DEFAULT_MODEL}")`] : []),
+      ...(m?.kind === 'text' && !m.model ? [`models.${n}.model: missing`] : []),
+      ...(MODEL_KINDS.includes(m?.kind) && m.kind !== 'text' ? ['run', 'file'].filter((k) => !m[k]).map((k) => `models.${n}.${k}: missing, a ${m.kind} model is a command that writes a file`) : []),
+      ...(typeof m?.file === 'string' && !/^[a-z0-9]+$/.test(m.file) ? [`models.${n}.file: expected an extension, such as png`] : []),
+    ]),
     ...names.filter((n) => !/^[a-z0-9][a-z0-9-]*$/.test(n)).map((n) => `projects.${n}: use lower-case letters, digits and dashes`),
     ...names.filter((n) => !/^[\w.-]+\/[\w.-]+$/.test(raw.projects[n]?.repo ?? '')).map((n) => `projects.${n}.repo: expected owner/name`),
     ...names.filter((n) => raw.projects[n]?.base !== undefined && !/^[\w][\w./-]*$/.test(raw.projects[n].base)).map((n) => `projects.${n}.base: not a branch name`),
@@ -167,11 +230,17 @@ export const checkText = (kind, source) => load(kind, kind === 'project' ? check
 
 const withTools = (all) => Object.fromEntries(Object.entries(all).map(([n, a]) => [n, { tool: 'opencode', ...a }]));
 // What this machine allows for one project: the general choice, unless that project has its own.
-export const policyFor = (name) => {
+export const policyFor = (name, part) => {
   const m = machine();
   const own = m.projects[name] ?? unreadable(`unknown project "${name}" (known: ${Object.keys(m.projects).join(', ') || 'none'})`);
   const choices = Object.fromEntries(Object.entries(own).filter(([k]) => Object.hasOwn(POLICY, k)));
-  return { ...m, ...choices, agents: withTools(merge(m.agents, own.agents ?? {})), repo: own.repo, base: own.base ?? 'main', enabled: own.enabled !== false };
+  const piece = (own.parts ?? []).find((p) => p.part === part) ?? {};
+  // An agent that names its own model or server keeps it; the machine's general choice only fills what is missing.
+  const agents = Object.fromEntries(Object.entries(m.agents).map(([n, a]) => [n, a.model === undefined && a.url === undefined && m.use.text !== DEFAULT_MODEL ? { ...a, model: m.use.text } : a]));
+  return {
+    ...m, ...choices, parts: own.parts ?? [], part: piece.part, use: { ...m.use, ...own.use, ...piece.use },
+    agents: withTools([own, piece].reduce((all, choice) => chooseAgents(all, choice, merge), agents)), repo: own.repo, base: own.base ?? 'main', enabled: own.enabled !== false,
+  };
 };
 
 // Comments and order survive. Nothing is written unless the result is valid.

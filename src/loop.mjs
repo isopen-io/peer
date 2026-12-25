@@ -56,7 +56,9 @@ const SICK = join(HOME, 'sick');
 export const turn = async () => {
   syncClone();
   const { limits } = policy();
-  if (!(await engineReady({ agent: agentNamed() }))) return NO_MODEL;
+  // On this Mac, any model that answers will do here: each step then asks for its own.
+  const first = agentNamed();
+  if (!(await engineReady(first.url.includes(`127.0.0.1:${machine().engine.port}`) ? {} : { agent: first }))) return NO_MODEL;
   const known = tasks();
   // A pull request that GitHub refuses to read does not stop the others.
   known.filter((t) => t.stage === 'open').forEach((t) => { try { closeTask(t.number, { quiet: true }); } catch (e) { say(`#${t.number}: not followed, ${e.message.slice(0, 200)}`); } });
@@ -151,7 +153,8 @@ export const status = async () => {
     useProject(name);
     const p = policy();
     console.log(`\n${name}  ${p.repo}@${p.base}${p.enabled ? '' : '  (disabled)'}`);
-    console.log(`  pick ${p.pick} · merge ${p.merge} · native ${p.native} · flow ${p.flow.map((s) => `${s.step}(${agentNamed(s.agent).tool})`).join(' → ')}`);
+    console.log(`  pick ${p.pick} · merge ${p.merge} · native ${p.native} · flow ${p.flow.map((s) => { const a = agentNamed(s.agent, s.model); return `${s.step}(${a.tool}${a.entry ? `, ${a.entry}` : ''})`; }).join(' → ')}`);
+    if (p.parts.length > 0) console.log(`  parts ${p.parts.map((x) => x.part).join(', ')}: "peer models" shows the models of each`);
     const known = tasks();
     if (known.length === 0) console.log('  no task yet');
     known.forEach((t) => console.log(`  #${t.number}  ${t.stopped ? `STOPPED at ${t.stage}` : t.stage}  ${t.url ?? t.branch ?? ''}${t.stopped ? `\n          ${t.stopped.reason.replace(/\u001b\[[0-9;]*m/g, '').split('\n')[0].slice(0, 160)}` : ''}`));

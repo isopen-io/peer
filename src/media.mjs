@@ -36,10 +36,11 @@ export const readProbe = (json) => {
   const video = streams.find((s) => s.codec_type === 'video'); const audio = streams.find((s) => s.codec_type === 'audio');
   const [a, b] = (video?.avg_frame_rate ?? '0/1').split('/').map(Number);
   const tags = [format.tags, ...streams.map((s) => s.tags)].flatMap((t) => Object.values(t ?? {}));
+  const total = num(format.duration) ?? 0; const frames = num(video?.nb_read_frames);
   return {
-    seconds: num(format.duration) ?? 0, subtitles: streams.filter((s) => s.codec_type === 'subtitle').length, marked: tags.some((t) => String(t).includes('trainedAlgorithmicMedia')),
-    video: video ? { width: video.width, height: video.height, fps: b > 0 ? Number((a / b).toFixed(3)) : 0 } : null,
-    audio: audio ? { rate: Number(audio.sample_rate), channels: audio.channels } : null,
+    seconds: total, subtitles: streams.filter((s) => s.codec_type === 'subtitle').length, marked: tags.some((t) => String(t).includes('trainedAlgorithmicMedia')),
+    video: video ? { width: video.width, height: video.height, fps: b > 0 ? Number((a / b).toFixed(3)) : 0, seconds: frames && a > 0 && b > 0 ? Number(((frames * b) / a).toFixed(3)) : num(video.duration) ?? 0 } : null,
+    audio: audio ? { rate: Number(audio.sample_rate), channels: audio.channels, seconds: num(audio.duration) ?? total } : null,
   };
 };
 // A silence, or a still picture, that lasts until the end has no end line in some versions.
@@ -63,7 +64,7 @@ export const readLevels = (text) => {
 // Changes with the way of measuring: a measure kept from an older way is made again.
 export const MEASURED = 2;
 export const measure = (file) => {
-  const info = child('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', file]);
+  const info = child('ffprobe', ['-v', 'error', '-count_frames', '-show_streams', '-show_format', '-of', 'json', file]);
   const nothing = { by: MEASURED, errors: '', seconds: 0, video: null, audio: null, subtitles: 0, marked: false, black: [], frozen: [], silence: [], loudness: null, peak: null, flat: 0, peaks: 0 };
   let probe;
   try { probe = readProbe(info.raw); } catch { return { ...nothing, errors: 'not a readable file' }; }
@@ -81,7 +82,7 @@ export const measure = (file) => {
     '-f', 'null', '-']);
   if (seen.code !== 0) hostFailure(`ffmpeg cannot measure ${file}: ${seen.output.trim().slice(-600)}`);
   const text = seen.output;
-  return { ...nothing, ...probe, black: readBlack(text), frozen: readFrozen(text, probe.seconds), silence: readSilence(text, probe.seconds), ...(probe.audio ? readLevels(text) : {}) };
+  return { ...nothing, ...probe, black: readBlack(text), frozen: readFrozen(text, probe.video?.seconds ?? 0), silence: readSilence(text, probe.seconds), ...(probe.audio ? readLevels(text) : {}) };
 };
 
 // --- the mark ---------------------------------------------------------------------------------------
@@ -111,6 +112,8 @@ export const mark = (file) => {
 // --- the edit ---------------------------------------------------------------------------------------
 export const concatList = (files) => files.map((f) => `file '${f.replaceAll("'", "'\\''")}'\n`).join('');
 
+// The pictures a file really holds, decoded one by one.
+const framesOf = (file) => Number(child('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-count_frames', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', file]).raw.trim());
 const conform = (clip, frames, { width, height, fps }, out) => ffmpeg(['-i', clip, '-map', '0:v:0', '-vf',
   `scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height},setsar=1,fps=${fps},tpad=stop_mode=clone:stop_duration=1,format=yuv420p`,
   '-frames:v', String(frames), '-c:v', 'libx264', '-crf', '17', '-an', '-map_metadata', '-1', out]);
@@ -152,7 +155,12 @@ const normalise = (from, to, target) => {
 
 const THREE = { en: 'eng', fr: 'fra', es: 'spa', de: 'deu', it: 'ita', pt: 'por', nl: 'nld', ja: 'jpn', zh: 'zho', ko: 'kor', ru: 'rus', ar: 'ara' };
 export const editFilm = ({ clips, cuts, format, voices, sounds, music, subtitles, title, language, loudness }, folder, out) => {
-  clips.forEach((c, i) => conform(c, cuts[i].frames, format, join(folder, `cut-${i}.mp4`)));
+  clips.forEach((c, i) => {
+    const cut = join(folder, `cut-${i}.mp4`); conform(c, cuts[i].frames, format, cut);
+    // One picture missing, and every shot after this one would play before its sound.
+    const held = framesOf(cut);
+    if (held !== cuts[i].frames) stop(`shot ${i + 1}: its video gives ${held} pictures of the ${cuts[i].frames} the film needs: ${c}`);
+  });
   writeFileSync(join(folder, 'cuts.txt'), concatList(clips.map((_, i) => `cut-${i}.mp4`)));
   ffmpeg(['-f', 'concat', '-safe', '1', '-i', 'cuts.txt', '-c', 'copy', 'pictures.mp4'], { cwd: folder });
   const heard = [...voices, ...sounds, ...(music ? [music] : [])];

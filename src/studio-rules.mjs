@@ -163,10 +163,11 @@ export const judge = (kind, m, wanted = {}) => {
   if (kind === 'image') return [first, check('picture', Boolean(m.video), m.video ? `${m.video.width}×${m.video.height}` : 'no picture')];
   if (kind === 'video') {
     if (!m.video) return [first, check('picture', false, 'no video stream')];
-    const still = sum(m.frozen); const dark = sum(m.black);
+    // The pictures' own length: a file lasts as long as its longest stream, which may be its sound.
+    const { seconds: long } = m.video; const still = sum(m.frozen); const dark = sum(m.black);
     return [
-      first, check('length', m.seconds >= wanted.seconds - 0.1, `${s1(m.seconds)} for a shot of ${s1(wanted.seconds)}`),
-      check('not black', dark < m.seconds * 0.9, `${s1(dark)} black`), check('moves', still < m.seconds * 0.9, `${s1(still)} without movement`),
+      first, check('length', long >= wanted.seconds - 0.1, `${s1(long)} for a shot of ${s1(wanted.seconds)}`),
+      check('not black', dark < long * 0.9, `${s1(dark)} black`), check('moves', still < long * 0.9, `${s1(still)} without movement`),
       ...(m.video.width !== wanted.width || m.video.height !== wanted.height || Math.abs(m.video.fps - wanted.fps) > 0.1
         ? [note('format', `${m.video.width}×${m.video.height} at ${m.video.fps} pictures a second instead of ${wanted.width}×${wanted.height} at ${wanted.fps}: the edit converts it`)] : []),
     ];
@@ -186,9 +187,9 @@ export const judge = (kind, m, wanted = {}) => {
 export const judgeFinal = (kind, m, wanted) => {
   const first = readable(m);
   if (first.state === 'failed') return [first];
-  const near = kind === 'film' ? 0.15 : 0.5;
+  const near = kind === 'film' ? 0.15 : 0.5; const lengths = kind === 'film' ? [m.video?.seconds ?? 0, m.audio?.seconds ?? 0] : [m.seconds];
   return [
-    first, check('length', Math.abs(m.seconds - wanted.seconds) <= near, `${m.seconds.toFixed(2)} s for ${wanted.seconds.toFixed(2)} s`),
+    first, check('length', lengths.every((s) => Math.abs(s - wanted.seconds) <= near), `${kind === 'film' ? `pictures ${lengths[0].toFixed(2)} s, sound ${lengths[1].toFixed(2)} s` : `${m.seconds.toFixed(2)} s`} for ${wanted.seconds.toFixed(2)} s`),
     ...(kind === 'film' ? [
       check('streams', Boolean(m.video && m.audio) && (!wanted.subtitles || m.subtitles > 0), `${m.video ? 'video' : 'no video'}, ${m.audio ? 'audio' : 'no audio'}, ${m.subtitles} subtitle track(s)`),
       check('format', m.video?.width === wanted.width && m.video?.height === wanted.height && Math.abs((m.video?.fps ?? 0) - wanted.fps) < 0.01, `${m.video?.width}×${m.video?.height} at ${m.video?.fps} pictures a second`),

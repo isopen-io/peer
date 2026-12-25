@@ -79,12 +79,12 @@ test('words that differ are counted; accents matter, case and punctuation do not
   assert.deepEqual(wordCheck({ language: 'fr', limit: 0.3 }), []);
 });
 
-const m = (more = {}) => ({ errors: '', seconds: 5, video: null, audio: { rate: 48000, channels: 2 }, subtitles: 0, marked: true, black: [], frozen: [], silence: [], loudness: -14, peak: -1.5, flat: 0, peaks: 0, ...more });
+const m = (more = {}) => ({ errors: '', seconds: 5, video: null, audio: { rate: 48000, channels: 2, seconds: 5 }, subtitles: 0, marked: true, black: [], frozen: [], silence: [], loudness: -14, peak: -1.5, flat: 0, peaks: 0, ...more });
 test('a measure outside its limits is a refusal', () => {
-  const picture = { width: 128, height: 64, fps: 24 }; const asked = { ...picture, seconds: 5 };
+  const picture = { width: 128, height: 64, fps: 24, seconds: 5 }; const asked = { ...picture, seconds: 5 };
   const bad = (kind, measure, wanted) => refusals(judge(kind, m(measure), wanted)).map((r) => r.split(':')[0]);
   assert.deepEqual(bad('video', { video: picture }, asked), []);
-  assert.deepEqual(bad('video', { video: picture, seconds: 4 }, asked), ['length']);
+  assert.deepEqual(bad('video', { video: { ...picture, seconds: 4 } }, asked), ['length']);
   assert.deepEqual(bad('video', { video: picture, frozen: [{ start: 0, seconds: 5 }], black: [{ start: 0, seconds: 5 }] }, asked), ['not black', 'moves']);
   assert.deepEqual(bad('video', { video: null }, asked), ['picture']);
   assert.deepEqual(bad('voice', { silence: [{ start: 0, seconds: 5 }], loudness: null }), ['sound']);
@@ -95,6 +95,8 @@ test('a measure outside its limits is a refusal', () => {
   assert.deepEqual(bad('music', { errors: 'broken' }, { seconds: 5 }), ['reads to the end']);
   const wanted = { ...asked, subtitles: true, loudness: -14 };
   assert.deepEqual(refusals(judgeFinal('film', m({ video: picture, subtitles: 1 }), wanted)), []);
+  assert.deepEqual(refusals(judgeFinal('film', m({ video: { ...picture, seconds: 4 }, subtitles: 1 }), wanted)), ['length: pictures 4.00 s, sound 5.00 s for 5.00 s']);
+  assert.deepEqual(refusals(judgeFinal('film', m({ video: picture, audio: { rate: 48000, channels: 2, seconds: 3 }, subtitles: 1 }), wanted)), ['length: pictures 5.00 s, sound 3.00 s for 5.00 s']);
   assert.deepEqual(judgeFinal('music', m({ loudness: -20 }), wanted).filter((c) => c.name === 'loudness').map((c) => c.state), ['note']);
   assert.deepEqual(refusals(judgeFinal('music', m({ loudness: null }), wanted)), ['loudness: not measurable for -14 asked']);
   assert.deepEqual(refusals(judgeFinal('film', m({ video: { ...picture, fps: 25 }, loudness: -11, peak: 0.4, marked: false }), wanted)).map((r) => r.split(':')[0]), ['streams', 'format', 'loudness', 'true peak', 'marking']);
@@ -121,8 +123,11 @@ test('what ffmpeg says is read, and what it does not say stays unknown', () => {
   const levels = readLevels('  I: -30.0 LUFS\n[Parsed_astats_2 @ 0x1] Flat factor: 2.5\n[Parsed_astats_2 @ 0x1] Peak count: 50.000000\n[x] Abs Peak count: 9\n[x] Number of samples: 1000\n  Integrated loudness:\n    I:         -14.2 LUFS\n  True peak:\n    Peak:       -1.1 dBFS');
   assert.deepEqual(levels, { loudness: -14.2, peak: -1.1, flat: 2.5, peaks: 0.05 });
   assert.deepEqual(readLevels('    I:         -70.0 LUFS\n    Peak:       -inf dBFS'), { loudness: null, peak: null, flat: 0, peaks: 0 });
-  const probe = readProbe(JSON.stringify({ format: { duration: '2.5', tags: { comment: 'trainedAlgorithmicMedia' } }, streams: [{ codec_type: 'video', width: 4, height: 2, avg_frame_rate: '24000/1001' }] }));
-  assert.deepEqual(probe, { seconds: 2.5, subtitles: 0, marked: true, video: { width: 4, height: 2, fps: 23.976 }, audio: null });
+  const probe = readProbe(JSON.stringify({ format: { duration: '2.5', tags: { comment: 'trainedAlgorithmicMedia' } }, streams: [{ codec_type: 'video', width: 4, height: 2, avg_frame_rate: '24000/1001', nb_read_frames: '60' }] }));
+  assert.deepEqual(probe, { seconds: 2.5, subtitles: 0, marked: true, video: { width: 4, height: 2, fps: 23.976, seconds: 2.502 }, audio: null });
+  // The pictures decoded, not the length of the file: a sound may last longer.
+  const long = readProbe(JSON.stringify({ format: { duration: '4' }, streams: [{ codec_type: 'video', avg_frame_rate: '24/1', nb_read_frames: '24', duration: '4' }, { codec_type: 'audio', sample_rate: '48000', channels: 1 }] }));
+  assert.deepEqual([long.seconds, long.video.seconds, long.audio.seconds], [4, 1, 4]);
 });
 test('pictures carry the mark, and the sound graph holds numbers only', () => {
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==', 'base64');

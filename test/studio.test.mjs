@@ -9,8 +9,9 @@ import { after, test } from 'node:test';
 const home = mkdtempSync(join(tmpdir(), 'peer-studio-'));
 process.env.PEER_HOME = home;
 const { MACHINE_FILE, setValue, removeValue } = await import('../src/config.mjs');
-const { mark, masterTrack, measure, mixGraph } = await import('../src/media.mjs');
+const { editFilm, mark, masterTrack, measure, mixGraph } = await import('../src/media.mjs');
 const { approve, newProduction, produce } = await import('../src/studio.mjs');
+const { judge, refusals } = await import('../src/studio-rules.mjs');
 const skip = ['ffmpeg', 'ffprobe'].every((p) => spawnSync(p, ['-version']).status === 0) ? false : 'ffmpeg is not installed here: brew install ffmpeg';
 
 // A generator that draws and hums with ffmpeg, and writes down each call.
@@ -109,7 +110,7 @@ test('a film, from its approved plan to its approved file', { skip, timeout: 60_
   assert.ok(!existsSync(join(folder, 'HACKED')) && !existsSync('HACKED'));
 
   const m = measure(film);
-  assert.deepEqual([m.errors, m.video, m.subtitles, m.marked], ['', { width: 128, height: 72, fps: 24 }, 1, true]);
+  assert.deepEqual([m.errors, m.video, m.subtitles, m.marked], ['', { width: 128, height: 72, fps: 24, seconds: 5 }, 1, true]);
   assert.ok(Math.abs(m.seconds - 5) < 0.1 && Math.abs(m.loudness + 14) < 1 && m.peak <= -0.5, JSON.stringify(m));
   assert.equal(readFileSync(join(folder, 'film.srt'), 'utf8').match(/-->/g).length, 2);
   const report = readFileSync(join(folder, 'report.md'), 'utf8');
@@ -143,6 +144,16 @@ test('the music steps back while someone speaks, and peaks do not get crushed', 
   masterTrack({ take: join(home, 'clicks.wav'), title: 't', loudness: -14 }, home, join(home, 'clicks.flac'));
   const m = measure(join(home, 'clicks.flac'));
   assert.ok(m.peak <= -0.5 && m.loudness < -15 && m.flat < 1, JSON.stringify(m));
+});
+
+test('a shot is as long as its pictures, whatever its sound lasts', { skip }, () => {
+  for (const type of ['mp4', 'webm']) {
+    const clip = join(home, `short.${type}`);
+    assert.equal(spawnSync('ffmpeg', ['-y', '-f', 'lavfi', '-i', 'testsrc=size=64x64:rate=24:duration=1', '-f', 'lavfi', '-i', 'sine=duration=4', '-pix_fmt', 'yuv420p', clip]).status, 0);
+    assert.match(refusals(judge('video', measure(clip), { width: 64, height: 64, fps: 24, seconds: 4 })).join(), /length: 1\.0 s for a shot of 4\.0 s/);
+    const folder = mkdtempSync(join(home, 'cut-'));
+    assert.throws(() => editFilm({ clips: [clip], cuts: [{ frames: 96, start: 0, seconds: 4 }], format: { width: 64, height: 64, fps: 24 }, voices: [], sounds: [], music: null, title: 't', language: 'fr', loudness: -14 }, folder, join(folder, 'out.mp4')), /shot 1: its video gives 48 pictures of the 96/);
+  }
 });
 
 test('what fails is made again with another seed, then Peer stops', { skip, timeout: 60_000 }, async () => {

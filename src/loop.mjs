@@ -8,9 +8,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, rmSync, statfsSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { HOME, HostFailure, machine, policyFor, Stop, stop } from './config.mjs';
+import { BadSettings, HOME, HostFailure, machine, policyFor, Stop, stop } from './config.mjs';
 import {
-  adopt, agentNamed, alone, APP, cloneGit, engineReady, fetchBase, gh, LOGS, P, PAUSE_FILE, policy, project, readTask, run, say, sleep, useProject, writeTask, baseRef,
+  adopt, agentNamed, alone, APP, cloneGit, engineReady, fetchBase, gh, LOGS, P, PAUSE_FILE, policy, project, readTask, replaceWorkTree, run, say, sleep, useProject, writeTask, baseRef,
 } from './host.mjs';
 import { closeTask, runTask, tidy } from './pipeline.mjs';
 import { restart, serviceState } from './services.mjs';
@@ -71,6 +71,7 @@ export const turn = async () => {
     if (readTask(number).retries) writeTask(number, { ...readTask(number), retries: 0 });
     return WORKED;
   } catch (e) {
+    if (e instanceof BadSettings) { say(`waiting for a setting to be corrected: ${e.message}`); return RETRY; }
     const itsFault = e instanceof Stop && !(e instanceof HostFailure);
     const retries = itsFault ? 0 : (readTask(number).retries ?? 0) + 1;
     if (!itsFault && retries < 3) { writeTask(number, { ...readTask(number), retries }); say(`#${number}: this machine failed, I will try again: ${e.message.slice(0, 600)}`); return RETRY; }
@@ -79,7 +80,8 @@ export const turn = async () => {
     if (itsFault) rmSync(SICK, { force: true });
     else if (existsSync(SICK)) { rmSync(SICK); pause(); alert('two failures in a row come from this Mac: Peer is paused'); }
     else writeFileSync(SICK, String(number));
-    await alone(() => tidy(number), { wait: true });
+    // Whatever the model left behind, the next task finds a clean tree.
+    await alone(() => { try { tidy(number); } catch (x) { if (x instanceof BadSettings) throw x; say(`the tree cannot be cleaned (${x.message.slice(0, 200)}): it is set aside, a new one takes its place`); replaceWorkTree(); } }, { wait: true });
     return WORKED;
   }
 };

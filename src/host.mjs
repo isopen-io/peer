@@ -5,17 +5,18 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import {
-  appendFileSync, closeSync, constants, cpSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync,
+  appendFileSync, closeSync, constants, existsSync, readdirSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentCommand, opencodeConfig, resolveAgent } from './agents.mjs';
 import { HOME, hostFailure, machine, MACHINE_FILE, policyFor, readProjectFile, stop } from './config.mjs';
 import { fill, quote } from './rules.mjs';
 
 export const APP = dirname(dirname(fileURLToPath(import.meta.url)));
-export const BOX = join(HOME, 'box');
+export const AGENT_BOX = join(HOME, 'box/agent');
+export const CODE_BOX = join(HOME, 'box/code');
 export const LOGS = join(HOME, 'logs');
 export const NOTES = '.peer-task';
 export const PAUSE_FILE = join(HOME, 'paused');
@@ -56,8 +57,8 @@ export const project = () => readProjectFile(projectFile() ?? stop(`${P.name} ha
 // named from the clone, which the sandbox can only read.
 const safe = () => ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'diff.ignoreSubmodules=all',
   `--git-dir=${join(P.common, 'worktrees', basename(P.work))}`, `--work-tree=${P.work}`];
-export const git = (...args) => must('git', [...safe(), ...args], { cwd: P.work });
-export const tryGit = (...args) => run('git', [...safe(), ...args], { cwd: P.work });
+export const git = (...args) => { genuine(); return must('git', [...safe(), ...args], { cwd: P.work }); };
+export const tryGit = (...args) => { genuine(); return run('git', [...safe(), ...args], { cwd: P.work }); };
 export const cloneGit = (...args) => must('git', ['-c', 'core.hooksPath=/dev/null', '-C', P.clone, ...args]);
 export const fetchBase = () => { const { base } = policy(); cloneGit('fetch', '-q', '--no-tags', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`); };
 
@@ -71,9 +72,17 @@ export const gitList = (...args) => {
 export const gh = (...args) => must('gh', args, { cwd: HOME });
 
 export const ensureWorkTree = () => {
-  if (existsSync(P.work)) return;
+  if (existsSync(P.work)) { genuine(); return; }
   cloneGit('worktree', 'prune');
   cloneGit('worktree', 'add', '-q', '--detach', P.work, baseRef());
+};
+
+// A tree that can no longer be cleaned is put aside as it is, and a new one takes its place. Only the last one is kept.
+export const replaceWorkTree = () => {
+  reapOrphans();
+  readdirSync(P.root).filter((d) => d.startsWith('work-broken-')).forEach((d) => { run('chmod', ['-R', 'u+rwX', join(P.root, d)]); rmSync(join(P.root, d), { recursive: true, force: true }); });
+  if (lstatSync(P.work, { throwIfNoEntry: false })) renameSync(P.work, join(P.root, `work-broken-${Date.now()}`));
+  ensureWorkTree();
 };
 
 // What runs outside the sandbox starts from a tree the sandbox cannot write, set to the judged commit:
@@ -108,76 +117,102 @@ const environment = () => ({ PATH, HOME: homedir(), USER: process.env.USER ?? ''
 export const hostValues = () => ({ home: homedir(), derived: P.derived, udid: process.env.PEER_UDID ?? '' });
 const hostEnvironment = () => ({ ...environment(), ...Object.fromEntries(Object.entries(project().host_env).map(([k, v]) => [k, fill(v, hostValues(), { quoted: false })]).filter(([, v]) => v !== '')) });
 // Set INSIDE the sandbox only: nono keeps its own state under XDG_STATE_HOME and refuses to start if the agent could write there.
-const sandboxEnvironment = () => ({
-  TMPDIR: join(BOX, 'tmp'), XDG_CONFIG_HOME: join(BOX, 'config'), XDG_DATA_HOME: join(BOX, 'data'),
-  XDG_CACHE_HOME: join(BOX, 'cache'), XDG_STATE_HOME: join(BOX, 'state'), BUN_INSTALL_CACHE_DIR: join(BOX, 'cache/bun'), npm_config_cache: join(BOX, 'cache/npm'),
+const sandboxEnvironment = (box) => ({
+  TMPDIR: join(box, 'tmp'), XDG_CONFIG_HOME: join(box, 'config'), XDG_DATA_HOME: join(box, 'data'),
+  XDG_CACHE_HOME: join(box, 'cache'), XDG_STATE_HOME: join(box, 'state'), BUN_INSTALL_CACHE_DIR: join(box, 'cache/bun'), npm_config_cache: join(box, 'cache/npm'),
   GIT_CONFIG_GLOBAL: '/dev/null', GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0',
   OPENCODE_DISABLE_CLAUDE_CODE: '1', OPENCODE_DISABLE_CLAUDE_CODE_PROMPT: '1', OPENCODE_DISABLE_FREE_MODELS: '1',
+  // The tree is written by the model: a plugin or a setting left there would speak in the reviewer's place.
+  OPENCODE_DISABLE_PROJECT_CONFIG: '1',
   NODE_OPTIONS: '--max-old-space-size=8192',
 });
 
-// --- the sandbox ------------------------------------------------------------------------------------
-const profile = () => join(P.state, 'sandbox.json');
+// --- the sandboxes ----------------------------------------------------------------------------------
+// Two of them, which cannot read or write each other: one for the agent, emptied before every call, and one for
+// what the task's code does (dependencies, tests, development server). So code never reaches an agent's settings.
+const FOLDERS = ['tmp', 'config', 'data', 'cache', 'state'];
+// The model could try to put a link in the place of a folder it may write: what this Mac does there would follow it.
+export const genuine = () => {
+  const root = realpathSync(HOME);
+  [AGENT_BOX, CODE_BOX, ...(P ? [P.work] : [])].filter((d) => lstatSync(d, { throwIfNoEntry: false })).forEach((d) => {
+    if (realpathSync(d) !== join(root, relative(HOME, d))) hostFailure(`${d} was replaced by a link: look at it before going on`);
+  });
+};
 // Package managers list each parent folder. `literal` opens the listing of that folder, never what it holds.
 const parents = (d) => (dirname(d) === d ? [] : [dirname(d), ...parents(dirname(d))]);
-
-// Rebuilt before every step: the agent can write to its configuration, and nothing it writes there survives.
-// Peer always writes into a new folder: through a link left by the agent, it would overwrite something elsewhere.
-export const agentNamed = (name) => { const all = policy(); return resolveAgent(name && Object.hasOwn(all.agents, name) ? name : Object.keys(all.agents)[0], all); };
-export const prepareSandbox = (agent = agentNamed()) => {
-  reapOrphans();
-  mkdirSync(BOX, { recursive: true });
-  ['config', 'claude', 'codex', 'tools'].forEach((d) => rmSync(join(BOX, d), { recursive: true, force: true }));
-  ['tmp', 'config/opencode', 'data', 'cache', 'state', 'claude', 'codex', 'tools'].forEach((d) => mkdirSync(join(BOX, d), { recursive: true }));
-  const template = JSON.parse(readFileSync(join(APP, 'templates/opencode.json'), 'utf8'));
-  writeFileSync(join(BOX, 'config/opencode/opencode.json'), JSON.stringify(opencodeConfig(template, agent), null, 2));
-  const { instructions, language } = project();
-  // Taken from the base branch, not from the task's branch.
-  const own = instructions ? readFileSync(join(P.clone, instructions), 'utf8') : '';
-  const rules = `${readFileSync(join(APP, 'prompts/rules.md'), 'utf8')}\nWrite plans, reviews and issues in ${language}. Follow the repository's own habits for code and comments.\n\n${own}\n\n${agent.instructions ?? ''}`;
-  ['config/opencode/AGENTS.md', 'codex/AGENTS.md'].forEach((f) => writeFileSync(join(BOX, f), rules));
-  cpSync(join(APP, 'tools'), join(BOX, 'tools'), { recursive: true, force: true });
-  writeFileSync(join(BOX, 'tools/package.json'), '{"type":"module"}');
-  writeFileSync(profile(), JSON.stringify({
+const profileFor = (box) => {
+  const file = join(P.state, `sandbox-${basename(box)}.json`);
+  writeFileSync(file, JSON.stringify({
     ...JSON.parse(readFileSync(join(APP, 'templates/sandbox.json'), 'utf8')),
     unsafe_macos_seatbelt_rules: [
       ...parents(P.work).map((d) => `(allow file-read-data (literal "${d}"))`),
-      `(deny file-write* (literal "${join(P.work, '.git')}"))`,
-      // `/tmp` holds other sessions' scripts and locks; Unix sockets are their front doors.
-      '(deny file-write* (subpath "/private/tmp"))',
+      // The folders themselves stay where they are: only what they hold can change.
+      ...[join(P.work, '.git'), P.work, box].map((d) => `(deny file-write* (literal "${d}"))`),
+      // `/tmp` holds other sessions' scripts and locks; the user's cache folder says which program `xcrun` starts.
+      '(deny file-write* (subpath "/private/tmp"))', '(deny file-write* (subpath "/private/var/folders"))',
+      '(allow file-write* (regex #"^/private/var/folders/[^/]+/[^/]+/T/tmp\\.[A-Za-z0-9]+"))',
       `(allow file-write* (subpath "/private/tmp/opencode-pty-${process.getuid()}"))`,
       '(deny file-read-data (regex #"^/private/tmp/(claude-|cc-socks)"))',
+      // Unix sockets are other programs' front doors.
       '(deny network-outbound (remote unix-socket))',
-      `(allow network-outbound (remote unix-socket (subpath "${BOX}")))`,
+      `(allow network-outbound (remote unix-socket (subpath "${box}")))`,
       '(allow network-outbound (literal "/private/var/run/mDNSResponder"))',
+      // Behind the proxy that refuses read-only servers, this Mac's own ports stay open: the model, and the tests' servers.
+      '(allow network-bind (local ip "localhost:*"))', '(allow network-inbound (local ip "localhost:*"))', '(allow network-outbound (remote ip "localhost:*"))',
       // Chrome, during a web acceptance test: its processes find each other by this name, and only this one.
       '(allow mach-register (global-name-regex #"^com\\.google\\.Chrome\\.MachPortRendezvousServer\\.[0-9]+$"))',
       '(allow mach-lookup (global-name-regex #"^com\\.google\\.Chrome\\.MachPortRendezvousServer\\.[0-9]+$"))',
     ],
   }, null, 2));
+  return file;
 };
 
-const sandboxed = (cmd, { env = {}, read = [] } = {}) => [
-  'run', '-s', '--profile', profile(), '--workdir', P.work, '--allow', P.work, '--allow', BOX, '--read', P.common, ...read.flatMap((d) => ['--read', d]), '--',
-  '/usr/bin/env', ...Object.entries({ ...sandboxEnvironment(), ...env }).map(([k, v]) => `${k}=${v}`), ...cmd,
-];
+export const agentNamed = (name) => { const all = policy(); return resolveAgent(name && Object.hasOwn(all.agents, name) ? name : Object.keys(all.agents)[0], all); };
+// Built again before every call: nothing an agent wrote there reaches the next one.
+export const prepareSandbox = (agent = agentNamed()) => {
+  reapOrphans();
+  genuine();
+  rmSync(AGENT_BOX, { recursive: true, force: true });
+  ['config/opencode', 'claude', 'codex', ...FOLDERS].forEach((d) => mkdirSync(join(AGENT_BOX, d), { recursive: true }));
+  const write = (f, text) => writeFileSync(join(AGENT_BOX, f), text, { flag: 'wx' });
+  const template = JSON.parse(readFileSync(join(APP, 'templates/opencode.json'), 'utf8'));
+  write('config/opencode/opencode.json', JSON.stringify(opencodeConfig(template, agent), null, 2));
+  const { instructions, language } = project();
+  // Taken from the base branch, not from the task's branch.
+  const own = instructions ? readFileSync(join(P.clone, instructions), 'utf8') : '';
+  const rules = `${readFileSync(join(APP, 'prompts/rules.md'), 'utf8')}\nWrite plans, reviews and issues in ${language}. Follow the repository's own habits for code and comments.\n\n${own}\n\n${agent.instructions ?? ''}`;
+  ['config/opencode/AGENTS.md', 'codex/AGENTS.md'].forEach((f) => write(f, rules));
+};
+
+// Servers the project calls read-only are refused to agents and tests. The proxy that does it is not one every
+// program can speak to: a development server, in an acceptance test, goes without it (`direct`).
+const refused = () => { const { servers = {} } = project().acceptance ?? {}; return Object.values(servers).filter((x) => x.read_only).map((x) => new URL(x.url).hostname); };
+const sandboxed = (cmd, { box = CODE_BOX, env = {}, read = [], direct = false } = {}) => {
+  genuine();
+  if (box === CODE_BOX) FOLDERS.forEach((d) => mkdirSync(join(box, d), { recursive: true }));
+  return [
+    'run', '-s', '--profile', profileFor(box), ...(direct ? [] : refused().flatMap((h) => ['--deny-domain', h])),
+    '--workdir', P.work, '--allow', P.work, '--allow', box, ...[P.common, join(APP, 'tools'), ...read].flatMap((d) => ['--read', d]), '--',
+    '/usr/bin/env', ...Object.entries({ ...sandboxEnvironment(box), ...env }).map(([k, v]) => `${k}=${v}`), ...cmd,
+  ];
+};
 
 // A process detached by the agent outlives it, and could rewrite the tree after the judgement. The kernel says who
 // lives in this sandbox. What Peer is running right now is spared: the browser of an acceptance test is one of them.
+// It is looked for several times: a process that keeps starting others could slip between two readings.
 export const reapOrphans = () => {
-  mkdirSync(BOX, { recursive: true });
-  const ours = () => must('/usr/bin/python3', ['-I', join(APP, 'src/sandboxed.py'), BOX, MACHINE_FILE]).split('\n').filter(Boolean).map(Number);
-  for (let turn = 0; turn < 10; turn += 1) {
-    const found = ours();
-    if (found.length === 0) return;
-    const table = run('ps', ['-axo', 'pid=,ppid=']).text.split('\n').map((l) => l.trim().split(/\s+/).map(Number));
+  [AGENT_BOX, CODE_BOX].forEach((d) => mkdirSync(d, { recursive: true }));
+  let quiet = 0;
+  for (let turn = 0; turn < 30 && quiet < 3; turn += 1) {
+    const found = must('/usr/bin/python3', ['-I', join(APP, 'src/sandboxed.py'), MACHINE_FILE, AGENT_BOX, CODE_BOX]).split('\n').filter(Boolean).map(Number);
+    const table = found.length === 0 ? [] : run('ps', ['-axo', 'pid=,ppid=']).text.split('\n').map((l) => l.trim().split(/\s+/).map(Number));
     const spared = new Set(children);
     for (let before = -1; before !== spared.size;) { before = spared.size; table.forEach(([p, parent]) => { if (spared.has(parent)) spared.add(p); }); }
     const targets = found.filter((p) => !spared.has(p));
-    if (targets.length === 0) return;
-    targets.forEach((p) => { try { process.kill(p, 'SIGKILL'); } catch { /* already gone */ } });
+    quiet = targets.length === 0 ? quiet + 1 : 0;
+    for (const signal of ['SIGSTOP', 'SIGKILL']) targets.forEach((p) => { try { process.kill(p, signal); } catch { /* already gone */ } });
   }
-  hostFailure('processes left by the model keep coming back: restart this Mac before going on');
+  if (quiet < 3) hostFailure('processes left by the model keep coming back: restart this Mac before going on');
 };
 
 // A detached child outlives its parent: interrupting Peer also stops the agent.
@@ -187,15 +222,17 @@ const signalGroup = (pid, signal) => { try { process.kill(-pid, signal); } catch
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => { children.forEach((pid) => signalGroup(pid, 'SIGTERM')); process.exit(130); });
 
 // A program that stays open during an acceptance test: it is left, it does not finish.
+// Its output goes through a pipe: a program does not always start when it may not look at the file it writes to.
+const LONG = 64 * 1024 * 1024;
 export const open = (cmd, args, { host = false, trace, env = {} }) => {
-  const [c, a] = host ? [cmd, args] : ['nono', sandboxed([cmd, ...args], { env })];
-  const fd = openSync(trace, 'w');
-  const p = spawn(c, a, { cwd: host ? P.native : P.work, env: host ? { ...hostEnvironment(), ...env } : environment(), stdio: ['ignore', fd, fd], detached: true });
-  closeSync(fd);
-  if (p.pid) children.add(p.pid);
-  let alive = true;
+  const [c, a] = host ? [cmd, args] : ['nono', sandboxed([cmd, ...args], { env, direct: true })];
+  writeFileSync(trace, '');
+  const p = adopt(spawn(c, a, { cwd: host ? P.native : P.work, env: host ? { ...hostEnvironment(), ...env } : environment(), stdio: ['ignore', 'pipe', 'pipe'], detached: true }));
+  let alive = true; let written = 0;
+  const hear = (b) => { written += b.length; if (written < LONG) appendFileSync(trace, b); };
+  p.stdout.on('data', hear); p.stderr.on('data', hear);
   p.on('error', () => { alive = false; });
-  p.on('close', () => { alive = false; children.delete(p.pid); });
+  p.on('exit', () => { alive = false; });
   return { alive: () => alive, close: () => { signalGroup(p.pid, 'SIGTERM'); setTimeout(() => signalGroup(p.pid, 'SIGKILL'), 10_000).unref(); } };
 };
 
@@ -207,13 +244,14 @@ const follow = (cmd, args, { cwd, env, minutes, silence, trace }) => new Promise
   if (p.pid) children.add(p.pid);
   const watch = setInterval(() => {
     const late = Date.now() - started > minutes * 60_000; const mute = silence && Date.now() - heard > silence * 60_000;
-    if (cut || !(late || mute)) return;
+    const flood = output.length > LONG;
+    if (cut || !(late || mute || flood)) return;
     cut = true;
-    output += `\nTIMED OUT (${late ? `${minutes} min` : `silent for ${silence} min`})`;
+    output += `\nTIMED OUT (${late ? `${minutes} min` : mute ? `silent for ${silence} min` : 'more output than anyone can read'})`;
     signalGroup(p.pid, 'SIGTERM');
     setTimeout(() => signalGroup(p.pid, 'SIGKILL'), 20_000).unref();
   }, 5000);
-  const hear = (b) => { heard = Date.now(); output += b; if (trace) appendFileSync(trace, b); };
+  const hear = (b) => { heard = Date.now(); if (output.length > LONG) return; output += b; if (trace) appendFileSync(trace, b); };
   p.stdout.on('data', hear); p.stderr.on('data', hear);
   const finish = (code) => { children.delete(p.pid); clearInterval(watch); done({ code: code ?? 137, output, cut }); };
   p.on('error', (e) => { output += `\n${e.message}`; finish(1); });
@@ -222,13 +260,13 @@ const follow = (cmd, args, { cwd, env, minutes, silence, trace }) => new Promise
   p.on('exit', (code) => setTimeout(() => { p.stdout.destroy(); p.stderr.destroy(); finish(code); }, 5000).unref());
 });
 
-export const inSandbox = (cmd, { minutes = 45, silence, trace, env, read } = {}) =>
-  follow('nono', sandboxed(cmd, { env, read }), { cwd: P.work, env: environment(), minutes, silence, trace });
+export const inSandbox = (cmd, { minutes = 45, silence, trace, env, read, box } = {}) =>
+  follow('nono', sandboxed(cmd, { env, read, box }), { cwd: P.work, env: environment(), minutes, silence, trace });
 
 export const callAgent = (agent, prompt, { title, minutes, trace }) => {
   const { tools, limits } = policy();
-  const { cmd, env, read } = agentCommand(agent, tools, { prompt, title, box: BOX });
-  return inSandbox(cmd, { env, read, minutes: minutes ?? limits.agent_minutes, silence: limits.agent_silence_minutes, trace });
+  const { cmd, env, read } = agentCommand(agent, tools, { prompt, title, box: AGENT_BOX });
+  return inSandbox(cmd, { env, read, box: AGENT_BOX, minutes: minutes ?? limits.agent_minutes, silence: limits.agent_silence_minutes, trace });
 };
 
 // A heavy check waits its turn behind the other builds of this machine, never next to them.
@@ -277,8 +315,14 @@ export const alone = async (work, { wait = false } = {}) => {
   if (wait && held()) say('a manual command is using the model: waiting for it to end');
   while (wait && held()) await sleep(30_000);
   if (held()) stop('a task is already running: "peer pause", then wait for it to end');
-  rmSync(LOCK, { force: true });
-  writeFileSync(LOCK, String(process.pid), { flag: 'wx' });
+  // Created or refused in one gesture. A dead one is moved away first: two processes cannot both move it.
+  const take = () => { try { writeFileSync(LOCK, String(process.pid), { flag: 'wx' }); return true; } catch { return false; } };
+  if (!take()) {
+    try { renameSync(LOCK, `${LOCK}.${process.pid}`); } catch { stop('another task has just started'); }
+    const owner = Number(readFileSync(`${LOCK}.${process.pid}`, 'utf8')); rmSync(`${LOCK}.${process.pid}`);
+    if (owner !== process.pid && lives(owner)) { writeFileSync(LOCK, String(owner)); stop('another task has just started'); }
+    if (!take()) stop('another task has just started');
+  }
   // With this lock held, an index.lock can only come from an interruption.
   if (P) rmSync(join(P.common, 'worktrees', basename(P.work), 'index.lock'), { force: true });
   try { return await work(); } finally { rmSync(LOCK, { force: true }); }

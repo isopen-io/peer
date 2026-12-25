@@ -5,11 +5,12 @@
 
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { connect } from 'node:net';
 import { join } from 'node:path';
 import { nativeGate, startFresh } from './checks.mjs';
 import { hostFailure, stop } from './config.mjs';
 import {
-  baseRef, BOX, bytesFromAgent, check, cloneGit, fetchBase, git, hostValues, must, NOTES, open, P, placeNative, project, run, say, sleep, taskFolder,
+  APP, baseRef, bytesFromAgent, check, cloneGit, CODE_BOX, fetchBase, git, hostValues, must, NOTES, open, P, placeNative, project, run, say, sleep, taskFolder,
 } from './host.mjs';
 import { fill, isTest, matches, readAcceptance } from './rules.mjs';
 import { screen } from '../tools/screen.mjs';
@@ -86,9 +87,8 @@ const openSimulator = async ({ number, target, name, server }) => {
 const openBrowser = async ({ number, target, name, server }) => {
   const port = PORTS.browser;
   const v = values(server, { port: port + 1, work: P.work, udid: '' });
-  const options = { work: P.work, port, start: fill(target.start, v), profile: join(BOX, 'browser', `${P.name}-${server}`), viewport: target.viewport ?? [402, 874], locale: target.locale ?? 'en-US' };
-  mkdirSync(join(BOX, 'browser'), { recursive: true });
-  const runner = open('node', [join(BOX, 'tools/browser.mjs'), JSON.stringify(options)], { trace: join(taskFolder(number), `${name}.log`), env: environmentOf(target, v) });
+  const options = { work: P.work, port, start: fill(target.start, v), profile: join(CODE_BOX, 'browser', `${P.name}-${server}`), viewport: target.viewport ?? [402, 874], locale: target.locale ?? 'en-US' };
+  const runner = open('node', [join(APP, 'tools/browser.mjs'), JSON.stringify(options)], { trace: join(taskFolder(number), `${name}.log`), env: environmentOf(target, v) });
   return {
     port, alive: runner.alive, close: async () => { runner.close(); await sleep(1000); },
     capture: async (f) => {
@@ -103,6 +103,9 @@ const openBrowser = async ({ number, target, name, server }) => {
 const openTarget = async (options) => {
   const { number, target, name, server } = options;
   const { servers, account } = plan();
+  // Whoever already listens there would receive the test account's password.
+  const port = PORTS[target.driver];
+  for (const p of [port, port + 1]) if (await busy(p)) hostFailure(`port ${p} is already in use: the acceptance test needs it`);
   const session = await (target.driver === 'simulator' ? openSimulator : openBrowser)(options);
   try {
     if (!(await until(async () => (await screen(session.port, 'wait', '0')).ok, 300, session.alive))) hostFailure(`${name}: the driver does not start, see ${join(taskFolder(number), `${name}.log`)}`);
@@ -118,6 +121,7 @@ const openTarget = async (options) => {
   }
 };
 
+const busy = (port) => new Promise((done) => { const c = connect(port, '127.0.0.1'); c.on('connect', () => { c.destroy(); done(true); }); c.on('error', () => done(false)); });
 const up = async (server) => {
   const s = plan().servers[server];
   const status = await fetch(s.health ?? s.url, { signal: AbortSignal.timeout(15_000) }).then((r) => r.status, (e) => e.message);
@@ -139,10 +143,14 @@ export const accept = async (task, paths, ask) => {
     const platform = target.platform ?? name;
     say(`acceptance test on ${platform}`);
     if (target.driver === 'simulator') { nativeGate(task.base, task.approved); placeNative(git('rev-parse', 'HEAD')); }
+    else {
+      const failed = await startFresh(join(taskFolder(number), 'prepare.log'));
+      if (failed) hostFailure(`the preparation failed: ${failed.slice(-800)}`);
+    }
     const session = await openTarget({ number, target, name, server });
     try {
       await session.capture(join(taskFolder(number), `${name}-before.png`));
-      const output = await ask('', { __SCREEN__: `node ${join(BOX, 'tools/screen.mjs')} ${session.port}`, __PLATFORM__: platform });
+      const output = await ask('', { __SCREEN__: `node ${join(APP, 'tools/screen.mjs')} ${session.port}`, __PLATFORM__: platform });
       await session.capture(join(taskFolder(number), `${name}-after.png`));
       findings.push(...readAcceptance(output));
     } finally { await session.close(); }

@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { hostFailure, stop } from './config.mjs';
-import { BOX, check, git, inSandbox, NOTES, P, placeNative, policy, prepareSandbox, project, reapOrphans, say, tryGit } from './host.mjs';
+import { check, CODE_BOX, genuine, git, inSandbox, NOTES, P, placeNative, policy, project, reapOrphans, say, tryGit } from './host.mjs';
 import { escapingLines, filesFor, fill, interrupted, isTest, matches, newFailures, overBudget, protectedPaths, signatures, zonesOf } from './rules.mjs';
 
 const isFile = (p) => lstatSync(join(P.work, p), { throwIfNoEntry: false })?.isFile() ?? false;
@@ -21,8 +21,9 @@ const needsPrepare = (paths) => { const { prepare: p } = project(); return Boole
 // whatever judges a task is installed again before it judges.
 export const startFresh = async (trace) => {
   reapOrphans();
-  ['cache', 'tmp', 'data', 'state'].forEach((d) => rmSync(join(BOX, d), { recursive: true, force: true }));
-  prepareSandbox();
+  genuine();
+  ['cache', 'tmp', 'data', 'state', 'config'].forEach((d) => rmSync(join(CODE_BOX, d), { recursive: true, force: true }));
+  git('reset', '-q', '--hard');
   git('clean', '-ffdxq', '-e', `/${NOTES}`);
   say('dependencies and build products, from scratch');
   const r = await prepare(trace);
@@ -52,7 +53,8 @@ export const zonesTouched = (paths) => zonesOf(paths, project().zones);
 
 export const checkShape = (base, paths) => {
   const { max_file_lines: limit, protected: more } = project();
-  const odd = paths.filter((p) => /[\u0000-\u001f\u007f"\\]/.test(p));
+  // A name that starts with a dash would be an option for the program that receives it.
+  const odd = paths.filter((p) => /[\u0000-\u001f\u007f"\\]|(^|\/)-/.test(p));
   if (odd.length > 0) stop(`file names refused: ${JSON.stringify(odd)}`);
   const closed = protectedPaths(paths, more);
   if (closed.length > 0) stop(`the task touches files that only a human changes here: ${closed.join(', ')}`);
@@ -76,15 +78,23 @@ export const regenerate = async (base, changed) => {
   }
 };
 
+// A final verdict is about a commit: nothing still runs, and no tracked file differs from it.
+const asCommitted = (commit) => {
+  reapOrphans();
+  git('reset', '-q', '--hard');
+  if (git('rev-parse', 'HEAD') !== git('rev-parse', commit) || git('status', '--porcelain', '--untracked-files=no') !== '') hostFailure('the tree does not match the commit to judge');
+};
 // "Clean" is the final judgement: the task's own tests have just run, and could have broken what judges the base.
 const playOnBase = async (base, c, trace, clean) => {
   if (c.host) { placeNative(base); return check(c.shell, { host: true, trace, cwd: c.cwd }); }
   const branch = git('symbolic-ref', '--short', 'HEAD');
+  if (clean) reapOrphans();
   const again = needsPrepare(git('diff', '--name-only', base, 'HEAD').split('\n'));
   const ready = async () => { if (clean) { const failed = await startFresh(trace); if (failed) hostFailure(`the preparation failed: ${failed.slice(-800)}`); } else if (again) await prepare(trace); };
   try {
-    git('checkout', '-q', '--detach', base);
+    git('checkout', '-q', '-f', '--detach', base);
     await ready();
+    if (clean) asCommitted(base);
     return await check(c.shell, { trace, cwd: c.cwd });
   } finally {
     git('checkout', '-q', '-f', branch);
@@ -116,8 +126,8 @@ export const nativeGate = (base, approved) => {
   if (Object.values(project().host_env).some((v) => v.includes('{udid}')) && !process.env.PEER_UDID) hostFailure('the test simulator is missing: run "peer setup"');
   const head = git('rev-parse', 'HEAD');
   if (approved === head) return;
-  const how = `Read the change:\n  git -C ${P.clone} diff ${base.slice(0, 10)} ${head.slice(0, 10)}\nthen, if you accept running it:\n  peer run <issue> --native ${head}`;
-  const suspect = escapingLines(git('diff', '--no-color', '--no-ext-diff', '--text', '-U0', base, 'HEAD'));
+  const how = `Read the change:\n  git -C ${P.clone} diff --text --no-ext-diff ${base.slice(0, 10)} ${head.slice(0, 10)}\nthen, if you accept running it:\n  peer run <issue> --native ${head}`;
+  const suspect = escapingLines(git('diff', '--no-color', '--no-ext-diff', '--no-textconv', '--text', '-U0', base, 'HEAD'));
   if (suspect.length > 0) stop(`this native task adds lines that reach outside an app.\n${suspect.slice(0, 10).join('\n')}\n${how}`);
   if (policy().native !== 'auto') stop(`this native task runs outside the sandbox. ${how}`);
 };
@@ -143,7 +153,7 @@ export const judge = async (base, paths, trace, approved, { skipHost = false, cl
   const failures = []; const proofs = [];
   for (const c of list) {
     const start = Date.now();
-    if (c.host) placeNative(git('rev-parse', 'HEAD'));
+    if (c.host) placeNative(git('rev-parse', 'HEAD')); else if (clean) asCommitted('HEAD');
     const task = await check(c.shell, { host: c.host, trace, cwd: c.cwd });
     if (task.code === 75) hostFailure('the build lock stayed taken for 90 minutes');
     const seconds = Math.round((Date.now() - start) / 1000);

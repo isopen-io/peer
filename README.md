@@ -70,6 +70,7 @@ The model is not trusted; it is checked.
 - A failing check is played again on the base branch. Only new failures blame the task.
 - The base branch is merged in, dependencies are reinstalled, and every check runs again before the pull request.
 - A task that touches access, cryptography, payments or migrations never merges by itself.
+- A review starts from a clean tree, and nothing of the previous session reaches it but the plan.
 - An interface nobody has seen on screen is reported as not verified, and its issue stays open.
 
 ## Safety

@@ -5,7 +5,7 @@
 // peer.yaml orders the steps between brackets and says which agent plays them.
 // Each stage is judged by a program, and its result is written down: an interruption resumes where it was.
 
-import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { accept, testSimulator, touchesScreen } from './acceptance.mjs';
@@ -15,7 +15,7 @@ import {
   agentNamed, APP, baseRef, callAgent, check, cloneGit, engineReady, ensureWorkTree, fetchBase, freshNotes, gh, git, gitList, NOTES, onBase, P, policy,
   prepareSandbox, project, readFromAgent, readTask, say, taskFolder, tryGit, writeTask,
 } from './host.mjs';
-import { branchName, interrupted, kindOf, matches, nextStep, notReady, readReview, sensitiveReasons, sequence, signatures } from './rules.mjs';
+import { assertsFailure, branchName, interrupted, kindOf, matches, missingReview, nextStep, notReady, readReview, sensitiveReasons, sequence, signatures } from './rules.mjs';
 
 // A step's own prompt comes from this machine (absolute path) or from the project's base branch.
 const promptOf = (step) => {
@@ -26,6 +26,12 @@ const promptOf = (step) => {
 const VERDICTS = {
   review: 'Change no file. Finish with ONE line, and nothing after it:\nVERDICT: {"accepted":true or false,"findings":[{"severity":"blocking|minor","where":"path:line","text":"…"}]}',
   acceptance: 'Drive the screen with `__SCREEN__ read|tap|type|…` only. Finish with ONE line, and nothing after it:\nVERDICT: {"criteria":[{"criterion":"…","state":"proven|false|unverifiable","seen":"what the screen showed"}]}',
+};
+// The plan is all that passes from one session to the next: an agent leaves no word for the one that will judge it.
+const handOver = (number) => {
+  freshNotes();
+  const plan = join(taskFolder(number), 'plan.md');
+  if (existsSync(plan)) writeFileSync(join(P.work, NOTES, 'plan.md'), readFileSync(plan), { flag: 'wx' });
 };
 const digest = (failures) => failures.map((f) => `## ${f.name}\n${f.details}`).join('\n\n').slice(0, 16_000);
 
@@ -55,7 +61,7 @@ const blocked = () => { const why = readFromAgent('blocked.md'); if (why !== nul
 // Python or Go cannot load such a copy beside the original: there, a proven test does not change at all.
 const removes = (p) => !/\.[cm]?[jt]sx?$/.test(p) || !/^\d+\t0\t/.test(git('diff', '--numstat', 'HEAD', '--', p));
 const provenTests = async (task) => {
-  const changed = task.red === 'proven' && task.provenAt ? task.tests.filter((p) => tryGit('diff', '--quiet', task.provenAt, 'HEAD', '--', p).code !== 0) : [];
+  const changed = task.provenAt ? task.tests.filter((p) => tryGit('diff', '--quiet', task.provenAt, 'HEAD', '--', p).code !== 0) : [];
   const copies = changed.map((p) => ({ copy: p.replace(/([^/]*?)(\.[^/]+)$/, '$1.proven$2'), text: `${cloneGit('show', `${task.provenAt}:${p}`)}\n` }));
   try {
     copies.forEach(({ copy, text }) => { rmSync(join(P.work, copy), { force: true }); writeFileSync(join(P.work, copy), text, { flag: 'wx' }); });
@@ -160,8 +166,17 @@ const kinds = {
       if (passing.length === 0) {
         commit(`test(${scope}): failing tests for #${number}\n\nRefs #${number}`);
         git('push', '-q', 'origin', `HEAD:refs/heads/${task.branch}`);
-        say('the tests fail for the right reason: proven');
-        return { stage: next(task), tests, red: 'proven', provenAt: git('rev-parse', 'HEAD') };
+        // Each file must fail by itself, and on what it expects.
+        const weak = [];
+        for (const file of tests) {
+          for (const t of testChecks([file])) {
+            const r = await check(t.shell, { cwd: t.cwd, trace: join(taskFolder(number), 'red.log') });
+            if (r.code === 0 || interrupted(r) || !assertsFailure(r.output)) weak.push(file);
+          }
+        }
+        const red = weak.length === 0 ? 'proven' : `partly proven, to read: ${weak.join(', ')} passed already, or failed only because a file is missing`;
+        say(weak.length === 0 ? 'the tests fail for the right reason: proven' : red);
+        return { stage: next(task), tests, red, provenAt: git('rev-parse', 'HEAD') };
       }
       feedback = `These tests already pass without any code (${passing.join(', ')}): they prove nothing. Write the ones that fail today.`;
     }
@@ -178,7 +193,7 @@ const kinds = {
       if (!written) await ask(task, feedback === '' ? step : { ...step, kind: 'fix', prompt: undefined }, feedback);
       // If it changed the code, the checks judge, not its opinion.
       if (changes().length === 0) blocked();
-      restore(changes().filter((p) => tests.includes(p) && task.red === 'proven' && removes(p)));
+      restore(changes().filter((p) => tests.includes(p) && task.provenAt && removes(p)));
       await regenerate(task.base, changes());
       const changed = changes();
       if (changed.length === 0 && feedback !== '' && !written) stop(`the model changes nothing more while failures remain:\n${feedback.slice(0, 1200)}`);
@@ -193,7 +208,7 @@ const kinds = {
       say(`checks of the task, attempt ${attempt}`);
       const { failures, proofs } = await judge(task.base, paths, join(taskFolder(number), 'checks.log'), task.approved);
       failures.push(...(await provenTests(task)));
-      if (failures.length === 0) return { stage: next(task, paths), feedback: '', proofs, judged: git('rev-parse', 'HEAD') };
+      if (failures.length === 0) return { stage: next(task, paths), feedback: '', accepted: {}, proofs, judged: git('rev-parse', 'HEAD') };
       feedback = digest(failures);
     }
     return stop(`the checks still fail after ${attempts} attempts:\n${feedback.slice(0, 1200)}`);
@@ -203,9 +218,12 @@ const kinds = {
     const tries = step.tries ?? 3;
     const round = (task.rounds?.[step.step] ?? 0) + 1;
     const rounds = { ...task.rounds, [step.step]: round };
+    handOver(task.issue.number);
+    const failed = await startFresh(join(taskFolder(task.issue.number), 'prepare.log'));
+    if (failed) hostFailure(`the preparation failed: ${failed.slice(-800)}`);
     const verdict = readReview(await ask(task, step));
     restore(changes());
-    if (verdict.accepted) return { stage: next(task, since(task.base)), findings: { ...task.findings, [step.step]: verdict.findings }, rounds };
+    if (verdict.accepted) return { stage: next(task, since(task.base)), findings: { ...task.findings, [step.step]: verdict.findings }, accepted: { ...task.accepted, [step.step]: true }, rounds };
     say(`${step.step} asks for ${verdict.findings.length} correction(s)`);
     if (round >= tries) stop(`${step.step} still refuses after ${round} rounds:\n${JSON.stringify(verdict.findings, null, 2).slice(0, 1500)}`);
     return { stage: codeStep(), rounds, feedback: `## Reviewer findings\n${JSON.stringify(verdict.findings, null, 2)}` };
@@ -213,6 +231,8 @@ const kinds = {
 
   merge: async (task) => {
     const { number } = task.issue;
+    const missing = missingReview(policy().flow, task.accepted, since(task.base));
+    if (missing) return { stage: missing };
     const log = (name) => join(taskFolder(number), name);
     // A native approval is worth the tree that was read: the base does not move under it.
     const read = task.approved === git('rev-parse', 'HEAD');
@@ -259,13 +279,15 @@ const kinds = {
     const head = git('rev-parse', 'HEAD');
     if (head !== task.judged || changes().length > 0) stop('the tree changed since the checks judged it: run "peer retry" again');
     const paths = since(task.base);
+    const missing = missingReview(flow, task.accepted, paths);
+    if (missing) return { stage: missing };
     checkShape(task.base, paths);
     const sensitive = sensitiveReasons(paths, project().sensitive);
     // Without an acceptance step, an interface that changed has been seen by nobody.
     const seen = task.seen ?? (touchesScreen(paths) ? 'no' : 'none');
     // An existing test that changed may have been weakened: a human looks at it.
     const touched = separate(paths).tests.filter((p) => tryGit('cat-file', '-e', `${task.base}:${p}`).code === 0);
-    const alone = merge === 'auto' && sensitive.length === 0 && touched.length === 0 && ['yes', 'none'].includes(seen) && task.red === 'proven' && rounds.length > 0;
+    const alone = merge === 'auto' && sensitive.length === 0 && touched.length === 0 && ['yes', 'none'].includes(seen) && task.red === 'proven' && Object.keys(task.accepted ?? {}).length > 0;
     if (alone) {
       fetchBase();
       const moves = (task.moves ?? 0) + 1;
@@ -345,9 +367,7 @@ export const runTask = async (number, approved) => {
       git('switch', '-q', branch);
     }
     if (['test', 'code'].includes(kindNow(task))) bringBack(number); else setAside(number);
-    freshNotes();
-    const plan = join(taskFolder(number), 'plan.md');
-    if (existsSync(plan)) copyFileSync(plan, join(P.work, NOTES, 'plan.md'));
+    handOver(number);
   }
   // A task without native code does not need the simulator: its absence does not stop it.
   try { process.env.PEER_UDID ??= testSimulator(); } catch { say('simulator missing: a native task would stop'); }

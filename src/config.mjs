@@ -21,6 +21,9 @@ export class Stop extends Error {}
 export const stop = (reason) => { throw new Stop(reason); };
 // A failure of this machine (network, disk, simulator, model), not of the task: the loop tries again.
 export class HostFailure extends Stop {}
+// A setting that cannot be read is nobody's failure: Peer waits for it, and no task pays for it.
+export class BadSettings extends HostFailure {}
+const unreadable = (reason) => { throw new BadSettings(reason); };
 export const hostFailure = (reason) => { throw new HostFailure(reason); };
 
 // --- the shape of each file -------------------------------------------------------------------------
@@ -122,9 +125,9 @@ const merge = (base, over) => (isMap(base) && isMap(over)
 
 const load = (file, check, defaults, source = readFileSync(file, 'utf8')) => {
   let raw;
-  try { raw = parse(source) ?? {}; } catch (e) { return stop(`${file} is not valid YAML: ${e.message.split('\n')[0]}`); }
+  try { raw = parse(source) ?? {}; } catch (e) { return unreadable(`${file} is not valid YAML: ${e.message.split('\n')[0]}`); }
   const problems = check(raw, '');
-  if (problems.length > 0) stop(`${file} has ${problems.length} problem(s):\n${problems.map((p) => `  - ${p}`).join('\n')}`);
+  if (problems.length > 0) unreadable(`${file} has ${problems.length} problem(s):\n${problems.map((p) => `  - ${p}`).join('\n')}`);
   return merge(defaults, raw);
 };
 
@@ -166,7 +169,7 @@ const withTools = (all) => Object.fromEntries(Object.entries(all).map(([n, a]) =
 // What this machine allows for one project: the general choice, unless that project has its own.
 export const policyFor = (name) => {
   const m = machine();
-  const own = m.projects[name] ?? stop(`unknown project "${name}" (known: ${Object.keys(m.projects).join(', ') || 'none'})`);
+  const own = m.projects[name] ?? unreadable(`unknown project "${name}" (known: ${Object.keys(m.projects).join(', ') || 'none'})`);
   const choices = Object.fromEntries(Object.entries(own).filter(([k]) => Object.hasOwn(POLICY, k)));
   return { ...m, ...choices, agents: withTools(merge(m.agents, own.agents ?? {})), repo: own.repo, base: own.base ?? 'main', enabled: own.enabled !== false };
 };

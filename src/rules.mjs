@@ -80,10 +80,10 @@ export const sensitiveReasons = (paths, extra = []) =>
 // What builds, judges or configures the work. The model never changes it, and no setting opens it.
 const PROTECTED = [
   '/^\\.(peer|githooks|github|claude|opencode|codex|vscode|husky|circleci)\\//', 'scripts/**', 'infrastructure/**', '.gitlab-ci.yml',
-  '**/{package.json,bun.lock,bun.lockb,pnpm-lock.yaml,package-lock.json,yarn.lock,pnpm-workspace.yaml,turbo.json,nx.json,bunfig.toml,.npmrc,Makefile,GNUmakefile,.mise.toml,mise.toml,.tool-versions,.nvmrc,.node-version}',
+  '**/{package.json,bun.lock,bun.lockb,pnpm-lock.yaml,package-lock.json,yarn.lock,pnpm-workspace.yaml,turbo.json,nx.json,.pnpmfile.cjs,.yarnrc,.yarnrc.yml,.mcp.json,opencode.json,opencode.jsonc,.gitignore,bunfig.toml,.npmrc,Makefile,GNUmakefile,.mise.toml,mise.toml,.tool-versions,.nvmrc,.node-version}',
   '**/{Dockerfile,docker-compose}*', '**/{pyproject.toml,setup.py,setup.cfg,conftest.py,requirements*.txt,pytest.ini,.pytest.ini,tox.ini,noxfile.py,sitecustomize.py,Cargo.toml,Cargo.lock,build.rs,go.mod,go.sum,Gemfile,Gemfile.lock}',
   '/(^|\\/)(jest\\.(config|setup)|vite\\.config|vitest\\.(config|setup|workspace)|tsconfig|\\.?eslint|babel\\.config|postcss\\.config|playwright\\.config|\\.?mocharc|\\.?nycrc|\\.?c8rc|karma\\.conf|ava\\.config|\\.?swcrc|\\.babelrc|rollup\\.config|webpack\\.config|next\\.config)[^\\/]*$/',
-  '/(^|\\/)\\.env/', '**/*.sh', '**/{project.yml,Package.swift,Package.resolved,Fastfile,Podfile}',
+  '/(^|\\/)\\.env/', '**/*.{sh,xcconfig}', '**/prisma.config.*', '/(^|\\/)(buildSrc|build-logic|\\.mvn|\\.yarn)\\//', '**/{project.yml,Package.swift,Package.resolved,Fastfile,Podfile}',
   '/\\.gradle(\\.kts)?$|(^|\\/)gradle(\\/|w|\\.properties)/', '**/{CLAUDE,AGENTS}.md', '/(^|\\/)\\.git(attributes|modules)$/',
 ];
 // This Mac's disk ignores case, and folds some letters into others: `Package.JSON` is `package.json` for a tool.
@@ -118,6 +118,10 @@ export const signatures = (output) => {
 // A check that was killed or timed out judged nothing: failures known on the base do not excuse what it never read.
 export const interrupted = ({ code, output = '' }) => code === 70 || code === 75 || code >= 128 || /^TIMED OUT/m.test(output);
 
+// A test that does not even load fails for lack of a file, not for lack of a behaviour: an empty file would satisfy it.
+export const assertsFailure = (output) => signatures(output).some((s) => !/: does not start$|: error TS\d+|^error outside any test$|^FAIL \S+$/.test(s))
+  && !/Cannot find (module|package)|Could not resolve|Failed to resolve import|ModuleNotFoundError/.test(output);
+
 export const newFailures = (task, base) => {
   if (task.code === 0) return [];
   if (interrupted(task)) return [`check interrupted before its end (code ${task.code})`];
@@ -127,7 +131,9 @@ export const newFailures = (task, base) => {
   return read.filter((s) => !known.has(s));
 };
 
-const lastVerdict = (output) => [...output.replace(/\u001b\[[0-9;]*[A-Za-z]/g, '').matchAll(/^\s*VERDICT:\s*(\{.*\})\s*$/gm)].at(-1)?.[1];
+// Only the end of the answer counts: a verdict printed earlier may come from a file or a test the agent has read.
+const lastVerdict = (output) => output.replace(/\u001b\[[0-9;]*[A-Za-z]/g, '').split('\n').filter((l) => l.trim() !== '').slice(-12)
+  .map((l) => l.match(/^\s*VERDICT:\s*(\{.*\})\s*$/)?.[1]).findLast(Boolean);
 
 export const readReview = (output) => {
   const refuse = (text) => ({ accepted: false, findings: [{ severity: 'blocking', text }] });
@@ -174,7 +180,7 @@ export const taskOrder = (issues, { pick, native, seen, issues: rules, selection
 
 // A native suite runs outside the sandbox. What these added lines name has no place in an app:
 // starting a program, reading the host Mac.
-const ESCAPES = /\bProcess\s*\(|ProcessBuilder|getRuntime\s*\(|\bposix_spawn|\bpopen\s*\(|\bdlopen\s*\(|\bdlsym\s*\(|[^.\w"]system\s*\(|NSUserName|homeDirectoryForUser|NSHomeDirectoryForUser|\/Users\/|\/private\/|SIMULATOR_HOST_HOME|shellScript\s*=|ActionContent|scriptText|\.ssh\b|\bSecItem/;
+const ESCAPES = /\bProcess\s*\(|ProcessBuilder|getRuntime\s*\(|\bposix_spawn|\bpopen\s*\(|\bdlopen\s*\(|\bdlsym\s*\(|[^.\w"]system\s*\(|NSUserName|homeDirectoryForUser|NSHomeDirectoryForUser|\/Users\/|\/private\/|SIMULATOR_HOST_HOME|shellScript"?\s*=|ActionContent|scriptText|\.ssh\b|\bSecItem/;
 // A hunk says how many lines it holds: an added line that looks like a file header is still read.
 export const escapingLines = (diff) => {
   let removed = 0; let added = 0;
@@ -231,8 +237,13 @@ export const sequence = (flow) => [
   'ready', ...flow.filter((s) => kindOf(s) !== 'acceptance').map((s) => s.step), 'merge', ...flow.filter((s) => kindOf(s) === 'acceptance').map((s) => s.step), 'pr',
 ];
 // `when` skips a step that no changed file concerns. Before the code exists, nothing is skipped.
+// The first review of the flow that has not accepted this code. Without its word, there is no pull request.
+export const missingReview = (flow, accepted = {}, paths = []) =>
+  flow.find((s) => kindOf(s) === 'review' && !accepted[s.step] && (!s.when || paths.some((p) => matches(p, s.when))))?.step;
 export const nextStep = (flow, current, paths = []) => {
   const order = sequence(flow);
+  // The flow changed under the task: its code is judged again, then follows the new one.
+  if (!order.includes(current)) return flow.find((s) => kindOf(s) === 'code').step;
   return order.slice(order.indexOf(current) + 1).find((name) => {
     const s = flow.find((x) => x.step === name);
     return !s?.when || !['review', 'acceptance'].includes(kindOf(s)) || paths.some((p) => matches(p, s.when));

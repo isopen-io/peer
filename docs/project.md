@@ -69,7 +69,7 @@ selection:                           # with "pick: auto", what the loop leaves t
 - `instructions`: a file of rules given to every agent. Keep it short.
 - `max_file_lines`, `test_files`, `language`.
 
-Access, cryptography, payments and migrations are always sensitive. Build files, CI, scripts, lockfiles and tool settings are always protected. You can add to these lists, not remove from them.
+Access, cryptography, payments and migrations are always sensitive. Build files, CI, scripts, lockfiles and tool settings are always protected, whatever the case of their letters. You can add to these lists, not remove from them.
 
 ## Hooks
 
@@ -114,10 +114,10 @@ acceptance:
         - { tap: Password, password: true, key: Enter, gone: [Password] }
 ```
 
-A step may hold `if`, `open`, `wait`, `tap`, `secure_field`, `type`, `password`, `key`, `xy`, `gone`, `pause` and `done`. They are played in that order. `if` skips the step when none of its texts is on screen, `done` ends the list, `for` is a delay in seconds, and `because` is the message when the step fails. The password is typed by Peer and never shown to the model.
+A step may hold `if`, `open`, `wait`, `tap`, `secure_field`, `type`, `password`, `key`, `xy`, `gone`, `pause` and `done`. They are played in that order. `if` skips the step when none of its texts is on screen, `done` ends the list, `for` is a delay in seconds, and `because` is the message when the step fails. Peer types the password, and no agent receives it. But the page that receives it runs the task's code: use an account of the test server that has no rights and whose password is used nowhere else.
 
 The `simulator` driver adds `simulators` (one per server), `build`, `before` and `start`. The `start` command must open a small text server on `{port}` that accepts `tree`, `tap`, `tapc`, `xy`, `press`, `drag`, `type`, `url` and `sleep`, one command per connection, each answer ending with `\n<<END>>\n`. In an iOS app, a UI test can do it.
 
-`smoke` opens the base branch's application without the model: `peer smoke staging web`. On a `read_only` server Peer erases the simulator first, never signs in and creates nothing. `signed_in` lists the texts that would betray an open session.
+`smoke` opens the base branch's application without the model: `peer smoke staging web`. On a `read_only` server Peer erases the simulator first, never signs in and creates nothing. Agents and tests cannot reach it by its name; a development server started for an acceptance test still could. `signed_in` lists the texts that would betray an open session.
 
 `unsupported` lists the platforms you know this machine cannot test: `[{ platform: Android, when: ["android/**"] }]`. Their screens are reported as not verified.

@@ -207,6 +207,7 @@ const kinds = {
     const { number } = task.issue;
     let feedback = '';
     for (let attempt = 1; attempt <= (step.tries ?? 4); attempt += 1) {
+      if (feedback) say(`tests refused: ${feedback.split('\n').slice(0, 2).join(' ').slice(0, 300)}`);
       await ask(task, step, feedback);
       blocked();
       const { tests, sources } = separate(changes());

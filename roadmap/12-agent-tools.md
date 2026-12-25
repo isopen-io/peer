@@ -30,8 +30,9 @@ a hand the project did not lend.
 
 ## Tiers
 
-- All tiers: same grants, same denials. L machines may run MCP servers
-  on the `model`-role host and share them over the fleet.
+- All profiles: same grants, same denials. Profile 128+ machines may
+  run MCP servers on the `model`-role host and share them over the
+  fleet.
 
 ## Proof
 

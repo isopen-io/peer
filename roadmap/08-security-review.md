@@ -33,9 +33,9 @@ PR, by a model that is not the one that wrote the code.
 
 ## Tiers
 
-- S: security pass on the default model, only when a sensitive zone is
-  touched (cheap, rare).
-- M/L: strong model, parallel with the generic review.
+- Profiles ≤ 32: security pass on the serving model, only when a
+  sensitive zone is touched (cheap, rare).
+- Profiles 48+: strong model, parallel with the generic review.
 
 ## Proof
 
@@ -47,4 +47,4 @@ PR, by a model that is not the one that wrote the code.
 ## Done when
 
 Touching an auth route without a security verdict cannot open a PR,
-on any tier.
+on any profile.

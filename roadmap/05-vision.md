@@ -31,9 +31,9 @@ back to the accessibility tree when it cannot.
 
 ## Tiers
 
-- S: vision only on the default model if it declares it; otherwise
-  tree-only, recorded.
-- M/L: vision on the strong model for review/acceptance steps.
+- Profiles ≤ 32: vision only if the serving model declares it;
+  otherwise tree-only, recorded.
+- Profiles 48+: vision on the strong model for review/acceptance steps.
 
 ## Proof
 

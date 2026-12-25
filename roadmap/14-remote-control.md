@@ -32,7 +32,7 @@ answer its questions — without moving the model or the code.
 
 ## Tiers
 
-- All tiers: identical bridge. L fleets bridge each machine locally;
+- All profiles: identical bridge. Fleets bridge each machine locally;
   the relay only aggregates read views.
 
 ## Proof

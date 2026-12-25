@@ -1,25 +1,29 @@
 # Peer roadmap
 
-One engine, every machine. The same Peer runs on a 32 GB Mac and on a fleet
-of 128 GB machines; what changes is **how fast a result comes back**, never
-what the result must prove. A check that passes on 32 GB passes on 128 GB;
-a 128 GB machine simply does more of them at the same minute.
+One engine, every machine. The same Peer runs on an 8 GB machine and on a
+fleet of 128 GB machines; what changes is **how fast a result comes back**,
+never what the result must prove. A check that passes on 8 GB passes on
+128 GB; a 128 GB machine simply does more of them at the same minute.
 
 Each plan in this folder is one lot: what exists today (measured in the code),
 the design, how it behaves on each tier, and the proof that it is done.
 Plans are written in English, like the rest of the repository. Nothing here
 is a promise: a lot is done when its proof runs green.
 
-## The tiers
+## The profiles (by total RAM)
 
-| Tier | Machine | Model in memory | Work at one minute |
+| Profile | RAM | Model in memory | Work at one minute |
 |---|---|---|---|
-| S | 32 GB, one Mac | one small model (default, 15.7 GB) | one task, serial |
-| M | 48–64 GB, one Mac | one model up to ~35 GB | one task, serial, faster model on simple parts |
-| L | 128 GB+, one or several machines | big model + parallel workers | several tasks, one writer per file set |
+| 8 | ≤ 12 GB | remote server or micro model ≤ 6 GB | one task, serial |
+| 16 | ≤ 24 GB | small quantized model ≤ 12 GB | one task, serial |
+| 32 | ≤ 40 GB | default model (15.7 GB) | one task, serial |
+| 48 | ≤ 56 GB | default + Qwen4-35B | one task, serial + read-only investigators |
+| 64 | ≤ 80 GB | + NemoChonk Nano | one task, serial + read-only investigators |
+| 96 | ≤ 112 GB | big model + remote servers | 2 writers + investigators |
+| 128+ | > 112 GB | all models | 3 writers + investigators, one writer per file set |
 
 `00-tiers.md` defines the profiles: memory caps, model routing by difficulty,
-and the rule that a tier never changes a verdict, only its speed.
+and the rule that a profile never changes a verdict, only its speed.
 
 ## Order
 
@@ -53,8 +57,9 @@ Last, the widest moves:
 
 - **Proof before claim.** A plan ends with a test that runs in `npm test`
   (or a bench number), not with a description of intent.
-- **Tier S stays correct.** Every lot is exercised on the smallest tier;
-  bigger tiers add speed, never new behaviour that S cannot express.
+- **Profile 8 stays correct.** Every lot is exercised on the smallest
+  profile; bigger profiles add speed, never new behaviour that profile 8
+  cannot express.
 - **No secret, no vendor.** Nothing leaves the machine except what the
   project file already sends (GitHub, the web search the user enabled).
 - **One idea per commit**, tests green, then `peer sync`.

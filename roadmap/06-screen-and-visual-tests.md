@@ -35,9 +35,9 @@ Android — and proving the screen changed the right way.
 
 ## Tiers
 
-- S/M: one target at a time, baselines stored locally.
-- L: baselines may be diffed by several drivers in parallel (disjoint
-  ports, see `04-parallel-tasks.md`).
+- Profiles ≤ 64: one target at a time, baselines stored locally.
+- Profiles 96+: baselines may be diffed by several drivers in parallel
+  (disjoint ports, see `04-parallel-tasks.md`).
 
 ## Proof
 

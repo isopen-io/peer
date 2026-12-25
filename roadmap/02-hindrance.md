@@ -38,9 +38,10 @@ checks and the bench keep running.
 
 ## Tiers
 
-- S: thermal probe degrades to single-task serial (already the default).
-- L: thermal/memory pressure sheds parallel writers first (see
-  `04-parallel-tasks.md`), then pauses.
+- Profiles ≤ 32: thermal probe degrades to single-task serial (already
+  the default).
+- Profiles 96+: thermal/memory pressure sheds parallel writers first
+  (see `04-parallel-tasks.md`), then pauses.
 
 ## Proof
 

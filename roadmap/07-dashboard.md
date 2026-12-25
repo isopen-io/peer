@@ -30,8 +30,8 @@ without giving the browser power over the machine.
 
 ## Tiers
 
-- All tiers: identical page; L machines show parallel tasks side by
-  side (see `04-parallel-tasks.md`).
+- All profiles: identical page; profiles 96+ show parallel tasks side
+  by side (see `04-parallel-tasks.md`).
 
 ## Proof
 

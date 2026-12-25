@@ -34,8 +34,9 @@ but the fleet may hold several models and run several tasks at once.
 
 ## Tiers
 
-- S/M: `fleet` absent → exactly today's behaviour.
-- L: 2+ machines, one `model` role, writers claim independently.
+- Profiles ≤ 48: `fleet` absent → exactly today's behaviour.
+- Profiles 96+ / 128+: 2+ machines, one `model` role, writers claim
+  independently.
 
 ## Proof
 

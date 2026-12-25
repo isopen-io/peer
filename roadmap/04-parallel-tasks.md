@@ -31,8 +31,9 @@ same file, and without the main task ever starving.
 
 ## Tiers
 
-- S/M: parallelism = 1 (today's behaviour, unchanged).
-- L: up to 3 writers + unlimited read-only investigators.
+- Profiles ≤ 64: parallelism = 1 writer (today's behaviour, unchanged).
+- Profile 96: 2 writers + read-only investigators.
+- Profile 128+: 3 writers + unlimited read-only investigators.
 
 ## Proof
 
@@ -42,5 +43,5 @@ same file, and without the main task ever starving.
 
 ## Done when
 
-On 128 GB, two disjoint tasks finish in the time one used to take, and
+On 96 GB+, two disjoint tasks finish in the time one used to take, and
 `git log` shows no interleaved writes on the same file.

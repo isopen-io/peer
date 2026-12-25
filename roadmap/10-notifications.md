@@ -28,8 +28,8 @@ One notification when a human must act — never a stream of progress.
 
 ## Tiers
 
-- All tiers identical; L fleets alert only on the machine that owns the
-  task.
+- All profiles identical; fleets alert only on the machine that owns
+  the task.
 
 ## Proof
 

@@ -33,9 +33,10 @@ fast model where it is enough and the strong model where it is not.
 
 ## Tiers
 
-- S: speed bench only (one model); routing = always that model.
-- M: two models, route simple/hard.
-- L: fleet-wide routing, reviews on the big model.
+- Profiles 8/16: speed bench only (one model); routing = always that
+  model.
+- Profiles 32/48: two models, route simple/hard.
+- Profiles 64+: fleet-wide routing, reviews on the big model.
 
 ## Proof
 
@@ -46,5 +47,5 @@ fast model where it is enough and the strong model where it is not.
 
 ## Done when
 
-The same project runs 2× faster on simple steps on M/L without a single
+The same project runs 2× faster on simple steps on profiles 48+ without a single
 correctness-bench regression.

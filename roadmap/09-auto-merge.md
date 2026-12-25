@@ -30,7 +30,7 @@ on the merged tree — and never otherwise.
 
 ## Tiers
 
-- All tiers: the gate is identical. L machines may wait for CI in
+- All profiles: the gate is identical. Profiles 96+ may wait for CI in
   parallel with the next task instead of idling.
 
 ## Proof

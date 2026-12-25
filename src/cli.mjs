@@ -8,12 +8,13 @@ import { join } from 'node:path';
 import { stringify } from 'yaml';
 import { smoke } from './acceptance.mjs';
 import { BUILT_IN } from './agents.mjs';
+import { bench } from './bench.mjs';
 import { getValue, HOME, machine, MACHINE_FILE, removeValue, setValue, Stop, stop } from './config.mjs';
 import { help } from './help.mjs';
 import { alone, APP, engineReady, gh, LOGS, P, project, reapOrphans, run, say, taskFolder, usePart, useProject } from './host.mjs';
 import { candidates, loop, pause, resume, retry, status, turn } from './loop.mjs';
 import { listModels, make, tryModel } from './make.mjs';
-import { closeTask, draftIssue, openIssue, readIssue, runTask } from './pipeline.mjs';
+import { closeTask, designProject, draftIssue, openIssue, readIssue, runTask } from './pipeline.mjs';
 import { notReady } from './rules.mjs';
 import { engine, removeServices, SERVICES, startService, stopService } from './services.mjs';
 import { approve, newProduction, produce } from './studio.mjs';
@@ -39,6 +40,7 @@ const main = async () => {
   const named = flag('-p') ?? flag('--project');
   const approved = flag('--native');
   const part = flag('--part');
+  const passes = argv[0] === 'bench' ? flag('--passes') : undefined;
   // Only `make` knows these: anywhere else, they belong to the request.
   const choices = argv[0] === 'make' ? { name: flag('--model'), out: flag('--out'), seed: flag('--seed'), lyrics: flag('--lyrics') } : {};
   const take = argv[0] === 'approve' ? flag('--take') : undefined;
@@ -80,6 +82,8 @@ const main = async () => {
     run: inProject(() => alone(() => runTask(issue(), approved))),
     retry: inProject(() => retry(issue())), close: inProject(() => closeTask(issue())),
     draft: inProject(() => alone(() => draftIssue(args.join(' ')))), open: inProject(() => openIssue(args[0], args[1])),
+    design: inProject(() => alone(() => designProject(args.join(' ')))),
+    bench: inProject(() => bench(args, passes)),
     // models
     models: () => (args[0] === 'try' && args[1] ? alone(() => tryModel(args[1]), { wait: true }) : args[0] ? stop(help('models').split('\n')[0]) : listModels()),
     make: () => {

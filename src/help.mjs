@@ -19,7 +19,8 @@ export const COMMANDS = {
     retry: ['<issue>', 'Forget why a task stopped: the loop will take it again at the same stage'],
     close: ['<issue>', 'Close an issue whose pull request is merged and green'],
     draft: ['"<request>"', 'The model writes an issue from your words, for you to read'],
-    open: ['<file> ["<milestone>"]', 'Open on GitHub the issue you have read'],
+    design: ['"<idea>"', 'The model turns an idea into a product description and ordered issues, for you to read'],
+    open: ['<file or folder> ["<milestone>"]', 'Open on GitHub the issue, or the set of issues, you have read'],
   },
   Models: {
     models: ['[try <name>]', 'The models you may choose, and where each is used. try loads a text model and downloads it the first time'],
@@ -29,6 +30,9 @@ export const COMMANDS = {
     new: ['music|film "<idea>" [folder]', 'The text model writes a plan, production.yaml, for you to read and correct. Nothing is made yet'],
     approve: ['<folder> [--take <n>]', 'Approve the plan as it is now, then the finished file. Any later change to the plan voids it. --take chooses another take of a track'],
     produce: ['<folder>', 'Make everything the approved plan asks for, check it and assemble it. Run it again after an interruption: what is made stays'],
+  },
+  Measure: {
+    bench: ['[report | list | add <issue> [commit] | remove <issue> | run [--passes <n>]]', 'Do closed issues again without their answer, and have the tests people wrote judge the result'],
   },
   Setup: {
     init: ['<owner/name> [branch]', 'Add a project: clone it, write a starter description, create its label'],
@@ -133,6 +137,9 @@ const TOPICS = {
   code         it writes the code; Peer runs your checks and compares any failure with the base branch
                If it says a proven test is wrong, it proposes a correction: Peer accepts one that passes with
                the code, fails without it, and that another session finds no weaker. The pull request says so, and waits for you.
+               The existing tests nearest to the change are played first (affected_tests in project.yaml, 0 turns it off).
+               When every try fails, "restarts" starts again from the proven tests, another way.
+  hidden       another session writes checks from the issue; the one who codes is only told which requirement fails
   review       a fresh session tries to prove the work wrong; several reviews may follow each other
   (follow)     before test and code, the task takes what others delivered; the agent joins a conflict
   merge        always: the base is merged in, dependencies reinstalled, every check played again

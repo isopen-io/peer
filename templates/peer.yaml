@@ -37,12 +37,16 @@ agents:
   reviewer:
     tool: opencode
     edit: false
+  examiner:                   # writes the hidden checks: it must be allowed to edit
+    tool: opencode
+    edit: true
 
-# In what order. kind: plan, test, code, review or acceptance (the step's name says it when they are the same).
+# In what order. kind: plan, test, code, hidden, review or acceptance (the step's name says it when they are the same).
 flow:
   - { step: plan, agent: builder }
   - { step: test, agent: builder, tries: 4 }
-  - { step: code, agent: builder, tries: 4 }
+  - { step: code, agent: builder, tries: 4, restarts: 1 }   # restarts: when all tries fail, start again from the tests
+  - { step: hidden, agent: examiner, tries: 3 }             # checks the builder never sees, written from the issue
   - { step: review, agent: reviewer, tries: 3 }
   - { step: acceptance, agent: reviewer, tries: 3 }
 

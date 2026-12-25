@@ -104,15 +104,20 @@ A list of steps, in order.
 | Key | Meaning |
 |---|---|
 | `step` | its name |
-| `kind` | `plan`, `test`, `code`, `review` or `acceptance`; not needed when the name says it |
+| `kind` | `plan`, `test`, `code`, `hidden`, `review` or `acceptance`; not needed when the name says it |
 | `agent` | who plays it |
 | `model` | a text model of the catalogue for this step only |
 | `prompt` | your own prompt: an absolute path, or a path in the project's base branch |
 | `tries` | attempts before the task stops |
+| `restarts` | for the code: how many times the task starts again from its proven tests, another way, when its tries, the hidden checks or a review have all failed (1 in the default flow) |
 | `minutes` | longest call to the model |
 | `when` | for a review or an acceptance test: only when a changed file matches |
 
-There is exactly one `code` step. `plan` and `test` come before it, reviews after it, and acceptance tests last. Peer always adds the claim at the start, the final checks on the merged tree, and the pull request. A task is merged automatically only if each of its test files failed on what it expects before the code, and if every review accepted that code. A test corrected on the way leaves the pull request to you. If you change the flow while a task is under way, it goes back to its code, or to the review you added.
+There is exactly one `code` step. `plan` and `test` come before it, hidden checks and reviews after it, and acceptance tests last.
+
+A `hidden` step has another session list the requirements of the issue and write a test for each, once the code exists. Peer keeps the files that depend on the task, out of the sandbox, and plays them; the builder only learns which requirement fails. When one fails, a session first says whether it asks more than the issue does, and an unfair one is set aside. They are played again on the merged tree. The pull request lists each requirement, proven or not. Without any usable hidden check, the task goes on and the pull request says so, but it never merges by itself. Its agent must be allowed to edit: use `examiner`, not `reviewer`. **If your `peer.yaml` already lists a `flow`, add this step yourself.**
+
+ Peer always adds the claim at the start, the final checks on the merged tree, and the pull request. A task is merged automatically only if each of its test files failed on what it expects before the code, and if every review accepted that code. A test corrected on the way leaves the pull request to you. If you change the flow while a task is under way, it goes back to its code, or to the review you added.
 
 ## What Peer may do alone
 

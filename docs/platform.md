@@ -6,13 +6,14 @@ Peer is one engine of proven production with three branches: software, music and
 
 | Branch | From | To | State |
 |---|---|---|---|
-| Software | an issue | a proven pull request | in service |
+| Software | an idea or an issue | a proven pull request | in service |
 | Music | a brief and lyrics | a track, its stems, its provenance | built, tested with fake generators only |
 | Film | an idea or a script | a subtitled short film of 30 to 60 s | built, tested with fake generators only |
 
 ## What exists today
 
-- The software branch, as the [README](../README.md) describes it.
+- The software branch, as the [README](../README.md) describes it: hidden checks, the tests nearest to a change played first, a second start when every try fails, and ordered issues from an idea with `peer design`. These were tested with scripted agents; what they gain with a real model is still to measure.
+- `peer bench`: closed issues done again and judged by the tests people wrote ([bench.md](bench.md)). No reference rate exists yet.
 - A model for each project, each part of a project, each step and each kind of work: [peer.yaml](peer-yaml.md#models).
 - `peer make`: one file, from one description, checked for its format, with its provenance beside it. It does not judge what the file shows or says, and no task calls it by itself.
 - `peer new`, `peer approve` and `peer produce`: a film or a track from one idea, with two approvals by a person, measured checks, and a report of what was not verified ([studio.md](studio.md)). **No real generator has run through this chain on a Mac yet**: it was tested with programs that draw test patterns and hum.
@@ -63,9 +64,9 @@ It is one entry of the catalogue with a `url`. Start it with `COLI_API_KEY=local
 
 | Lot | Content | Done when |
 |---|---|---|
-| 1. Measure | 30 to 50 closed issues played again, settings of Muse, real speeds on the Mac | a reference success rate exists, over 3 passes |
+| 1. Measure | tool built (`peer bench`); to do on the Mac: 30 to 50 closed issues played again, settings of Muse, real speeds on the Mac | a reference success rate exists, over 3 passes |
 | 2. Common ground | GPU queue, large files outside git, provenance | an interrupted job resumes; two heavy models never load together. Built for one Peer on one Mac: commands take turns, and the text model leaves the memory; not measured on a Mac |
-| 3. Stronger software | hidden acceptance criteria, map of affected tests, several tries with selection, from idea to issues | the bench of lot 1 improves without regression |
+| 3. Stronger software | built: hidden acceptance criteria, map of affected tests, a second start after failure, from idea to issues | the bench of lot 1 improves without regression |
 | 4. Music | the whole chain and its blocking checks | 20 briefs judged blind, lyrics threshold calibrated. The chain is built; neither of these is done |
 | 5. Film | storyboard, voices, shots, editing, checks | a 60 s film with only two human approvals. Done with test patterns; not with real models |
 | 6. Large models | colibri offered by `peer doctor` | the bench shows a gain; otherwise it stays off |

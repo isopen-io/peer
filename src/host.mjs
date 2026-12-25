@@ -36,9 +36,8 @@ export const must = (cmd, args, options) => {
 
 // --- the current project ----------------------------------------------------------------------------
 export let P = null;
-export const useProject = (name) => {
+export const useProject = (name, root = join(HOME, 'projects', name)) => {
   const { repo } = policyFor(name);
-  const root = join(HOME, 'projects', name);
   P = {
     name, repo, root, clone: join(root, 'repo'), common: join(root, 'repo/.git'), work: join(root, 'work'), native: join(root, 'native'),
     state: join(root, 'state'), derived: join(root, 'derived'),

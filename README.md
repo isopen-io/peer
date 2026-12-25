@@ -31,6 +31,15 @@ peer help                # everything else
 
 `peer init` writes a starter `project.yaml` that says how to install, test and try your project. Correct it, check it with `peer doctor`, then commit it to your repository as `.peer/project.yaml`.
 
+Starting from an idea rather than an issue:
+
+```bash
+peer design "let customers save a cart"   # a product description and ordered issues, on your disk
+peer open <folder>                        # once you have read and corrected them
+```
+
+An issue that says `Depends on: #12` waits until #12 is closed.
+
 By default Peer only takes issues that carry the `peer` label, and only opens draft pull requests.
 
 ## Configure
@@ -52,7 +61,8 @@ agents:
 flow:
   - { step: plan, agent: builder }
   - { step: test, agent: builder, tries: 4 }
-  - { step: code, agent: builder, tries: 4 }
+  - { step: code, agent: builder, tries: 4, restarts: 1 }
+  - { step: hidden, agent: examiner }
   - { step: review, agent: reviewer, tries: 3 }
   - { step: security, kind: review, agent: reviewer, prompt: .peer/prompts/security.md, when: ["src/api/**"] }
   - { step: acceptance, agent: reviewer }
@@ -99,6 +109,8 @@ The model is not trusted; it is checked.
 
 - A test must fail before the code exists. If it passes, it proves nothing and is refused.
 - A proven test cannot be weakened to let the code pass. If it is wrong, its correction must pass with the code, fail without it, and convince a separate session; the pull request shows it and waits for you.
+- Another session writes checks from the issue once the code exists. The one who codes never sees them: it only learns which requirement fails.
+- When every try fails, the task starts again once from its proven tests, another way, then stops for you.
 - A failing check is played again on the base branch. Only new failures blame the task.
 - The base branch is merged in, dependencies are reinstalled, and every check runs again before the pull request.
 - A task that touches access, cryptography, payments or migrations never merges by itself.
@@ -130,6 +142,10 @@ The sandbox limits mistakes and ordinary prompt injection. It is not a guarantee
 - Android has no acceptance test on screen yet.
 - One task at a time, and one heavy model in memory at a time.
 - `peer make` makes one file at a time; no task calls it. The generators have not been run by Peer's authors yet, alone or through `peer produce`: their commands come from each project's documentation.
+
+## Measure it
+
+`peer bench` does closed issues again, without their answer, and has the tests people wrote judge the result. It is how you know whether another model or another flow is better on your own project: [bench.md](docs/bench.md).
 
 ## Develop Peer
 

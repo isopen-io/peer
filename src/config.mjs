@@ -48,7 +48,7 @@ export const schema = { shape, list };
 
 const server = shape({ command: words, env: mapOf(text), url: text, headers: mapOf(text) });
 const agents = mapOf(shape({ tool: text, model: text, url: text, context: number, edit: flag, web: flag, deny_commands: words, mcp: mapOf(server), instructions: text, env: mapOf(text) }));
-const flow = list(shape({ step: text, kind: text, agent: text, model: text, prompt: text, when: patterns, tries: number, minutes: number }, ['step']));
+const flow = list(shape({ step: text, kind: text, agent: text, model: text, prompt: text, when: patterns, tries: number, restarts: number, minutes: number }, ['step']));
 const use = shape(Object.fromEntries(MODEL_KINDS.map((k) => [k, text])));
 const parts = list(shape({ part: text, titles: patterns, labels: patterns, agents, use }, ['part']));
 const POLICY = { agents, use, flow, pick: one('auto', 'label'), merge: one('draft', 'auto'), native: one('ask', 'auto') };
@@ -66,7 +66,7 @@ const machineShape = shape({
 const command = { name: text, run: text, cwd: text, files: patterns, accept: list(number), host: flag };
 const step = shape({ if: words, wait: words, gone: words, for: number, because: text, tap: text, type: text, password: flag, secure_field: flag, key: text, open: text, xy: list(number), pause: number, done: flag });
 const projectShape = shape({
-  instructions: text, language: text, max_file_lines: number, test_files: patterns, protected: patterns,
+  instructions: text, language: text, max_file_lines: number, affected_tests: number, test_files: patterns, protected: patterns,
   issues: shape({ require_milestone: flag, required_sections: list(words), waiting_labels: words, priority_label: text }),
   selection: shape({ skip_titles: patterns, skip_labels: patterns, native_titles: patterns, native_labels: patterns }),
   sensitive: list(shape({ reason: text, match: patterns }, ['reason', 'match'])),
@@ -95,9 +95,11 @@ export const MACHINE_DEFAULTS = {
   agents: {
     builder: { tool: 'opencode', edit: true },
     reviewer: { tool: 'opencode', edit: false },
+    examiner: { tool: 'opencode', edit: true },
   },
   flow: [
-    { step: 'plan', agent: 'builder' }, { step: 'test', agent: 'builder', tries: 4 }, { step: 'code', agent: 'builder', tries: 4 },
+    { step: 'plan', agent: 'builder' }, { step: 'test', agent: 'builder', tries: 4 }, { step: 'code', agent: 'builder', tries: 4, restarts: 1 },
+    { step: 'hidden', agent: 'examiner', tries: 3 },
     { step: 'review', agent: 'reviewer', tries: 3 }, { step: 'acceptance', agent: 'reviewer', tries: 3 },
   ],
   // Each command was checked against its project's own documentation. "peer models" says which programs are missing.
@@ -155,7 +157,7 @@ export const MACHINE_DEFAULTS = {
   projects: {},
 };
 export const PROJECT_DEFAULTS = {
-  language: 'English', max_file_lines: 1200, test_files: [], protected: [], sensitive: [],
+  language: 'English', max_file_lines: 1200, affected_tests: 40, test_files: [], protected: [], sensitive: [],
   issues: {
     require_milestone: false, required_sections: [['Context'], ['Done when', 'Acceptance criteria']],
     waiting_labels: ['wontfix', 'duplicate', 'invalid', 'on-hold', 'needs-decision'], priority_label: 'peer',

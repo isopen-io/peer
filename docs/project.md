@@ -68,6 +68,7 @@ selection:                           # with "pick: auto", what the loop leaves t
 - `protected`: files that only a human changes.
 - `instructions`: a file of rules given to every agent. Keep it short.
 - `max_file_lines`, `test_files`, `language`.
+- `affected_tests`: how many existing tests, the nearest to the change by their imports, are played before the other checks (40; 0 turns it off). The model is also told their names. Nothing is left out: the other checks still run.
 
 Access, cryptography, payments and migrations are always sensitive. Build files, CI, scripts, lockfiles and tool settings are always protected, whatever the case of their letters. You can add to these lists, not remove from them.
 

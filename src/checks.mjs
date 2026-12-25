@@ -3,9 +3,10 @@
 
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { hostFailure, stop } from './config.mjs';
-import { check, CODE_BOX, genuine, git, inSandbox, NOTES, P, placeNative, policy, project, reapOrphans, say, tryGit } from './host.mjs';
+import { check, CODE_BOX, genuine, git, gitList, inSandbox, NOTES, P, placeNative, policy, project, reapOrphans, say, tryGit } from './host.mjs';
+import { affectedTests, READABLE } from './impact.mjs';
 import { escapingLines, filesFor, fill, interrupted, isTest, matches, newFailures, overBudget, protectedPaths, signatures, zonesOf } from './rules.mjs';
 
 const isFile = (p) => lstatSync(join(P.work, p), { throwIfNoEntry: false })?.isFile() ?? false;
@@ -49,6 +50,21 @@ export const testChecks = (tests) => {
     return shell ? [named({ name: `${name} tests`, cwd: z.tests.cwd }, shell)] : [];
   });
 };
+
+// The existing tests that reach these files, as many as the project wants played first.
+export const testsReaching = (paths) => {
+  const { affected_tests: limit, test_files: extra, zones } = project();
+  if (limit === 0 || paths.length === 0) return [];
+  const quick = Object.values(zones).filter((z) => z.tests);
+  if (quick.length === 0) return [];
+  const tracked = gitList('ls-files', '-z');
+  const read = (p) => { const s = lstatSync(join(P.work, p), { throwIfNoEntry: false }); return s?.isFile() && s.size < 500_000 ? readFileSync(join(P.work, p), 'utf8') : null; };
+  const files = new Map(tracked.filter((p) => READABLE.test(p)).map((p) => [p, read(p)]).filter(([, t]) => t !== null));
+  const packages = Object.fromEntries(tracked.filter((p) => /(^|\/)package\.json$/.test(p)).flatMap((p) => { try { const { name } = JSON.parse(read(p)); return typeof name === 'string' && name ? [[name, dirname(p)]] : []; } catch { return []; } }));
+  return affectedTests(files, paths, (p) => isTest(p, extra), { packages })
+    .filter((t) => quick.some((z) => matches(t, z.paths) && matches(t, z.tests.files ?? z.paths))).slice(0, limit);
+};
+export const nearChecks = (paths, but) => testChecks(testsReaching(paths).filter((t) => !but.includes(t))).map((c) => ({ ...c, name: `${c.name} near the change` }));
 
 export const separate = (paths) => { const extra = project().test_files; return { tests: paths.filter((p) => isTest(p, extra)), sources: paths.filter((p) => !isTest(p, extra)) }; };
 export const zonesTouched = (paths) => zonesOf(paths, project().zones);
@@ -151,7 +167,7 @@ export const nativeGate = (base, approved) => {
   if (policy().native !== 'auto') stop(`this native task runs outside the sandbox. ${how}`);
 };
 
-export const judge = async (base, paths, trace, approved, { skipHost = false, clean = false, own = async () => [], passed = null, beforeNative = () => {} } = {}) => {
+export const judge = async (base, paths, trace, approved, { skipHost = false, clean = false, own = async () => [], first = [], passed = null, beforeNative = () => {} } = {}) => {
   const { zones, checks } = project();
   const touched = zonesTouched(paths);
   const human = touched.find((z) => zones[z].human_only);
@@ -190,6 +206,9 @@ export const judge = async (base, paths, trace, approved, { skipHost = false, cl
     say(`  ✗ ${c.name}: ${fresh.length} new failure(s)`);
   };
   if (!passed) {
+    // The tests nearest to the change speak first: when they fail, the long suites have nothing to add yet.
+    for (const c of first) await play(c);
+    if (failures.length > 0) return { failures, proofs };
     for (const c of list.filter((x) => !x.host)) await play(c);
     failures.push(...(await own()));
   }

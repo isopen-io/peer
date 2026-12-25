@@ -166,13 +166,19 @@ export const branchName = ({ number, title }) => {
 
 // The tasks the loop may take by itself, most urgent first. The priority label goes ahead; without it,
 // a sensitive task, or one this machine cannot check, waits for a human.
+// "Depends on: #12, #14": an issue waits for those. Numbers elsewhere in the text mean nothing.
+const DEPENDS = /^[ \t]*(?:[-*][ \t]+)?\**depends on\**[ \t]*:?\**[ \t]*(.*)$/gim;
+export const dependsOn = (body) => [...new Set([...(body ?? '').matchAll(DEPENDS)].flatMap(([, rest]) => [...rest.matchAll(/#(\d+)\b/g)].map((m) => Number(m[1]))))];
+
 export const taskOrder = (issues, { pick, native, seen, issues: rules, selection, sensitive }) => {
   const labels = (i) => i.labels.map((l) => l.name);
   const chosen = (i) => labels(i).includes(rules.priority_label);
   const isNative = (i) => matches(i.title, selection.native_titles) || labels(i).some((l) => matches(l, selection.native_labels));
   const alone = (i) => (native === 'auto' || !isNative(i)) && !matches(i.title, selection.skip_titles)
     && sensitiveReasons([i.title], sensitive).length === 0 && !labels(i).some((l) => matches(l, selection.skip_labels));
+  const open = new Set(issues.map((i) => i.number));
   return issues
+    .filter((i) => !dependsOn(i.body).some((n) => n !== i.number && open.has(n)))
     .filter((i) => !seen.has(i.number) && notReady(i, rules).length === 0 && (chosen(i) || (pick === 'auto' && alone(i))))
     .sort((a, b) => Number(chosen(b)) - Number(chosen(a))
       || (a.milestone?.dueOn ?? '9').localeCompare(b.milestone?.dueOn ?? '9') || a.number - b.number);
@@ -216,7 +222,7 @@ export const filesFor = (paths, { cwd = '', files = [] }) => {
 // --- the flow ---------------------------------------------------------------------------------------
 // The project owner orders the steps. Three things are not theirs to remove: the claim at the start, the checks
 // played again on the merged tree, and the pull request at the end.
-export const KINDS = ['plan', 'test', 'code', 'review', 'acceptance'];
+export const KINDS = ['plan', 'test', 'code', 'hidden', 'review', 'acceptance'];
 // --- the choice of models ---------------------------------------------------------------------------
 export const MODEL_KINDS = ['text', 'image', 'video', 'music', 'sound', 'voice', '3d', 'diagram', 'stems', 'transcript'];
 // Tools of `peer produce`: they start from a sound, not from a description.
@@ -280,9 +286,11 @@ export const flowProblems = (flow, agents) => {
     ...names.filter((n) => reserved.includes(n) || !/^[a-z][a-z0-9-]*$/.test(n)).map((n) => `step "${n}": choose another name (lower-case letters, digits, dashes; not ${reserved.join(', ')})`),
     ...flow.filter((s) => s.agent !== undefined && !agents.includes(s.agent)).map((s) => `step "${s.step}" names an unknown agent: ${s.agent}`),
     at('code').length !== 1 && 'it needs exactly one step of kind "code"',
+    at('hidden').length > 1 && 'it can have only one step of kind "hidden"',
+    at('hidden').some((i) => i < code) && '"hidden" comes after "code"',
     ...['plan', 'test'].flatMap((k) => (at(k).length > 1 ? [`it can have only one step of kind "${k}"`] : at(k).some((i) => i > code) ? [`"${k}" comes before "code"`] : [])),
     at('review').some((i) => i < code) && '"review" comes after "code"',
-    at('acceptance').some((i) => i < Math.max(code, ...at('review'))) && '"acceptance" comes after the reviews',
+    at('acceptance').some((i) => i < Math.max(code, ...at('hidden'), ...at('review'))) && '"acceptance" comes after the reviews',
   ].filter(Boolean);
 };
 export const sequence = (flow) => [
@@ -298,6 +306,62 @@ export const nextStep = (flow, current, paths = []) => {
   if (!order.includes(current)) return flow.find((s) => kindOf(s) === 'code').step;
   return order.slice(order.indexOf(current) + 1).find((name) => {
     const s = flow.find((x) => x.step === name);
-    return !s?.when || !['review', 'acceptance'].includes(kindOf(s)) || paths.some((p) => matches(p, s.when));
+    return !s?.when || !['hidden', 'review', 'acceptance'].includes(kindOf(s)) || paths.some((p) => matches(p, s.when));
   });
 };
+
+// --- the hidden checks ------------------------------------------------------------------------------
+// What the examiner says each of its files proves. A requirement without a file stays on the list: the pull request names it.
+export const readRequirements = (text, files) => {
+  let read;
+  try { read = JSON.parse(text); } catch { return { problem: '`.peer-task/hidden.json` is missing or is not JSON.' }; }
+  if (!Array.isArray(read) || read.length === 0 || read.some((r) => typeof r?.requirement !== 'string' || r.requirement.trim() === '')) return { problem: '`.peer-task/hidden.json` must be a list of {"requirement","file"} with at least one entry.' };
+  const line = (s) => String(s).replace(/\s+/g, ' ').trim().slice(0, 300);
+  const requirements = read.slice(0, 40).map((r) => ({ requirement: line(r.requirement), file: r.file ? String(r.file).replace(/^\.\//, '') : null, ...(r.file ? {} : { why: line(r.why ?? 'no reason given') }) }));
+  const lost = requirements.filter((r) => r.file && !files.includes(r.file)).map((r) => r.file);
+  const mute = files.filter((f) => !requirements.some((r) => r.file === f));
+  if (lost.length > 0) return { problem: `\`.peer-task/hidden.json\` names files that are not new test files: ${lost.join(', ')}.` };
+  if (mute.length > 0) return { problem: `\`.peer-task/hidden.json\` does not say what these files prove: ${mute.join(', ')}.` };
+  return { requirements };
+};
+
+// --- from an idea to issues -------------------------------------------------------------------------
+// "Depends on: 01, 03" in a draft names other drafts; once opened, it names issues.
+const drafted = (body) => [...body.matchAll(DEPENDS)].flatMap(([, rest]) => rest.match(/#?\b\d+\b/g) ?? []);
+export const draftDependencies = (body) => drafted(body).filter((n) => !n.startsWith('#')).map(Number);
+export const linkDependencies = (body, opened) => body.replace(DEPENDS, (line, rest) => (rest === '' ? line : `${line.slice(0, line.length - rest.length)}${rest.replace(/(#?)\b(\d+)\b/g, (n, hash, d) => (hash || !opened[Number(d)] ? n : `#${opened[Number(d)]}`))}`));
+export const draftProblems = (drafts, rules) => [
+  ...(drafts.length === 0 ? ['no issue was written: `.peer-task/issue-01.md` comes first'] : []),
+  ...drafts.flatMap(({ text }, i) => {
+    const at = `issue-${String(i + 1).padStart(2, '0')}.md`;
+    const [first, ...rest] = text.trim().split('\n'); const body = rest.join('\n');
+    const wrong = draftDependencies(body).filter((n) => n < 1 || n > i);
+    return [
+      ...(first.startsWith('# ') && first.slice(2).trim() !== '' ? [] : ['its first line must be "# " followed by the title']),
+      ...notReady({ state: 'OPEN', authorAssociation: 'OWNER', milestone: {}, labels: [], body }, rules),
+      ...(wrong.length > 0 ? [`it depends on ${wrong.join(', ')}: name only issues that come before it`] : []),
+    ].map((p) => `${at}: ${p}`);
+  }),
+];
+
+// --- the bench --------------------------------------------------------------------------------------
+// The interval that holds the true rate 19 times out of 20 (Wilson): thirty issues say less than they seem to.
+export const rate = (won, total) => {
+  if (total === 0) return null;
+  const z = 1.96; const p = won / total; const d = 1 + z ** 2 / total;
+  const middle = (p + z ** 2 / (2 * total)) / d; const half = (z * Math.sqrt((p * (1 - p)) / total + z ** 2 / (4 * total ** 2))) / d;
+  return { rate: p, low: Math.max(0, middle - half), high: Math.min(1, middle + half) };
+};
+// One line per configuration, so that two settings are compared on the same issues.
+export const benchReport = (results) => [...new Set(results.map((r) => r.setup))].map((setup) => {
+  const mine = results.filter((r) => r.setup === setup); const issues = [...new Set(mine.map((r) => r.issue))];
+  const won = (r) => r.outcome === 'solved';
+  const passes = issues.map((n) => mine.filter((r) => r.issue === n));
+  const minutes = mine.map((r) => r.minutes).sort((a, b) => a - b);
+  return {
+    setup, label: mine.at(-1).label, runs: mine.length, issues,
+    solved: mine.filter(won).length, wrong: mine.filter((r) => r.outcome === 'wrong').length, stopped: mine.filter((r) => r.outcome === 'stopped').length,
+    ...rate(mine.filter(won).length, mine.length), once: passes.filter((p) => p.some(won)).length, always: passes.filter((p) => p.every(won)).length,
+    minutes: minutes[Math.floor(minutes.length / 2)],
+  };
+});

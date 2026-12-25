@@ -24,9 +24,22 @@ const world = (name) => {
   g(at, 'clone', '-q', '--bare', 'work', 'origin.git'); g(work, 'remote', 'add', 'origin', join(at, 'origin.git'));
   mkdirSync(join(at, 'home')); g(at, 'clone', '-q', join(at, 'origin.git'), app); mkdirSync(join(app, 'node_modules/yaml'), { recursive: true });
   write(home, '.local/bin/npm', '#!/bin/sh\necho ran >> "$HOME/npm.log"\n[ ! -f "$HOME/npm-fails" ]\n'); chmodSync(join(home, '.local/bin/npm'), 0o755);
+  // Never the real ones: each says its version from a file, and an upgrade writes the next one.
+  const tool = (name, body) => { write(home, `.local/bin/${name}`, `#!/bin/bash\ncd "$HOME"; echo "${name} $*" >> calls\n${body}\n`); chmodSync(join(home, '.local/bin', name), 0o755); };
+  tool('brew', `case "$1 $2" in
+  "list --pinned") cat pinned 2>/dev/null ;;
+  "list --cask") [ -f v/codex ] && echo "codex $(cat v/codex)" ;;
+  "list --versions") [ -f "v/$3" ] && echo "$3 $(cat "v/$3")" ;;
+  upgrade*) for last; do :; done; [ ! -f "fails/$last" ] || { echo "Error: no bottle for $last" >&2; exit 1; }; [ ! -f "next/$last" ] || cp "next/$last" "v/$last" ;;
+esac`);
+  tool('claude', '[ "$1" != update ] || cp next/claude v/claude 2>/dev/null || true; echo "$(cat v/claude) (Claude Code)"');
+  tool('uv', 'case "$2" in list) [ ! -f v/mflux ] || echo "mflux v$(cat v/mflux)" ;; upgrade) cp "next/$3" "v/$3" ;; esac');
+  const has = (versions, at_ = 'v') => Object.entries(versions).forEach(([n, v]) => write(home, `${at_}/${n}`, v));
+  has({ splash: '1.9.1', git: '2.50.1', claude: '2.1.0' });
+  const calls = () => (existsSync(join(home, 'calls')) ? readFileSync(join(home, 'calls'), 'utf8') : '');
   const update = (word = 'update') => { const r = spawnSync('/bin/bash', [join(app, 'bin/peer'), word], { encoding: 'utf8', env: { ...process.env, HOME: home, PEER_HOME: join(at, 'home') } }); return { code: r.status, text: `${r.stdout}${r.stderr}` }; };
   const deliver = (files, message = 'second') => { Object.entries(files).forEach(([f, t]) => write(work, f, t)); g(work, 'add', '-A'); g(work, 'commit', '-qm', message); g(work, 'push', '-q', 'origin', 'main'); return g(work, 'rev-parse', 'HEAD'); };
-  return { app, home, update, deliver, head: () => g(app, 'rev-parse', 'HEAD'), installs: () => (existsSync(join(home, 'npm.log')) ? readFileSync(join(home, 'npm.log'), 'utf8').trim().split('\n').length : 0) };
+  return { app, home, has, calls, update, deliver, head: () => g(app, 'rev-parse', 'HEAD'), installs: () => (existsSync(join(home, 'npm.log')) ? readFileSync(join(home, 'npm.log'), 'utf8').trim().split('\n').length : 0) };
 };
 
 test('update and upgrade take the latest version, say what changed, and install libraries only when they changed', () => {
@@ -39,6 +52,25 @@ test('update and upgrade take the latest version, say what changed, and install 
   assert.equal(w.installs(), 0);
   w.deliver({ 'package-lock.json': '2' });
   assert.equal(w.update().code, 0); assert.equal(w.installs(), 1);
+});
+test('update also brings each tool of Peer up to date; upgrade leaves them alone', () => {
+  const w = world('tools');
+  w.has({ splash: '1.9.2', claude: '2.2.0', mflux: '0.9', codex: '2' }, 'next'); w.has({ mflux: '0.8', codex: '1' });
+  let r = w.update('upgrade');
+  assert.equal(r.code, 0, r.text); assert.equal(w.calls(), ''); assert.match(r.text, /FOLLOWED/);
+  r = w.update();
+  assert.equal(r.code, 0, r.text);
+  for (const line of [/✓ splash 1\.9\.1 → 1\.9\.2/, /· git 2\.50\.1, the latest/, /✓ codex 1 → 2/, /✓ claude 2\.1\.0 → 2\.2\.0/, /✓ mflux 0\.8 → 0\.9/]) assert.match(r.text, line);
+  // Peer's tools and nothing else: no upgrade without a name, and what is not installed stays so.
+  assert.doesNotMatch(w.calls(), /upgrade( --\S+)*$/m); assert.doesNotMatch(w.calls(), /upgrade.*(nono|llama)/); assert.doesNotMatch(r.text, /nono/);
+  assert.match(r.text, /FOLLOWED\n$/);
+});
+test('a tool that cannot be updated is named, the others go on, and a pinned one is kept', () => {
+  const w = world('stuck');
+  w.has({ splash: '1.9.2', git: '3', nono: '2' }, 'next'); w.has({ nono: '1' }); w.has({ git: '' }, 'fails'); writeFileSync(join(w.home, 'pinned'), 'nono\n');
+  const r = w.update();
+  assert.equal(r.code, 1); assert.match(r.text, /✗ git stays at 2\.50\.1: Error: no bottle for git/); assert.match(r.text, /· nono 1, pinned/);
+  assert.match(r.text, /✓ splash 1\.9\.1 → 1\.9\.2/); assert.match(r.text, /FOLLOWED/);
 });
 test('a Peer left on another branch, or that no longer starts, is updated all the same', () => {
   const w = world('astray');

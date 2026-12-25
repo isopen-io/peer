@@ -30,7 +30,7 @@ export const ACCEPT = `echo 'VERDICT: {"accepted":true,"findings":[]}'`;
 
 // Each stage has its script. What every session could read is kept: the hidden checks must never be in it.
 let port;
-export const agents = (scripts, { restarts = 0, extra = '' } = {}) => {
+export const agents = (scripts, { restarts = 0, tries = 2, extra = '' } = {}) => {
   const cases = { 'THE EXAMINER': 'examiner', 'IS THE CHECK FAIR': 'fair', 'THE FIX': 'fix', 'THE CODE.': 'code', 'THE FAILING TEST': 'test', 'THE REVIEW': 'review', 'FROM AN IDEA': 'design', 'CLARIFY THE REQUEST': 'clarify' };
   put(home, 'fake/agent.sh', `n=$(ls ${home}/fake/seen | wc -l | tr -d ' ')\nprintf '%s' "$1" > ${home}/fake/seen/$n.prompt\ncase "$1" in\n${Object.entries(cases).filter(([, k]) => scripts[k]).map(([words, k]) => `*"${words}"*) if [ ${k} = code ] || [ ${k} = fix ]; then grep -rl SECRET . ${home}/box > ${home}/fake/seen/$n.leak 2>/dev/null; fi\n${scripts[k]}\n;;`).join('\n')}\n*) echo "no script for this step"; exit 3;;\nesac\n`);
   rmSync(join(home, 'fake/seen'), { recursive: true, force: true }); mkdirSync(join(home, 'fake/seen'), { recursive: true });
@@ -39,7 +39,7 @@ tools: { fake: { run: "/bin/sh ${home}/fake/agent.sh {prompt}" } }
 agents: { builder: { tool: fake }, reviewer: { tool: fake }, examiner: { tool: fake } }
 flow:
   - { step: test, agent: builder }
-  - { step: code, agent: builder, tries: 2, restarts: ${restarts} }
+  - { step: code, agent: builder, tries: ${tries}, restarts: ${restarts} }
   - { step: hidden, agent: examiner, tries: 2 }
   - { step: review, agent: reviewer }
 limits: { build_lock: "${home}/lock" }

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 
 const home = mkdtempSync(join(tmpdir(), 'peer-models-'));
@@ -11,6 +11,7 @@ process.env.PEER_HOME = home;
 const { checkText, MACHINE_FILE, policyFor } = await import('../src/config.mjs');
 const { agentNamed, serve, served, usePart, useProject, wanted, withoutModel } = await import('../src/host.mjs');
 const { commandFor, make } = await import('../src/make.mjs');
+const { latestEngine, programOf } = await import('../src/services.mjs');
 const { formatOf, isMedia, mermaidIn, partOf } = await import('../src/rules.mjs');
 
 const PNG = "printf '\\211PNG\\r\\n\\032\\nrest'";
@@ -123,6 +124,13 @@ test('the engine follows the work: another model, none while a generator works, 
   assert.equal(served().engine.model, 'small');
   assert.equal(await serve(agentNamed('builder', 'broken'), { minutes: 0.1 }), false);
   assert.equal(wanted(), 'default');
+});
+test('the model server is out of date when its program has another version', async () => {
+  await until(() => served()?.engine?.model === 'small');
+  assert.equal(served().code, latestEngine());
+  assert.equal(programOf(served().engine), realpathSync(join(dirname(process.execPath), 'node')));
+  assert.notEqual(served().code, latestEngine({ serve: 'sh other' }));
+  assert.equal(programOf({ serve: 'no-such-program {model}' }), ''); assert.equal(programOf(null), '');
 });
 test('peer make keeps a checked file and says where it comes from', { timeout: 90_000 }, async () => {
   const out = join(home, 'a.png');

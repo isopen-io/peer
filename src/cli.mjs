@@ -125,7 +125,7 @@ const main = async () => {
       interactive('splash', [args[0] ?? 'claude', '--port', String(m.engine.port)], { env: { ...process.env, SPLASH_API_KEY: 'local' } });
     },
     // bin/peer answers these two by itself, so that a Peer that no longer starts can be updated.
-    update: () => interactive('/bin/bash', [join(APP, 'installer-peer.sh'), 'update'], { env: { ...process.env, PEER_APP: APP } }), upgrade: () => commands.update(),
+    ...Object.fromEntries(['update', 'upgrade'].map((word) => [word, () => interactive('/bin/bash', [join(APP, 'installer-peer.sh'), word], { env: { ...process.env, PEER_APP: APP } })])),
     uninstall: () => { removeServices(); reapOrphans(); rmSync(join(homedir(), '.local/bin/peer'), { force: true }); say(`services and command removed; ${HOME} keeps your settings and the work`); },
     // what the services call
     engine, loop, updated,

@@ -9,31 +9,43 @@ import { basename, dirname, extname, join, resolve } from 'node:path';
 import { resolveAgent } from './agents.mjs';
 import { HOME, machine, stop } from './config.mjs';
 import { onHost, P, policy, say, serve, withoutModel } from './host.mjs';
-import { DEFAULT_MODEL, fill, isMedia, mermaidIn, MODEL_KINDS } from './rules.mjs';
+import { DEFAULT_MODEL, fill, FROM_SOUND, isMedia, mermaidIn, MODEL_KINDS, placeholdersIn, templateFor } from './rules.mjs';
 
-const settings = () => (P ? policy() : machine());
-const textAgent = (all, name) => resolveAgent('make', { ...all, agents: { make: { model: name } } });
+export const settings = () => (P ? policy() : machine());
+export const textAgent = (all, name) => resolveAgent('make', { ...all, agents: { make: { model: name } } });
 const numbered = (file, i) => (i === 0 ? file : join(dirname(file), `${basename(file, extname(file))}-${i + 1}${extname(file)}`));
 
 // The prompt goes to the shell quoted, and to a configuration file as a JSON string, which TOML and YAML read too.
-export const commandFor = (model, values, folder) => {
-  const known = { ...values, model: model.model ?? '', folder, out: join(folder, `result.${model.file}`), config: join(folder, 'generator.conf') };
-  const written = model.config && fill(model.config, Object.fromEntries(Object.entries(known).map(([k, v]) => [k, JSON.stringify(v)])), { quoted: false });
-  return { shell: fill(model.run, known), config: written && { file: known.config, text: written } };
+export const commandFor = (model, values, folder, name = model.model ?? model.kind) => {
+  const known = Object.fromEntries(Object.entries({ ...values, model: model.model ?? '', folder, out: join(folder, `result.${model.file}`), config: join(folder, 'generator.conf') }).filter(([, v]) => v !== undefined));
+  const { run, options } = templateFor(model, values);
+  // A setting this work does not give: "options" leaves such a piece out, a command cannot.
+  for (const [key, text] of [[run === model.with_image ? 'with_image' : 'run', run], ['config', model.config]]) {
+    const absent = placeholdersIn(text).find((p) => !Object.hasOwn(known, p));
+    if (absent) stop(`models.${name}.${key} names {${absent}}, and this work gives no such value: write the piece that names it in models.${name}.options, which leaves it out`);
+  }
+  // Options go to the settings file when there is one, at the end of the command otherwise.
+  const written = model.config && fill([model.config.trimEnd(), ...options, ''].join('\n'), Object.fromEntries(Object.entries({ ...known, seed: Number(known.seed) }).map(([k, v]) => [k, JSON.stringify(v)])), { quoted: false });
+  return { shell: fill(model.config ? run : [run.trimEnd(), ...options].join(' '), known), config: written && { file: known.config, text: written } };
 };
 
-const diagram = async (all, name, prompt) => {
+// One question to a text model of the catalogue, and its answer.
+export const ask = async (all, name, messages) => {
   const agent = textAgent(all, name);
   if (!(await serve(agent))) stop('the model does not answer: "peer logs engine"');
   const r = await fetch(`${agent.url}/v1/chat/completions`, {
     method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer local' }, signal: AbortSignal.timeout(all.limits.agent_minutes * 60_000),
-    body: JSON.stringify({ model: agent.model, messages: [{ role: 'system', content: 'Answer with one valid Mermaid diagram in a ```mermaid block, and nothing else.' }, { role: 'user', content: prompt }] }),
+    body: JSON.stringify({ model: agent.model, messages }),
   }).then(async (x) => (x.ok ? x.json() : stop(`the model answered ${x.status}: ${(await x.text()).slice(0, 300)}`)));
-  return mermaidIn(r.choices?.[0]?.message?.content ?? '') ?? stop('the model wrote no Mermaid diagram: ask again, or choose another model with --model');
+  return r.choices?.[0]?.message?.content ?? '';
+};
+const diagram = async (all, name, prompt) => {
+  const answer = await ask(all, name, [{ role: 'system', content: 'Answer with one valid Mermaid diagram in a ```mermaid block, and nothing else.' }, { role: 'user', content: prompt }]);
+  return mermaidIn(answer) ?? stop('the model wrote no Mermaid diagram: ask again, or choose another model with --model');
 };
 
-const generate = async (model, values, folder, minutes) => {
-  const { shell, config } = commandFor(model, values, folder);
+export const generate = async (model, values, folder, minutes, name) => {
+  const { shell, config } = commandFor(model, values, folder, name);
   if (config) writeFileSync(config.file, config.text);
   const trace = join(folder, 'generator.log');
   say(`working; to follow it: tail -f ${trace}`);
@@ -49,7 +61,7 @@ const generate = async (model, values, folder, minutes) => {
 
 export const make = async (kind, prompt, { name, out, seed, lyrics } = {}) => {
   const all = settings();
-  if (kind === 'text' || !MODEL_KINDS.includes(kind)) stop(`kind: ${MODEL_KINDS.filter((k) => k !== 'text').join(', ')}`);
+  if (['text', ...FROM_SOUND].includes(kind) || !MODEL_KINDS.includes(kind)) stop(`kind: ${MODEL_KINDS.filter((k) => !['text', ...FROM_SOUND].includes(k)).join(', ')}`);
   if (!prompt) stop('describe what you want between quotes');
   if (seed !== undefined && !/^\d{1,9}$/.test(seed)) stop('--seed: a number of at most nine digits');
   if (lyrics && !existsSync(lyrics)) stop(`no lyrics at ${lyrics}`);
@@ -78,7 +90,7 @@ export const make = async (kind, prompt, { name, out, seed, lyrics } = {}) => {
   mkdirSync(join(HOME, 'made'), { recursive: true });
   const folder = mkdtempSync(join(HOME, 'made', `${kind}-`));
   writeFileSync(join(folder, 'lyrics.txt'), lyrics ? readFileSync(lyrics) : '[Instrumental]\n');
-  const files = await withoutModel(() => generate(model, { ...values, lyrics: join(folder, 'lyrics.txt') }, folder, all.limits.make_minutes));
+  const files = await withoutModel(() => generate(model, { ...values, lyrics: join(folder, 'lyrics.txt') }, folder, all.limits.make_minutes, chosen));
   files.forEach((f, i) => keep(numbered(target, i), (to) => copyFileSync(f, to)));
   rmSync(folder, { recursive: true, force: true });
 };
@@ -94,8 +106,8 @@ export const tryModel = async (name) => {
 export const listModels = () => {
   const m = machine();
   const chosen = (use) => MODEL_KINDS.filter((k) => use?.[k]).map((k) => `${k} ${use[k]}`).join(' · ');
-  console.log(`${DEFAULT_MODEL.padEnd(16)}${'text'.padEnd(9)}${m.engine.model}`);
-  Object.entries(m.models).forEach(([name, x]) => console.log(`${name.padEnd(16)}${x.kind.padEnd(9)}${x.model ?? x.run.split('\n')[0].slice(0, 80)}${x.license ? `\n${' '.repeat(25)}${x.license}` : ''}${x.install ? `\n${' '.repeat(25)}install: ${x.install}` : ''}`));
+  console.log(`${DEFAULT_MODEL.padEnd(16)}${'text'.padEnd(12)}${m.engine.model}`);
+  Object.entries(m.models).forEach(([name, x]) => console.log(`${name.padEnd(16)}${x.kind.padEnd(12)}${x.model ?? x.run.split('\n')[0].slice(0, 80)}${x.license ? `\n${' '.repeat(28)}${x.license}` : ''}${x.install ? `\n${' '.repeat(28)}install: ${x.install}` : ''}`));
   console.log(`\nused everywhere   ${chosen(m.use)}`);
   Object.entries(m.projects).forEach(([name, p]) => {
     if (p.use) console.log(`${name}   ${chosen(p.use)}`);

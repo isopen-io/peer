@@ -8,6 +8,7 @@ import { after, test } from 'node:test';
 // Not under /tmp: the sandbox test needs a folder that is neither public nor temporary.
 const home = realpathSync(mkdtempSync(join(homedir(), '.peer-test-')));
 process.env.PEER_HOME = home;
+const host = await import('../src/host.mjs');
 const { AGENT_BOX, CODE_BOX, genuine, markBoxes, profileFor, reapOrphans, useProject } = await import('../src/host.mjs');
 const { MACHINE_FILE } = await import('../src/config.mjs');
 after(() => spawnSync('rm', ['-rf', home]));
@@ -31,4 +32,19 @@ test('a folder of the sandbox replaced by a link stops everything', () => {
   genuine();
   renameSync(AGENT_BOX, `${AGENT_BOX}-moved`); symlinkSync(home, AGENT_BOX);
   assert.throws(genuine, /replaced by a link/);
+});
+// Last: from here on, this process works beside a task.
+test('beside a task, the ports of its acceptance test can be neither taken nor reached', { skip: process.platform !== 'darwin' }, async () => {
+  const { createServer } = await import('node:net');
+  const { rmSync } = await import('node:fs');
+  rmSync(AGENT_BOX, { recursive: true, force: true });
+  const listening = createServer().listen(0, '127.0.0.1'); await new Promise((r) => listening.once('listening', r));
+  const rules = () => `(version 1)(allow default)${JSON.parse(readFileSync(profileFor(host.AGENT_BOX), 'utf8')).unsafe_macos_seatbelt_rules.join('')}`;
+  const tries = (script) => spawnSync('/usr/bin/sandbox-exec', ['-p', rules(), process.execPath, '-e', script], { encoding: 'utf8', cwd: home }).stdout.trim();
+  const bind = (port) => tries(`require('net').createServer().on('error', (e) => { console.log(e.code); process.exit(); }).listen(${port}, '127.0.0.1', () => { console.log('ok'); process.exit(); })`);
+  const reach = (port) => tries(`require('net').connect(${port}, '127.0.0.1').on('error', (e) => { console.log(e.code); process.exit(); }).on('connect', () => { console.log('ok'); process.exit(); })`);
+  host.aside(); markBoxes();
+  for (const port of [8130, 8131, 8140, 8141]) { assert.equal(bind(port), 'EPERM'); assert.equal(reach(port), 'EPERM'); }
+  assert.equal(bind(0), 'ok'); assert.equal(reach(listening.address().port), 'ok', 'the model still answers');
+  listening.close();
 });

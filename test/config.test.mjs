@@ -68,3 +68,17 @@ test('a tool of your own is described by its command, and an agent may use anoth
   const { cmd } = agentCommand(resolveAgent('own', settings), settings.tools, call);
   assert.equal(cmd[2], "aider --model 'other' --base 'http://lan:1' --message 'it'\\''s'");
 });
+test('the web is given by name: the agents that write code and checks do not have it', async () => {
+  const { policyFor } = await import('../src/config.mjs');
+  const web = (text) => { writeFileSync(MACHINE_FILE, `${text}\nprojects: { p: { repo: a/b } }\n`); const { agents, flow } = policyFor('p'); return [flow[0].agent, ...['researcher', 'builder', 'examiner', 'reviewer'].map((n) => Boolean(agents[n].web))]; };
+  assert.deepEqual(web(''), ['researcher', true, false, false, false]);
+  assert.deepEqual(web('agents: { builder: { web: true } }'), ['researcher', true, true, false, false]);
+  assert.deepEqual(web('agents: { researcher: { web: false } }'), ['researcher', false, false, false, false]);
+});
+test('the examiner works as the builder does, until it is given a tool or a model', async () => {
+  const { writeFileSync } = await import('node:fs'); const { MACHINE_FILE, policyFor } = await import('../src/config.mjs');
+  const examiner = (text) => { writeFileSync(MACHINE_FILE, `${text}\nprojects: { p: { repo: a/b } }\n`); const { tool, model, url, edit } = policyFor('p').agents.examiner; return { tool, model, url, edit }; };
+  assert.deepEqual(examiner('agents: { builder: { tool: codex, model: org/x, url: "http://far" } }'), { tool: 'codex', model: 'org/x', url: 'http://far', edit: true });
+  assert.deepEqual(examiner('agents: { builder: { tool: codex, model: org/x, url: "http://far" }, examiner: { model: qwen4-35b } }'), { tool: 'codex', model: 'qwen4-35b', url: undefined, edit: true });
+  assert.deepEqual(examiner('agents: { examiner: { tool: claude } }'), { tool: 'claude', model: undefined, url: undefined, edit: true });
+});

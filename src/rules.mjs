@@ -170,13 +170,19 @@ export const branchName = ({ number, title }) => {
 
 // The tasks the loop may take by itself, most urgent first. The priority label goes ahead; without it,
 // a sensitive task, or one this machine cannot check, waits for a human.
+// "Depends on: #12, #14": an issue waits for those. Numbers elsewhere in the text mean nothing.
+const DEPENDS = /^[ \t]*(?:[-*][ \t]+)?\**depends on\**[ \t]*:?\**[ \t]*(.*)$/gim;
+export const dependsOn = (body) => [...new Set([...(body ?? '').matchAll(DEPENDS)].flatMap(([, rest]) => [...rest.matchAll(/#(\d+)\b/g)].map((m) => Number(m[1]))))];
+
 export const taskOrder = (issues, { pick, native, seen, issues: rules, selection, sensitive }) => {
   const labels = (i) => i.labels.map((l) => l.name);
   const chosen = (i) => labels(i).includes(rules.priority_label);
   const isNative = (i) => matches(i.title, selection.native_titles) || labels(i).some((l) => matches(l, selection.native_labels));
   const alone = (i) => (native === 'auto' || !isNative(i)) && !matches(i.title, selection.skip_titles)
     && sensitiveReasons([i.title], sensitive).length === 0 && !labels(i).some((l) => matches(l, selection.skip_labels));
+  const open = new Set(issues.map((i) => i.number));
   return issues
+    .filter((i) => !dependsOn(i.body).some((n) => n !== i.number && open.has(n)))
     .filter((i) => !seen.has(i.number) && notReady(i, rules).length === 0 && (chosen(i) || (pick === 'auto' && alone(i))))
     .sort((a, b) => Number(chosen(b)) - Number(chosen(a))
       || (a.milestone?.dueOn ?? '9').localeCompare(b.milestone?.dueOn ?? '9') || a.number - b.number);
@@ -236,7 +242,7 @@ export const filesFor = (paths, { cwd = '', files = [] }) => {
 // --- the flow ---------------------------------------------------------------------------------------
 // The project owner orders the steps. Three things are not theirs to remove: the claim at the start, the checks
 // played again on the merged tree, and the pull request at the end.
-export const KINDS = ['plan', 'test', 'code', 'review', 'acceptance'];
+export const KINDS = ['plan', 'test', 'code', 'hidden', 'review', 'acceptance'];
 // After an interruption the work tree still holds the work of one task: that one goes on, not the first in the list.
 export const taskToResume = (tasks, branch) => {
   const active = tasks.filter((t) => !['open', 'closed'].includes(t.stage) && !t.stopped);
@@ -251,31 +257,42 @@ export const reasonFor = (path, why) => {
 };
 // Pictures joined to an issue. Only what GitHub itself hosts: any other address could be a trap for this machine.
 export const imagesIn = (text) => [...new Set(text.match(/https:\/\/(?:github\.com\/(?:user-attachments\/assets|[\w.-]+\/[\w.-]+\/assets\/\d+)\/[\w-]+|user-images\.githubusercontent\.com\/\d+\/[\w.-]+)/g) ?? [])].slice(0, 8);
-// The questions of a dialogue. What cannot be read is no question: null has the model write them again.
-export const readQuestions = (source) => {
-  try {
-    const read = JSON.parse(source);
-    if (!Array.isArray(read) || read.length === 0) return null;
-    const list = read.slice(0, 4).map((q) => {
-      const options = Array.isArray(q?.options) ? q.options.map((o) => String(o).slice(0, 300)).slice(0, 5) : [];
-      const best = Number.isInteger(q?.recommended) && q.recommended >= 1 && q.recommended <= options.length ? q.recommended : options.length > 0 ? 1 : 0;
-      return { question: typeof q?.question === 'string' ? q.question.trim().slice(0, 600) : '', why: String(q?.why ?? '').slice(0, 400), options, recommended: best };
-    });
-    return list.every((q) => q.question !== '') ? list : null;
-  } catch { return null; }
-};
-// Nothing typed takes the recommendation, a number takes that option, anything else is the answer itself.
-export const answerTo = ({ options, recommended }, typed) => {
-  const text = typed.trim();
-  if (text === '') return options[recommended - 1] ?? '';
-  return /^\d+$/.test(text) && options[Number(text) - 1] !== undefined ? options[Number(text) - 1] : text;
-};
 // The choices a plan made in the user's place, under "Decided by default".
-export const decidedIn = (plan) => { const s = sections(plan).find((x) => x.title.startsWith('decided by default')); return s && !/^\W*(none|nothing|aucune?)\b/i.test(s.text) ? s.text.trim() : ''; };
+// Read to be shown and to hold back an automatic merge, so any doubt counts as a choice: null when there is no such
+// section, '' only when all it says is "None". Its sub-sections belong to it.
+export const decidedIn = (plan) => {
+  const lines = (plan ?? '').split(/\r?\n/);
+  const start = lines.findIndex((l) => /^\s*(#{1,6}\s*|\*\*|__)?[\d.)\s]*decided by default\b/i.test(l));
+  if (start < 0) return null;
+  const level = /^\s*(#{1,6})/.exec(lines[start])?.[1].length ?? 6;
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((l) => { const m = /^\s*(#{1,6})\s/.exec(l); return m && m[1].length <= level; });
+  const text = (end < 0 ? rest : rest.slice(0, end)).join('\n').trim();
+  if (/^[-*\s]*(none|nothing|aucune?)[\s.!]*$/i.test(text)) return '';
+  return text === '' ? 'the section is there, but empty: read the plan' : text;
+};
 export const fromTeam = (issue) => TEAM.has(issue.authorAssociation);
 
 // --- the choice of models ---------------------------------------------------------------------------
-export const MODEL_KINDS = ['text', 'image', 'video', 'music', 'sound', 'voice', '3d', 'diagram'];
+export const MODEL_KINDS = ['text', 'image', 'video', 'music', 'sound', 'voice', '3d', 'diagram', 'stems', 'transcript'];
+// Tools of `peer produce`: they start from a sound, not from a description.
+export const FROM_SOUND = ['stems', 'transcript'];
+// What a generator's command may name. The second list is only filled when the work asks for it.
+export const PLACEHOLDERS = ['prompt', 'seed', 'model', 'lyrics', 'out', 'folder', 'config'];
+export const SETTINGS = ['image', 'audio', 'width', 'height', 'seconds', 'frames', 'fps', 'voice', 'voice_notes', 'language', 'language_name', 'bpm', 'key'];
+export const placeholdersIn = (template = '') => [...template.matchAll(/(?<!\$)\{([a-z_]+)\}/g)].map((m) => m[1]);
+// The command for this work: with a picture when there is one, then each option whose every value is known.
+export const templateFor = (model, values) => ({
+  run: values.image !== undefined && model.with_image ? model.with_image : model.run,
+  options: (model.options ?? []).filter((o) => placeholdersIn(o).every((n) => values[n] !== undefined)),
+});
+// The settings this generator has no place for: said in the report rather than believed. Two names of one thing count once.
+export const ignoredSettings = (model, values) => {
+  const { run, options } = templateFor(model, values);
+  const named = new Set([run, model.config, ...options].flatMap((t) => placeholdersIn(t ?? '')));
+  return SETTINGS.filter((n) => values[n] !== undefined && ![['seconds', 'frames'], ['language', 'language_name']].find((same) => same.includes(n))?.some((x) => named.has(x)) && !named.has(n))
+    .filter((n) => !['frames', 'language_name'].includes(n)).concat(named.has('seed') || values.seed === undefined ? [] : ['seed']);
+};
 // The engine's own model, whatever the catalogue holds.
 export const DEFAULT_MODEL = 'default';
 // The part of a project an issue belongs to: the first one whose title or label pattern matches.
@@ -305,8 +322,9 @@ export const plainPicture = ([r, g, b], side = 128) => {
   return Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), chunk('IHDR', head), chunk('IDAT', deflateSync(Buffer.concat(Array.from({ length: side }, () => row)))), chunk('IEND', Buffer.alloc(0))]);
 };
 const SOUNDS = ['wav', 'flac', 'mp3', 'ogg', 'm4a'];
-const FORMATS = { image: ['png', 'jpg', 'webp'], video: ['mp4', 'webm'], music: SOUNDS, sound: SOUNDS, voice: SOUNDS };
-export const isMedia = (kind, bytes) => (FORMATS[kind] ? FORMATS[kind].includes(formatOf(bytes)) : bytes.length > 0);
+const FORMATS = { image: ['png', 'jpg', 'webp'], video: ['mp4', 'webm'], music: SOUNDS, sound: SOUNDS, voice: SOUNDS, stems: SOUNDS };
+// Nothing heard is an answer too.
+export const isMedia = (kind, bytes) => kind === 'transcript' || (FORMATS[kind] ? FORMATS[kind].includes(formatOf(bytes)) : bytes.length > 0);
 
 // The diagram in a model's answer, or nothing when it wrote something else.
 export const mermaidIn = (answer) => {
@@ -325,9 +343,11 @@ export const flowProblems = (flow, agents) => {
     ...names.filter((n) => reserved.includes(n) || !/^[a-z][a-z0-9-]*$/.test(n)).map((n) => `step "${n}": choose another name (lower-case letters, digits, dashes; not ${reserved.join(', ')})`),
     ...flow.filter((s) => s.agent !== undefined && !agents.includes(s.agent)).map((s) => `step "${s.step}" names an unknown agent: ${s.agent}`),
     at('code').length !== 1 && 'it needs exactly one step of kind "code"',
+    at('hidden').length > 1 && 'it can have only one step of kind "hidden"',
+    at('hidden').some((i) => i < code) && '"hidden" comes after "code"',
     ...['plan', 'test'].flatMap((k) => (at(k).length > 1 ? [`it can have only one step of kind "${k}"`] : at(k).some((i) => i > code) ? [`"${k}" comes before "code"`] : [])),
     at('review').some((i) => i < code) && '"review" comes after "code"',
-    at('acceptance').some((i) => i < Math.max(code, ...at('review'))) && '"acceptance" comes after the reviews',
+    at('acceptance').some((i) => i < Math.max(code, ...at('hidden'), ...at('review'))) && '"acceptance" comes after the reviews',
   ].filter(Boolean);
 };
 export const sequence = (flow) => [
@@ -343,6 +363,100 @@ export const nextStep = (flow, current, paths = []) => {
   if (!order.includes(current)) return flow.find((s) => kindOf(s) === 'code').step;
   return order.slice(order.indexOf(current) + 1).find((name) => {
     const s = flow.find((x) => x.step === name);
-    return !s?.when || !['review', 'acceptance'].includes(kindOf(s)) || paths.some((p) => matches(p, s.when));
+    return !s?.when || !['hidden', 'review', 'acceptance'].includes(kindOf(s)) || paths.some((p) => matches(p, s.when));
   });
 };
+
+// --- the hidden checks ------------------------------------------------------------------------------
+// What the examiner says each of its files proves. A requirement without a file stays on the list: the pull request names it.
+export const readRequirements = (text, files) => {
+  let read;
+  try { read = JSON.parse(text); } catch { return { problem: '`.peer-task/hidden.json` is missing or is not JSON.' }; }
+  if (!Array.isArray(read) || read.length === 0 || read.some((r) => typeof r?.requirement !== 'string' || r.requirement.trim() === '')) return { problem: '`.peer-task/hidden.json` must be a list of {"requirement","file"} with at least one entry.' };
+  const line = (s) => String(s).replace(/\s+/g, ' ').trim().slice(0, 300);
+  const requirements = read.slice(0, 40).map((r) => ({ requirement: line(r.requirement), file: r.file ? String(r.file).replace(/^\.\//, '') : null, ...(r.file ? {} : { why: line(r.why ?? 'no reason given') }) }));
+  const lost = requirements.filter((r) => r.file && !files.includes(r.file)).map((r) => r.file);
+  const mute = files.filter((f) => !requirements.some((r) => r.file === f));
+  if (lost.length > 0) return { problem: `\`.peer-task/hidden.json\` names files that are not new test files: ${lost.join(', ')}.` };
+  if (mute.length > 0) return { problem: `\`.peer-task/hidden.json\` does not say what these files prove: ${mute.join(', ')}.` };
+  return { requirements };
+};
+
+// --- a request without an issue ---------------------------------------------------------------------
+// A task has a number, its issue's, or the name of a request made to Peer directly: r1, r2…
+export const isRequest = (n) => /^r[1-9]\d*$/.test(String(n));
+export const nameOf = (n) => (isRequest(n) ? String(n) : `#${n}`);
+export const trailer = (n) => (isRequest(n) ? `Peer request ${n}` : `Refs #${n}`);
+// The conversation is a list of events that only grows. Where it stands is read from them, never stored: two programs
+// may write at the same time. An answer to an older message, or an agreement on text that has changed since, counts for nothing.
+export const conversationOf = (events) => events.reduce((c, e, i) => {
+  if (c.status === 'cancelled') return c;
+  if (e.type === 'cancelled') return { ...c, status: 'cancelled' };
+  if (c.status === 'accepted') return c;
+  if (e.type === 'opened') return { ...c, key: e.key, part: e.part, issue: e.issue };
+  if (e.type === 'said') return { ...c, status: 'thinking', last: i, proposal: null, questions: [] };
+  if (e.type === 'accepted') return c.status === 'proposed' && e.revision === c.proposal.revision ? { ...c, status: 'accepted' } : c;
+  const rounds = c.rounds + (e.type === 'asked' ? 1 : 0);
+  if (!(e.read > c.last)) return { ...c, rounds };
+  if (e.type === 'asked') return { ...c, rounds, status: 'asks', questions: e.questions };
+  if (e.type === 'proposed') return { ...c, status: 'proposed', proposal: { revision: e.revision, title: e.title, body: e.body } };
+  return e.type === 'failed' ? { ...c, status: 'failed', why: e.text } : c;
+}, { status: 'thinking', last: -1, rounds: 0, questions: [], proposal: null });
+export const listed = (questions) => questions.map((q, i) => `${i + 1}. ${q.question}${q.options.length > 0 ? `\n   ${q.options.map((o, k) => `${'abcd'[k]}) ${o}`).join('\n   ')}` : ''}`).join('\n');
+export const transcript = (events) => events.flatMap((e) => ({
+  said: [`THE PERSON${e.pictures?.length > 0 ? ` (with ${e.pictures.length} picture(s))` : ''}:\n${e.text}`], asked: [`YOU ASKED:\n${listed(e.questions ?? [])}`], proposed: [`YOU PROPOSED:\n# ${e.title}\n\n${e.body}`],
+}[e.type] ?? [])).join('\n\n');
+const oneLine = (s, most) => String(s).replace(/\s+/g, ' ').trim().slice(0, most);
+export const QUESTIONS = 3;
+export const readQuestions = (text) => {
+  let read;
+  try { read = JSON.parse(text); } catch { return { problem: '`.peer-task/questions.json` is not JSON.' }; }
+  if (!Array.isArray(read) || read.length === 0 || read.length > QUESTIONS || read.some((q) => typeof q?.question !== 'string' || q.question.trim() === '')) return { problem: `\`.peer-task/questions.json\` must be a list of 1 to ${QUESTIONS} {"question","options"}.` };
+  return { questions: read.map((q) => ({ question: oneLine(q.question, 400), options: (Array.isArray(q.options) ? q.options : []).slice(0, 4).map((o) => oneLine(o, 200)).filter(Boolean) })) };
+};
+export const readProposal = (text, rules) => {
+  const [first, ...rest] = text.trim().split('\n'); const body = rest.join('\n').trim(); const title = first.startsWith('# ') ? oneLine(first.slice(2), 200) : '';
+  const problems = [...(title === '' ? ['its first line must be "# " followed by the title'] : []), ...notReady({ state: 'OPEN', authorAssociation: 'OWNER', milestone: {}, labels: [], body }, rules)];
+  return problems.length > 0 ? { problem: `\`.peer-task/request.md\` is refused:\n- ${problems.join('\n- ')}` } : { title, body };
+};
+
+// --- from an idea to issues -------------------------------------------------------------------------
+// "Depends on: 01, 03" in a draft names other drafts; once opened, it names issues.
+const drafted = (body) => [...body.matchAll(DEPENDS)].flatMap(([, rest]) => rest.match(/#?\b\d+\b/g) ?? []);
+export const draftDependencies = (body) => drafted(body).filter((n) => !n.startsWith('#')).map(Number);
+export const linkDependencies = (body, opened) => body.replace(DEPENDS, (line, rest) => (rest === '' ? line : `${line.slice(0, line.length - rest.length)}${rest.replace(/(#?)\b(\d+)\b/g, (n, hash, d) => (hash || !opened[Number(d)] ? n : `#${opened[Number(d)]}`))}`));
+export const draftProblems = (drafts, rules) => [
+  ...(drafts.length === 0 ? ['no issue was written: `.peer-task/issue-01.md` comes first'] : []),
+  ...drafts.flatMap(({ text }, i) => {
+    const at = `issue-${String(i + 1).padStart(2, '0')}.md`;
+    const [first, ...rest] = text.trim().split('\n'); const body = rest.join('\n');
+    const wrong = draftDependencies(body).filter((n) => n < 1 || n > i);
+    return [
+      ...(first.startsWith('# ') && first.slice(2).trim() !== '' ? [] : ['its first line must be "# " followed by the title']),
+      ...notReady({ state: 'OPEN', authorAssociation: 'OWNER', milestone: {}, labels: [], body }, rules),
+      ...(wrong.length > 0 ? [`it depends on ${wrong.join(', ')}: name only issues that come before it`] : []),
+    ].map((p) => `${at}: ${p}`);
+  }),
+];
+
+// --- the bench --------------------------------------------------------------------------------------
+// The interval that holds the true rate 19 times out of 20 (Wilson): thirty issues say less than they seem to.
+export const rate = (won, total) => {
+  if (total === 0) return null;
+  const z = 1.96; const p = won / total; const d = 1 + z ** 2 / total;
+  const middle = (p + z ** 2 / (2 * total)) / d; const half = (z * Math.sqrt((p * (1 - p)) / total + z ** 2 / (4 * total ** 2))) / d;
+  return { rate: p, low: Math.max(0, middle - half), high: Math.min(1, middle + half) };
+};
+// One line per configuration, so that two settings are compared on the same issues.
+export const benchReport = (results) => [...new Set(results.map((r) => r.setup))].map((setup) => {
+  const mine = results.filter((r) => r.setup === setup); const issues = [...new Set(mine.map((r) => r.issue))];
+  const won = (r) => r.outcome === 'solved';
+  const passes = issues.map((n) => mine.filter((r) => r.issue === n));
+  const minutes = mine.map((r) => r.minutes).sort((a, b) => a - b);
+  return {
+    setup, label: mine.at(-1).label, runs: mine.length, issues,
+    solved: mine.filter(won).length, wrong: mine.filter((r) => r.outcome === 'wrong').length, stopped: mine.filter((r) => r.outcome === 'stopped').length, unjudged: mine.filter((r) => r.outcome === 'unjudged').length,
+    ...rate(mine.filter(won).length, mine.length), once: passes.filter((p) => p.some(won)).length, always: passes.filter((p) => p.every(won)).length,
+    minutes: minutes[Math.floor(minutes.length / 2)],
+  };
+});

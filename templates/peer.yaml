@@ -32,19 +32,25 @@ agents:
   builder:
     tool: opencode
     edit: true
-    web: true                 # search the web and read pages; "search" names the engine: exa or parallel need no key
-    search: exa
+    web: false                # true: also searches the web while writing code
     deny_commands: []         # for example ["rm -rf *"]
     mcp: {}                   # for example { docs: { command: [npx, -y, some-docs-server] } } or { docs: { url: "https://…" } }
+  researcher:                 # talks with you and plans; without a tool, it works as the builder does
+    edit: false
+    web: true                 # search the web and read pages
+    search: exa               # exa or parallel need no key
   reviewer:
     tool: opencode
     edit: false
+  examiner:                   # writes the hidden checks; without a tool, it works as the builder does
+    edit: true
 
-# In what order. kind: plan, test, code, review or acceptance (the step's name says it when they are the same).
+# In what order. kind: plan, test, code, hidden, review or acceptance (the step's name says it when they are the same).
 flow:
-  - { step: plan, agent: builder }
+  - { step: plan, agent: researcher }
   - { step: test, agent: builder, tries: 4 }
-  - { step: code, agent: builder, tries: 4 }
+  - { step: code, agent: builder, tries: 4, restarts: 1 }   # restarts: when all tries fail, start again from the tests
+  - { step: hidden, agent: examiner, tries: 3 }             # checks the builder never sees, written from the issue
   - { step: review, agent: reviewer, tries: 3 }
   - { step: acceptance, agent: reviewer, tries: 3 }
 

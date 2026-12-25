@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse, parseDocument } from 'yaml';
 import { BUILT_IN } from './agents.mjs';
-import { chooseAgents, DEFAULT_MODEL, flowProblems, MODEL_KINDS, toRegExp } from './rules.mjs';
+import { chooseAgents, DEFAULT_MODEL, flowProblems, MODEL_KINDS, PLACEHOLDERS, placeholdersIn, SETTINGS, toRegExp } from './rules.mjs';
 
 export const HOME = process.env.PEER_HOME ?? join(homedir(), '.peer');
 export const MACHINE_FILE = join(HOME, 'peer.yaml');
@@ -46,18 +46,20 @@ const shape = (spec, required = []) => (v, at) => {
 const pattern = (v, at) => { if (typeof v !== 'string') return [`${at}: expected a pattern`]; try { toRegExp(v); return []; } catch (e) { return [`${at}: ${e.message}`]; } };
 const patterns = list(pattern);
 const words = list(text);
+export const schema = { shape, list };
 
 const server = shape({ command: words, env: mapOf(text), url: text, headers: mapOf(text) });
 const agents = mapOf(shape({ tool: text, model: text, url: text, context: number, vision: flag, edit: flag, web: flag, search: text, deny_commands: words, mcp: mapOf(server), instructions: text, env: mapOf(text) }));
-const flow = list(shape({ step: text, kind: text, agent: text, model: text, prompt: text, when: patterns, tries: number, minutes: number }, ['step']));
+const flow = list(shape({ step: text, kind: text, agent: text, model: text, prompt: text, when: patterns, tries: number, restarts: number, minutes: number }, ['step']));
 const use = shape(Object.fromEntries(MODEL_KINDS.map((k) => [k, text])));
 const parts = list(shape({ part: text, titles: patterns, labels: patterns, agents, use }, ['part']));
 const POLICY = { agents, use, flow, pick: one('auto', 'label'), merge: one('draft', 'auto'), native: one('ask', 'auto'), questions: one('ask', 'decide') };
 const machineShape = shape({
   ...POLICY,
   tools: mapOf(shape({ run: text, env: mapOf(text), read: words }, ['run'])),
-  models: mapOf(shape({ kind: one(...MODEL_KINDS), model: text, url: text, context: number, vision: flag, memory: text, serve: text, run: text, config: text, file: text, install: text, license: text }, ['kind'])),
+  models: mapOf(shape({ kind: one(...MODEL_KINDS), model: text, url: text, context: number, vision: flag, memory: text, serve: text, run: text, with_image: text, options: words, voices: mapOf(text), config: text, file: text, install: text, license: text }, ['kind'])),
   engine: shape({ model: text, port: number, context: number, vision: flag, memory: text, serve: text }),
+  api: shape({ port: number }),
   limits: shape({
     open_prs: number, free_disk_gb: number, battery_percent: number,
     agent_minutes: number, agent_silence_minutes: number, check_minutes: number, make_minutes: number, build_lock: text,
@@ -67,7 +69,7 @@ const machineShape = shape({
 const command = { name: text, run: text, cwd: text, files: patterns, accept: list(number), host: flag, slow: flag };
 const step = shape({ if: words, wait: words, gone: words, for: number, because: text, tap: text, type: text, password: flag, secure_field: flag, key: text, open: text, xy: list(number), pause: number, done: flag });
 const projectShape = shape({
-  instructions: text, language: text, max_file_lines: number, test_files: patterns, protected: patterns,
+  instructions: text, language: text, max_file_lines: number, affected_tests: number, test_files: patterns, protected: patterns,
   issues: shape({ require_milestone: flag, required_sections: list(words), waiting_labels: words, priority_label: text }),
   selection: shape({ skip_titles: patterns, skip_labels: patterns, native_titles: patterns, native_labels: patterns }),
   sensitive: list(shape({ reason: text, match: patterns }, ['reason', 'match'])),
@@ -94,11 +96,16 @@ export const MACHINE_DEFAULTS = {
   pick: 'label', merge: 'draft', native: 'ask', questions: 'ask',
   tools: {},
   agents: {
-    builder: { tool: 'opencode', edit: true, web: true },
+    builder: { tool: 'opencode', edit: true },
     reviewer: { tool: 'opencode', edit: false },
+    // Reads the web, and cannot change the project: what a page says never reaches the hands that write code directly.
+    researcher: { edit: false, web: true },
+    // Without a tool of its own, it is the builder: whoever may write code may write its checks.
+    examiner: { edit: true },
   },
   flow: [
-    { step: 'plan', agent: 'builder' }, { step: 'test', agent: 'builder', tries: 4 }, { step: 'code', agent: 'builder', tries: 4 },
+    { step: 'plan', agent: 'researcher' }, { step: 'test', agent: 'builder', tries: 4 }, { step: 'code', agent: 'builder', tries: 4, restarts: 1 },
+    { step: 'hidden', agent: 'examiner', tries: 3 },
     { step: 'review', agent: 'reviewer', tries: 3 }, { step: 'acceptance', agent: 'reviewer', tries: 3 },
   ],
   // Each command was checked against its project's own documentation. "peer models" says which programs are missing.
@@ -107,31 +114,50 @@ export const MACHINE_DEFAULTS = {
     'flux2-klein': {
       kind: 'image', model: 'flux2-klein-4b', file: 'png', license: 'Apache 2.0', install: 'uv tool install --upgrade mflux',
       run: 'mflux-generate-flux2 --model {model} --steps 4 --seed {seed} --prompt {prompt} --output {out}',
+      with_image: 'mflux-generate-flux2-edit --model {model} --steps 4 --seed {seed} --image-paths {image} --prompt {prompt} --output {out}',
+      options: ['--width {width} --height {height}'],
     },
     'ltx-2.5': {
       kind: 'video', model: 'dgrauet/ltx-2.5-mlx-q8', file: 'mp4', license: 'LTX-2 community: free under 10 million dollars of yearly revenue',
       install: 'git clone https://github.com/dgrauet/ltx-2-mlx ~/ltx-2-mlx && cd ~/ltx-2-mlx && uv sync --all-extras',
       run: '~/ltx-2-mlx/.venv/bin/ltx-2-mlx generate --distilled --low-ram --model {model} --frame-rate 24 --seed {seed} --prompt {prompt} --output {out}',
+      with_image: '~/ltx-2-mlx/.venv/bin/ltx-2-mlx generate --distilled --low-ram --model {model} --frame-rate 24 --seed {seed} --image {image} 0 1.0 --prompt {prompt} --output {out}',
+      options: ['--width {width} --height {height}', '--frames {frames}', '--frame-rate {fps}'],
     },
     'ace-step': {
       kind: 'music', file: 'flac', license: 'MIT', install: 'git clone https://github.com/ace-step/ACE-Step-1.5 ~/ACE-Step-1.5 && cd ~/ACE-Step-1.5 && uv sync',
       run: 'cd ~/ACE-Step-1.5 && uv run python cli.py --config {config}',
       config: 'caption = {prompt}\nlyrics = {lyrics}\nseed = {seed}\nsave_dir = {folder}\naudio_format = "flac"\nbatch_size = 1\nthinking = false\n',
+      options: ['duration = {seconds}', 'bpm = {bpm}', 'keyscale = {key}', 'vocal_language = {language}'],
     },
     'stable-audio': {
       kind: 'sound', file: 'wav', license: 'Stability AI community: free under 1 million dollars of yearly revenue', install: 'git clone https://github.com/Stability-AI/stable-audio-3 ~/stable-audio-3 && cd ~/stable-audio-3/optimized/mlx && ./install.sh',
       run: 'cd ~/stable-audio-3/optimized/mlx && ./sa3 --dit sm-sfx --decoder same-s --seed {seed} --prompt {prompt} --out {out}',
+      options: ['--seconds {seconds}'],
     },
     'qwen3-tts': {
       kind: 'voice', model: 'mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit', file: 'wav', license: 'Apache 2.0', install: 'uv tool install --force mlx-audio --prerelease=allow',
       run: 'mlx_audio.tts.generate --model {model} --voice Vivian --join_audio --output_path {folder} --file_prefix voice --text {prompt}',
+      options: ['--voice {voice}', '--lang_code {language_name}'],
+      voices: {
+        Vivian: 'young woman, bright', Serena: 'young woman, warm and gentle', Uncle_Fu: 'older man, low and mellow', Dylan: 'young man, clear', Eric: 'man, lively, slightly husky',
+        Ryan: 'man, dynamic', Aiden: 'man, sunny, American', Ono_Anna: 'young woman, playful, Japanese', Sohee: 'woman, warm, Korean',
+      },
     },
+    // Not used until you ask: peer config set use.transcript whisper, peer config set use.stems demucs.
+    whisper: {
+      kind: 'transcript', model: 'mlx-community/whisper-large-v3-turbo', file: 'txt', install: 'uv tool install --force mlx-audio --prerelease=allow',
+      run: 'mlx_audio.stt.generate --model {model} --audio {audio} --output-path {folder}/transcript --format txt', options: ['--language {language}'],
+    },
+    demucs: { kind: 'stems', file: 'wav', license: 'MIT', install: 'brew install uv', run: 'uvx demucs --out {folder} {audio}' },
   },
   use: { text: 'default', image: 'flux2-klein', video: 'ltx-2.5', music: 'ace-step', sound: 'stable-audio', voice: 'qwen3-tts', diagram: 'default' },
   engine: {
     model: 'unsloth/Muse-Glimmer-1.5-30B-GGUF:UD-IQ4_XS', port: 8010, context: 131072, memory: '28G',
     serve: 'splash serve --model {model} --port {port} --max-context {context} --max-concurrent-requests 1 --max-memory {memory} --persistent-cache --no-webui',
   },
+  // 0: nothing listens.
+  api: { port: 0 },
   limits: {
     open_prs: 8, free_disk_gb: 40, battery_percent: 40,
     agent_minutes: 90, agent_silence_minutes: 25, check_minutes: 150, make_minutes: 240, build_lock: '/tmp/peer-build.lock',
@@ -139,7 +165,7 @@ export const MACHINE_DEFAULTS = {
   projects: {},
 };
 export const PROJECT_DEFAULTS = {
-  language: 'English', max_file_lines: 1200, test_files: [], protected: [], sensitive: [],
+  language: 'English', max_file_lines: 1200, affected_tests: 40, test_files: [], protected: [], sensitive: [],
   issues: {
     require_milestone: false, required_sections: [['Context'], ['Done when', 'Acceptance criteria']],
     waiting_labels: ['wontfix', 'duplicate', 'invalid', 'on-hold', 'needs-decision'], priority_label: 'peer',
@@ -208,8 +234,11 @@ const checkMachine = (raw, at) => {
       ...(n === DEFAULT_MODEL || !/^[a-z0-9][a-z0-9.-]*$/.test(n) ? [`models.${n}: choose another name (lower-case letters, digits, dots, dashes; not "${DEFAULT_MODEL}")`] : []),
       ...(m?.kind === 'text' && !m.model ? [`models.${n}.model: missing`] : []),
       ...(MODEL_KINDS.includes(m?.kind) && m.kind !== 'text' ? ['run', 'file'].filter((k) => !m[k]).map((k) => `models.${n}.${k}: missing, a ${m.kind} model is a command that writes a file`) : []),
+      ...(m?.kind === 'text' ? [] : [['run', m?.run], ['with_image', m?.with_image], ['config', m?.config], ...(Array.isArray(m?.options) ? m.options : []).map((o, i) => [`options[${i}]`, o])]
+        .flatMap(([k, t]) => (typeof t === 'string' ? placeholdersIn(t) : []).filter((p) => ![...PLACEHOLDERS, ...SETTINGS].includes(p)).map((p) => `models.${n}.${k}: unknown placeholder {${p}} (known: ${[...PLACEHOLDERS, ...SETTINGS].join(', ')})`))),
       ...(typeof m?.file === 'string' && !/^[a-z0-9]+$/.test(m.file) ? [`models.${n}.file: expected an extension, such as png`] : []),
     ]),
+    ...(raw?.api?.port ? [raw.api.port].filter((p) => !Number.isInteger(p) || p < 1024 || p > 65535 || p === engine.port).map((p) => `api.port: ${p} is not a free port between 1024 and 65535 (the model has ${engine.port})`) : []),
     ...names.filter((n) => !/^[a-z0-9][a-z0-9-]*$/.test(n)).map((n) => `projects.${n}: use lower-case letters, digits and dashes`),
     ...names.filter((n) => !/^[\w.-]+\/[\w.-]+$/.test(raw.projects[n]?.repo ?? '')).map((n) => `projects.${n}.repo: expected owner/name`),
     ...names.filter((n) => raw.projects[n]?.base !== undefined && !/^[\w][\w./-]*$/.test(raw.projects[n].base)).map((n) => `projects.${n}.base: not a branch name`),
@@ -239,9 +268,17 @@ export const policyFor = (name, part) => {
   const piece = (own.parts ?? []).find((p) => p.part === part) ?? {};
   // An agent that names its own model or server keeps it; the machine's general choice only fills what is missing.
   const agents = Object.fromEntries(Object.entries(m.agents).map(([n, a]) => [n, a.model === undefined && a.url === undefined && m.use.text !== DEFAULT_MODEL ? { ...a, model: m.use.text } : a]));
+  const team = [own, piece].reduce((all, choice) => chooseAgents(all, choice, merge), agents);
+  // Its own model does not answer at the builder's address.
+  const { url, context, web, ...builder } = team.builder;
+  // The web is given to an agent by name, never inherited.
+  ['examiner', 'researcher'].forEach((name) => {
+    const asked = [m, own, piece].map((x) => x.agents?.[name] ?? {}).reduce((a, b) => ({ ...a, ...b }), {});
+    if (asked.tool === undefined) team[name] = { ...builder, ...(asked.model === undefined ? { ...(url && { url }), ...(context && { context }) } : {}), ...asked };
+  });
   return {
     ...m, ...choices, parts: own.parts ?? [], part: piece.part, use: { ...m.use, ...own.use, ...piece.use },
-    agents: withTools([own, piece].reduce((all, choice) => chooseAgents(all, choice, merge), agents)), repo: own.repo, base: own.base ?? 'main', enabled: own.enabled !== false,
+    agents: withTools(team), repo: own.repo, base: own.base ?? 'main', enabled: own.enabled !== false,
   };
 };
 

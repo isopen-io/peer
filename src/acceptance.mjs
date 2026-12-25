@@ -10,12 +10,11 @@ import { join } from 'node:path';
 import { nativeGate, startFresh } from './checks.mjs';
 import { hostFailure, stop } from './config.mjs';
 import {
-  APP, baseRef, bytesFromAgent, check, cloneGit, CODE_BOX, fetchBase, git, hostValues, must, NOTES, open, P, placeNative, project, reapOrphans, run, say, sleep, taskFolder,
+  APP, baseRef, bytesFromAgent, check, cloneGit, CODE_BOX, fetchBase, git, hostValues, must, NOTES, open, P, placeNative, PORTS, project, reapOrphans, run, say, sleep, taskFolder,
 } from './host.mjs';
 import { fill, isTest, matches, readAcceptance } from './rules.mjs';
 import { screen } from '../tools/screen.mjs';
 
-const PORTS = { simulator: 8130, browser: 8140 };
 const plan = () => project().acceptance ?? {};
 const settings = () => { const a = plan(); return a.targets ? a : stop('this project describes no acceptance test (acceptance.targets in .peer/project.yaml)'); };
 

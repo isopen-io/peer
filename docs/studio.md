@@ -1,0 +1,103 @@
+# The studio: films and music
+
+Peer makes a film of 60 seconds at most, or a piece of music, from one idea. You approve the plan, then the finished file. Between the two, Peer works alone.
+
+**No real generator has run through this chain on a Mac yet.** It was tested with programs that draw test patterns and hum. Expect to correct a command in [peer.yaml](peer-yaml.md#models).
+
+```bash
+brew install ffmpeg
+peer models                                                # what to install, and each licence
+peer new film "a lighthouse keeper finds a letter" keeper  # writes keeper/production.yaml
+peer approve keeper                                        # the plan, once you have read it
+peer produce keeper                                        # everything else
+peer approve keeper                                        # the film, once you have watched it
+```
+
+## The folder
+
+| File | Holds |
+|---|---|
+| `production.yaml` | the plan: read it, change it |
+| `film.mp4` and `film.srt`, or `track.flac` | the result |
+| `report.md` | each check, each measure, and what nobody verified |
+| `film.mp4.json`, `track.flac.json` | where it comes from: models, licences, words, seeds, hashes |
+| `assets/` | every picture, voice, sound and clip Peer made, with a `.json` beside each, and an exact copy of each picture of yours, `own-…` |
+| `approvals.json`, `state.json` | what you approved, what is made. Peer writes them |
+
+Peer replaces a result only when it wrote it. If you changed `film.mp4`, `film.srt`, `track.flac`, their `.json` or `report.md`, or put your own file there, Peer first renames it, such as `film.yours.mp4`, and says so.
+
+An asset is known by what made it: model, command, words, seed, settings and input files. After a change, only what is missing or different is made. After an interruption, the call that was running starts again; an asset already there is only measured again. Remove `assets/` to free the disk: Peer then makes everything again, and a generator does not always give the same file twice.
+
+## Approvals
+
+`peer approve` approves `production.yaml` as it is now, to the byte, with the pictures of yours it names. Any later change asks for your approval again. When the file is finished, the same command approves that exact file, and for music the take it comes from. There is no other question. The generators receive the copy of your pictures, so a file changed during the work changes nothing in it.
+
+## production.yaml, for a film
+
+| Key | Meaning |
+|---|---|
+| `kind`, `title`, `idea` | `film`, its title, and your words |
+| `language` | the language of the dialogue: `en`, `fr`… |
+| `style` | one look for every shot |
+| `format` | `width`, `height`, `fps`; 1280, 704 and 24 by default |
+| `characters` | `name`, `look`, `voice` (a name the voice model knows), `voice_notes`, `picture` (your own file, in this folder) |
+| `shots` | `seconds` (20 at most), `image`, `motion`, `characters`, `dialogue` (`speaker`, `line`), `sound`, `scene`, `seed`, `picture` |
+| `music` | `brief`, `bpm`, `key`, `seed` |
+| `seed` | changes everything; the `seed` of a shot changes that shot |
+| `use` | another model of the catalogue for this film: `{ video: my-model }` |
+| `limits` | `tries` (3), `word_errors` (0.3), `loudness` (-14 LUFS) |
+
+Peer makes the voices first, since a line longer than its shot stops the work. Then the effects, the music, a reference picture of each character, a key picture for each shot, and each video from its key picture. ffmpeg assembles them: the music steps back under the voices, the volume is set, and the dialogue becomes a subtitle track.
+
+The lips do not follow the voices, and the sound a video model makes with its pictures is not used.
+
+## production.yaml, for music
+
+| Key | Meaning |
+|---|---|
+| `kind`, `title`, `idea`, `language` | as above |
+| `brief` | style, mood, instruments, voice |
+| `structure` | the sections, in order |
+| `lyrics` | each section under its `[Verse]`; without them, an instrumental |
+| `bpm`, `key`, `seconds` | such as 96, `D minor`, 120 |
+| `seeds` | one take for each, 1 to 8 |
+| `use`, `limits` | as above; `word_errors` is 0.5 |
+
+The track comes from the take with the fewest measured defects. This is not a judgement of the music: listen to the others in `assets/`, then `peer approve <folder> --take 2` to choose, `peer produce` to make the track from it, and `peer approve`. The take you chose or approved stays until you choose another or approve another plan. If it stops passing its checks, Peer says so rather than taking another.
+
+## What is checked
+
+A refused asset is made again with another seed, `limits.tries` times in all. Then Peer stops and shows the last one. Running `peer produce` again gives it as many new tries. If ffmpeg itself is stopped before its end, Peer concludes nothing about the file and stops.
+
+| Check | Proves | Does not prove |
+|---|---|---|
+| reads to the end | ffmpeg decodes the whole file without error | that every player reads it |
+| length, format, streams | what the file holds, as measured. A shot is as long as its decoded pictures, whatever its sound lasts; the pictures and the sound of the film are measured apart | that sound and pictures match within the film |
+| not black, moves | a shot is not black, or still, for 90 % of its time | that it shows what was asked |
+| sound, no hole | it is not silent; music has no silence of 5 s. Below 0.4 s there is no loudness to measure: the highest sample must pass -50 dBFS | that the sound is the right one |
+| clipping | no run of flattened samples at full scale. Lower than -0.1 dBFS it is a note for you, since a clean low tone and a square wave look the same | that nothing was clipped before its volume was lowered, or that there is no other distortion |
+| loudness, true peak | the volume of the finished file, by EBU R128 | that the mix is pleasant |
+| words | with a transcriber: the share of words that differ from the script | the accent, the emotion; a transcriber also makes mistakes |
+
+`word_errors` is a first guess, not calibrated, and numbers written as digits count as differences. Songs are transcribed with their music, which adds errors. Without a transcriber the report says "words not verified".
+
+```bash
+peer config set use.transcript whisper     # listens to voices and songs
+peer config set use.stems demucs           # separates a track into stems
+```
+
+Chosen later, they work on what exists: nothing is made again unless its words fail.
+
+Nobody but you judges whether it is good, whether a character keeps the same face, or whether it resembles an existing work.
+
+## The mark
+
+Each file says in its metadata that it is AI-generated, with the IPTC term `trainedAlgorithmicMedia`. The report names a file that could not take it, such as a webp picture. Metadata is easily removed, and many sites remove it: this is not a watermark, not a C2PA signature, and may not be enough for the law that applies to you. This is not legal advice.
+
+## Safety and limits
+
+- Generators run with your rights, outside the sandbox, as with `peer make`. Only you start them.
+- The text model writes the plan. It cannot choose a program, a file or a limit, and its words reach a program only as quoted values or in a file, never as a command, an option or an ffmpeg filter.
+- Peer follows no link inside the folder, and itself writes only there and in `~/.peer`. A generator is not held to that.
+- One heavy model at a time. Work is grouped by model, but a generator that is a command loads its model at each call.
+- Tempo and key are asked for, not verified.

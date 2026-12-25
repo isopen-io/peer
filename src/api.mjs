@@ -1,0 +1,119 @@
+// THE API: the conversation of `peer talk`, for your own programs. It listens on this machine only, inside the loop,
+// and only files messages: the model's answers come from the loop, and accepted requests follow the usual pipeline.
+
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { join } from 'node:path';
+import { HOME, machine, Stop, stop } from './config.mjs';
+import { PAUSE_FILE, say, sleep } from './host.mjs';
+import { accept, answer, cancel, openRequest, requestOf, requests } from './requests.mjs';
+
+const TOKEN = join(HOME, 'api-token');
+// The sandbox can reach this Mac's ports, and cannot read this file: what the model writes never speaks for you.
+export const token = () => {
+  try { writeFileSync(TOKEN, randomBytes(32).toString('hex'), { flag: 'wx', mode: 0o600 }); } catch (e) { if (e.code !== 'EEXIST') throw e; }
+  if ((statSync(TOKEN).mode & 0o077) !== 0) stop(`${TOKEN} can be read by others: chmod 600 it, or delete it`);
+  const read = readFileSync(TOKEN, 'utf8').trim();
+  return read.length >= 32 ? read : stop(`${TOKEN} is too short: delete it, Peer writes another`);
+};
+const same = (given, wanted) => { const [a, b] = [given, wanted].map((x) => Buffer.from(x)); return a.length === b.length && timingSafeEqual(a, b); };
+
+class Refused extends Error { constructor(code, message) { super(message); this.code = code; } }
+const refuse = (code, message) => { throw new Refused(code, message); };
+const BODY = 100_000;
+const bodyOf = async (request) => {
+  if (!/^application\/json\b/.test(request.headers['content-type'] ?? '')) refuse(415, 'send JSON, with content-type: application/json');
+  const parts = []; let size = 0;
+  for await (const b of request) { size += b.length; if (size > BODY) refuse(413, 'the message is too long'); parts.push(b); }
+  let read; try { read = JSON.parse(Buffer.concat(parts).toString('utf8')); } catch { refuse(400, 'this is not JSON'); }
+  return read !== null && typeof read === 'object' && !Array.isArray(read) ? read : refuse(400, 'expected a JSON object');
+};
+const taskOf = (project, id) => { const f = join(HOME, 'projects', project, 'state', id, 'task.json'); if (!existsSync(f)) return null; const { stage, url, stopped } = JSON.parse(readFileSync(f, 'utf8')); return { stage, url: url ?? null, stopped: stopped?.reason ?? null }; };
+const told = ({ number, project, status, questions, proposal, why, events }) => ({
+  id: number, project, status, questions, proposal, why: status === 'failed' ? why : null, task: taskOf(project, number), count: events.length,
+  events: events.map(({ key, read, ...e }) => e),
+});
+const brief = (r) => { const { events, ...rest } = told(r); return rest; };
+
+const known = (project) => (Object.hasOwn(machine().projects, project) ? project : refuse(404, `unknown project "${project}"`));
+const route = async (request, url, gone) => {
+  const [head, project, id, action, ...rest] = url.pathname.split('/').slice(1).map((s) => { try { return decodeURIComponent(s); } catch { return refuse(400, 'unreadable address'); } });
+  const { method } = request;
+  if (head === 'projects' && project === undefined && method === 'GET') return [200, { paused: existsSync(PAUSE_FILE), projects: Object.entries(machine().projects).map(([name, p]) => ({ name, parts: (p.parts ?? []).map((x) => x.part), enabled: p.enabled !== false })) }];
+  if (head !== 'requests' || project === undefined || rest.length > 0) return refuse(404, 'no such address: "peer api" lists them');
+  known(project);
+  if (id === undefined && method === 'GET') return [200, { requests: requests(project).map(brief) }];
+  if (id === undefined && method === 'POST') { const { text, part } = await bodyOf(request); return [201, told(openRequest(project, text, part))]; }
+  if (id === undefined) return refuse(405, 'GET or POST');
+  if (!requests(project).some((r) => r.number === id)) refuse(404, `no request "${id}"`);
+  if (action === undefined && method === 'GET') {
+    // `?after=4&wait=30` answers as soon as there are more than 4 events, or after 30 seconds.
+    const [after, wait] = ['after', 'wait'].map((k) => Number(url.searchParams.get(k) ?? 0));
+    if (!(after >= 0) || !(wait >= 0)) refuse(400, 'after and wait are numbers');
+    for (const end = Date.now() + Math.min(wait, 60) * 1000; Date.now() < end && !gone() && requestOf(project, id).events.length <= after;) await sleep(500);
+    return [200, told(requestOf(project, id))];
+  }
+  if (method !== 'POST') return refuse(405, 'POST');
+  const body = await bodyOf(request);
+  if (action === 'messages') return [200, told(answer(project, id, body.text))];
+  if (action === 'accept') return [200, told(accept(project, id, Number.isInteger(body.revision) ? body.revision : refuse(400, 'give the "revision" of the proposal you have read')))];
+  if (action === 'cancel') return [200, told(cancel(project, id))];
+  return refuse(404, 'no such address: "peer api" lists them');
+};
+
+export const apiServer = () => {
+  const server = createServer(async (request, response) => {
+    const send = (code, body) => { if (response.destroyed) return; response.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...(code === 413 ? { connection: 'close' } : {}) }); response.end(`${JSON.stringify(body)}\n`); };
+    try {
+      // A web page that makes its own name point here is recognised by that name.
+      const { port } = server.address();
+      if (![`127.0.0.1:${port}`, `localhost:${port}`].includes(request.headers.host)) refuse(403, 'only by the address of this machine');
+      const given = /^Bearer (.+)$/.exec(request.headers.authorization ?? '')?.[1];
+      if (given === undefined || !same(given, token())) refuse(401, `show the token kept in ${TOKEN}: "authorization: Bearer …"`);
+      send(...await route(request, new URL(request.url, 'http://localhost'), () => response.destroyed));
+    } catch (e) {
+      if (e instanceof Refused) return send(e.code, { error: e.message });
+      if (e instanceof Stop) return send(409, { error: e.message });
+      console.error(e);
+      return send(500, { error: 'Peer itself failed: see "peer logs loop"' });
+    }
+    return undefined;
+  });
+  return server;
+};
+
+// The loop calls it at each round: the port follows peer.yaml.
+let open = null;
+export const apiFollows = (port) => {
+  if ((open?.port ?? 0) === port) return;
+  if (open) { open.server.close(); open.server.closeAllConnections(); open = null; }
+  if (port === 0) return;
+  const mine = { port, server: apiServer() };
+  open = mine;
+  // It is tried again at the next round. The work goes on without it.
+  mine.server.on('error', (e) => { say(`the API cannot listen on port ${port}: ${e.message}`); if (open === mine) open = null; });
+  mine.server.listen(port, '127.0.0.1', () => say(`API: http://127.0.0.1:${port}`));
+};
+
+export const apiHelp = () => {
+  token();
+  const { port } = machine().api; const at = `http://127.0.0.1:${port || 8011}`;
+  return `${port ? `The API listens on ${at} while the loop runs (peer start).` : 'The API is closed. To open it, on this machine only:\n  peer config set api.port 8011'}
+
+  token="$(cat ${TOKEN})"
+  curl -H "authorization: Bearer $token" ${at}/projects
+
+  GET   /projects                              the projects and their parts
+  GET   /requests/<project>                    the requests
+  POST  /requests/<project>                    {"text":"…","part":"…"}   a new one ("part" is optional)
+  GET   /requests/<project>/<id>               the conversation; ?after=<count>&wait=30 waits for what comes next
+  POST  /requests/<project>/<id>/messages      {"text":"…"}              your answer
+  POST  /requests/<project>/<id>/accept        {"revision":1}            the proposal you have read: the work starts
+  POST  /requests/<project>/<id>/cancel        {}
+
+  status   thinking (Peer's turn) · asks · proposed · failed (your turn) · accepted · cancelled
+  task     once accepted: its stage, its pull request, and why it stopped
+
+Whoever holds the token can have code written in your repositories. Keep it on this machine.`;
+};

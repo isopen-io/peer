@@ -120,8 +120,8 @@ test('files are written as seen from the folder of the check', () =>
 
 const { flow } = MACHINE_DEFAULTS;
 test('Peer adds the claim, the final checks and the pull request around the flow', () => {
-  assert.deepEqual(flowProblems(flow, ['builder', 'reviewer']), []);
-  assert.deepEqual(sequence(flow), ['ready', 'plan', 'test', 'code', 'review', 'merge', 'acceptance', 'pr']);
+  assert.deepEqual(flowProblems(flow, Object.keys(MACHINE_DEFAULTS.agents)), []);
+  assert.deepEqual(sequence(flow), ['ready', 'plan', 'test', 'code', 'hidden', 'review', 'merge', 'acceptance', 'pr']);
   assert.deepEqual(sequence([{ step: 'code' }]), ['ready', 'code', 'merge', 'pr']);
 });
 test('a step is skipped only when no changed file concerns it', () => {

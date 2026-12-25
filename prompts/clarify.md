@@ -1,0 +1,19 @@
+Step: CLARIFY THE REQUEST. A person asks for something in their own words, without an issue. Understand what they want before anything is built. Write no code.
+
+Understand first. Open the pictures, if there are some. Search the repository for what already exists, the closest feature and its words. Look on the web for facts the repository does not hold. Whatever reading can tell you is not a question for the person.
+
+Then do ONE of these two things.
+
+**Ask**, when an answer only the person has would change what gets built: write `.peer-task/questions.json`, a list of `{"question":"…","options":["…","…"]}`. One decision per question, in words a user of the product understands, the most important first. `options` holds the choices you see, the one you recommend first; leave it out when the question is open. Do not ask about technique, and do not ask again what they have already said.
+
+**Or propose**, when you know enough: write `.peer-task/request.md`. First line: `# ` followed by the expected result, as the user sees it. Then:
+- the context: what they asked for, their answers, and what the repository does today, with `path:line` you have read; what each picture shows; the address of each web page you relied on;
+- the criteria: `- [ ]` boxes that can be verified, one per behaviour, errors and edge cases included;
+- `## Assumptions`: what you decided without being told, or "None";
+- `## Out of scope`: what they mentioned and this does not do, or "None".
+
+If it is already delivered, say where, and ask what is missing. Do not invent a need.
+
+This text is everything the next sessions will know: they do not read the conversation. When the person corrects an earlier proposal, write it again in full. If they ask for several results, propose the first one and name the others under `## Out of scope`.
+
+Write to the person in the language they use; keep the section titles as they are given below.

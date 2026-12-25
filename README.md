@@ -1,6 +1,6 @@
 # Peer
 
-Peer turns GitHub issues into proven pull requests, day and night, with a model that runs on your own machine.
+Peer turns GitHub issues, or what you ask it in a chat, into proven pull requests, day and night, with a model that runs on your own machine.
 
 You write an issue. Peer plans it, writes a test that fails, writes the code, runs your checks, has the work reviewed by a fresh session, uses the application on screen, and opens a pull request with the evidence. No code goes to a model vendor, and nothing is billed per token.
 
@@ -31,6 +31,23 @@ peer help                # everything else
 
 `peer init` writes a starter `project.yaml` that says how to install, test and try your project. Correct it, check it with `peer doctor`, then commit it to your repository as `.peer/project.yaml`.
 
+Without an issue, ask in your own words. Peer asks what it must know, says what it will do, and starts once you accept:
+
+```bash
+peer talk "let people export their cart"
+```
+
+Your own programs can hold the same conversation over a local API: [requests](docs/requests.md).
+
+Starting from an idea that needs several issues:
+
+```bash
+peer design "let customers save a cart"   # a product description and ordered issues, on your disk
+peer open <folder>                        # once you have read and corrected them
+```
+
+An issue that says `Depends on: #12` waits until #12 is closed.
+
 By default Peer only takes issues that carry the `peer` label, and only opens draft pull requests.
 
 ## Configure
@@ -52,7 +69,8 @@ agents:
 flow:
   - { step: plan, agent: builder }
   - { step: test, agent: builder, tries: 4 }
-  - { step: code, agent: builder, tries: 4 }
+  - { step: code, agent: builder, tries: 4, restarts: 1 }
+  - { step: hidden, agent: examiner }
   - { step: review, agent: reviewer, tries: 3 }
   - { step: security, kind: review, agent: reviewer, prompt: .peer/prompts/security.md, when: ["src/api/**"] }
   - { step: acceptance, agent: reviewer }
@@ -63,14 +81,14 @@ merge: auto
 ### From a vague wish to an issue
 
 ```bash
-peer ask "voice messages are a pain in meetings"
-peer ask "the title is cut here" --image screenshot.png
-peer ask 42                                                # make an existing issue clear
+peer talk "voice messages are a pain in meetings"
+peer talk "the title is cut here" --image screenshot.png
+peer talk 42                                                # make an existing issue clear
 ```
 
-The model first reads your repository, the pictures and the web, then asks only what you alone can decide: a number, your own words, or Enter for its recommendation. You read the issue, ask for changes, and nothing reaches GitHub before you say yes. It works beside the task under way.
+The model first reads your repository, the pictures and the web, then asks only what you alone can decide. You read its proposal, ask for changes, and nothing is developed, nor written on GitHub, before you say `go`. It answers beside the task under way. [Requests](docs/requests.md) says more.
 
-With `questions: decide`, Peer settles open product choices itself, takes the one that is easiest to undo, lists each one in the plan and in the pull request, and leaves the merge to you.
+With `questions: decide`, Peer asks nothing: it settles open product choices itself, takes the one that is easiest to undo, lists each one in the plan and in the pull request, and leaves the merge to you.
 
 ### Choose the models
 
@@ -92,7 +110,18 @@ peer make image "a lighthouse at dawn" -p shop            # one file, with its p
 
 Generators are programs you install yourself; `peer models` gives the command and the licence. [Where the platform is going](docs/platform.md) covers music and film.
 
-Reference: [peer.yaml](docs/peer-yaml.md) and [project.yaml](docs/project.md). A complete example is [Meeshy's](https://github.com/isopen-io/meeshy/blob/dev/.peer/project.yaml).
+### Films and music
+
+```bash
+peer new film "a lighthouse keeper finds a letter" keeper   # the model writes a plan
+peer approve keeper                                         # you have read and corrected it
+peer produce keeper                                         # make, check, assemble; run again to resume
+peer approve keeper                                         # you have watched the film
+```
+
+`peer new music` does the same for a track. [The studio](docs/studio.md) says what is checked and what is not. It needs `brew install ffmpeg`.
+
+Reference: [requests](docs/requests.md), [peer.yaml](docs/peer-yaml.md) and [project.yaml](docs/project.md). A complete example is [Meeshy's](https://github.com/isopen-io/meeshy/blob/dev/.peer/project.yaml).
 
 ## What keeps it honest
 
@@ -100,6 +129,8 @@ The model is not trusted; it is checked.
 
 - A test must fail before the code exists. If it passes, it proves nothing and is refused.
 - A proven test cannot be weakened to let the code pass. If it is wrong, its correction must pass with the code, fail without it, and convince a separate session; the pull request shows it and waits for you.
+- Another session writes checks from the issue once the code exists. The one who codes never sees them: it only learns which requirement fails.
+- When every try fails, the task starts again once from its proven tests, another way, then stops for you.
 - While the code is being written, the tests around the change answer first. Every check, slow ones included, is played on the merged tree before the pull request.
 - A failing check is played again on the base branch. Only new failures blame the task.
 - The base branch is merged in, dependencies are reinstalled, and every check runs again before the pull request.
@@ -131,7 +162,11 @@ The sandbox limits mistakes and ordinary prompt injection. It is not a guarantee
 - The default model reads text, not images. It uses the screen through the names and positions of its elements.
 - Android has no acceptance test on screen yet.
 - One task at a time, and one heavy model in memory at a time.
-- `peer make` makes one file at a time; no task calls it. The generators have not been run by Peer's authors yet: their commands come from each project's documentation.
+- `peer make` makes one file at a time; no task calls it. The generators have not been run by Peer's authors yet, alone or through `peer produce`: their commands come from each project's documentation.
+
+## Measure it
+
+`peer bench` does closed issues again, without their answer, and has the tests people wrote judge the result. It is how you know whether another model or another flow is better on your own project: [bench.md](docs/bench.md).
 
 ## Develop Peer
 

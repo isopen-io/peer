@@ -36,23 +36,26 @@ export const must = (cmd, args, options) => {
 
 // --- the current project ----------------------------------------------------------------------------
 export let P = null;
-export const useProject = (name) => {
+// `guide` is where the project's own instructions and prompts are read: the bench plays in another clone, with those of today.
+export const useProject = (name, root = join(HOME, 'projects', name), guide = join(root, 'repo')) => {
   const { repo } = policyFor(name);
-  const root = join(HOME, 'projects', name);
   P = {
-    name, repo, root, clone: join(root, 'repo'), common: join(root, 'repo/.git'), work: join(root, 'work'), native: join(root, 'native'),
+    name, repo, root, guide, clone: join(root, 'repo'), common: join(root, 'repo/.git'), work: join(root, 'work'), native: join(root, 'native'),
     state: join(root, 'state'), derived: join(root, 'derived'),
   };
   mkdirSync(P.state, { recursive: true });
   return P;
 };
-// From here on, this command works beside the task under way: its own copy of the project, its own sandboxes, and it
+// From here on, this command works beside the task under way: its own sandboxes, its own copy of the project, and it
 // leaves the model where the task put it.
 let beside = false;
-export const aside = () => {
-  beside = true;
-  AGENT_BOX = join(HOME, 'box/ask-agent'); CODE_BOX = join(HOME, 'box/ask-code');
-  P = { ...P, work: join(P.root, 'ask') };
+export const aside = () => { beside = true; AGENT_BOX = join(HOME, 'box/ask-agent'); CODE_BOX = join(HOME, 'box/ask-code'); };
+export const isAside = () => beside;
+// The same project in another work tree: a question is answered there while a task waits in its own.
+export const inTree = async (folder, work) => {
+  const before = P;
+  P = { ...before, work: join(before.root, beside ? `${folder}-beside` : folder), part: undefined };
+  try { return await work(); } finally { P = before; }
 };
 export const policy = () => policyFor(P.name, P.part);
 // The models of one part of the project, from here on.
@@ -152,6 +155,9 @@ const sandboxEnvironment = (box) => ({
 // --- the sandboxes ----------------------------------------------------------------------------------
 // Two of them, which cannot read or write each other: one for the agent, emptied before every call, and one for
 // what the task's code does (dependencies, tests, development server). So code never reaches an agent's settings.
+// A driver, then the application it shows.
+export const PORTS = { simulator: 8130, browser: 8140 };
+const ACCEPTANCE_PORTS = Object.values(PORTS).flatMap((p) => [p, p + 1]);
 const FOLDERS = ['tmp', 'config', 'data', 'cache', 'state'];
 // The model could try to put a link in the place of a folder it may write: what this Mac does there would follow it.
 export const genuine = () => {
@@ -186,6 +192,8 @@ export const profileFor = (box, { locked = false } = {}) => {
       '(allow network-outbound (literal "/private/var/run/mDNSResponder"))',
       // Behind the proxy that refuses read-only servers, this Mac's own ports stay open: the model, and the tests' servers.
       '(allow network-bind (local ip "localhost:*"))', '(allow network-inbound (local ip "localhost:*"))', '(allow network-outbound (remote ip "localhost:*"))',
+      // Beside a task: the ports of its acceptance test are out of reach, where the test account's password is typed.
+      ...(beside ? ACCEPTANCE_PORTS.flatMap((p) => [`(deny network-bind (local ip "localhost:${p}"))`, `(deny network-inbound (local ip "localhost:${p}"))`, `(deny network-outbound (remote ip "localhost:${p}"))`]) : []),
       // Chrome, during a web acceptance test: its processes find each other by this name, and only this one.
       '(allow mach-register (global-name-regex #"^com\\.google\\.Chrome\\.MachPortRendezvousServer\\.[0-9]+$"))',
       '(allow mach-lookup (global-name-regex #"^com\\.google\\.Chrome\\.MachPortRendezvousServer\\.[0-9]+$"))',
@@ -215,7 +223,7 @@ export const prepareSandbox = (agent = agentNamed()) => {
   write('config/opencode/opencode.json', JSON.stringify(opencodeConfig(template, agent), null, 2));
   const { instructions, language } = project();
   // Taken from the base branch, not from the task's branch.
-  const own = instructions ? readFileSync(join(P.clone, instructions), 'utf8') : '';
+  const own = instructions ? readFileSync(join(P.guide, instructions), 'utf8') : '';
   const rules = `${readFileSync(join(APP, 'prompts/rules.md'), 'utf8')}\nWrite plans, reviews and issues in ${language}. Follow the repository's own habits for code and comments.\n\n${own}\n\n${agent.instructions ?? ''}`;
   ['config/opencode/AGENTS.md', 'codex/AGENTS.md'].forEach((f) => write(f, rules));
 };
@@ -422,7 +430,7 @@ export const noteTime = (name, seconds) => {
 
 // One task at a time: there is one model. A lock whose process is dead holds nobody.
 // After a restart that number may belong to another program.
-const lives = (pid) => /src\/cli\.mjs/.test(run('ps', ['-o', 'command=', '-p', String(pid)]).text);
+export const lives = (pid) => /src\/cli\.mjs/.test(run('ps', ['-o', 'command=', '-p', String(pid)]).text);
 export const alone = async (work, { wait = false } = {}) => {
   mkdirSync(HOME, { recursive: true });
   const held = () => { const pid = existsSync(LOCK) ? Number(readFileSync(LOCK, 'utf8')) : 0; return pid && pid !== process.pid && lives(pid); };

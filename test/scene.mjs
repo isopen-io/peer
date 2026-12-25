@@ -1,0 +1,92 @@
+// One small project, and agents whose answers are scripts: what the software tests share.
+import './open-sandbox.mjs';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { after, before } from 'node:test';
+
+export const home = realpathSync(mkdtempSync(join(homedir(), '.peer-test-')));
+process.env.PEER_HOME = home;
+export const host = await import('../src/host.mjs');
+const { cloneGit, ensureWorkTree, git, markBoxes, taskFolder, useProject, writeTask } = host;
+const { MACHINE_FILE } = await import('../src/config.mjs');
+const { advance } = await import('../src/pipeline.mjs');
+
+const engine = createServer((_, r) => { r.setHeader('content-type', 'application/json'); r.end('{"choices":[]}'); });
+export const put = (root, path, text) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), text); };
+export const sh = (cwd, ...args) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+export const spec = (name, body) => `import assert from 'node:assert/strict';\nimport { test } from 'node:test';\nimport * as m from '../src/double.mjs';\ntest('${name}', () => { ${body} });\n`;
+export const file = (path, text) => `mkdir -p "$(dirname ${path})"; cat > ${path} <<'X'\n${text}\nX\n`;
+
+export const VISIBLE = spec('doubles two', 'assert.equal(m.double(2), 4);');
+export const HIDDEN = spec('doubles anything SECRET', 'assert.equal(m.double(21), 42);');
+export const LIST = JSON.stringify([{ requirement: 'any number is doubled', file: 'test/examiner.test.mjs' }, { requirement: 'it is fast', file: null, why: 'a duration' }]);
+export const RIGHT = 'export const double = (x) => x * 2;';
+export const CHEAT = 'export const double = () => 4;';
+export const ACCEPT = `echo 'VERDICT: {"accepted":true,"findings":[]}'`;
+
+// Each stage has its script. What every session could read is kept: the hidden checks must never be in it.
+let port;
+export const agents = (scripts, { restarts = 0, extra = '' } = {}) => {
+  const cases = { 'THE EXAMINER': 'examiner', 'IS THE CHECK FAIR': 'fair', 'THE FIX': 'fix', 'THE CODE.': 'code', 'THE FAILING TEST': 'test', 'THE REVIEW': 'review', 'FROM AN IDEA': 'design', 'CLARIFY THE REQUEST': 'clarify' };
+  put(home, 'fake/agent.sh', `n=$(ls ${home}/fake/seen | wc -l | tr -d ' ')\nprintf '%s' "$1" > ${home}/fake/seen/$n.prompt\ncase "$1" in\n${Object.entries(cases).filter(([, k]) => scripts[k]).map(([words, k]) => `*"${words}"*) if [ ${k} = code ] || [ ${k} = fix ]; then grep -rl SECRET . ${home}/box > ${home}/fake/seen/$n.leak 2>/dev/null; fi\n${scripts[k]}\n;;`).join('\n')}\n*) echo "no script for this step"; exit 3;;\nesac\n`);
+  rmSync(join(home, 'fake/seen'), { recursive: true, force: true }); mkdirSync(join(home, 'fake/seen'), { recursive: true });
+  writeFileSync(MACHINE_FILE, `engine: { port: ${port} }
+tools: { fake: { run: "/bin/sh ${home}/fake/agent.sh {prompt}" } }
+agents: { builder: { tool: fake }, reviewer: { tool: fake }, examiner: { tool: fake } }
+flow:
+  - { step: test, agent: builder }
+  - { step: code, agent: builder, tries: 2, restarts: ${restarts} }
+  - { step: hidden, agent: examiner, tries: 2 }
+  - { step: review, agent: reviewer }
+limits: { build_lock: "${home}/lock" }
+projects: { demo: { repo: me/demo, base: main } }
+${extra}`);
+};
+export const seen = (ending) => readdirSync(join(home, 'fake/seen')).filter((f) => f.endsWith(ending)).sort((a, b) => parseInt(a, 10) - parseInt(b, 10)).map((f) => readFileSync(join(home, 'fake/seen', f), 'utf8'));
+const PROJECT = `zones:
+  code:
+    paths: ["src/**", "test/**"]
+    tests: { run: "node --test {files}", files: ["test/**"] }
+    checks:
+      - { name: suite, run: "node --test test/*.test.mjs" }
+`;
+export const origin = (number) => {
+  useProject('demo');
+  rmSync(host.P.root, { recursive: true, force: true });
+  const from = join(home, `origin-${number}`);
+  mkdirSync(from); sh(from, 'init', '-q', '-b', 'main');
+  put(from, 'src/double.mjs', 'export const double = () => 0;\n'); put(from, '.peer/project.yaml', PROJECT);
+  put(from, 'test/user.test.mjs', "import { test } from 'node:test';\nimport '../src/double.mjs';\ntest('loads', () => {});\n");
+  sh(from, 'add', '-A'); sh(from, 'commit', '-qm', 'base');
+  mkdirSync(join(host.P.root, 'state'), { recursive: true }); sh(home, 'clone', '-q', from, host.P.clone);
+  cloneGit('config', 'user.name', 't'); cloneGit('config', 'user.email', 't@t');
+  return from;
+};
+export const issueOf = (number) => ({ number, title: 'Double', body: 'double(x) is twice x', labels: [], state: 'OPEN' });
+// A task whose test is proven, about to be coded.
+export const world = (number) => {
+  origin(number); ensureWorkTree();
+  const base = git('rev-parse', 'HEAD');
+  git('switch', '-q', '-c', `peer/${number}`);
+  put(host.P.work, 'test/double.test.mjs', VISIBLE); git('add', '-A'); git('commit', '-qm', 'failing test');
+  mkdirSync(join(host.P.work, '.peer-task'), { recursive: true });
+  const task = { stage: 'code', branch: `peer/${number}`, base, tests: ['test/double.test.mjs'], red: 'proven', provenAt: git('rev-parse', 'HEAD') };
+  writeTask(number, task);
+  writeFileSync(join(taskFolder(number), 'plan.md'), 'Change src/double.mjs');
+  return task;
+};
+export const go = (number, task, until = ['review']) => advance(task, issueOf(number), task.branch, undefined, until);
+export const examiner = file('test/examiner.test.mjs', HIDDEN) + file('.peer-task/hidden.json', LIST);
+
+before(async () => { await new Promise((done) => engine.listen(0, '127.0.0.1', done)); ({ port } = engine.address()); agents({}); markBoxes(); });
+after(() => { engine.close(); rmSync(home, { recursive: true, force: true }); });
+// Others' work reaches the base branch, on the server and here.
+export const deliver = (sha) => {
+  sh(host.P.clone, 'push', '-q', 'origin', `${sha}:refs/heads/theirs`);
+  sh(sh(host.P.clone, 'remote', 'get-url', 'origin'), 'update-ref', 'refs/heads/main', sha);
+  git('update-ref', 'refs/remotes/origin/main', sha);
+};

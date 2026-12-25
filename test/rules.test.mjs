@@ -163,3 +163,10 @@ test('a suspicious line names its file and shows what was found, however long it
   const [found] = escapingLines(`diff --git a/x.swift b/x.swift\n--- a/x.swift\n+++ b/x.swift\n@@ -0,0 +1 @@\n+let a = "${'z'.repeat(500)}"; Process() // ${'y'.repeat(500)}`);
   assert.match(found, /^x\.swift: \[…\] z+"; Process\(\) \/\/ y+ \[…\]$/);
 });
+
+test('everything suspicious in one line is shown, and nothing hidden stays hidden', () => {
+  const found = escapingLines(`+++ b/x.swift\n@@ -0,0 +1 @@\n+Process()${' '.repeat(400)}dlopen("/x\u001b[2J\u2028")`);
+  assert.equal(found.length, 2);
+  assert.match(found[0], /^x\.swift: Process\(\) \[…\]$/);
+  assert.match(found[1], /^x\.swift: \[…\] dlopen\("\/x\\u001b\[2J\\u2028"\)$/);
+});

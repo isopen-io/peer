@@ -13,7 +13,7 @@ import { help } from './help.mjs';
 import { alone, APP, engineReady, gh, LOGS, P, project, reapOrphans, run, say, taskFolder, useProject } from './host.mjs';
 import { candidates, loop, pause, resume, retry, status, turn } from './loop.mjs';
 import { closeTask, draftIssue, openIssue, readIssue, runTask } from './pipeline.mjs';
-import { notReady } from './rules.mjs';
+import { notReady, visible } from './rules.mjs';
 import { engine, removeServices, SERVICES, startService, stopService } from './services.mjs';
 import { sync } from './sync.mjs';
 import { doctor, init, setup, testAgents } from './setup.mjs';
@@ -112,6 +112,6 @@ const main = async () => {
 };
 
 try { await main(); } catch (e) {
-  console.error(e instanceof Stop ? `\nSTOPPED: ${e.message}` : e);
+  console.error(e instanceof Stop ? `\nSTOPPED: ${visible(e.message)}` : e);
   process.exitCode = e instanceof Stop ? 1 : 2;
 }

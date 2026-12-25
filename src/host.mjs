@@ -12,7 +12,7 @@ import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentCommand, opencodeConfig, resolveAgent } from './agents.mjs';
 import { HOME, hostFailure, machine, MACHINE_FILE, policyFor, readProjectFile, stop } from './config.mjs';
-import { fill, quote } from './rules.mjs';
+import { fill, quote, visible } from './rules.mjs';
 
 export const APP = dirname(dirname(fileURLToPath(import.meta.url)));
 export const AGENT_BOX = join(HOME, 'box/agent');
@@ -22,7 +22,7 @@ export const NOTES = '.peer-task';
 export const PAUSE_FILE = join(HOME, 'paused');
 const LOCK = join(HOME, 'busy.pid');
 
-export const say = (text) => console.log(`${new Date().toTimeString().slice(0, 8)}  ${text}`);
+export const say = (text) => console.log(`${new Date().toTimeString().slice(0, 8)}  ${visible(text)}`);
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export const run = (cmd, args, { cwd, env, input, timeout = 600_000 } = {}) => {

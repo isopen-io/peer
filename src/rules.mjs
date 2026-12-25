@@ -181,10 +181,17 @@ export const taskOrder = (issues, { pick, native, seen, issues: rules, selection
 // A native suite runs outside the sandbox. What these added lines name has no place in an app:
 // starting a program, reading the host Mac.
 const ESCAPES = /\bProcess\s*\(|ProcessBuilder|getRuntime\s*\(|\bposix_spawn|\bpopen\s*\(|\bdlopen\s*\(|\bdlsym\s*\(|[^.\w"]system\s*\(|NSUserName|homeDirectoryForUser|NSHomeDirectoryForUser|\/Users\/|\/private\/|SIMULATOR_HOST_HOME|shellScript"?\s*=|ActionContent|scriptText|\.ssh\b|\bSecItem/;
-// What you read before approving: the place, and the text around what was found, with every cut marked.
+// Text that others wrote, before it reaches a terminal: colours leave, any other hidden character is shown.
+const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g;
+export const visible = (text) => String(text).replace(/\u001b\[[0-9;]*m/g, '').replace(HIDDEN, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+// What you read before approving: the text around everything that was found in the line, with every cut marked.
 const around = (line) => {
-  const text = line.slice(1); const at = Math.max(0, text.search(ESCAPES)); const from = at > 80 ? at - 80 : 0; const to = from + 200;
-  return `${from > 0 ? '[…] ' : ''}${text.slice(from, to).trim()}${to < text.length ? ' […]' : ''}`;
+  const windows = [...line.matchAll(new RegExp(ESCAPES, 'g'))].reduce((list, m) => {
+    const from = Math.max(1, m.index - 80); const to = Math.min(line.length, m.index + m[0].length + 80);
+    const last = list.at(-1);
+    return last && from <= last[1] ? [...list.slice(0, -1), [last[0], Math.max(last[1], to)]] : [...list, [from, to]];
+  }, []);
+  return windows.map(([from, to]) => `${from > 1 ? '[…] ' : ''}${line.slice(from, to).trim()}${to < line.length ? ' […]' : ''}`);
 };
 // A hunk says how many lines it holds: an added line that looks like a file header is still read.
 export const escapingLines = (diff) => {
@@ -195,7 +202,7 @@ export const escapingLines = (diff) => {
     const named = removed + added === 0 && l.match(/^\+\+\+ "?b\/(.*?)"?$/);
     if (named) { [, file] = named; return []; }
     if (l[0] === '-' && removed > 0) removed -= 1;
-    else if (l[0] === '+' && added > 0) { added -= 1; return ESCAPES.test(l) ? [`${file ? `${file}: ` : ''}${around(l)}`] : []; }
+    else if (l[0] === '+' && added > 0) { added -= 1; return around(l).map((text) => visible(`${file ? `${file}: ` : ''}${text}`)); }
     return [];
   });
 };

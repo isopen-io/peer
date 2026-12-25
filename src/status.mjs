@@ -1,9 +1,9 @@
 // WHAT YOU SEE of the work, as text. No input or output here: the loop gathers the facts, this file words them.
 
+import { visible } from './rules.mjs';
+
 // Logs hold what a model or a program printed: nothing in them may drive the terminal.
 export const plain = (text) => text.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(\u0007|\u001b\\)?/g, '').replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim();
-// In what you approve, a hidden character is evidence: it is shown, not removed.
-const visible = (text) => text.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 export const spent = (ms) => {
   const s = Math.max(0, Math.round(ms / 1000));
   if (s < 60) return `${s} s`;

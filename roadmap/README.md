@@ -46,10 +46,11 @@ The chains are written; what is missing is proof, then the link between the
 three branches. So proof comes first, and speed comes last.
 
 **1. Prove it on a real Mac**
-- `15-proof-on-this-mac.md`, then `11-bench.md` (its speed part is in 15).
+- `15-proof-on-this-mac.md` (the command is written; the Mac has to run it), then `11-bench.md` (its speed part is in 15).
 
 **2. Never lose work, never wait without saying why**
-- `01-journal-and-compaction.md`, `02-hindrance.md`, `10-notifications.md`.
+- `01-journal-and-compaction.md` (written, on `main`; not yet seen on a real cut),
+  `02-hindrance.md`, `10-notifications.md`.
 
 **3. One platform instead of three tools**
 - `16-media-in-a-task.md`, `17-studio-in-the-loop.md`.

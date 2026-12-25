@@ -123,6 +123,17 @@ A step may hold `if`, `open`, `wait`, `tap`, `secure_field`, `type`, `password`,
 
 The `simulator` driver adds `simulators` (one per server), `build`, `before` and `start`. The `start` command must open a small text server on `{port}` that accepts `tree`, `tap`, `tapc`, `xy`, `press`, `drag`, `type`, `url` and `sleep`, one command per connection, each answer ending with `\n<<END>>\n`. In an iOS app, a UI test can do it.
 
+The `android` driver talks to an emulator or a phone through `adb`, on the Mac, outside the sandbox. `package` and `activity` open the application, or `start` does; `build` and `before` may use `{device}`, `{package}` and `{activity}`. `devices` names one device per server; without it, the first one attached serves. It was tested with a program that imitates `adb`, not yet with a device.
+
+```yaml
+    android:
+      driver: android
+      when: ["android/**"]
+      build: cd android && ./gradlew installDebug
+      package: com.example.app
+      activity: .MainActivity
+```
+
 `smoke` opens the base branch's application without the model: `peer smoke staging web`. On a `read_only` server Peer erases the simulator first, never signs in and creates nothing. Agents and tests cannot reach it by its name; a development server started for an acceptance test still could. `signed_in` lists the texts that would betray an open session.
 
 `unsupported` lists the platforms you know this machine cannot test: `[{ platform: Android, when: ["android/**"] }]`. Their screens are reported as not verified.

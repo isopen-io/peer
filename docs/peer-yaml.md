@@ -49,6 +49,14 @@ models:
 
 One text model is in memory at a time. When a step needs another one, Peer stops the first and starts the second; `peer models try <name>` downloads it beforehand. An issue that alternates between two models pays that change at each step, so prefer one model for a whole part. After updating from a version without this catalogue, run `peer stop` then `peer start` once.
 
+### Measures
+
+`peer models test <name>` runs one small job, always the same, with a text model or an image, video, music, sound or voice generator. `all` takes every model in use. The result, a failure included, stays in `~/.peer/measures.jsonl`, and the file made in `~/.peer/measures/`. `peer models` shows the last one made on this machine with today's description of the model, or "never run here".
+
+- A text model must answer five tool calls exactly; its speed comes from the server's own count of tokens.
+- A file passes the checks of the [studio](studio.md): readable, not black, not still, not silent. Nobody judges whether it is beautiful: look at it.
+- For a generator, memory is what the whole machine used more than before, other programs included. The first run also counts the download in its time: run it twice.
+
 ## use
 
 Which model serves each kind of work. It may be written for the machine, for a project, and for a part of a project.

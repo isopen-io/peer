@@ -111,6 +111,7 @@ The model is not trusted; it is checked.
 - A proven test cannot be weakened to let the code pass. If it is wrong, its correction must pass with the code, fail without it, and convince a separate session; the pull request shows it and waits for you.
 - Another session writes checks from the issue once the code exists. The one who codes never sees them: it only learns which requirement fails.
 - When every try fails, the task starts again once from its proven tests, another way, then stops for you.
+- While the code is being written, the tests around the change answer first. Every check, slow ones included, is played on the merged tree before the pull request.
 - A failing check is played again on the base branch. Only new failures blame the task.
 - The base branch is merged in, dependencies are reinstalled, and every check runs again before the pull request.
 - A task that touches access, cryptography, payments or migrations never merges by itself.

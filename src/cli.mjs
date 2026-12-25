@@ -15,7 +15,7 @@ import { alone, APP, engineReady, gh, LOGS, P, project, reapOrphans, run, say, t
 import { candidates, loop, pause, resume, retry, status, turn } from './loop.mjs';
 import { listModels, make, tryModel } from './make.mjs';
 import { closeTask, designProject, draftIssue, openIssue, readIssue, runTask } from './pipeline.mjs';
-import { notReady } from './rules.mjs';
+import { notReady, visible } from './rules.mjs';
 import { engine, removeServices, SERVICES, startService, stopService } from './services.mjs';
 import { approve, newProduction, produce } from './studio.mjs';
 import { sync } from './sync.mjs';
@@ -54,7 +54,7 @@ const main = async () => {
   const commands = {
     help: () => console.log(help(args[0])),
     // daily
-    status, pause, resume,
+    status: () => status({ watch: args.includes('--watch') || args.includes('-w') }), pause, resume,
     logs: () => {
       if (/^\d+$/.test(args[0] ?? '')) {
         choose(named);
@@ -135,6 +135,6 @@ const main = async () => {
 };
 
 try { await main(); } catch (e) {
-  console.error(e instanceof Stop ? `\nSTOPPED: ${e.message}` : e);
+  console.error(e instanceof Stop ? `\nSTOPPED: ${visible(e.message)}` : e);
   process.exitCode = e instanceof Stop ? 1 : 2;
 }

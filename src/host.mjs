@@ -12,7 +12,7 @@ import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentCommand, opencodeConfig, resolveAgent } from './agents.mjs';
 import { HOME, hostFailure, machine, MACHINE_FILE, policyFor, readProjectFile, same, stop } from './config.mjs';
-import { DEFAULT_MODEL, engineFor, fill, quote } from './rules.mjs';
+import { DEFAULT_MODEL, engineFor, fill, quote, visible } from './rules.mjs';
 
 export const APP = dirname(dirname(fileURLToPath(import.meta.url)));
 export const AGENT_BOX = join(HOME, 'box/agent');
@@ -22,7 +22,7 @@ export const NOTES = '.peer-task';
 export const PAUSE_FILE = join(HOME, 'paused');
 const LOCK = join(HOME, 'busy.pid');
 
-export const say = (text) => console.log(`${new Date().toTimeString().slice(0, 8)}  ${text}`);
+export const say = (text) => console.log(`${new Date().toTimeString().slice(0, 8)}  ${visible(text)}`);
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export const run = (cmd, args, { cwd, env, input, timeout = 600_000 } = {}) => {
@@ -376,6 +376,28 @@ export const writeTask = (number, task) => {
   return task;
 };
 
+// What the running command is doing, for "peer status". It only informs: nothing is decided from it, and failing to
+// write it stops nothing.
+const NOW = join(HOME, 'now.json');
+let current = {};
+export const now = (part) => {
+  const t = Date.now();
+  const elsewhere = part.stage !== undefined && (part.stage !== current.stage || part.number !== current.number);
+  current = { ...current, ...(elsewhere ? { stageSince: t, attempt: undefined, tries: undefined } : {}), ...(part.doing === undefined ? {} : { since: t, usual: undefined, log: undefined }), ...part, pid: process.pid };
+  try { writeFileSync(`${NOW}.new`, JSON.stringify(current)); renameSync(`${NOW}.new`, NOW); } catch { /* it only informs */ }
+};
+export const activity = () => {
+  const pid = existsSync(LOCK) ? Number(readFileSync(LOCK, 'utf8')) : 0;
+  if (!pid || !lives(pid)) return null;
+  try { const read = JSON.parse(readFileSync(NOW, 'utf8')); return read.pid === pid ? read : {}; } catch { return {}; }
+};
+const TIMES = () => join(P.state, 'durations.json');
+export const usualTime = (name) => { try { return JSON.parse(readFileSync(TIMES(), 'utf8'))[name]; } catch { return undefined; } };
+export const noteTime = (name, seconds) => {
+  let known = {}; try { known = JSON.parse(readFileSync(TIMES(), 'utf8')); } catch { /* the first one */ }
+  try { mkdirSync(P.state, { recursive: true }); writeFileSync(TIMES(), JSON.stringify({ ...known, [name]: seconds })); } catch { /* it only informs */ }
+};
+
 // One task at a time: there is one model. A lock whose process is dead holds nobody.
 // After a restart that number may belong to another program.
 const lives = (pid) => /src\/cli\.mjs/.test(run('ps', ['-o', 'command=', '-p', String(pid)]).text);
@@ -393,7 +415,8 @@ export const alone = async (work, { wait = false } = {}) => {
     if (owner !== process.pid && lives(owner)) { writeFileSync(LOCK, String(owner)); stop('another task has just started'); }
     if (!take()) stop('another task has just started');
   }
+  rmSync(NOW, { force: true });
   // With this lock held, an index.lock can only come from an interruption.
   if (P) rmSync(join(P.common, 'worktrees', basename(P.work), 'index.lock'), { force: true });
-  try { return await work(); } finally { rmSync(LOCK, { force: true }); }
+  try { return await work(); } finally { rmSync(NOW, { force: true }); rmSync(LOCK, { force: true }); }
 };

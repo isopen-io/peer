@@ -19,6 +19,8 @@ export const MACHINE_FILE = join(HOME, 'peer.yaml');
 
 export class Stop extends Error {}
 export const stop = (reason) => { throw new Stop(reason); };
+// Only the native gate asks for an approval: it is a fact kept with the task, never read back from a text.
+export class NeedsApproval extends Stop { constructor(reason, native) { super(reason); this.native = native; } }
 // A failure of this machine (network, disk, simulator, model), not of the task: the loop tries again.
 export class HostFailure extends Stop {}
 // A setting that cannot be read is nobody's failure: Peer waits for it, and no task pays for it.
@@ -63,7 +65,7 @@ const machineShape = shape({
   }),
   projects: mapOf(shape({ ...POLICY, parts, repo: text, base: text, enabled: flag }, ['repo'])),
 });
-const command = { name: text, run: text, cwd: text, files: patterns, accept: list(number), host: flag };
+const command = { name: text, run: text, cwd: text, files: patterns, accept: list(number), host: flag, slow: flag };
 const step = shape({ if: words, wait: words, gone: words, for: number, because: text, tap: text, type: text, password: flag, secure_field: flag, key: text, open: text, xy: list(number), pause: number, done: flag });
 const projectShape = shape({
   instructions: text, language: text, max_file_lines: number, affected_tests: number, test_files: patterns, protected: patterns,

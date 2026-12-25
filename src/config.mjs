@@ -95,7 +95,8 @@ export const MACHINE_DEFAULTS = {
   agents: {
     builder: { tool: 'opencode', edit: true },
     reviewer: { tool: 'opencode', edit: false },
-    examiner: { tool: 'opencode', edit: true },
+    // Without a tool of its own, it is the builder: whoever may write code may write its checks.
+    examiner: { edit: true },
   },
   flow: [
     { step: 'plan', agent: 'builder' }, { step: 'test', agent: 'builder', tries: 4 }, { step: 'code', agent: 'builder', tries: 4, restarts: 1 },
@@ -259,9 +260,14 @@ export const policyFor = (name, part) => {
   const piece = (own.parts ?? []).find((p) => p.part === part) ?? {};
   // An agent that names its own model or server keeps it; the machine's general choice only fills what is missing.
   const agents = Object.fromEntries(Object.entries(m.agents).map(([n, a]) => [n, a.model === undefined && a.url === undefined && m.use.text !== DEFAULT_MODEL ? { ...a, model: m.use.text } : a]));
+  const team = [own, piece].reduce((all, choice) => chooseAgents(all, choice, merge), agents);
+  const asked = [m, own, piece].map((x) => x.agents?.examiner ?? {}).reduce((a, b) => ({ ...a, ...b }), {});
+  // Its own model does not answer at the builder's address.
+  const { url, context, ...builder } = team.builder;
+  if (asked.tool === undefined) team.examiner = { ...builder, ...(asked.model === undefined ? { ...(url && { url }), ...(context && { context }) } : {}), ...asked };
   return {
     ...m, ...choices, parts: own.parts ?? [], part: piece.part, use: { ...m.use, ...own.use, ...piece.use },
-    agents: withTools([own, piece].reduce((all, choice) => chooseAgents(all, choice, merge), agents)), repo: own.repo, base: own.base ?? 'main', enabled: own.enabled !== false,
+    agents: withTools(team), repo: own.repo, base: own.base ?? 'main', enabled: own.enabled !== false,
   };
 };
 

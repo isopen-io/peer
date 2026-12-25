@@ -84,3 +84,9 @@ export const examiner = file('test/examiner.test.mjs', HIDDEN) + file('.peer-tas
 
 before(async () => { await new Promise((done) => engine.listen(0, '127.0.0.1', done)); ({ port } = engine.address()); agents({}); markBoxes(); });
 after(() => { engine.close(); rmSync(home, { recursive: true, force: true }); });
+// Others' work reaches the base branch, on the server and here.
+export const deliver = (sha) => {
+  sh(host.P.clone, 'push', '-q', 'origin', `${sha}:refs/heads/theirs`);
+  sh(sh(host.P.clone, 'remote', 'get-url', 'origin'), 'update-ref', 'refs/heads/main', sha);
+  git('update-ref', 'refs/remotes/origin/main', sha);
+};

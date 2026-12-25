@@ -37,8 +37,7 @@ agents:
   reviewer:
     tool: opencode
     edit: false
-  examiner:                   # writes the hidden checks: it must be allowed to edit
-    tool: opencode
+  examiner:                   # writes the hidden checks; without a tool, it works as the builder does
     edit: true
 
 # In what order. kind: plan, test, code, hidden, review or acceptance (the step's name says it when they are the same).

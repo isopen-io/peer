@@ -29,10 +29,13 @@ echo $n > ${home}/count; while [ $# -gt 0 ]; do [ "$1" = --body-file ] && cp "$2
 
 test('the bench keeps an issue its tests can judge, plays it without the answer, and counts what was delivered wrong', async () => {
   const from = origin(7);
-  put(from, 'src/double.mjs', `${RIGHT}\n`); put(from, 'test/people.test.mjs', spec('people', 'assert.equal(m.double(7), 14);'));
+  put(from, 'src/double.mjs', `${RIGHT}\n`); put(from, 'test/people.test.mjs', `import { seven } from './helpers/seven.mjs';\n${spec('people', 'assert.equal(m.double(seven), 14);')}`); put(from, 'test/helpers/seven.mjs', 'export const seven = 7;\n');
+  // Rules written after that time, which the state before the fix does not have.
+  put(from, 'RULES.md', 'be brief'); put(from, '.peer/project.yaml', `instructions: RULES.md\n${readFileSync(join(from, '.peer/project.yaml'), 'utf8')}`);
   sh(from, 'add', '-A'); sh(from, 'commit', '-qm', 'the fix'); const fix = sh(from, 'rev-parse', 'HEAD');
   put(from, 'src/double.mjs', `${RIGHT}\n// later\n`); sh(from, 'commit', '-qam', 'no test'); const untested = sh(from, 'rev-parse', 'HEAD');
   fakeGh(`echo '{"number":7,"title":"Double","body":"twice","state":"closed","author_association":"OWNER","labels":[]}'`);
+  sh(host.P.clone, 'pull', '-q');
   await assert.rejects(bench(['add', '7', untested]), /brings no test/);
   await bench(['add', '7', fix]);
   const { root } = host.P;

@@ -8,14 +8,14 @@
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, relative, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { accept, testSimulator, touchesScreen } from './acceptance.mjs';
 import { bringsDependencies, checkShape, judge, nearChecks, regenerate, separate, startFresh, testChecks, testsReaching, withoutCode, zonesTouched } from './checks.mjs';
 import { filesNamed } from './impact.mjs';
 import { hostFailure, stop } from './config.mjs';
 import {
   agentNamed, APP, baseRef, callAgent, check, cloneGit, ensureWorkTree, fetchBase, freshNotes, gh, git, gitList, NOTES, onBase, P, policy,
-  prepareSandbox, project, readFromAgent, reapOrphans, readTask, say, serve, taskFolder, tryGit, usePart, writeTask,
+  prepareSandbox, project, readFromAgent, reapOrphans, readTask, run, say, serve, taskFolder, tryGit, usePart, writeTask,
 } from './host.mjs';
 import {
   assertsFailure, branchName, dependsOn, draftDependencies, draftProblems, interrupted, linkDependencies, readRequirements, kindOf, matches, missingReview, nextStep, notReady, partOf, protectedPaths, readReview, sensitiveReasons, sequence, signatures,
@@ -23,7 +23,7 @@ import {
 
 // A step's own prompt comes from this machine (absolute path) or from the project's base branch.
 const promptOf = (step) => {
-  const file = step.prompt ? resolve(P.clone, step.prompt.replace(/^~(?=\/)/, homedir())) : join(APP, 'prompts', `${kindOf(step)}.md`);
+  const file = step.prompt ? resolve(P.guide, step.prompt.replace(/^~(?=\/)/, homedir())) : join(APP, 'prompts', `${kindOf(step)}.md`);
   if (!existsSync(file)) stop(`step "${step.step}": no prompt at ${file}`);
   return `${readFileSync(file, 'utf8')}${step.prompt && VERDICTS[kindOf(step)] ? `\n\n${VERDICTS[kindOf(step)]}` : ''}`;
 };
@@ -275,7 +275,8 @@ const requirementsOf = (number, files) => (readHidden(number)?.requirements ?? [
 const playHidden = async (task, files) => {
   const { number } = task.issue;
   const taken = files.filter(({ path }) => lstatSync(join(P.work, path), { throwIfNoEntry: false }));
-  if (taken.length > 0) stop(`a hidden check and the task use the same file name: ${taken.map((x) => x.path).join(', ')}`);
+  // The task has since taken the same file name: nothing can be played.
+  if (taken.length > 0) return {};
   const paths = files.map((x) => x.path);
   try {
     files.forEach(({ path, stored }) => { mkdirSync(dirname(join(P.work, path)), { recursive: true }); place(path, readFileSync(stored)); });
@@ -287,13 +288,20 @@ const forget = async (number) => { const failed = await startFresh(join(taskFold
 const hiddenDigest = (requirements) => `Checks that you cannot read, written from the issue by another session, find these requirements not met:\n${requirements.map((x) => `- ${x}`).join('\n')}\nRead the issue again and look for the case your code misses. Do not look for the checks.`;
 // The same checks on the final tree: what the base brought may have broken a requirement too.
 const hiddenStill = async (task) => {
-  const files = hiddenFiles(task.issue.number);
-  if (files.length === 0) return [];
+  const { number } = task.issue; const files = hiddenFiles(number);
+  if (files.length === 0) return null;
   const state = await playHidden(task, files);
   const broken = files.map((x) => x.path).filter((p) => state[p] !== 'passes');
   say(`  ${broken.length === 0 ? '✓' : '✗'} hidden checks, on the merged tree`);
-  await forget(task.issue.number);
-  return broken.length === 0 ? [] : [{ name: 'hidden checks', details: hiddenDigest(requirementsOf(task.issue.number, broken)) }];
+  await forget(number);
+  if (broken.length === 0) return null;
+  const requirements = requirementsOf(number, broken);
+  const mergeRounds = (task.mergeRounds ?? 0) + 1;
+  if (mergeRounds > 3) stop(`hidden checks still fail on the merged tree:\n${requirements.map((x) => `- ${x}`).join('\n')}\nThey are in ${hiddenFolder(number)}.`);
+  // The code is only blamed for what a check saw. One that no longer loads is for the examiner to write again.
+  const step = policy().flow.find((s) => kindOf(s) === 'hidden');
+  if (step && broken.some((p) => state[p] !== 'fails')) return { stage: step.step, mergeRounds };
+  return { stage: codeStep(), mergeRounds, accepted: {}, feedback: hiddenDigest(requirements) };
 };
 
 const examine = async (task, step) => {
@@ -346,15 +354,22 @@ const examine = async (task, step) => {
 const unfair = async (task, step, files) => {
   const { number } = task.issue;
   const reader = policy().flow.find((s) => kindOf(s) === 'review') ?? step;
-  freshNotes();
-  files.forEach(({ path, stored }) => { mkdirSync(dirname(join(P.work, path)), { recursive: true }); place(path, readFileSync(stored)); });
-  let verdict;
-  try { verdict = readReview(await ask(task, { step: 'hidden-review', kind: 'hidden-review', agent: reader.agent, model: reader.model, minutes: reader.minutes }, `Files: ${files.map((x) => `\`${x.path}\``).join(', ')}`)); } finally { restore(changes()); }
-  const named = verdict.accepted ? [] : files.filter(({ path }) => verdict.findings.some((f) => f?.severity === 'blocking' && String(f.where ?? '').includes(path)));
-  if (named.length === 0) return [];
-  const checks = readHidden(number); const out = named.map((x) => x.path);
-  named.forEach(({ stored, path }) => { say(`hidden check judged unfair, no longer played: ${path}`); rmSync(stored); });
-  writeHidden(number, { ...checks, requirements: checks.requirements.map((x) => (out.includes(x.file) ? { requirement: x.requirement, file: null, why: 'its check was judged unfair by another session' } : x)) });
+  const named = ({ findings }) => files.filter(({ path }) => findings.some((f) => f?.severity === 'blocking' && (String(f.where ?? '').includes(path) || String(f.where ?? '').split(/[\s:]/).includes(basename(path)))));
+  let verdict; let bad;
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    freshNotes();
+    files.forEach(({ path, stored }) => { mkdirSync(dirname(join(P.work, path)), { recursive: true }); place(path, readFileSync(stored)); });
+    try { verdict = readReview(await ask(task, { step: 'hidden-review', kind: 'hidden-review', agent: reader.agent, model: reader.model, minutes: reader.minutes }, `Files: ${files.map((x) => `\`${x.path}\``).join(', ')}`)); } finally { restore(changes()); }
+    bad = verdict.accepted ? [] : named(verdict);
+    if (verdict.accepted || bad.length > 0) break;
+  }
+  if (verdict.accepted) return [];
+  // Nobody could say: the code is not blamed, and a person reads this task before it is merged.
+  const unsure = bad.length === 0;
+  if (unsure) bad = files;
+  const checks = readHidden(number); const out = bad.map((x) => x.path);
+  bad.forEach(({ stored, path }) => { say(`hidden check ${unsure ? 'that no session could judge' : 'judged unfair'}, no longer played: ${path}`); rmSync(stored); });
+  writeHidden(number, { ...checks, ...(unsure ? { doubt: true } : {}), requirements: checks.requirements.map((x) => (out.includes(x.file) ? { requirement: x.requirement, file: null, why: unsure ? 'its check fails, and no session could say whether it is fair' : 'its check was judged unfair by another session' } : x)) });
   return out;
 };
 
@@ -365,11 +380,27 @@ const startOver = (task, why) => {
   const restarts = (task.restarts ?? 0) + 1;
   if (restarts > (step.restarts ?? 0)) return null;
   const { number } = task.issue;
+  // The tests as they were proven, with what others have since changed in the same file.
+  const tests = new Map();
+  for (const p of task.tests ?? []) {
+    const from = task.corrected?.[p]?.at ?? task.provenAt ?? task.testsAt;
+    if (!from) return null;
+    if (tryGit('cat-file', '-e', `${from}:${p}`).code !== 0) continue;
+    const before = git('merge-base', from, task.base);
+    const has = (at) => tryGit('cat-file', '-e', `${at}:${p}`).code === 0;
+    if (!has(task.base) || tryGit('diff', '--quiet', before, task.base, '--', p).code === 0) { tests.set(p, from); continue; }
+    if (!has(before)) return null;
+    const three = [from, before, task.base].map((at, i) => { const f = join(taskFolder(number), `three-${i}`); writeFileSync(f, tryGit('show', `${at}:${p}`).raw); return f; });
+    const joined = run('git', ['merge-file', '-p', ...three]);
+    three.forEach((f) => rmSync(f));
+    if (joined.code !== 0) { say(`no second start: ${p} changed on both sides`); return null; }
+    tests.set(p, { text: joined.raw });
+  }
   git('diff', '--binary', `--output=${join(taskFolder(number), `abandoned-${restarts}.patch`)}`, `${task.base}...HEAD`);
-  const proven = (p) => (task.tests ?? []).includes(p) && task.provenAt;
   since(task.base).forEach((p) => {
     sameFolder(p);
-    const from = proven(p) ? task.corrected?.[p]?.at ?? task.provenAt : task.base;
+    const from = tests.get(p) ?? task.base;
+    if (from.text !== undefined) { place(p, from.text); return; }
     if (tryGit('cat-file', '-e', `${from}:${p}`).code === 0) git('checkout', '-q', from, '--', p);
     else rmSync(join(P.work, p), { force: true });
   });
@@ -377,7 +408,7 @@ const startOver = (task, why) => {
   git('commit', '-q', '--allow-empty', '-m', `chore(peer): start #${number} again from its tests\n\nRefs #${number}`);
   say(`starting again from the tests, another way (${restarts} of ${step.restarts})`);
   const lesson = `A first version of this code was abandoned. Do not write it again: take another way. What it could not solve:\n${why.slice(0, 4000)}`;
-  return { stage: codeStep(), restarts, lesson, feedback: '', accepted: {}, rounds: {}, findings: {}, hiddenRounds: 0, vetted: [], acceptances: 0, seen: undefined, screen: [], judged: undefined, proofs: [], passed: undefined };
+  return { stage: codeStep(), restarts, lesson, corrected: task.corrected, disputes: task.disputes, feedback: '', accepted: {}, rounds: {}, findings: {}, hiddenRounds: 0, vetted: [], acceptances: 0, seen: undefined, screen: [], judged: undefined, proofs: [], passed: undefined };
 };
 
 export const kinds = {
@@ -407,7 +438,7 @@ export const kinds = {
       const scope = zonesTouched(tests)[0] ?? 'repo';
       if (tests.length > 0 && runs.length === 0) {
         commit(`test(${scope}): tests for #${number}\n\nRefs #${number}`);
-        return { stage: next(task), tests, red: 'not replayed: this zone has no quick test command, the whole suite judges it' };
+        return { stage: next(task), tests, testsAt: git('rev-parse', 'HEAD'), red: 'not replayed: this zone has no quick test command, the whole suite judges it' };
       }
       if (runs.length === 0) { feedback = 'Peer found no new or changed test file.'; continue; }
       // File by file: one that already passes proves nothing and leaves, without taking the good ones with it.
@@ -487,15 +518,17 @@ export const kinds = {
   hidden: async (task, step) => {
     const { number } = task.issue; const tries = step.tries ?? 3;
     // An issue that was rewritten asks for something else.
-    if (readHidden(number)?.body !== bodyOf(task.issue)) await examine(task, step);
+    let vetted = task.vetted ?? [];
+    // Checks written again are other checks: what was said of the first ones does not hold.
+    const write = async () => { await examine(task, step); vetted = []; };
+    if (readHidden(number)?.body !== bodyOf(task.issue)) await write();
     let files = hiddenFiles(number);
     let state = files.length > 0 ? await playHidden(task, files) : {};
     // The code was rewritten and a check no longer finds what it calls: that is no verdict, the examiner writes them again.
-    if (files.some(({ path }) => !['passes', 'fails'].includes(state[path]))) { await examine(task, step); files = hiddenFiles(number); state = files.length > 0 ? await playHidden(task, files) : {}; }
+    if (files.some(({ path }) => !['passes', 'fails'].includes(state[path]))) { await write(); files = hiddenFiles(number); state = files.length > 0 ? await playHidden(task, files) : {}; }
     const done = { stage: next(task, since(task.base)), hidden: files.length > 0 };
-    if (files.length === 0) { await forget(number); return done; }
+    if (files.length === 0) { await forget(number); return { ...done, vetted }; }
     const failing = files.filter(({ path }) => state[path] !== 'passes');
-    const vetted = task.vetted ?? [];
     const doubted = failing.filter(({ path }) => !vetted.includes(path));
     const out = doubted.length > 0 ? await unfair(task, step, doubted) : [];
     await forget(number);
@@ -544,8 +577,10 @@ export const kinds = {
     if (failed) hostFailure(`the preparation failed: ${failed.slice(-800)}`);
     say('checks played again on the merged tree, dependencies from scratch');
     const unchanged = git('rev-parse', 'HEAD') === task.judged;
-    const { failures, proofs: again } = await judge(base, since(base), log('checks.log'), task.approved, { skipHost: unchanged, clean: true, own: async () => [...(await provenTests(task)), ...(await hiddenStill(task))] });
+    const { failures, proofs: again } = await judge(base, since(base), log('checks.log'), task.approved, { skipHost: unchanged, clean: true, own: () => provenTests(task) });
     if (failures.length > 0) return { stage: codeStep(), base, feedback: digest(failures) };
+    const unmet = await hiddenStill(task);
+    if (unmet) return { base, ...unmet };
     return { stage: next(task, since(base)), base, proofs: [...again, ...(unchanged ? task.proofs.filter((p) => p.host) : [])], judged: git('rev-parse', 'HEAD') };
   },
 
@@ -577,7 +612,7 @@ export const kinds = {
     const touched = separate(paths).tests.filter((p) => tryGit('cat-file', '-e', `${task.base}:${p}`).code === 0);
     // So may a proven test that the model rewrote.
     const corrected = Object.keys(task.corrected ?? {}).length > 0;
-    const alone = merge === 'auto' && sensitive.length === 0 && touched.length === 0 && !corrected && ['yes', 'none'].includes(seen) && task.red === 'proven' && (!flow.some((s) => kindOf(s) === 'hidden') || task.hidden) && Object.keys(task.accepted ?? {}).length > 0;
+    const alone = merge === 'auto' && sensitive.length === 0 && touched.length === 0 && !corrected && ['yes', 'none'].includes(seen) && task.red === 'proven' && (!flow.some((s) => kindOf(s) === 'hidden') || (task.hidden && !readHidden(number)?.doubt)) && Object.keys(task.accepted ?? {}).length > 0;
     // Others keep delivering while this task is judged. What they changed elsewhere does not question its proofs:
     // only a change in the same zones, in what they feed, or in the dependencies has the checks played again.
     const moved = () => {
@@ -636,6 +671,8 @@ const leftover = (number) => join(taskFolder(number), 'uncommitted.patch');
 const setAside = (number) => {
   const left = changes();
   if (left.length === 0) return;
+  // What lies there may be a hidden check: git would keep a copy that the next session can read.
+  if (['hidden', 'merge'].includes(kindNow(readTask(number)))) { restore(left); return; }
   git('add', '-A', '--', '.', `:!${NOTES}`);
   // Written by git itself: read as text, it would lose its end or an image. An older one is never overwritten.
   const target = ['test', 'code'].includes(kindNow(readTask(number))) && !existsSync(leftover(number)) ? leftover(number) : `${leftover(number)}.${Date.now()}`;

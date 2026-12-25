@@ -36,10 +36,11 @@ export const must = (cmd, args, options) => {
 
 // --- the current project ----------------------------------------------------------------------------
 export let P = null;
-export const useProject = (name, root = join(HOME, 'projects', name)) => {
+// `guide` is where the project's own instructions and prompts are read: the bench plays in another clone, with those of today.
+export const useProject = (name, root = join(HOME, 'projects', name), guide = join(root, 'repo')) => {
   const { repo } = policyFor(name);
   P = {
-    name, repo, root, clone: join(root, 'repo'), common: join(root, 'repo/.git'), work: join(root, 'work'), native: join(root, 'native'),
+    name, repo, root, guide, clone: join(root, 'repo'), common: join(root, 'repo/.git'), work: join(root, 'work'), native: join(root, 'native'),
     state: join(root, 'state'), derived: join(root, 'derived'),
   };
   mkdirSync(P.state, { recursive: true });
@@ -193,7 +194,7 @@ export const prepareSandbox = (agent = agentNamed()) => {
   write('config/opencode/opencode.json', JSON.stringify(opencodeConfig(template, agent), null, 2));
   const { instructions, language } = project();
   // Taken from the base branch, not from the task's branch.
-  const own = instructions ? readFileSync(join(P.clone, instructions), 'utf8') : '';
+  const own = instructions ? readFileSync(join(P.guide, instructions), 'utf8') : '';
   const rules = `${readFileSync(join(APP, 'prompts/rules.md'), 'utf8')}\nWrite plans, reviews and issues in ${language}. Follow the repository's own habits for code and comments.\n\n${own}\n\n${agent.instructions ?? ''}`;
   ['config/opencode/AGENTS.md', 'codex/AGENTS.md'].forEach((f) => write(f, rules));
 };

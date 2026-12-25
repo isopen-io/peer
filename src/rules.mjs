@@ -360,7 +360,7 @@ export const benchReport = (results) => [...new Set(results.map((r) => r.setup))
   const minutes = mine.map((r) => r.minutes).sort((a, b) => a - b);
   return {
     setup, label: mine.at(-1).label, runs: mine.length, issues,
-    solved: mine.filter(won).length, wrong: mine.filter((r) => r.outcome === 'wrong').length, stopped: mine.filter((r) => r.outcome === 'stopped').length,
+    solved: mine.filter(won).length, wrong: mine.filter((r) => r.outcome === 'wrong').length, stopped: mine.filter((r) => r.outcome === 'stopped').length, unjudged: mine.filter((r) => r.outcome === 'unjudged').length,
     ...rate(mine.filter(won).length, mine.length), once: passes.filter((p) => p.some(won)).length, always: passes.filter((p) => p.every(won)).length,
     minutes: minutes[Math.floor(minutes.length / 2)],
   };

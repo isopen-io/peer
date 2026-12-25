@@ -70,3 +70,12 @@ test('the bench says how little a few issues prove', () => {
   const [one] = benchReport([r(1, 1, 'solved'), r(1, 2, 'wrong'), r(2, 1, 'solved'), r(2, 2, 'solved'), r(3, 1, 'stopped')]);
   assert.deepEqual([one.solved, one.wrong, one.stopped, one.once, one.always], [3, 1, 1, 2, 1]);
 });
+test('forty thousand files, or a file written to be slow, do not hold Peer', () => {
+  const many = new Map([['src/base.ts', ''], ...Array.from({ length: 40_000 }, (_, n) => [`src/f${n}.${n % 9 ? '' : 'test.'}ts`, "import './base'"])]);
+  const start = Date.now();
+  assert.equal(affectedTests(many, ['src/base.ts'], isTest).length, 4445);
+  const hostile = [`import${' '.repeat(400_000)}`, `${' '.repeat(400_000)}from`, "from '".repeat(60_000), 'a'.repeat(400_000)];
+  affectedTests(files({ 'a.ts': hostile[0], 'b.ts': hostile[2], 'c.py': hostile[1], 'd.py': hostile[3] }), ['a.ts'], isTest);
+  hostile.forEach((t) => filesNamed(t, ['a.ts']));
+  assert.ok(Date.now() - start < 8000, `${Date.now() - start} ms`);
+});

@@ -184,7 +184,7 @@ export const judge = async (base, paths, trace, approved, { skipHost = false, cl
   }
 
   const failures = []; const proofs = [...(passed ?? [])];
-  const play = async (c) => {
+  const play = async (c, { near = false } = {}) => {
     const start = Date.now();
     if (c.host) placeNative(git('rev-parse', 'HEAD')); else if (clean) asCommitted('HEAD');
     const task = await check(c.shell, { host: c.host, trace, cwd: c.cwd, locked: clean });
@@ -195,8 +195,15 @@ export const judge = async (base, paths, trace, approved, { skipHost = false, cl
       say(`  ✓ ${c.name} (${seconds} s)`);
       return;
     }
+    // These files were chosen by their imports: the quick command may not know how to play one. Only a failure that
+    // can be read, and that the base does not have, counts here. The full checks judge the rest.
+    const mute = (r) => !r.known && r.code !== 0 && (interrupted(r) || signatures(r.output).length === 0);
+    const silent = () => { say(`  · ${c.name}: no readable verdict, left to the other checks`); };
+    if (near && mute(task)) return silent();
     if (!interrupted(task)) say(`  … ${c.name} fails: playing the same check on the base`);
-    const fresh = newFailures(task, interrupted(task) ? { known: [] } : await verdictOfBase(base, c, trace, clean));
+    const theirs = interrupted(task) ? { known: [] } : await verdictOfBase(base, c, trace, clean);
+    if (near && mute(theirs)) return silent();
+    const fresh = newFailures(task, theirs);
     if (fresh.length === 0) {
       proofs.push({ name: c.name, state: 'same failures as the base, none new', seconds, host: c.host });
       say(`  ✓ ${c.name}: same failures as the base`);
@@ -207,7 +214,7 @@ export const judge = async (base, paths, trace, approved, { skipHost = false, cl
   };
   if (!passed) {
     // The tests nearest to the change speak first: when they fail, the long suites have nothing to add yet.
-    for (const c of first) await play(c);
+    for (const c of first) await play(c, { near: true });
     if (failures.length > 0) return { failures, proofs };
     for (const c of list.filter((x) => !x.host)) await play(c);
     failures.push(...(await own()));

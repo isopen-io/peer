@@ -11,7 +11,7 @@ peer bench                      # the report
 
 ## How an issue enters
 
-`add` accepts an issue only if, on this machine, at least one test file of its fix fails before the fix and passes after it. It refuses issues whose fix brings no quick test, or that need a native build.
+`add` accepts an issue only if, on this machine, at least one test file of its fix fails before the fix and passes after it. It refuses issues whose fix brings no quick test, or that need a native build, or whose pull request was merged in several commits. Fixtures and helpers kept in test folders come with the tests.
 
 ## How it is played
 
@@ -26,6 +26,7 @@ peer bench                      # the report
 |---|---|
 | solved | Peer delivered, and the people's tests pass |
 | delivered wrong | Peer delivered, and one of those tests fails: the number to bring to zero |
+| not judged | Peer delivered, but those tests could not load, for example because the fix had chosen another file name |
 | stopped | Peer gave up and asked for a person |
 
 Results are grouped by setup: version of Peer, flow, agents, models and `project.yaml`. Change one thing, run again, and compare the two lines on the same issues. The interval beside the rate is wide with few issues, and passes of the same issue are not independent, so the truth is wider still.

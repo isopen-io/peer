@@ -11,13 +11,13 @@ export const READABLE = /\.([cm]?[jt]sx?|py|swift|kt|java|go|rs|rb)$/;
 
 const unique = (list) => [...new Set(list)];
 const all = (text, re) => [...text.matchAll(re)].map((m) => m.slice(1).find(Boolean));
-const scriptImports = (text) => all(text, /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*|\bmock\s*\(\s*)(?:'([^'\n]+)'|"([^"\n]+)")/g);
+const scriptImports = (text) => all(text, /(?:\bfrom\s{0,9}|\bimport\s{0,9}\(?\s{0,9}|\brequire\s{0,9}\(\s{0,9}|\bmock\s{0,9}\(\s{0,9})(?:'([^'\n]{1,300})'|"([^"\n]{1,300})")/g);
 const pythonImports = (text) => [
-  ...all(text, /^\s*import\s+([\w.]+)/gm),
-  ...[...text.matchAll(/^\s*from\s+([\w.]+)\s+import\s+\(?([\w ,*\n]+)/gm)].flatMap(([, from, names]) => [from, ...names.split(/[,\n]/).map((n) => n.trim().split(/\s+/)[0]).filter((n) => /^\w+$/.test(n)).map((n) => (from.endsWith('.') ? `${from}${n}` : `${from}.${n}`))]),
+  ...all(text, /^[ \t]{0,40}import[ \t]{1,9}([\w.]{1,300})/gm),
+  ...[...text.matchAll(/^[ \t]{0,40}from[ \t]{1,9}([\w.]{1,300})[ \t]{1,9}import[ \t]{1,9}\(?([\w ,*\n]{1,3000})/gm)].flatMap(([, from, names]) => [from, ...names.split(/[,\n]/).map((n) => n.trim().split(/\s+/)[0]).filter((n) => /^\w+$/.test(n)).map((n) => (from.endsWith('.') ? `${from}${n}` : `${from}.${n}`))]),
 ];
 // In a language whose files do not import each other by path, a test reaches a file when it names a type declared there.
-const declared = (text) => unique(all(text, /\b(?:class|struct|enum|protocol|interface|object|actor|trait|type|module|func|fn)\s+([A-Z]\w{3,})/g));
+const declared = (text) => unique(all(text, /\b(?:class|struct|enum|protocol|interface|object|actor|trait|type|module|func|fn)[ \t]{1,9}([A-Z]\w{3,80})\b/g));
 
 const tongue = (p) => ({ java: 'kt' })[p.split('.').at(-1)] ?? p.split('.').at(-1);
 
@@ -50,7 +50,7 @@ const pythonTarget = (files, from, spec) => {
 // the name of a package of the repository to its folder.
 export const affectedTests = (files, changed, isTest, { packages = {}, depth = 6 } = {}) => {
   const users = new Map();
-  const uses = (from, to) => { if (to && to !== from) users.set(to, [...(users.get(to) ?? []), from]); };
+  const uses = (from, to) => { if (to && to !== from) { const list = users.get(to); if (list) list.push(from); else users.set(to, [from]); } };
   const named = [];
   files.forEach((text, path) => {
     if (SCRIPT.test(path)) scriptImports(text).forEach((s) => uses(path, scriptTarget(files, packages, path, s)));
@@ -73,10 +73,10 @@ export const affectedTests = (files, changed, isTest, { packages = {}, depth = 6
 
 // The files of the repository that a plan names, written in full or, when only one file answers, by their end.
 export const filesNamed = (text, paths) => {
-  const words = unique(text.match(/[\w@./+-]*[\w+-]\.[A-Za-z]{1,6}\b/g) ?? []).map((w) => w.replace(/^\.\//, ''));
+  const words = unique(text.slice(0, 200_000).split(/[^\w@./+-]+/)).filter((w) => w.length < 300 && /[\w+-]\.[A-Za-z]{1,6}\.?$/.test(w)).map((w) => w.replace(/^\.\//, '').replace(/\.$/, ''));
   const known = new Set(paths);
   const byName = new Map();
-  paths.forEach((p) => byName.set(basename(p), [...(byName.get(basename(p)) ?? []), p]));
+  paths.forEach((p) => { const list = byName.get(basename(p)); if (list) list.push(p); else byName.set(basename(p), [p]); });
   return unique(words.flatMap((w) => {
     if (known.has(w)) return [w];
     const ends = (byName.get(basename(w)) ?? []).filter((p) => p.endsWith(`/${w}`));

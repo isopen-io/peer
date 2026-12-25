@@ -6,7 +6,8 @@
 
 import { createHash } from 'node:crypto';
 import { appendFileSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { startFresh, zonesTouched } from './checks.mjs';
 import { HostFailure, Stop, stop } from './config.mjs';
 import { agentNamed, alone, APP, cloneGit, ensureWorkTree, fetchBase, gh, git, must, P, policy, project, projectFile, run, say, taskFolder, tryGit, usePart, useProject } from './host.mjs';
@@ -23,6 +24,14 @@ const results = (home) => (existsSync(resultsOf(home)) ? readFileSync(resultsOf(
 const fixOf = (number) => {
   const closers = JSON.parse(gh('issue', 'view', String(number), '-R', P.repo, '--json', 'closedByPullRequestsReferences')).closedByPullRequestsReferences ?? [];
   const merged = closers.map((c) => JSON.parse(gh('pr', 'view', c.url, '--json', 'mergeCommit'))).map((p) => p.mergeCommit?.oid).filter(Boolean);
+  if (merged.length === 1) {
+    // Merged by rebase, its commits lie one after the other: the state before the last one already holds the others.
+    const { url } = closers.find((c) => JSON.parse(gh('pr', 'view', c.url, '--json', 'mergeCommit')).mergeCommit?.oid === merged[0]);
+    const { changedFiles } = JSON.parse(gh('pr', 'view', url, '--json', 'changedFiles'));
+    fetchBase();
+    const held = cloneGit('diff', '--name-only', `${merged[0]}^1`, merged[0]).split('\n').filter(Boolean).length;
+    if (held < changedFiles) stop(`#${number}: its pull request changed ${changedFiles} files and the commit ${merged[0].slice(0, 10)} holds ${held}: it was merged in several commits, and cannot be used`);
+  }
   return merged.length === 1 ? merged[0] : stop(`#${number}: ${merged.length} merged pull requests close it, give the commit: peer bench add ${number} <sha>`);
 };
 
@@ -40,7 +49,7 @@ const world = (home, name, { issue, before }) => {
   must('git', ['clone', '-q', '--branch', base, origin, join(root, 'repo')]);
   // The settings of today, not those of that time: Peer is what is measured.
   writeFileSync(join(root, 'project.yaml'), settings);
-  useProject(name, root);
+  useProject(name, root, join(home, 'repo'));
   usePart(partOf(issue, policy().parts));
   cloneGit('config', 'user.name', 'Peer'); cloneGit('config', 'user.email', 'peer@localhost');
   ensureWorkTree();
@@ -54,14 +63,16 @@ const put = (file, bytes) => {
   rmSync(at, { force: true });
   writeFileSync(at, bytes, { flag: 'wx' });
 };
-const goldOf = (home, { issue, tests }) => tests.map((t, i) => ({ path: t, bytes: readFileSync(join(casesOf(home), String(issue.number), String(i))) }));
+// What the people's tests read beside them: fixtures, helpers, snapshots. It comes with them, or they judge nothing.
+const SUPPORT = /(^|\/)(__tests__|__mocks__|__snapshots__|__fixtures__|tests?|specs?|fixtures?|testdata|mocks?|test-(utils|support|helpers)|\w*Tests)\/|\.snap$/;
+const goldOf = (home, { issue, tests, support = [] }) => [...tests, ...support].map((t, i) => ({ path: t, bytes: readFileSync(join(casesOf(home), String(issue.number), String(i))), test: i < tests.length }));
 const fresh = async () => { const failed = await startFresh(join(taskFolder(0), 'prepare.log')); if (failed) stop(`the preparation fails: ${failed.slice(-600)}`); };
 // The people's tests, on whatever the tree now holds.
 const grade = async (gold) => {
   // The task's own file of the same name leaves, and a folder replaced by a link receives nothing.
   gold.forEach(({ path }) => { for (let d = dirname(join(P.work, path)); d.startsWith(`${P.work}/`); d = dirname(d)) if (lstatSync(d, { throwIfNoEntry: false })?.isSymbolicLink()) stop(`${d} is a link`); });
   gold.forEach(({ path, bytes }) => put(path, bytes));
-  return (await playEach(gold.map((g) => g.path), join(taskFolder(0), 'grade.log'))).state;
+  return (await playEach(gold.filter((g) => g.test).map((g) => g.path), join(taskFolder(0), 'grade.log'), gold.map((g) => g.path))).state;
 };
 
 // An issue is only worth playing if the people's tests fail before their fix and pass after it, here, on this machine.
@@ -74,7 +85,8 @@ const add = async (home, name, number, given) => {
   const paths = cloneGit('-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', before, fix).split('\n').filter(Boolean);
   const { test_files: extra, zones } = project();
   const there = (p) => run('git', ['-C', P.clone, 'cat-file', '-e', `${fix}:${p}`]).code === 0;
-  const tests = paths.filter((p) => isTest(p, extra) && there(p)); const sources = paths.filter((p) => !isTest(p, extra));
+  const tests = paths.filter((p) => isTest(p, extra) && there(p)); const others = paths.filter((p) => !isTest(p, extra));
+  const support = others.filter((p) => SUPPORT.test(p) && there(p)); const sources = others.filter((p) => !support.includes(p));
   const skip = (why) => stop(`#${number} cannot be used: ${why}`);
   if (sources.length === 0) skip('its commit changes no code');
   if (!tests.some((t) => Object.values(zones).some((z) => z.tests && matches(t, z.paths)))) skip('its commit brings no test that a quick command plays');
@@ -82,18 +94,19 @@ const add = async (home, name, number, given) => {
   if (native.length > 0) skip(`${native.join(', ')} needs a person or runs outside the sandbox`);
   const bytes = (p) => { const f = join(folder(home), 'one'); must('/bin/sh', ['-c', 'git -C "$1" cat-file blob "$2" > "$3"', 'sh', P.clone, `${fix}:${p}`, f]); const b = readFileSync(f); rmSync(f); return b; };
   mkdirSync(casesOf(home), { recursive: true });
-  const gold = tests.map((path) => ({ path, bytes: bytes(path) }));
+  const beside = support.map((path) => ({ path, bytes: bytes(path), test: false }));
+  const gold = tests.map((path) => ({ path, bytes: bytes(path), test: true }));
   const theirs = sources.map((path) => ({ path, bytes: there(path) ? bytes(path) : null }));
   try {
     world(home, name, { issue, before });
     await fresh();
-    const without = await grade(gold);
+    const without = await grade([...gold, ...beside]);
     git('reset', '-q', '--hard'); git('clean', '-ffdxq');
     theirs.forEach(({ path, bytes: b }) => (b === null ? rmSync(join(P.work, path), { force: true }) : put(path, b)));
     // Committed here: preparing again puts the tree back to its last commit.
     git('add', '-A'); git('commit', '-q', '-m', 'the fix');
     await fresh();
-    const withFix = await grade(gold);
+    const withFix = await grade([...gold, ...beside]);
     // A test that already passed before, or that fails even with their fix, says nothing.
     const telling = gold.filter(({ path }) => without[path] !== 'passes' && withFix[path] === 'passes');
     if (telling.length === 0) skip(`none of its tests fails before the fix and passes after it here:\n${tests.map((t) => `${t}: before ${without[t] ?? 'not played'}, after ${withFix[t] ?? 'not played'}`.slice(0, 400)).join('\n')}`);
@@ -101,19 +114,22 @@ const add = async (home, name, number, given) => {
     const kept = [...telling, ...guards];
     const at = join(casesOf(home), number);
     rmSync(at, { recursive: true, force: true }); mkdirSync(at, { recursive: true });
-    kept.forEach((g, i) => writeFileSync(join(at, String(i)), g.bytes));
-    writeFileSync(join(casesOf(home), `${number}.json`), `${JSON.stringify({ issue, fix, before, tests: kept.map((g) => g.path), telling: telling.length }, null, 2)}\n`);
+    [...kept, ...beside].forEach((g, i) => writeFileSync(join(at, String(i)), g.bytes));
+    writeFileSync(join(casesOf(home), `${number}.json`), `${JSON.stringify({ issue, fix, before, tests: kept.map((g) => g.path), support, telling: telling.length }, null, 2)}\n`);
     say(`#${number} is in the bench: ${telling.length} test file(s) tell its fix from its absence`);
   } finally { back(home, name); }
 };
 
 // What is compared: the version of Peer, the flow, and who plays it. Two runs with the same mark are the same trial.
 const setupMark = () => {
-  const { flow, agents, engine, models, tools } = policy();
+  const { flow, agents, engine, models, tools, parts } = policy();
   const version = run('git', ['-C', APP, 'rev-parse', '--short', 'HEAD']).text; const dirty = run('git', ['-C', APP, 'status', '--porcelain']).text;
+  // What the files say, not only their names: a prompt changed twice is two setups.
+  const inside = ['src', 'prompts', 'templates'].flatMap((d) => readdirSync(join(APP, d)).sort().map((f) => `${f}\0${readFileSync(join(APP, d, f), 'utf8')}`));
+  const { instructions } = project();
+  const own = [...flow.map((s) => s.prompt), instructions].filter(Boolean).map((f) => resolve(P.guide, f.replace(/^~(?=\/)/, homedir()))).map((f) => (existsSync(f) ? readFileSync(f, 'utf8') : f));
   const who = [...new Set(flow.map((s) => { const a = agentNamed(s.agent, s.model); return `${a.entry ?? a.model} with ${a.tool}`; }))].join(', ');
-  const used = flow.map((s) => models[agentNamed(s.agent, s.model).entry]);
-  return { setup: createHash('sha256').update(JSON.stringify([version, dirty, flow, agents, engine, used, tools, readFileSync(projectFile(), 'utf8')])).digest('hex').slice(0, 8), label: `Peer ${version}${dirty ? ' (modified)' : ''}: ${flow.map((s) => s.step).join(' → ')}; ${who}` };
+    return { setup: createHash('sha256').update(JSON.stringify([inside, own, flow, agents, parts, engine, models, tools, readFileSync(projectFile(), 'utf8')])).digest('hex').slice(0, 8), label: `Peer ${version}${dirty ? ' (modified)' : ''}: ${flow.map((s) => s.step).join(' → ')}; ${who}` };
 };
 
 const play = async (home, name, one, pass, mark) => {
@@ -134,9 +150,10 @@ const play = async (home, name, one, pass, mark) => {
       await fresh();
       const state = await grade(goldOf(home, one));
       const failed = one.tests.filter((t) => state[t] !== 'passes');
-      outcome = failed.length === 0 ? 'solved' : 'wrong';
+      // A test that does not load never judged: another file name, or a helper that only the fix brought.
+      outcome = failed.length === 0 ? 'solved' : failed.some((t) => state[t] === 'fails') ? 'wrong' : 'unjudged';
       why = failed.map((t) => `${t} ${state[t]}`.slice(0, 300)).join('\n');
-    } catch (e) { if (!(e instanceof Stop) || e instanceof HostFailure) throw e; outcome = 'stopped'; why = e.message.slice(0, 600); }
+    } catch (e) { if (e instanceof HostFailure) throw e; outcome = 'stopped'; why = e instanceof Stop ? e.message.slice(0, 600) : `Peer crashed: ${e.stack}`; }
     // The proposal stays readable after its repository is gone.
     const at = join(folder(home), 'kept', `${issue.number}-${mark.setup}-${pass}`);
     rmSync(at, { recursive: true, force: true }); mkdirSync(at, { recursive: true });
@@ -155,6 +172,7 @@ const report = (home) => {
   all.forEach((r) => console.log(`${r.setup}  ${r.label}
   solved            ${r.solved} of ${r.runs}: ${percent(r.rate)} (between ${percent(r.low)} and ${percent(r.high)}, 19 times out of 20, if runs were independent)
   delivered wrong   ${r.wrong}: Peer's checks accepted them, the people's tests did not
+  not judged        ${r.unjudged}: delivered, but the people's tests could not load
   stopped           ${r.stopped}
   by issue          ${r.issues.length} issues, ${r.once} solved at least once, ${r.always} every time
   median time       ${r.minutes} min

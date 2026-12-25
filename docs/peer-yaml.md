@@ -38,7 +38,7 @@ A catalogue, by name. `peer models` prints it, with what each project uses. Your
 
 `run` and `config` receive `{prompt}`, `{seed}`, `{model}`, `{lyrics}` (a file), `{out}` (the file to write), `{folder}` (its folder, for a program that chooses its own names) and `{config}`. In `run` they are already quoted.
 
-`options` and `with_image` may also name `{width}`, `{height}`, `{seconds}`, `{frames}`, `{fps}`, `{voice}`, `{voice_notes}`, `{language}` (`fr`), `{language_name}` (`french`), `{bpm}` and `{key}`. [`peer produce`](studio.md) fills them; its report says which settings a generator has no place for. `stems` and `transcript` receive `{audio}`, the sound to read. To change a built-in command, describe your own under another name: a changed `run` would keep the built-in `options` and `with_image`.
+`options` and `with_image` may also name `{width}`, `{height}`, `{seconds}`, `{frames}`, `{fps}`, `{voice}`, `{voice_notes}`, `{language}` (`fr`), `{language_name}` (`french`), `{bpm}` and `{key}`. [`peer produce`](studio.md) fills them; its report says which settings a generator has no place for. `stems` and `transcript` receive `{audio}`, the sound to read. `run` and `config` may name them too, but the work must then give each one: otherwise Peer stops and names the model and the key. In `options`, such a piece is left out. To change a built-in command, describe your own under another name: a changed `run` would keep the built-in `options` and `with_image`.
 
 ```yaml
 models:

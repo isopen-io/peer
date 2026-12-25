@@ -71,7 +71,7 @@ The choice closest to the work wins: machine, project, part, then the `model` of
 
 `peer make <kind> "<description>"` makes one file with the model chosen for that kind: `-p` and `--part` say for which project and part, `--model`, `--out`, `--seed` and `--lyrics <file>` do the rest. The text model leaves the memory meanwhile. Peer checks that the file is what its kind says, never replaces an existing one, and writes a `.json` beside it with the model, its licence, the words and the seed.
 
-The command is a program you installed and it runs with your rights, outside the sandbox. Only you can start it: no agent, no issue and no repository can.
+The command is a program you installed and it runs with your rights, outside the sandbox. No agent can start it. A task may ask for files with a [list](project.md#media) that you approve.
 
 ## tools
 
@@ -158,6 +158,7 @@ Hooks belong to the machine only: a repository cannot grant itself one, and `hoo
 | `questions` | `ask`: a product choice stops the task until you answer, for example with `peer talk <issue>` · `decide`: Peer takes the option that is easiest to undo, says so in the pull request, and leaves you the merge. It still stops for security, personal data, money, or what cannot be undone |
 | `merge` | `draft`: you merge · `auto`: it merges what is proven, not sensitive, and changes no existing test |
 | `native` | `ask`: you approve each native build, once everything else passes · `auto`: they run outside the sandbox without asking |
+| `assets` | `ask`: you approve the [media](project.md#media) a task asks for, before anything is made · `auto`: Peer makes them; the pull request still waits for you |
 
 ## limits
 

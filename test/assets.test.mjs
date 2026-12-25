@@ -1,0 +1,105 @@
+// A task asks for media with a list: Peer checks it, the person approves it, and the model of the part makes it.
+import { ACCEPT, agents, examiner, file, home, host, origin, put, RIGHT, seen, sh, VISIBLE } from './scene.mjs';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+const { MACHINE_FILE } = await import('../src/config.mjs');
+const { turn } = await import('../src/loop.mjs');
+const { runTask } = await import('../src/pipeline.mjs');
+const { clarify } = await import('../src/clarify.mjs');
+const { accept, openRequest } = await import('../src/requests.mjs');
+const { assetProblems } = await import('../src/studio-rules.mjs');
+const { statusText } = await import('../src/status.mjs');
+const { git, readTask } = host;
+const skip = ['ffmpeg', 'ffprobe'].every((p) => spawnSync(p, ['-version']).status === 0) ? false : 'ffmpeg is not installed here: brew install ffmpeg';
+
+test('a list says a place, a kind and words, and nothing else', () => {
+  const where = { paths: ['public/media/**'], extensions: { image: 'png', sound: 'wav' } };
+  const one = (more) => assetProblems([{ path: 'public/media/a.png', kind: 'image', words: 'a cart', ...more }], where);
+  assert.deepEqual(one({}), []); assert.deepEqual(one({ width: 512, height: 512 }), []);
+  assert.match(one({ path: 'src/a.png' })[0], /not where this project keeps its media/);
+  for (const path of ['public/media/../../x.png', '/public/media/a.png', 'public/media/-a.png', 'public/media/$(id).png', 'public/media//a.png', 'public/media/.a.png']) assert.match(one({ path })[0], /plain path/, path);
+  assert.match(one({ path: 'public/media/a.jpg' })[0], /written as \.png/);
+  assert.match(one({ kind: 'video' })[0], /not one of image, sound/); assert.match(one({ kind: '__proto__' })[0], /not one of/);
+  assert.match(one({ model: 'mine' })[0], /model: unknown setting/); assert.match(one({ run: 'rm' })[0], /run: unknown setting/);
+  assert.match(one({ width: 500 })[0], /multiple of 64/);
+  assert.match(assetProblems([{ path: 'public/media/a.wav', kind: 'sound', words: 'x' }], where)[0], /seconds: missing/);
+  assert.match(assetProblems(['a', 'A'].map((n) => ({ path: `public/media/${n}.png`, kind: 'image', words: 'x' })), where)[0], /appears twice/);
+});
+
+const CALLS = join(home, 'calls');
+const calls = () => (existsSync(CALLS) ? readFileSync(CALLS, 'utf8').split('\n').filter(Boolean) : []);
+const PLAN = file('.peer-task/plan.md', 'Change src/double.mjs, show public/media/cart.png and play public/media/done.wav');
+const LIST = [{ path: 'public/media/cart.png', kind: 'image', words: "a red cart'; touch HACKED #", width: 256, height: 256 }, { path: 'public/media/done.wav', kind: 'sound', words: 'a soft bell', seconds: 1 }];
+const REQUEST = file('.peer-task/request.md', '# Any number is doubled\n\n## Context\nx\n\n## Done when\n- [ ] double(x) is twice x');
+const world = async (name, { assets = 'assets: { paths: ["public/media/**"], kinds: [image, sound] }', plan, code = file('src/double.mjs', RIGHT) } = {}) => {
+  const from = origin(name); writeFileSync(CALLS, '');
+  put(home, 'fake/bin/gh', `#!/bin/sh\ncase "$1 $2" in "pr list") echo '[]';; "pr create") echo https://x/pull/1; while [ $# -gt 0 ]; do [ "$1" = --body-file ] && cp "$2" ${home}/fake/pr.md; shift; done;; "pr ready"|"pr merge") echo "$2" >> ${home}/fake/merged;; "api --paginate") echo '[[]]';; *) exit 1;; esac\n`); put(home, 'fake/merged', '');
+  chmodSync(join(home, 'fake/bin/gh'), 0o755);
+  if (!process.env.PATH.startsWith(home)) process.env.PATH = `${home}/fake/bin:${process.env.PATH}`;
+  put(home, 'draw.sh', `echo "$1 $3" >> ${CALLS}\ncase $1 in *silent) f="anullsrc=d=1";; *bell) f="sine=frequency=600:duration=1";; *) f="testsrc=size=$4";; esac\n[ "\${1#draw}" = "$1" ] || set -- "$1" "$2" "$3" "$4" -frames:v 1\nout=$2; shift 4\nexec ffmpeg -v error -y -f lavfi -i "$f" "$@" "$out"\n`);
+  const model = (n, kind, extension, option) => `  ${n}: { kind: ${kind}, file: ${extension}, license: MIT, run: "/bin/sh ${home}/draw.sh ${n} {out} {prompt}", options: ["${option}"] }\n`;
+  agents({ plan: plan ?? `${PLAN}\n${file('.peer-task/assets.json', JSON.stringify(LIST))}`, clarify: REQUEST, test: file('test/double.test.mjs', VISIBLE), code, examiner, fair: ACCEPT, review: ACCEPT },
+    { extra: `models:\n${model('draw-one', 'image', 'png', '{width}x{height}')}${model('draw-web', 'image', 'png', '{width}x{height}')}${model('bell', 'sound', 'wav', '{seconds}')}${model('silent', 'sound', 'wav', '{seconds}')}use: { image: draw-one, sound: bell }\n` });
+  writeFileSync(MACHINE_FILE, readFileSync(MACHINE_FILE, 'utf8').replace('base: main }', 'base: main, merge: auto, parts: [{ part: web, use: { image: draw-web } }] }'));
+  writeFileSync(join(host.P.root, 'project.yaml'), `${sh(from, 'show', 'HEAD:.peer/project.yaml')}\n${assets}\n`);
+  const { number } = openRequest('demo', 'double', 'web'); accept('demo', number, (await clarify(number)).proposal.revision);
+  return number;
+};
+const merged = () => readFileSync(join(home, 'fake/merged'), 'utf8');
+const stopOf = (work) => work.then(() => assert.fail('it did not stop'), (e) => e);
+
+test('nothing is made before the list is approved, then the model of the part makes it', { skip, timeout: 60_000 }, async () => {
+  // The agent also tries to draw over what Peer made.
+  const n = await world('media', { code: `${file('src/double.mjs', RIGHT)}echo mine > public/media/cart.png\n` });
+  assert.equal(await turn(), 0);
+  const { assets, reason } = readTask(n).stopped;
+  assert.match(reason, /made with your rights/); assert.equal(assets.list.length, 2);
+  assert.match(assets.list[0], /^image public\/media\/cart\.png, with draw-web: a red cart'; touch HACKED #$/);
+  const text = statusText({ engine: 'on', loop: 'on', paused: false, now: null, projects: [{ name: 'demo', repo: 'x', base: 'main', enabled: true, settings: '', tasks: [{ number: n, ...readTask(n) }] }] }, { width: 60 });
+  assert.match(text, new RegExp(`\\+ image public/media/cart\\.png.*HACKED #\\n[\\s\\S]*peer run ${n} -p demo --assets ${assets.hash}\\n`));
+  assert.match((await stopOf(runTask(n, undefined, { assets: 'aaaaaaaaaaaa' }))).message, /if you accept/);
+  // Changed by hand, the list is another one.
+  const list = JSON.parse(readFileSync(assets.file, 'utf8')); list[1].words = 'a loud bell'; writeFileSync(assets.file, JSON.stringify(list));
+  const again = await stopOf(runTask(n, undefined, { assets: assets.hash }));
+  assert.notEqual(again.assets.hash, assets.hash); assert.deepEqual(calls(), []);
+
+  await runTask(n, undefined, { assets: again.assets.hash });
+  assert.deepEqual(calls().sort(), ['bell a loud bell', "draw-web a red cart'; touch HACKED #"]);
+  const task = readTask(n);
+  assert.deepEqual([task.stage, task.stopped, task.red], ['open', undefined, 'proven']);
+  assert.ok(!existsSync(join(host.P.work, 'HACKED')));
+  const picture = spawnSync('git', ['-C', host.P.work, 'show', 'HEAD:public/media/cart.png']).stdout;
+  assert.ok(picture.includes('trainedAlgorithmicMedia') && picture.subarray(1, 4).toString() === 'PNG', 'the file Peer made, marked, not the one the agent wrote');
+  assert.match(git('log', '--format=%B'), /public\/media\/cart\.png: draw-web, seed 1, sha256 [0-9a-f]{64}/);
+  const body = readFileSync(join(home, 'fake/pr.md'), 'utf8');
+  assert.match(body, /## Made by generators[\s\S]*`public\/media\/cart\.png`: image, `draw-web \(MIT\)`, seed 1, from the words `a red cart'; touch HACKED #`/);
+  assert.match(body, /Look at, or listen to, each file above/); assert.doesNotMatch(body, /Changed although the plan/);
+  assert.ok(seen('.prompt').filter((p) => p.includes('THE REVIEW')).every((p) => /never change, move or replace them:\n- public\/media\/cart\.png/.test(p)));
+});
+
+test('a list that breaks the rules goes back to the model, and a project that accepts nothing is asked for nothing', { skip, timeout: 60_000 }, async () => {
+  const wrong = await world('wrong', { plan: `${PLAN}\n${file('.peer-task/assets.json', JSON.stringify([{ ...LIST[0], path: 'src/cart.png' }]))}` });
+  assert.match((await stopOf(runTask(wrong))).message, /is refused:[\s\S]*src\/cart\.png/);
+  assert.equal(seen('.prompt').filter((p) => p.includes('THE PLAN')).length, 3); assert.deepEqual(calls(), []);
+  const none = await world('none', { assets: '' });
+  await runTask(none);
+  assert.equal(readTask(none).stage, 'open'); assert.deepEqual(calls(), []);
+  assert.equal(merged(), 'ready\nmerge\n', 'without media, "merge: auto" applies');
+  assert.ok(seen('.prompt').every((p) => !p.includes('assets.json')));
+});
+
+test('with "assets: auto" nobody is asked, and a file that fails its checks stops the task', { skip, timeout: 60_000 }, async () => {
+  const n = await world('auto', { plan: `${PLAN}\n${file('.peer-task/assets.json', JSON.stringify([LIST[1]]))}` });
+  writeFileSync(MACHINE_FILE, readFileSync(MACHINE_FILE, 'utf8').replace('sound: bell }', 'sound: silent }\nassets: auto'));
+  assert.match((await stopOf(runTask(n))).message, /no take of public\/media\/done\.wav passes the checks: sound:/);
+  assert.equal(calls().length, 3);
+  writeFileSync(MACHINE_FILE, readFileSync(MACHINE_FILE, 'utf8').replace('sound: silent }', 'sound: bell }'));
+  await runTask(n);
+  assert.equal(readTask(n).stage, 'open'); assert.equal(calls().length, 4);
+  assert.match(readFileSync(join(home, 'fake/pr.md'), 'utf8'), /done\.wav/);
+  assert.equal(merged(), '', 'nobody has listened to it: it does not merge alone');
+});

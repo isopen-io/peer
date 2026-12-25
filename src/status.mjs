@@ -24,7 +24,8 @@ const working = (now, at) => {
 };
 // The approval comes from what the native gate recorded, never from words found in a reason, and it says what is known.
 const why = (task) => {
-  const { reason = '', native } = task.stopped;
+  const { reason = '', native, assets } = task.stopped;
+  if (assets) return [`your approval, to make ${assets.list.length} file(s) with the generators you installed:`, ...assets.list.map((l) => `    + ${exact(l)}`), '    if you accept:', `    peer run ${task.number} -p ${task.project} --assets ${assets.hash}`, `    to change the list: ${assets.file}`].join('\n');
   if (!native) return `stopped at ${task.stage}: ${plain(reason.split('\n')[0])}`;
   return [
     native.suspect.length > 0 ? 'your approval, WITH CARE: these lines reach outside an app' : 'your approval, to run its native suite outside the sandbox',
@@ -70,5 +71,5 @@ export const statusText = ({ engine, loop, paused, now, projects }, { at = Date.
     ...group('DONE', [...productions((p) => p.step === 'approved'), ...closed.map((t) => line(t, t.url ?? ''))]),
     ...projects.flatMap((p) => ['', `${p.name}  ${p.repo}@${p.base}${p.enabled ? '' : '  (disabled)'}`, `  ${p.settings}`]),
     '', 'peer logs <issue> shows a task in detail; peer status --watch stays up to date.',
-  ].flatMap((l) => l.split('\n')).map((l) => ([...l].length > width && !/^    (peer run|git -C|!) /.test(l) ? `${[...l].slice(0, width - 1).join('')}…` : l)).join('\n');
+  ].flatMap((l) => l.split('\n')).map((l) => ([...l].length > width && !/^    (peer run|git -C|!|\+) /.test(l) ? `${[...l].slice(0, width - 1).join('')}…` : l)).join('\n');
 };

@@ -1,7 +1,7 @@
 // THE GENERATORS: a picture, a film, a song, a sound, a voice, a 3D object or a diagram, made on this Mac.
 //
-// A generator is a program the user installed, described by its command in peer.yaml. Only the user starts one:
-// no agent can, because it runs outside the sandbox. A diagram is text, so the text model may write it.
+// A generator is a program the user installed, described by its command in peer.yaml. No agent starts
+// one, because it runs outside the sandbox: a task asks for media with a list that Peer reads (assets.mjs). A diagram is text, so the text model may write it.
 
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

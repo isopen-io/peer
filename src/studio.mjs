@@ -14,7 +14,7 @@ import { HOME, Stop, stop } from './config.mjs';
 import { APP, now, say, withoutModel } from './host.mjs';
 import { ask, generate, settings, textAgent } from './make.mjs';
 import { editFilm, mark, masterTrack, measure, MEASURED, needFfmpeg } from './media.mjs';
-import { formatOf, ignoredSettings, isMedia, QUESTIONS, readQuestions } from './rules.mjs';
+import { formatOf, ignoredSettings, isMedia, languageName, QUESTIONS, readQuestions } from './rules.mjs';
 import {
   approvalState, filmPrompts, filmSeconds, framesFor, judge, judgeFinal, keyOf, lastTake, levelOf, musicPrompt, nextTake, placeLines, plain, plainLines, planIn, productionProblems,
   rankTakes, refusals, renderSize, reportOf, seedFor, sha256, srt, timeline, withDefaults, wordCheck, wordErrors,
@@ -395,7 +395,6 @@ const production = (work, leave) => {
   return { ...work, own, modelFor, needed, fulfil, assemble, finish };
 };
 
-const languageName = (code) => { try { return (new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code).toLowerCase(); } catch { return code; } };
 
 const film = async (p) => {
   const { plan, needed, fulfil, assemble, finish, own } = p;

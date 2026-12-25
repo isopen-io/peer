@@ -4,7 +4,7 @@
 
 import { createHash } from 'node:crypto';
 import { schema } from './config.mjs';
-import { MODEL_KINDS } from './rules.mjs';
+import { matches, MODEL_KINDS } from './rules.mjs';
 
 const { shape, list } = schema;
 
@@ -44,6 +44,32 @@ const music = (person) => shape({
   title: line(120), language, brief: line(400), structure: some(line(60), 1, 20), lyrics: line(4000), bpm, key, seconds: whole(10, 600),
   ...own(person, { kind: () => [], idea: line(4000), seeds: some(seed, 1, 8), use, limits }),
 }, ['title', 'language', 'brief', 'seconds']);
+
+// The media a task asks for: what the plan of an agent may say, and nothing that names a program or a model.
+const side = (v, at) => (Number.isInteger(v) && v % 64 === 0 && v >= 256 && v <= 2048 ? [] : [`${at}: expected a multiple of 64, from 256 to 2048`]);
+const asset = { path: line(200), kind: line(20), words: line(900) };
+const ASSETS = {
+  image: shape({ ...asset, width: side, height: side }, ['path', 'kind', 'words']), video: shape({ ...asset, width: side, height: side, seconds: between(1, 20) }, ['path', 'kind', 'words', 'seconds']),
+  sound: shape({ ...asset, seconds: between(0.5, 30) }, ['path', 'kind', 'words', 'seconds']), music: shape({ ...asset, seconds: whole(10, 300) }, ['path', 'kind', 'words', 'seconds']),
+  voice: shape({ ...asset, language }, ['path', 'kind', 'words']),
+};
+export const ASSET_KINDS = Object.keys(ASSETS);
+export const assetProblems = (raw, { paths, extensions }) => {
+  if (!Array.isArray(raw) || raw.length > 12) return ['expected a list of 1 to 12 files'];
+  const same = raw.map((a) => String(a?.path).normalize('NFKC').toLowerCase());
+  return raw.flatMap((a, i) => {
+    const at = `[${i}]`;
+    if (!Object.hasOwn(extensions, a?.kind ?? '')) return [`${at}.kind: "${a?.kind}" is not one of ${Object.keys(extensions).join(', ')}`];
+    const problems = ASSETS[a.kind](a, at);
+    if (problems.length > 0) return problems;
+    return [
+      ...(!/^[\p{L}\p{N}_@.+ ()-]+(\/[\p{L}\p{N}_@.+ ()-]+)*$/u.test(a.path) || a.path.split('/').some((s) => /^[-.\s]|\s$/.test(s)) ? [`${at}.path: "${a.path}" must be a plain path inside the repository`]
+        : !matches(a.path, paths) ? [`${at}.path: "${a.path}" is not where this project keeps its media (${paths.join(', ')})`] : []),
+      ...(a.path.endsWith(`.${extensions[a.kind]}`) ? [] : [`${at}.path: ${a.kind} is written as .${extensions[a.kind]} here`]),
+      ...(same.indexOf(same[i]) !== i ? [`${at}.path: "${a.path}" appears twice`] : []),
+    ];
+  });
+};
 
 const seconds = (n) => Number(n.toFixed(3));
 export const filmSeconds = (p) => seconds(p.shots.reduce((t, s) => t + s.seconds, 0));

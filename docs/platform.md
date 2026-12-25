@@ -17,7 +17,8 @@ Peer is one engine of proven production with three branches: software, music and
 - `peer bench`: closed issues done again and judged by the tests people wrote ([bench.md](bench.md)). No reference rate exists yet.
 - A model for each project, each part of a project, each step and each kind of work: [peer.yaml](peer-yaml.md#models).
 - Agents that read pictures and search the web: [peer.yaml](peer-yaml.md#agents).
-- `peer make`: one file, from one description, checked for its format, with its provenance beside it. It does not judge what the file shows or says, and no task calls it by itself.
+- `peer make`: one file, from one description, checked for its format, with its provenance beside it. It does not judge what the file shows or says.
+- Media in a task: the plan asks for pictures, sounds, voices, music or videos with a list, you approve it, and the model of that part makes them ([project.yaml](project.md#media)). Tested with programs that draw test patterns.
 - `peer new`, `peer approve` and `peer produce`: a film or a track from one idea, with two approvals by a person, measured checks, and a report of what was not verified ([studio.md](studio.md)). **No real generator has run through this chain on a Mac yet**: it was tested with programs that draw test patterns and hum.
 - The three branches in one loop: `peer talk --film` and `--music` ask for a production as for a feature, and it takes turns with the software ([studio.md](studio.md#in-the-loop)). Tested with fake generators and scripted agents.
 

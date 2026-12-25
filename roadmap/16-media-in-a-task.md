@@ -5,7 +5,19 @@
 An issue that needs a picture, a sound, a voice, a piece of music or a video
 gets it made by the model chosen for that part of the project.
 
-## Today (read in the code)
+## Where it stands (25 December 2026)
+
+Points 1 to 4 are written, with `test/assets.test.mjs` and fake generators.
+Not yet run with real ones. Two choices differ from the design below:
+
+- The provenance is in the commit and the pull request, not in a `.json`
+  beside the file: many projects publish that folder, and the words with it.
+- Git LFS is refused for now. Peer runs without the repository's hooks, so
+  the file itself would never reach the server. Left to do.
+
+Point 5 (3D) is left to do.
+
+## Before (read in the code)
 
 - `use` and `parts` already choose a model for each kind (`policyFor`), but
   only `peer make`, typed by a person, reads the choice for media.

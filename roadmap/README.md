@@ -35,7 +35,7 @@ Read in the code on 25 December 2026. "Proven" means run for real on a Mac.
 | Music from an idea | yes | no | 15, 18 |
 | Film from an idea | yes | no | 15, 19 |
 | The three at the same time | yes, in turns | no | 17 |
-| A model for each kind and each part of a project | text: yes. Media: only by hand, with `peer make` | text on one Mac | 16 |
+| A model for each kind and each part of a project | yes, and a task asks for its media with a list | text on one Mac | 16 |
 | Fully local, open models | yes; LTX-2.5 and Stable Audio have conditions | no | 15 |
 | Large models with colibri | described, never offered | no | 21 |
 | `peer update` and `peer upgrade` | yes | not on a Mac | 15 |
@@ -53,7 +53,8 @@ three branches. So proof comes first, and speed comes last.
   `02-hindrance.md`, `10-notifications.md`.
 
 **3. One platform instead of three tools**
-- `16-media-in-a-task.md`, `17-studio-in-the-loop.md`.
+- `16-media-in-a-task.md`, `17-studio-in-the-loop.md` (both written; real generators
+  have not run through them yet).
 
 **4. Music and film to maturity**
 - `18-music-to-maturity.md`, `19-film-to-maturity.md`, `20-provenance.md`.

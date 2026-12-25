@@ -298,6 +298,7 @@ export const ignoredSettings = (model, values) => {
   return SETTINGS.filter((n) => values[n] !== undefined && ![['seconds', 'frames'], ['language', 'language_name']].find((same) => same.includes(n))?.some((x) => named.has(x)) && !named.has(n))
     .filter((n) => !['frames', 'language_name'].includes(n)).concat(named.has('seed') || values.seed === undefined ? [] : ['seed']);
 };
+export const languageName = (code) => { try { return (new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code).toLowerCase(); } catch { return code; } };
 // The engine's own model, whatever the catalogue holds.
 export const DEFAULT_MODEL = 'default';
 // The part of a project an issue belongs to: the first one whose title or label pattern matches.
@@ -341,7 +342,7 @@ export const kindOf = (s) => s.kind ?? s.step;
 export const flowProblems = (flow, agents) => {
   const at = (kind) => flow.map((s, i) => (kindOf(s) === kind ? i : -1)).filter((i) => i >= 0);
   const names = flow.map((s) => s.step); const [code] = at('code');
-  const reserved = ['ready', 'merge', 'pr', 'open', 'closed'];
+  const reserved = ['ready', 'assets', 'merge', 'pr', 'open', 'closed'];
   return [
     ...flow.filter((s) => !KINDS.includes(kindOf(s))).map((s) => `step "${s.step}" needs a kind: ${KINDS.join(', ')}`),
     ...names.filter((n, i) => names.indexOf(n) !== i).map((n) => `step "${n}" appears twice`),

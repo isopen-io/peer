@@ -168,7 +168,8 @@ const play = async (home, name, one, pass, mark) => {
     const last = [...flow.filter((s) => kindOf(s) === 'acceptance').map((s) => s.step), 'pr'];
     const task = { stage: sequence(flow)[1], base, branch };
     try {
-      await advance(task, issue, branch, undefined, last);
+      // Nobody is there to approve a list of media, and the tests judge code.
+      await advance(task, { ...issue, media: false }, branch, undefined, last);
       await fresh();
       const state = await grade(goldOf(home, one));
       const failed = one.tests.filter((t) => state[t] !== 'passes');

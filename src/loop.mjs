@@ -116,7 +116,7 @@ const softwareTurn = async () => {
     if (readTask(number).retries) writeTask(number, { ...readTask(number), retries: 0 });
     return WORKED;
   } catch (e) {
-    const code = failed(number, e, e.native ? { native: e.native } : {});
+    const code = failed(number, e, { ...(e.native && { native: e.native }), ...(e.assets && { assets: e.assets }) });
     if (code !== WORKED) return code;
     // Whatever the model left behind, the next task finds a clean tree.
     await alone(() => { try { tidy(number); } catch (x) { if (x instanceof BadSettings) throw x; say(`the tree cannot be cleaned (${x.message.slice(0, 200)}): it is set aside, a new one takes its place`); replaceWorkTree(); } }, { wait: true });

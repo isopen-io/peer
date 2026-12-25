@@ -15,7 +15,7 @@ export const COMMANDS = {
     add: ['<issue>', 'Put an issue first (it adds the priority label)'],
     remove: ['<issue>', 'Take that priority away'],
     check: ['<issue>', 'Say whether an issue is ready, and what it lacks'],
-    run: ['<issue> [--native <commit>]', 'Carry one task now, or resume it. --native approves running that exact commit outside the sandbox'],
+    run: ['<issue> [--native <commit>] [--assets <list>]', 'Carry one task now, or resume it. --native approves running that exact commit outside the sandbox, --assets making that exact list of media'],
     retry: ['<issue>', 'Forget why a task stopped: the loop will take it again at the same stage'],
     close: ['<issue>', 'Close an issue whose pull request is merged and green'],
     draft: ['"<request>"', 'The model writes an issue from your words, for you to read'],
@@ -79,7 +79,7 @@ const TOPICS = {
     peer config set projects.shop.use.text qwen4-35b
     peer make image "a lighthouse at dawn" -p shop --part web
 
-  peer make runs a program you installed, with your rights. No agent can start it.
+  peer make runs a program you installed, with your rights. No agent can start it: a task asks with a list you approve.
   Each file comes with a .json beside it: model, licence, words and seed.`,
   studio: `A film of 60 seconds at most, or a piece of music, from one idea. You approve twice; Peer does the rest.
 
@@ -129,9 +129,10 @@ const TOPICS = {
     merge      draft: you merge · auto: Peer merges what is proven and not sensitive
     questions  ask: a product choice waits for you · decide: Peer takes the safest one, says so, and leaves you the merge
     native     ask: you approve each native build · auto: they run without asking, outside the sandbox
+    assets     ask: you approve the media a task asks for · auto: Peer makes them, and the pull request waits for you
     api        port: the conversation for your own programs, on this machine only (0, the default: closed)
     limits     open pull requests, free disk, battery, time given to the model, time and hours of the studio
-    projects   the repositories; each may override agents, use, flow, pick, merge and native, and have parts
+    projects   the repositories; each may override agents, use, flow, pick, merge, native and assets, and have parts
 
   <repository>/.peer/project.yaml
     how to prepare, test and try that project: zones, checks, acceptance, what is sensitive or protected
@@ -162,6 +163,8 @@ const TOPICS = {
 
   ready        the issue is complete, from a team member, claimed; a branch is pushed
   plan         an agent writes what it will change and how it will prove it
+  (media)      if the plan asks for pictures or sounds, and the project accepts some (assets in project.yaml), you approve
+               the list, then Peer makes them
   test         it writes tests, and Peer checks that they FAIL without the code
   code         it writes the code; Peer plays the tests around the change, then your checks, and compares any
                failure with the base branch. A check marked "slow" waits for the merged tree
@@ -194,6 +197,7 @@ const TOPICS = {
   Sensitive   access, cryptography, payments and migrations never merge by themselves.
   Native      an iOS or Android suite runs with your rights, outside the sandbox: Peer asks first, commit by commit,
               once every other check has passed.
+  Media       an agent never starts a generator. It asks with a list: places allowed by the project, words you approve.
   Issues      only those written by the repository's team reach an agent.
   Production  mark a server "read_only": Peer never signs in there; agents and tests cannot reach it by its name.
   Limits      a sandbox contains mistakes and ordinary attacks, not every attack. Use a test account without rights.`,

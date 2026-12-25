@@ -45,6 +45,7 @@ const choose = (named, { optional = false } = {}) => {
 const main = async () => {
   const named = flag('-p') ?? flag('--project');
   const approved = flag('--native');
+  const listed = flag('--assets');
   const part = flag('--part');
   const passes = argv[0] === 'bench' ? flag('--passes') : undefined;
   // Only `make` knows these: anywhere else, they belong to the request.
@@ -93,7 +94,7 @@ const main = async () => {
     next: inProject(() => { requests(P.name).filter((r) => r.status === 'accepted' && (r.kind ? productionOf(P.name, r).step === 'studio' : !readTask(r.number).branch)).forEach((r) => console.log(`${r.number}  ${r.proposal.title.slice(0, 110)}`)); const list = candidates(); console.log(list.slice(0, 15).map((i) => `#${i.number}  ${i.title.slice(0, 110)}`).join('\n') || 'no issue is ready'); if (list.length > 15) console.log(`… and ${list.length - 15} more`); }),
     add: inProject(() => label('add', 'goes first')), remove: inProject(() => label('remove', 'is no longer first')),
     check: inProject(() => { const n = software(); const reasons = notReady(readIssue(n), project().issues); if (reasons.length > 0) stop(`${nameOf(n)} is not ready:\n- ${reasons.join('\n- ')}`); say(`${nameOf(n)} is ready`); }),
-    run: inProject(() => alone(() => runTask(software(), approved, { between: answerAll }))),
+    run: inProject(() => alone(() => runTask(software(), approved, { between: answerAll, assets: listed }))),
     retry: inProject(() => retry(task())), close: inProject(() => closeTask(software())),
     draft: inProject(() => alone(() => draftIssue(args.join(' ')))), open: inProject(() => openIssue(args[0], args[1])),
     design: inProject(() => alone(() => designProject(args.join(' ')))),

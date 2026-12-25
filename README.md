@@ -67,7 +67,7 @@ Reference: [peer.yaml](docs/peer-yaml.md) and [project.yaml](docs/project.md). A
 The model is not trusted; it is checked.
 
 - A test must fail before the code exists. If it passes, it proves nothing and is refused.
-- A proven test cannot be weakened to let the code pass. If it is wrong, its correction must pass with the code, fail without it, and convince a separate session; the pull request shows it.
+- A proven test cannot be weakened to let the code pass. If it is wrong, its correction must pass with the code, fail without it, and convince a separate session; the pull request shows it and waits for you.
 - A failing check is played again on the base branch. Only new failures blame the task.
 - The base branch is merged in, dependencies are reinstalled, and every check runs again before the pull request.
 - A task that touches access, cryptography, payments or migrations never merges by itself.

@@ -49,10 +49,14 @@ const changes = () => {
   return read.filter((p) => !p.endsWith('/'));
 };
 const since = (base) => gitList('diff', '--name-only', '-z', '--no-renames', `${base}...HEAD`);
-const restore = (paths) => paths.forEach((p) => {
-  // A folder of the path may have become a link: what it leads to is not ours to remove.
+// A folder of the path may have become a link: what it leads to is not ours to remove or to write.
+const sameFolder = (p) => {
   const folder = dirname(join(P.work, p));
   if (existsSync(folder) && realpathSync(folder) !== join(realpathSync(P.work), relative(P.work, folder))) stop(`${dirname(p)} was replaced by a link`);
+};
+const place = (p, content) => { sameFolder(p); rmSync(join(P.work, p), { force: true }); writeFileSync(join(P.work, p), content, { flag: 'wx' }); };
+const restore = (paths) => paths.forEach((p) => {
+  sameFolder(p);
   if (tryGit('cat-file', '-e', `HEAD:${p}`).code === 0) git('checkout', '-q', 'HEAD', '--', p);
   else rmSync(join(P.work, p), { force: true, recursive: true });
 });
@@ -68,7 +72,7 @@ const provenTests = async (task) => {
   const changed = task.provenAt ? task.tests.filter((p) => tryGit('diff', '--quiet', provenAt(p), 'HEAD', '--', p).code !== 0) : [];
   const copies = changed.map((p) => ({ copy: p.replace(/([^/]*?)(\.[^/]+)$/, '$1.proven$2'), text: `${cloneGit('show', `${provenAt(p)}:${p}`)}\n` }));
   try {
-    copies.forEach(({ copy, text }) => { rmSync(join(P.work, copy), { force: true }); writeFileSync(join(P.work, copy), text, { flag: 'wx' }); });
+    copies.forEach(({ copy, text }) => place(copy, text));
     const failures = [];
     for (const c of testChecks(copies.map((x) => x.copy))) {
       const r = await check(c.shell, { cwd: c.cwd, trace: join(taskFolder(task.issue.number), 'proven-tests.log') });
@@ -224,7 +228,7 @@ const correctTests = async (task, texts, why) => {
   say(`the model says a proven test is wrong: ${names}`);
   const unplayed = files.filter((f) => testChecks([f]).length === 0);
   if (unplayed.length > 0) stop(`the model says a proven test is wrong, and Peer cannot replay it alone: ${unplayed.join(', ')}\n${why}`);
-  const put = () => texts.forEach((text, f) => writeFileSync(join(P.work, f), text));
+  const put = () => texts.forEach((text, f) => place(f, text));
   // Whatever judges the correction is installed again: the one who proposes it could write there.
   const fresh = async () => { const failed = await startFresh(join(taskFolder(number), 'prepare.log')); if (failed) hostFailure(`the preparation failed: ${failed.slice(-800)}`); };
   await fresh();
@@ -345,7 +349,7 @@ export const kinds = {
         // Written down before you are asked: your answer does not have them played again.
         beforeNative: (done) => writeTask(number, { ...readTask(number), passed: { head, base: task.base, proofs: done } }),
       });
-      if (failures.length === 0) return { stage: next(task, paths), feedback: '', accepted: {}, proofs, judged: git('rev-parse', 'HEAD') };
+      if (failures.length === 0) return { stage: next(task, paths), feedback: '', accepted: {}, proofs, judged: git('rev-parse', 'HEAD'), disputes: task.disputes, corrected: task.corrected };
       feedback = [notes, digest(failures)].filter(Boolean).join('\n\n');
     }
     return stop(`the checks still fail after ${attempts} attempts:\n${feedback.slice(0, 1200)}`);
@@ -418,7 +422,9 @@ export const kinds = {
     const seen = task.seen ?? (touchesScreen(paths) ? 'no' : 'none');
     // An existing test that changed may have been weakened: a human looks at it.
     const touched = separate(paths).tests.filter((p) => tryGit('cat-file', '-e', `${task.base}:${p}`).code === 0);
-    const alone = merge === 'auto' && sensitive.length === 0 && touched.length === 0 && ['yes', 'none'].includes(seen) && task.red === 'proven' && Object.keys(task.accepted ?? {}).length > 0;
+    // So may a proven test that the model rewrote.
+    const corrected = Object.keys(task.corrected ?? {}).length > 0;
+    const alone = merge === 'auto' && sensitive.length === 0 && touched.length === 0 && !corrected && ['yes', 'none'].includes(seen) && task.red === 'proven' && Object.keys(task.accepted ?? {}).length > 0;
     // Others keep delivering while this task is judged. What they changed elsewhere does not question its proofs:
     // only a change in the same zones, in what they feed, or in the dependencies has the checks played again.
     const moved = () => {

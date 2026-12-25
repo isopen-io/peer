@@ -79,7 +79,7 @@ const TOPICS = {
   test         it writes tests, and Peer checks that they FAIL without the code
   code         it writes the code; Peer runs your checks and compares any failure with the base branch
                If it says a proven test is wrong, it proposes a correction: Peer accepts one that passes with
-               the code, fails without it, and that another session finds no weaker. The pull request says so.
+               the code, fails without it, and that another session finds no weaker. The pull request says so, and waits for you.
   review       a fresh session tries to prove the work wrong; several reviews may follow each other
   (follow)     before test and code, the task takes what others delivered; the agent joins a conflict
   merge        always: the base is merged in, dependencies reinstalled, every check played again

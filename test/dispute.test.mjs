@@ -1,7 +1,7 @@
 // The code step from end to end, in the real sandbox, with an agent whose answers are written here.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -74,11 +74,18 @@ after(() => { engine.close(); spawnSync('rm', ['-rf', home]); });
 
 test('a wrong proven test is corrected when both plays and another session agree', { skip }, async () => {
   settings(port);
-  const r = await code(world(1));
+  const world1 = world(1);
+  const r = await code(world1);
   assert.equal(r.stage, 'review');
   assert.equal(git('show', `HEAD:${T}`), RIGHT.trim());
   assert.match(readFromAgent('seen.diff') ?? '', /-.*, 5\)[\s\S]*\+.*, 4\)/, 'the reviewer reads the correction, not the code around it');
-  assert.equal(readTask(1).corrected[T].at, git('rev-parse', 'HEAD'));
+  assert.equal(r.corrected[T].at, git('rev-parse', 'HEAD'), 'what the next steps receive, not only what was written on the way');
+  assert.equal(r.disputes, 1);
+  // The final judgement plays the corrected version, not the wrong one.
+  const task = { ...world1, ...r };
+  const merged = await kinds.merge({ ...task, accepted: { review: true } });
+  assert.equal(merged.feedback, undefined);
+  assert.notEqual(merged.stage, 'code');
   assert.match(logOf(1), /pass 1[\s\S]*fail 1/, 'played with the code, then without it');
 });
 test('a correction that passes without the code is refused, and the proven test stands', { skip }, async () => {
@@ -106,4 +113,11 @@ test('the native approval is asked after every other check, and answering it pla
 test('while another check fails, the native approval is not asked', { skip }, async () => {
   settings(port, { corrected: EMPTY });
   await assert.rejects(code(world(5, true)), /checks still fail/);
+});
+test('a folder replaced by a link receives nothing', { skip }, async () => {
+  settings(port);
+  const task = world(6); const elsewhere = join(home, 'elsewhere'); mkdirSync(elsewhere);
+  put(home, 'fake/agent.sh', `rm -rf test; ln -s ${elsewhere} test; echo 'export const double = (x) => x * 2;' > src/double.mjs; echo wrong > .peer-task/wrong-test.md; echo x > test/double.test.mjs 2>/dev/null; true\n`);
+  await assert.rejects(code(task), /link/);
+  assert.deepEqual(readdirSync(elsewhere), []);
 });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -38,4 +38,10 @@ test('a conflict names its files and changes nothing', async () => {
   write(b, 'shared.txt', 'mine\n'); const before = g(b, 'rev-parse', 'HEAD');
   await assert.rejects(sync({ cwd: b, ...quiet }), /shared\.txt/);
   assert.equal(g(b, 'rev-parse', 'HEAD'), before); assert.equal(g(b, 'status', '--porcelain'), '');
+});
+test('a push refused for another reason says it at once', async () => {
+  const { write, a, root } = world();
+  const hook = join(root, 'origin.git/hooks/pre-receive'); writeFileSync(hook, '#!/bin/sh\necho "not allowed here"; exit 1\n'); chmodSync(hook, 0o755);
+  write(a, 'x.txt', 'x');
+  await assert.rejects(sync({ cwd: a, ...quiet }), /not allowed here/);
 });

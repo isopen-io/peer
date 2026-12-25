@@ -36,7 +36,7 @@ export const sync = async ({ cwd = process.cwd(), push = true, tries = 6, log = 
     if (!push || mine === 0) { log(mine === 0 ? `up to date with origin/${branch}` : `up to date; ${mine} commit(s) of yours not pushed`); return; }
     const sent = g('push', '-q', 'origin', `HEAD:refs/heads/${branch}`);
     if (sent.code === 0) { log(`pushed ${mine} commit(s) to origin/${branch}`); return; }
-    if (!/rejected|fetch first|non-fast-forward|cannot lock ref/.test(sent.error)) stop(sent.error);
+    if (!/\[rejected\]|cannot lock ref|incorrect old value/.test(sent.error)) stop(`your commits are safe here, but the server refuses them:\n${sent.error}`);
     // Someone pushed in between: a short random delay keeps two sessions from meeting again.
     await pause(200 + Math.random() * 800 * turn);
   }

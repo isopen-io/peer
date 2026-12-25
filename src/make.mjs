@@ -9,16 +9,21 @@ import { basename, dirname, extname, join, resolve } from 'node:path';
 import { resolveAgent } from './agents.mjs';
 import { HOME, machine, stop } from './config.mjs';
 import { onHost, P, policy, say, serve, withoutModel } from './host.mjs';
-import { DEFAULT_MODEL, fill, FROM_SOUND, isMedia, mermaidIn, MODEL_KINDS, templateFor } from './rules.mjs';
+import { DEFAULT_MODEL, fill, FROM_SOUND, isMedia, mermaidIn, MODEL_KINDS, placeholdersIn, templateFor } from './rules.mjs';
 
 export const settings = () => (P ? policy() : machine());
 export const textAgent = (all, name) => resolveAgent('make', { ...all, agents: { make: { model: name } } });
 const numbered = (file, i) => (i === 0 ? file : join(dirname(file), `${basename(file, extname(file))}-${i + 1}${extname(file)}`));
 
 // The prompt goes to the shell quoted, and to a configuration file as a JSON string, which TOML and YAML read too.
-export const commandFor = (model, values, folder) => {
+export const commandFor = (model, values, folder, name = model.model ?? model.kind) => {
   const known = Object.fromEntries(Object.entries({ ...values, model: model.model ?? '', folder, out: join(folder, `result.${model.file}`), config: join(folder, 'generator.conf') }).filter(([, v]) => v !== undefined));
   const { run, options } = templateFor(model, values);
+  // A setting this work does not give: "options" leaves such a piece out, a command cannot.
+  for (const [key, text] of [[run === model.with_image ? 'with_image' : 'run', run], ['config', model.config]]) {
+    const absent = placeholdersIn(text).find((p) => !Object.hasOwn(known, p));
+    if (absent) stop(`models.${name}.${key} names {${absent}}, and this work gives no such value: write the piece that names it in models.${name}.options, which leaves it out`);
+  }
   // Options go to the settings file when there is one, at the end of the command otherwise.
   const written = model.config && fill([model.config.trimEnd(), ...options, ''].join('\n'), Object.fromEntries(Object.entries({ ...known, seed: Number(known.seed) }).map(([k, v]) => [k, JSON.stringify(v)])), { quoted: false });
   return { shell: fill(model.config ? run : [run.trimEnd(), ...options].join(' '), known), config: written && { file: known.config, text: written } };
@@ -39,8 +44,8 @@ const diagram = async (all, name, prompt) => {
   return mermaidIn(answer) ?? stop('the model wrote no Mermaid diagram: ask again, or choose another model with --model');
 };
 
-export const generate = async (model, values, folder, minutes) => {
-  const { shell, config } = commandFor(model, values, folder);
+export const generate = async (model, values, folder, minutes, name) => {
+  const { shell, config } = commandFor(model, values, folder, name);
   if (config) writeFileSync(config.file, config.text);
   const trace = join(folder, 'generator.log');
   say(`working; to follow it: tail -f ${trace}`);
@@ -85,7 +90,7 @@ export const make = async (kind, prompt, { name, out, seed, lyrics } = {}) => {
   mkdirSync(join(HOME, 'made'), { recursive: true });
   const folder = mkdtempSync(join(HOME, 'made', `${kind}-`));
   writeFileSync(join(folder, 'lyrics.txt'), lyrics ? readFileSync(lyrics) : '[Instrumental]\n');
-  const files = await withoutModel(() => generate(model, { ...values, lyrics: join(folder, 'lyrics.txt') }, folder, all.limits.make_minutes));
+  const files = await withoutModel(() => generate(model, { ...values, lyrics: join(folder, 'lyrics.txt') }, folder, all.limits.make_minutes, chosen));
   files.forEach((f, i) => keep(numbered(target, i), (to) => copyFileSync(f, to)));
   rmSync(folder, { recursive: true, force: true });
 };

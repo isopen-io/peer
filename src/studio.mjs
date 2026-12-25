@@ -203,7 +203,7 @@ const production = (work) => {
     const folder = mkdtempSync(join(HOME, 'made', `${model.entry.kind}-`));
     if (model.entry.kind === 'music') writeFileSync(join(folder, 'lyrics.txt'), lyrics ?? '[Instrumental]\n');
     const given = { ...asked, ...Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, v.map((f) => f.path)])) };
-    const files = await generate(model.entry, { prompt, seed, ...given, ...(model.entry.kind === 'music' ? { lyrics: join(folder, 'lyrics.txt') } : {}) }, folder, all.limits.make_minutes);
+    const files = await generate(model.entry, { prompt, seed, ...given, ...(model.entry.kind === 'music' ? { lyrics: join(folder, 'lyrics.txt') } : {}) }, folder, all.limits.make_minutes, model.name);
     return { folder, files, ignored: ignoredSettings(model.entry, { seed, ...given }) };
   };
 

@@ -321,6 +321,15 @@ test('a folder with a percent sign holds pictures like any other', { skip }, () 
   }
 });
 
+test('a setting the work does not give is named', () => {
+  const model = { kind: 'music', file: 'wav', run: 'sing {prompt} --bpm {bpm}' };
+  const says = (more, values, reason) => assert.throws(() => commandFor({ ...model, ...more }, { prompt: 'x', seed: 1, ...values }, '/f', 'mine'), (e) => e instanceof Stop && reason.test(e.message));
+  says({}, {}, /models\.mine\.run names \{bpm\}/);
+  says({ run: 'sing', config: 'k = {key}' }, {}, /models\.mine\.config names \{key\}/);
+  says({ with_image: 'sing {image} {fps}' }, { image: ['/a.png'], bpm: 1 }, /models\.mine\.with_image names \{fps\}/);
+  assert.ok(commandFor(model, { prompt: 'x', seed: 1, bpm: 90 }, '/f', 'mine').shell.endsWith("--bpm '90'"));
+});
+
 test('a killed run goes on where it was', { skip, timeout: 60_000 }, async () => {
   const folder = place('killed', { kind: 'music', title: 't', language: 'fr', brief: 'SLOW', seconds: 10, seeds: [1, 2] });
   const cli = new URL('../src/cli.mjs', import.meta.url).pathname;

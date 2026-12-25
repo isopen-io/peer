@@ -25,7 +25,7 @@ appendFileSync(${JSON.stringify(CALLS)}, JSON.stringify({ kind, seed, prompt, ..
 if (prompt.includes('CRASH') && existsSync(${JSON.stringify(join(home, 'crash'))})) process.exit(3);
 if (prompt.includes('SLOW') && existsSync(${JSON.stringify(join(home, 'slow'))})) await new Promise((r) => setTimeout(r, 60_000));
 const ff = (...a) => { const r = spawnSync('ffmpeg', ['-v', 'error', '-y', ...a, out]); if (r.status !== 0) { console.error(String(r.stderr)); process.exit(1); } };
-const s = Number(o.seconds ?? 1); const hum = 200 + (Number(seed) % 7) * 60; const silent = prompt.includes('ALWAYS') || (prompt.includes('SILENT') && Number(seed) < 1000);
+const s = Number(o.seconds ?? 1); const hum = 200 + (Number(seed) % 7) * 60; const silent = prompt.includes('ALWAYS') || (prompt.includes('SILENT') && Number(seed) < 1000) || existsSync(${JSON.stringify(join(home, 'mute'))});
 if (kind === 'image') ff('-f', 'lavfi', '-i', 'testsrc=size=' + o.size, '-frames:v', '1');
 if (kind === 'video') ff('-f', 'lavfi', '-i', (prompt.includes('STILL') ? 'color=red' : 'testsrc') + ':size='.replace(':', prompt.includes('STILL') ? ':' : '=') + o.size + ':rate=' + o.fps, '-frames:v', o.frames, '-pix_fmt', 'yuv420p');
 if (kind === 'voice') ff('-f', 'lavfi', '-i', 'sine=frequency=' + (hum + 400) + ':duration=0.9' + (silent ? ',volume=0' : ''));
@@ -251,6 +251,46 @@ test('a stopped marking leaves the asset as it was', { skip }, async () => {
   const before = readFileSync(file);
   await interrupted('trainedAlgorithmicMedia', 'INT', async () => assert.throws(() => mark(file), /was stopped before its end/));
   assert.ok(before.equals(readFileSync(file)) && !existsSync(`${file}.marked.wav`));
+});
+
+test('a file Peer did not write is moved aside, never lost', { skip, timeout: 60_000 }, async () => {
+  const folder = place('mine', { ...FILM, characters: [], music: undefined, shots: [{ seconds: 0.5, image: 'x', motion: 'y' }] }); const at = (f) => join(folder, f);
+  for (const f of ['film.mp4', 'film.srt', 'report.md', 'film.mp4.json', 'film.mp4.new', 'film.yours.mp4']) writeFileSync(at(f), `my own ${f}`);
+  approve(folder); await produce(folder);
+  assert.ok(measure(at('film.mp4')).video);
+  for (const [f, now] of [['film.mp4', 'film.yours-2.mp4'], ['film.yours.mp4', 'film.yours.mp4'], ['report.md', 'report.yours.md'], ['film.mp4.json', 'film.mp4.yours.json'], ['film.srt', 'film.srt'], ['film.mp4.new', 'film.mp4.new']]) assert.equal(readFileSync(at(now), 'utf8'), `my own ${f}`);
+  const names = readdirSync(folder);
+  approve(folder); await produce(folder);
+  assert.deepEqual(readdirSync(folder), names, 'what Peer wrote is replaced in place');
+  writeFileSync(at('report.md'), 'my notes'); writeFileSync(at('film.mp4'), 'cut by me');
+  await produce(folder);
+  assert.equal(readFileSync(at('report.yours-2.md'), 'utf8'), 'my notes'); assert.equal(readFileSync(at('film.yours-3.mp4'), 'utf8'), 'cut by me');
+  // The subtitles Peer wrote go away with the dialogue.
+  const talk = (dialogue) => place('talk', { ...FILM, music: undefined, shots: [{ seconds: 1.5, image: 'x', motion: 'y', dialogue }] });
+  const said = talk([{ speaker: 'Ana', line: 'oui' }]); approve(said); await produce(said); assert.ok(existsSync(join(said, 'film.srt')));
+  talk([]); approve(said); await produce(said); assert.ok(!existsSync(join(said, 'film.srt')));
+});
+
+test('the approved take stays when the ranking changes', { skip, timeout: 60_000 }, async () => {
+  const folder = place('kept', { kind: 'music', title: 't', language: 'fr', brief: 'b', seconds: 10, seeds: [1, 2] }); const file = (f) => join(folder, f);
+  const read = (f) => JSON.parse(readFileSync(file(f), 'utf8'));
+  // The other take becomes the better one, as a new model of transcription could make it.
+  const spoil = (n) => { const s = read('state.json'); Object.values(s.takes)[n - 1][0].files[0].measures.silence = [{ start: 0, seconds: 2 }]; Object.values(s.takes)[2 - n][0].files[0].measures.silence = []; writeFileSync(file('state.json'), JSON.stringify(s)); };
+  approve(folder); await produce(folder);
+  const { take, sha256 } = read('state.json').finished;
+  approve(folder); assert.equal(read('approvals.json').take, take);
+  spoil(take); await produce(folder);
+  assert.deepEqual([read('state.json').finished.take, read('state.json').finished.sha256], [take, sha256]);
+  assert.match(readFileSync(file('report.md'), 'utf8'), /Approved by a person on/);
+  // An explicit choice counts too, even of the take already there.
+  writeFileSync(file('approvals.json'), JSON.stringify({ plan: read('approvals.json').plan, final: read('approvals.json').final }));
+  approve(folder, { take: String(take) }); assert.equal(read('approvals.json').take, take);
+  // A chosen take that no longer passes is said, not replaced.
+  const s = read('state.json'); Object.values(s.takes)[take - 1].forEach((t) => { t.files[0].measures.loudness = null; }); writeFileSync(file('state.json'), JSON.stringify(s));
+  const plan = JSON.parse(readFileSync(file('production.yaml'), 'utf8')); assert.equal(plan.seeds.length, 2);
+  writeFileSync(join(home, 'mute'), String(take));
+  await assert.rejects(produce(folder), new RegExp(`take ${take}, which you chose, no longer passes its checks`));
+  rmSync(join(home, 'mute'));
 });
 
 test('a killed run goes on where it was', { skip, timeout: 60_000 }, async () => {

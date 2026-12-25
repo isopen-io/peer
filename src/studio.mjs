@@ -2,13 +2,13 @@
 //
 //   production.yaml   the plan, written by the text model or by hand, approved by a person
 //   approvals.json    what the person approved, and only `peer approve` writes it
-//   state.json        every asset made so far, and only `peer produce` writes it
+//   state.json        every asset made so far, and the hash of each result Peer wrote
 //   assets/           the assets; report.md, film.mp4 or track.flac: the result
 //
 // An asset is known by a hash of everything that made it. Whatever is asked twice is made once.
 
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, extname, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path';
 import { parse, stringify } from 'yaml';
 import { HOME, stop } from './config.mjs';
 import { APP, say, withoutModel } from './host.mjs';
@@ -29,12 +29,13 @@ const inside = (root, name) => {
   if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) stop(`${file} is a link: Peer neither reads nor writes through one here`);
   return file;
 };
-// Written aside, then renamed: a power cut leaves the old file, never half of one.
+// Written aside, under a name nobody else uses, then renamed: a power cut leaves the old file, never half of one.
 const put = (file, content) => {
-  rmSync(`${file}.new`, { force: true });
-  if (typeof content === 'object' && content.copy) copyFileSync(content.copy, `${file}.new`, constants.COPYFILE_EXCL);
-  else writeFileSync(`${file}.new`, content, { flag: 'wx' });
-  renameSync(`${file}.new`, file);
+  const next = join(dirname(file), `.${basename(file)}.peer-new`);
+  rmSync(next, { force: true });
+  if (typeof content === 'object' && content.copy) copyFileSync(content.copy, next, constants.COPYFILE_EXCL);
+  else writeFileSync(next, content, { flag: 'wx' });
+  renameSync(next, file);
 };
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 const readJson = (file, otherwise) => {
@@ -42,6 +43,29 @@ const readJson = (file, otherwise) => {
   try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return stop(`${file} cannot be read. Move it away to start again from nothing`); }
 };
 const hashOf = (file) => (lstatSync(file, { throwIfNoEntry: false })?.isFile() ? sha256(readFileSync(file)) : null);
+
+// --- the results ------------------------------------------------------------------------------------
+// They sit beside the person's own files, so Peer keeps the hash of each one it wrote. Any other file of that name is theirs.
+const saveState = ({ root, state }) => put(inside(root, 'state.json'), json(state));
+const deliver = (work, name, content) => {
+  const { root, state } = work; const file = inside(root, name);
+  const next = content.copy ? hashOf(content.copy) : sha256(content); const now = hashOf(file); const known = (state.written[name] ?? []).includes(now);
+  if (now === next && known) return;
+  if (now !== next && !known && lstatSync(file, { throwIfNoEntry: false })) {
+    const end = extname(name); let aside; let i = 1;
+    do { aside = join(root, `${basename(name, end)}.yours${i > 1 ? `-${i}` : ''}${end}`); i += 1; } while (lstatSync(aside, { throwIfNoEntry: false }));
+    renameSync(file, aside);
+    say(`${name} was not written by Peer: it is now ${aside}`);
+  }
+  // Both, until the new one is there: an interruption between the two leaves a file Peer knows.
+  state.written[name] = known ? [now, next] : [next];
+  saveState(work);
+  if (now !== next) put(file, content);
+};
+const withdraw = (work, name) => {
+  const { root, state } = work; const file = inside(root, name);
+  if ((state.written[name] ?? []).includes(hashOf(file))) rmSync(file);
+};
 
 // A picture of the person's own, named in production.yaml: a real file of this folder, reached without any link.
 const ownPicture = (root, name, at) => {
@@ -72,7 +96,10 @@ const open = (folder) => {
     .filter(([name]) => name !== undefined).map(([name, at]) => [name, ownPicture(root, name, at)]));
   // The person's own pictures are part of what they approve.
   const digest = pictures.size === 0 ? sha256(bytes) : sha256([sha256(bytes), ...[...pictures.values()].map((p) => p.sha256)].join('\n'));
-  return { root, plan, kind: raw.kind, digest, pictures, approvals: readJson(inside(root, 'approvals.json'), {}), state: { takes: {}, heard: {}, edits: {}, ...readJson(inside(root, 'state.json'), {}) } };
+  const state = { takes: {}, heard: {}, edits: {}, written: {}, ...readJson(inside(root, 'state.json'), {}) };
+  // Finished before Peer kept these hashes.
+  if (state.finished) state.written[RESULT[raw.kind]] ??= [state.finished.sha256];
+  return { root, plan, kind: raw.kind, digest, pictures, approvals: readJson(inside(root, 'approvals.json'), {}), state };
 };
 
 // --- peer new ---------------------------------------------------------------------------------------
@@ -118,8 +145,8 @@ const outline = ({ kind, plan }) => (kind === 'film' ? [
 ]).join('\n');
 
 export const approve = (folder, { take } = {}) => {
-  const work = open(folder); const { root, kind, digest, approvals, state } = work;
-  const save = (more) => put(inside(root, 'approvals.json'), json({ ...approvals, ...more }));
+  const work = open(folder); const { root, kind, digest, state } = work; let { approvals } = work;
+  const save = (more) => { approvals = { ...approvals, ...more }; put(inside(root, 'approvals.json'), json(approvals)); };
   const file = inside(root, RESULT[kind]);
   const now = approvalState(approvals, { digest, finished: state.finished?.digest === digest ? state.finished.sha256 : null });
   if (!now.plan) {
@@ -132,14 +159,16 @@ export const approve = (folder, { take } = {}) => {
   if (take !== undefined) {
     const known = (state.finished.takes ?? []).map((t) => String(t));
     if (kind !== 'music' || !known.includes(take)) stop(kind === 'music' ? `--take: ${known.join(', ')}` : '--take is for music');
-    if (state.finished.take !== Number(take)) { save({ take: Number(take), final: undefined }); return say(`take ${take} chosen: "peer produce ${folder}" makes the track from it, then approve it`); }
+    if (state.finished.take === Number(take)) save({ take: Number(take) });
+    else { save({ take: Number(take), final: undefined }); return say(`take ${take} chosen: "peer produce ${folder}" makes the track from it, then approve it`); }
   }
   if (hashOf(file) !== state.finished.sha256) stop(`${file} is not the file Peer finished: run "peer produce ${folder}" again`);
   if (now.final) return say('the finished file is already approved');
   const at = new Date().toISOString();
-  save({ final: { sha256: state.finished.sha256, at } });
-  put(inside(root, 'report.md'), reportOf(state.finished.report, at));
-  put(inside(root, `${RESULT[kind]}.json`), json({ ...readJson(inside(root, `${RESULT[kind]}.json`), {}), approved: at }));
+  // The take is approved with its track: a better ranking of another one changes nothing afterwards.
+  save({ final: { sha256: state.finished.sha256, at }, take: state.finished.take });
+  deliver(work, 'report.md', reportOf(state.finished.report, at));
+  deliver(work, `${RESULT[kind]}.json`, json({ ...readJson(inside(root, `${RESULT[kind]}.json`), {}), approved: at }));
   return say(`${file} is approved`);
 };
 
@@ -149,7 +178,7 @@ const production = (work) => {
   const all = settings();
   const assets = inside(root, 'assets');
   mkdirSync(assets, { recursive: true });
-  const save = () => put(inside(root, 'state.json'), json(state));
+  const save = () => saveState(work);
   const intact = ({ files }) => files.every((f) => basename(f.file) === f.file && hashOf(join(assets, f.file)) === f.sha256);
 
   const modelFor = (kind) => {
@@ -282,15 +311,15 @@ const production = (work) => {
 
   const finish = ({ final, items, notes, more = {} }) => {
     const name = RESULT[work.kind]; const target = inside(root, name);
-    if (hashOf(target) !== final.sha256) put(target, { copy: final.path });
+    deliver(work, name, { copy: final.path });
     const listed = items.map((i) => ({ label: i.label, file: i.file, name: i.name, license: i.model.entry.license, model: i.model.entry.model, prompt: i.want.prompt, seed: i.seed, n: i.n, ignored: i.ignored, marked: i.files.every((f) => f.measures.marked), sha256: i.sha256, checks: i.checks }));
     const report = { title: plan.title, kind: work.kind, file: name, sha: final.sha256, checks: final.checks, items: listed, notes, digest: work.digest };
     const approved = work.approvals.final?.sha256 === final.sha256 ? work.approvals.final.at : null;
-    put(inside(root, `${name}.json`), json({
+    deliver(work, `${name}.json`, json({
       ai_generated: true, title: plan.title, plan: { sha256: work.digest, approved: work.approvals.plan.at }, approved, made: final.made, sha256: final.sha256, checks: final.checks,
       assets: listed.map(({ checks, n, marked, ...i }) => i),
     }));
-    put(inside(root, 'report.md'), reportOf(report, approved));
+    deliver(work, 'report.md', reportOf(report, approved));
     state.finished = { digest: work.digest, sha256: final.sha256, report, ...more };
     save();
     final.checks.forEach((c) => say(`${c.state.padEnd(12)} ${c.name}: ${c.detail}`));
@@ -378,7 +407,7 @@ const film = async (p) => {
     'mp4', { ...plan.format, seconds: total, subtitles: Boolean(subtitles), silent, loudness },
     (folder, out) => editFilm({ clips: clips.map((c) => c.path), cuts, format: plan.format, ...placed, subtitles, title, language: plan.language, loudness }, folder, out),
   );
-  if (subtitles) put(inside(p.root, 'film.srt'), subtitles); else rmSync(inside(p.root, 'film.srt'), { force: true });
+  if (subtitles) deliver(p, 'film.srt', subtitles); else withdraw(p, 'film.srt');
   return finish({ final, items, notes });
 };
 
@@ -391,7 +420,8 @@ const music = async (p) => {
   const made = await fulfil(plan.seeds.map((seed, i) => ({ label: `take ${i + 1}`, model, prompt: musicPrompt(plan), lyrics, words: lyrics, language: plan.language, seed, settings: asked, wanted: { seconds: plan.seconds, told } })), { spare: true });
   const takes = made.map((t, i) => t && { ...t, number: i + 1, wanted: plan.seconds }).filter(Boolean);
   if (takes.length < plan.seeds.length) notes.push(`${plan.seeds.length - takes.length} of ${plan.seeds.length} takes failed their checks and are left out.`);
-  const ranked = rankTakes(takes); const best = takes.find((t) => t.number === approvals.take) ?? ranked[0];
+  const ranked = rankTakes(takes); const chosen = takes.find((t) => t.number === approvals.take); const best = chosen ?? ranked[0];
+  if (approvals.take !== undefined && !chosen) stop(`take ${approvals.take}, which you chose, no longer passes its checks: choose another one with "peer approve <folder> --take <number>" (${ranked.map((t) => `take ${t.number}: ${t.file}`).join(', ')})`);
   notes.push(`Track made from take ${best.number}, ${best.number === approvals.take ? 'your choice' : 'the one with the fewest measured defects, which is not a judgement of the music'}. Listen to the others too: ${ranked.map((t) => `take ${t.number}: ${t.file}`).join(', ')}. To take another one: peer approve <folder> --take <number>.`);
   const title = plain(plan.title); const { loudness } = plan.limits;
   const final = assemble({ master: 1, take: best.sha256, title, loudness }, 'flac', { seconds: best.measures.seconds, loudness }, (folder, out) => masterTrack({ take: best.path, title, loudness }, folder, out));

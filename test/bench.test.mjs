@@ -37,8 +37,18 @@ test('the bench keeps an issue its tests can judge, plays it without the answer,
   fakeGh(`echo '{"number":7,"title":"Double","body":"twice","state":"closed","author_association":"OWNER","labels":[]}'`);
   sh(host.P.clone, 'pull', '-q');
   await assert.rejects(bench(['add', '7', untested]), /brings no test/);
-  await bench(['add', '7', fix]);
   const { root } = host.P;
+  // GitHub knows four closed issues: one refused, one too vague, one whose fix brings no test, and the good one.
+  const issue = (number, more = {}) => ({ number, title: 'Double', body: '## Context\nx\n\n## Done when\n- [ ] twice', state: 'closed', author_association: 'OWNER', labels: [], ...more });
+  const all = [issue(10, { state_reason: 'not_planned' }), issue(9, { body: 'twice' }), issue(8), issue(7)];
+  all.forEach((i) => put(home, `gh/${i.number}.json`, JSON.stringify(i))); put(home, 'gh/list.json', JSON.stringify(all));
+  fakeGh(`echo "$*" >> ${home}/gh/asked; case "$*" in *state=closed*) cat ${home}/gh/list.json;; "api repos/me/demo/issues/"*) cat ${home}/gh/$(basename $2).json;; "issue view "*) echo '{"closedByPullRequestsReferences":[{"url":"u'$3'"}]}';; "pr view u8 "*) echo '{"mergeCommit":{"oid":"${untested}"},"changedFiles":1}';; "pr view u7 "*) echo '{"mergeCommit":{"oid":"${fix}"},"changedFiles":1}';; *) exit 1;; esac`);
+  await bench(['fill', '1']);
+  assert.deepEqual(readdirSync(join(root, 'bench/cases')).filter((f) => f.endsWith('.json')), ['7.json']);
+  const refused = JSON.parse(readFileSync(join(root, 'bench/refused.json'), 'utf8'));
+  assert.match(refused[9], /needs a filled/); assert.match(refused[8], /brings no test/); assert.equal(refused[10], undefined);
+  put(home, 'gh/asked', ''); await bench(['fill', '2']);
+  assert.equal(readFileSync(join(home, 'gh/asked'), 'utf8').trim().split('\n').length, 1, 'nothing is examined twice');
   const tests = file('test/double.test.mjs', VISIBLE);
   const looks = `git log --all --format=%s >> ${home}/fake/history; git rev-list --all --objects | git cat-file --batch-check='%(objectname) %(objecttype)' | while read o t; do [ $t = blob ] && git cat-file blob $o | grep -q 'x \\* 2' && echo FOUND >> ${home}/fake/history; done;`;
   agents({ test: `${looks}${tests}`, code: file('src/double.mjs', CHEAT), examiner: 'true', review: ACCEPT });

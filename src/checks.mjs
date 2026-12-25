@@ -87,8 +87,9 @@ export const zonesTouched = (paths) => zonesOf(paths, project().zones);
 
 export const checkShape = (base, paths) => {
   const { max_file_lines: limit, protected: more } = project();
-  // A name that starts with a dash would be an option for the program that receives it.
-  const odd = paths.filter((p) => /[\u0000-\u001f\u007f"\\]|(^|\/)-/.test(p));
+  // A name that starts with a dash would be an option for the program that receives it; a backtick or a hidden character
+  // would let a name write in the pull request.
+  const odd = paths.filter((p) => /[\p{C}\p{Zl}\p{Zp}"\\`]|(^|\/)-/u.test(p));
   if (odd.length > 0) stop(`file names refused: ${JSON.stringify(odd)}`);
   const closed = protectedPaths(paths, more);
   if (closed.length > 0) stop(`the task touches files that only a human changes here: ${closed.join(', ')}`);

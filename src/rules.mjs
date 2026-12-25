@@ -181,9 +181,11 @@ export const taskOrder = (issues, { pick, native, seen, issues: rules, selection
 // A native suite runs outside the sandbox. What these added lines name has no place in an app:
 // starting a program, reading the host Mac.
 const ESCAPES = /\bProcess\s*\(|ProcessBuilder|getRuntime\s*\(|\bposix_spawn|\bpopen\s*\(|\bdlopen\s*\(|\bdlsym\s*\(|[^.\w"]system\s*\(|NSUserName|homeDirectoryForUser|NSHomeDirectoryForUser|\/Users\/|\/private\/|SIMULATOR_HOST_HOME|shellScript"?\s*=|ActionContent|scriptText|\.ssh\b|\bSecItem/;
-// Text that others wrote, before it reaches a terminal: colours leave, any other hidden character is shown.
+// Text that others wrote, before it reaches a terminal: every hidden character is shown. In what you approve,
+// even a colour is evidence; only what Peer reports of a tool's output loses its colours first.
 const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g;
-export const visible = (text) => String(text).replace(/\u001b\[[0-9;]*m/g, '').replace(HIDDEN, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+export const exact = (text) => String(text).replace(HIDDEN, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+export const visible = (text) => exact(String(text).replace(/\u001b\[[0-9;]*m/g, ''));
 // What you read before approving: the text around everything that was found in the line, with every cut marked.
 const around = (line) => {
   const windows = [...line.matchAll(new RegExp(ESCAPES, 'g'))].reduce((list, m) => {
@@ -202,7 +204,7 @@ export const escapingLines = (diff) => {
     const named = removed + added === 0 && l.match(/^\+\+\+ "?b\/(.*?)"?$/);
     if (named) { [, file] = named; return []; }
     if (l[0] === '-' && removed > 0) removed -= 1;
-    else if (l[0] === '+' && added > 0) { added -= 1; return around(l).map((text) => visible(`${file ? `${file}: ` : ''}${text}`)); }
+    else if (l[0] === '+' && added > 0) { added -= 1; return around(l).map((text) => exact(`${file ? `${file}: ` : ''}${text}`)); }
     return [];
   });
 };

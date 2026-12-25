@@ -1,6 +1,6 @@
 // WHAT YOU SEE of the work, as text. No input or output here: the loop gathers the facts, this file words them.
 
-import { visible } from './rules.mjs';
+import { exact } from './rules.mjs';
 
 // Logs hold what a model or a program printed: nothing in them may drive the terminal.
 export const plain = (text) => text.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(\u0007|\u001b\\)?/g, '').replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim();
@@ -28,7 +28,7 @@ const why = (task) => {
   if (!native) return `stopped at ${task.stage}: ${plain(reason.split('\n')[0])}`;
   return [
     native.suspect.length > 0 ? 'your approval, WITH CARE: these lines reach outside an app' : 'your approval, to run its native suite outside the sandbox',
-    ...native.suspect.map((l) => `    ! ${visible(l)}`),
+    ...native.suspect.map((l) => `    ! ${exact(l)}`),
     ...(native.more > 0 ? [`    ! … and ${native.more} more lines like these, not shown: read the whole change`] : []),
     '    read:', `    git -C ${task.clone} diff --text --no-ext-diff ${native.base.slice(0, 10)} ${native.head.slice(0, 10)}`,
     '    then, if you accept:', `    peer run ${task.number} -p ${task.project} --native ${native.head}`,

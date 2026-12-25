@@ -170,3 +170,5 @@ test('everything suspicious in one line is shown, and nothing hidden stays hidde
   assert.match(found[0], /^x\.swift: Process\(\) \[…\]$/);
   assert.match(found[1], /^x\.swift: \[…\] dlopen\("\/x\\u001b\[2J\\u2028"\)$/);
 });
+test('a colour code in a suspicious line is evidence too', () =>
+  assert.deepEqual(escapingLines('+++ b/x.swift\n@@ -0,0 +1 @@\n+Process("\u001b[99;117m")'), ['x.swift: Process("\\u001b[99;117m")']));

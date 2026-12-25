@@ -9,7 +9,7 @@ import { existsSync, lstatSync, readFileSync, realpathSync, rmSync, writeFileSyn
 import { homedir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { accept, testSimulator, touchesScreen } from './acceptance.mjs';
-import { bringsDependencies, checkShape, judge, regenerate, separate, startFresh, testChecks, withoutCode, zonesTouched } from './checks.mjs';
+import { asCommitted, bringsDependencies, checkShape, judge, regenerate, separate, startFresh, testChecks, withoutCode, zonesTouched } from './checks.mjs';
 import { hostFailure, stop } from './config.mjs';
 import {
   agentNamed, APP, baseRef, callAgent, check, cloneGit, engineReady, ensureWorkTree, fetchBase, freshNotes, gh, git, gitList, NOTES, now, onBase, P, policy,
@@ -67,15 +67,18 @@ const blocked = () => { const why = readFromAgent('blocked.md'); if (why !== nul
 // still switch off what comes before it, so the version that was proven to fail is played again as it was.
 // Python or Go cannot load such a copy beside the original: there, a proven test does not change at all.
 const removes = (p) => !/\.[cm]?[jt]sx?$/.test(p) || !/^\d+\t0\t/.test(git('diff', '--numstat', 'HEAD', '--', p));
-const provenTests = async (task, { locked = false } = {}) => {
+const provenTests = async (task, { clean = false } = {}) => {
   const provenAt = (p) => task.corrected?.[p]?.at ?? task.provenAt;
   const changed = task.provenAt ? task.tests.filter((p) => tryGit('diff', '--quiet', provenAt(p), 'HEAD', '--', p).code !== 0) : [];
   const copies = changed.map((p) => ({ copy: p.replace(/([^/]*?)(\.[^/]+)$/, '$1.proven$2'), text: `${cloneGit('show', `${provenAt(p)}:${p}`)}\n` }));
   try {
-    copies.forEach(({ copy, text }) => place(copy, text));
+    const put = () => copies.forEach(({ copy, text }) => place(copy, text));
+    put();
     const failures = [];
     for (const c of testChecks(copies.map((x) => x.copy))) {
-      const r = await check(c.shell, { cwd: c.cwd, trace: join(taskFolder(task.issue.number), 'proven-tests.log'), locked });
+      // In the final judgement, nothing that an earlier check left in the tree may help these.
+      if (clean) { asCommitted('HEAD'); put(); }
+      const r = await check(c.shell, { cwd: c.cwd, trace: join(taskFolder(task.issue.number), 'proven-tests.log'), locked: clean });
       say(`  ${r.code === 0 ? '✓' : '✗'} ${c.name}, as they were when proven to fail`);
       if (r.code !== 0) failures.push({ name: `${c.name}, original version`, details: r.output.slice(-6000) });
     }

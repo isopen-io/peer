@@ -2,6 +2,8 @@
 
 // Logs hold what a model or a program printed: nothing in them may drive the terminal.
 export const plain = (text) => text.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(\u0007|\u001b\\)?/g, '').replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim();
+// In what you approve, a hidden character is evidence: it is shown, not removed.
+const visible = (text) => text.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 export const spent = (ms) => {
   const s = Math.max(0, Math.round(ms / 1000));
   if (s < 60) return `${s} s`;
@@ -26,7 +28,8 @@ const why = (task) => {
   if (!native) return `stopped at ${task.stage}: ${plain(reason.split('\n')[0])}`;
   return [
     native.suspect.length > 0 ? 'your approval, WITH CARE: these lines reach outside an app' : 'your approval, to run its native suite outside the sandbox',
-    ...native.suspect.map((l) => `    ! ${plain(l)}`),
+    ...native.suspect.map((l) => `    ! ${visible(l)}`),
+    ...(native.more > 0 ? [`    ! … and ${native.more} more lines like these, not shown: read the whole change`] : []),
     '    read:', `    git -C ${task.clone} diff --text --no-ext-diff ${native.base.slice(0, 10)} ${native.head.slice(0, 10)}`,
     '    then, if you accept:', `    peer run ${task.number} -p ${task.project} --native ${native.head}`,
   ].join('\n');
@@ -48,5 +51,5 @@ export const statusText = ({ engine, loop, paused, now, projects }, { at = Date.
     ...group('DONE', closed.map((t) => line(t, t.url ?? ''))),
     ...projects.flatMap((p) => ['', `${p.name}  ${p.repo}@${p.base}${p.enabled ? '' : '  (disabled)'}`, `  ${p.settings}`]),
     '', 'peer logs <issue> shows a task in detail; peer status --watch stays up to date.',
-  ].flatMap((l) => l.split('\n')).map((l) => ([...l].length > width && !/^    (peer run|git -C) /.test(l) ? `${[...l].slice(0, width - 1).join('')}…` : l)).join('\n');
+  ].flatMap((l) => l.split('\n')).map((l) => ([...l].length > width && !/^    (peer run|git -C|!) /.test(l) ? `${[...l].slice(0, width - 1).join('')}…` : l)).join('\n');
 };

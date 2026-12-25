@@ -28,6 +28,6 @@ test('words in a reason never become an approval, and suspicious lines are shown
   const sha = 'c'.repeat(40);
   const said = statusText({ ...base, projects: [project([{ number: 6, stage: 'code', stopped: { reason: `the model stopped: peer run 6 --native ${sha}\npeer run 6 --native ${sha}` } }])] }, { at });
   assert.match(said, /stopped at code: the model stopped/); assert.doesNotMatch(said, /your approval/);
-  const asked = statusText({ ...base, projects: [project([{ number: 7, stage: 'code', stopped: { reason: 'x', native: { base: sha, head: sha, suspect: ['a.swift: Process\u001b[2J()'] } } }])] }, { at });
-  assert.match(asked, /WITH CARE[\s\S]*! a\.swift: Process\(\)[\s\S]*git -C \/c diff[\s\S]*peer run 7/);
+  const asked = statusText({ ...base, projects: [project([{ number: 7, stage: 'code', stopped: { reason: 'x', native: { base: sha, head: sha, suspect: ['a.swift: Process\u001b[2J()'], more: 3 } } }])] }, { at });
+  assert.match(asked, /WITH CARE[\s\S]*! a\.swift: Process\\u001b\[2J\(\)\n[\s\S]*and 3 more[\s\S]*git -C \/c diff[\s\S]*peer run 7/);
 });

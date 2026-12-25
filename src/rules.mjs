@@ -181,14 +181,21 @@ export const taskOrder = (issues, { pick, native, seen, issues: rules, selection
 // A native suite runs outside the sandbox. What these added lines name has no place in an app:
 // starting a program, reading the host Mac.
 const ESCAPES = /\bProcess\s*\(|ProcessBuilder|getRuntime\s*\(|\bposix_spawn|\bpopen\s*\(|\bdlopen\s*\(|\bdlsym\s*\(|[^.\w"]system\s*\(|NSUserName|homeDirectoryForUser|NSHomeDirectoryForUser|\/Users\/|\/private\/|SIMULATOR_HOST_HOME|shellScript"?\s*=|ActionContent|scriptText|\.ssh\b|\bSecItem/;
+// What you read before approving: the place, and the text around what was found, with every cut marked.
+const around = (line) => {
+  const text = line.slice(1); const at = Math.max(0, text.search(ESCAPES)); const from = at > 80 ? at - 80 : 0; const to = from + 200;
+  return `${from > 0 ? '[…] ' : ''}${text.slice(from, to).trim()}${to < text.length ? ' […]' : ''}`;
+};
 // A hunk says how many lines it holds: an added line that looks like a file header is still read.
 export const escapingLines = (diff) => {
-  let removed = 0; let added = 0;
+  let removed = 0; let added = 0; let file = '';
   return diff.split('\n').flatMap((l) => {
     const hunk = removed + added === 0 && l.match(/^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/);
     if (hunk) { removed = Number(hunk[1] ?? 1); added = Number(hunk[2] ?? 1); return []; }
+    const named = removed + added === 0 && l.match(/^\+\+\+ "?b\/(.*?)"?$/);
+    if (named) { [, file] = named; return []; }
     if (l[0] === '-' && removed > 0) removed -= 1;
-    else if (l[0] === '+' && added > 0) { added -= 1; return ESCAPES.test(l) ? [l.slice(1).trim()] : []; }
+    else if (l[0] === '+' && added > 0) { added -= 1; return ESCAPES.test(l) ? [`${file ? `${file}: ` : ''}${around(l)}`] : []; }
     return [];
   });
 };

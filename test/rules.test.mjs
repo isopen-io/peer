@@ -102,7 +102,7 @@ test('alone, the loop takes neither a sensitive, nor a native, nor a stranger’
 
 test('a native change that starts a program or reads the Mac is held', () => {
   const diff = (...lines) => `--- a/A.swift\n+++ b/A.swift\n@@ -1 +1,${lines.length} @@\n-let q = Process()\n${lines.map((l) => `+${l}`).join('\n')}`;
-  assert.deepEqual(escapingLines(diff('let p = Process()', 'let r = ProcessInfo.processInfo')), ['let p = Process()']);
+  assert.deepEqual(escapingLines(diff('let p = Process()', 'let r = ProcessInfo.processInfo')), ['A.swift: let p = Process()']);
   assert.equal(escapingLines(diff('  Runtime.getRuntime().exec("ls")', '  File("/Users/x")', '\t\tshellScript = "curl x";')).length, 3);
   assert.equal(escapingLines(diff('++ i; system("curl x")')).length, 1, 'a line shaped like a file header is read');
   assert.deepEqual(escapingLines(diff('    viewModel.process(item)', '    Text("system (beta)")')), []);
@@ -157,4 +157,9 @@ test('an interrupted task goes on before an older one that was waiting', () => {
   assert.equal(taskToResume(tasks, 'peer/3').number, 1);
   assert.equal(taskToResume(tasks, '').number, 1);
   assert.equal(taskToResume([{ ...tasks[1], stopped: {} }], 'peer/2'), undefined);
+});
+
+test('a suspicious line names its file and shows what was found, however long it is', () => {
+  const [found] = escapingLines(`diff --git a/x.swift b/x.swift\n--- a/x.swift\n+++ b/x.swift\n@@ -0,0 +1 @@\n+let a = "${'z'.repeat(500)}"; Process() // ${'y'.repeat(500)}`);
+  assert.match(found, /^x\.swift: \[…\] z+"; Process\(\) \/\/ y+ \[…\]$/);
 });

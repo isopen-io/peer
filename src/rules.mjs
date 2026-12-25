@@ -472,7 +472,7 @@ export const conversationOf = (events) => events.reduce((c, e, i) => {
   if (c.status === 'cancelled') return c;
   if (e.type === 'cancelled') return { ...c, status: 'cancelled' };
   if (c.status === 'accepted') return c;
-  if (e.type === 'opened') return { ...c, key: e.key, part: e.part, issue: e.issue };
+  if (e.type === 'opened') return { ...c, key: e.key, part: e.part, issue: e.issue, kind: e.kind };
   if (e.type === 'said') return { ...c, status: 'thinking', last: i, proposal: null, questions: [] };
   if (e.type === 'accepted') return c.status === 'proposed' && e.revision === c.proposal.revision ? { ...c, status: 'accepted' } : c;
   const rounds = c.rounds + (e.type === 'asked' ? 1 : 0);
@@ -486,6 +486,10 @@ export const transcript = (events) => events.flatMap((e) => ({
   said: [`THE PERSON${e.pictures?.length > 0 ? ` (with ${e.pictures.length} picture(s))` : ''}:\n${e.text}`], asked: [`YOU ASKED:\n${listed(e.questions ?? [])}`], proposed: [`YOU PROPOSED:\n# ${e.title}\n\n${e.body}`],
 }[e.type] ?? [])).join('\n\n');
 const oneLine = (s, most) => String(s).replace(/\s+/g, ' ').trim().slice(0, most);
+// "22-7" is the night: from 22:00 to 7:00. Without hours, always.
+export const withinHours = (hours, hour) => { if (!hours) return true; const [from, to] = hours.split('-').map(Number); return from < to ? hour >= from && hour < to : hour >= from || hour < to; };
+// What a request may ask for besides software.
+export const KIND_WORDS = { film: 'film', music: 'piece of music' };
 export const QUESTIONS = 3;
 export const readQuestions = (text) => {
   let read;

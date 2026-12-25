@@ -46,6 +46,7 @@ const shape = (spec, required = []) => (v, at) => {
 const pattern = (v, at) => { if (typeof v !== 'string') return [`${at}: expected a pattern`]; try { toRegExp(v); return []; } catch (e) { return [`${at}: ${e.message}`]; } };
 const patterns = list(pattern);
 const words = list(text);
+const hours = (v, at) => (typeof v === 'string' && /^([01]?\d|2[0-3])-([01]?\d|2[0-3])$/.test(v) && Number(v.split('-')[0]) !== Number(v.split('-')[1]) ? [] : [`${at}: expected two different hours, such as "22-7"`]);
 export const schema = { shape, list };
 
 const server = shape({ command: words, env: mapOf(text), url: text, headers: mapOf(text) });
@@ -66,7 +67,7 @@ const machineShape = shape({
   api: shape({ port: number }),
   limits: shape({
     open_prs: number, free_disk_gb: number, battery_percent: number,
-    agent_minutes: number, agent_silence_minutes: number, check_minutes: number, make_minutes: number, build_lock: text,
+    agent_minutes: number, agent_silence_minutes: number, check_minutes: number, make_minutes: number, studio_minutes: number, studio_hours: hours, build_lock: text,
   }),
   projects: mapOf(shape({ ...POLICY, parts, repo: text, base: text, enabled: flag }, ['repo'])),
 });
@@ -172,7 +173,7 @@ export const MACHINE_DEFAULTS = {
   api: { port: 0 },
   limits: {
     open_prs: 8, free_disk_gb: 40, battery_percent: 40,
-    agent_minutes: 90, agent_silence_minutes: 25, check_minutes: 150, make_minutes: 240, build_lock: '/tmp/peer-build.lock',
+    agent_minutes: 90, agent_silence_minutes: 25, check_minutes: 150, make_minutes: 240, studio_minutes: 60, build_lock: '/tmp/peer-build.lock',
   },
   projects: {},
   hooks: { before: [], after: [] },

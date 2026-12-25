@@ -30,12 +30,12 @@ const use = shape(Object.fromEntries(MODEL_KINDS.filter((k) => !['text', 'diagra
 // Only a person may choose a model, open a file of theirs or move a limit: the text model that writes the plan cannot.
 const own = (person, keys) => (person ? keys : {});
 
-const film = (person) => shape({
+const film = (person, pictures) => shape({
   title: line(120), language, style: line(400),
-  characters: some(shape({ name: line(60), look: line(500), voice: line(60), voice_notes: line(300), ...own(person, { picture: line(300) }) }, ['name']), 0, 8),
+  characters: some(shape({ name: line(60), look: line(500), voice: line(60), voice_notes: line(300), ...own(person || pictures, { picture: line(300) }) }, ['name']), 0, 8),
   shots: some(shape({
     scene: line(120), seconds: between(0.5, 20), image: line(900), motion: line(600), characters: list(line(60)),
-    dialogue: some(shape({ speaker: line(60), line: line(400) }, ['speaker', 'line']), 0, 6), sound: line(400), ...own(person, { seed, picture: line(300) }),
+    dialogue: some(shape({ speaker: line(60), line: line(400) }, ['speaker', 'line']), 0, 6), sound: line(400), ...own(person, { seed }), ...own(person || pictures, { picture: line(300) }),
   }, ['seconds', 'image', 'motion']), 1, 40),
   music: shape({ brief: line(400), bpm, key, ...own(person, { seed }) }, ['brief']),
   ...own(person, { kind: () => [], idea: line(4000), format: shape({ width: even, height: even, fps: whole(8, 60) }), seed, use, limits }),
@@ -53,9 +53,9 @@ export const wordsOf = (text, lang = 'en') => {
   return ['zh', 'yue', 'ja', 'th'].includes(lang) ? [...clean.replaceAll(' ', '')] : clean.split(' ').filter(Boolean);
 };
 
-// `voices` are the names the voice model knows. `byModel` is the stricter reading of a plan nobody has corrected yet.
-export const productionProblems = (kind, raw, { byModel = false, voices = [] } = {}) => {
-  const problems = (kind === 'film' ? film : music)(!byModel)(raw, '');
+// `voices` are the names the voice model knows, `pictures` those the person showed: a model may name no other file. `byModel` is the stricter reading of a plan nobody has corrected yet.
+export const productionProblems = (kind, raw, { byModel = false, voices = [], pictures = [] } = {}) => {
+  const problems = (kind === 'film' ? film : music)(!byModel, pictures.length > 0)(raw, '');
   if (problems.length > 0) return problems;
   if (kind === 'music') return new Set(raw.seeds ?? []).size !== (raw.seeds ?? []).length ? ['seeds: the same number appears twice'] : [];
   const names = (raw.characters ?? []).map((c) => c.name);
@@ -63,6 +63,7 @@ export const productionProblems = (kind, raw, { byModel = false, voices = [] } =
   return [
     ...names.filter((n, i) => names.indexOf(n) !== i).map((n) => `characters: "${n}" appears twice`),
     ...(voices.length > 0 ? (raw.characters ?? []).flatMap((c, i) => (c.voice === undefined || voices.includes(c.voice) ? [] : [`characters[${i}].voice: "${c.voice}" is not one of ${voices.join(', ')}`])) : []),
+    ...(byModel ? [['characters', raw.characters ?? []], ['shots', raw.shots]].flatMap(([k, all]) => all.flatMap((x, i) => (x.picture === undefined || pictures.includes(x.picture) ? [] : [`${k}[${i}].picture: "${x.picture}" is not one of ${pictures.join(', ')}`]))) : []),
     ...raw.shots.flatMap((s, i) => [
       ...(s.characters ?? []).filter((n) => !names.includes(n)).map((n) => `shots[${i}].characters: "${n}" is not in characters`),
       ...(s.dialogue ?? []).filter((d) => !names.includes(d.speaker)).map((d) => `shots[${i}].dialogue: "${d.speaker}" is not in characters`),

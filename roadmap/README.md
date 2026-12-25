@@ -34,7 +34,7 @@ Read in the code on 25 December 2026. "Proven" means run for real on a Mac.
 | The same without an issue, by chat or API | yes | the conversation; not the development that follows | 15 |
 | Music from an idea | yes | no | 15, 18 |
 | Film from an idea | yes | no | 15, 19 |
-| The three at the same time | no: the loop only knows software | no | 17 |
+| The three at the same time | yes, in turns | no | 17 |
 | A model for each kind and each part of a project | text: yes. Media: only by hand, with `peer make` | text on one Mac | 16 |
 | Fully local, open models | yes; LTX-2.5 and Stable Audio have conditions | no | 15 |
 | Large models with colibri | described, never offered | no | 21 |
@@ -75,7 +75,7 @@ measures of stage 1 run. Stage 4 needs its figures.
 |---|---|---|
 | More agents on one task? | No. One writer and an independent review of the change | Parallel agents add 1 to 5 points for 2.6 to 3.8 times the cost ([study](https://arxiv.org/pdf/2611.33893)); an independent review adds 3.9 to 9.5 points for at most 1.25 times ([study](https://arxiv.org/pdf/2610.34577)). Both used larger models than ours |
 | Two writers at once on 96 GB? | Later, and only on separate issues | Two agents that share work succeed about 30 % less often than one ([CooperBench](https://arxiv.org/html/2601.13295v1)) |
-| "At the same time" on one Mac? | Taking turns, one group of assets each | Two heavy models do not fit in 48 GB |
+| "At the same time" on one Mac? | Taking turns: a pull request, then an hour of studio | Two heavy models do not fit in 48 GB |
 | Default text model? | Muse stays, on every profile that holds it | 34.8 % against 21.2 % on Terminal-Bench 4.1; Qwen4 stays a choice for simple parts |
 | May an agent start a generator? | No. It asks with a list, Peer makes it, you approve | A generator runs outside the sandbox |
 | A model chosen by hand that looks too big? | Peer warns and measures, it does not refuse, unless it exceeds the memory of the machine | Free choice was asked for |

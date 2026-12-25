@@ -7,8 +7,8 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { resolveAgent } from './agents.mjs';
-import { HOME, machine, stop } from './config.mjs';
-import { onHost, P, policy, say, serve, withoutModel } from './host.mjs';
+import { HOME, hostFailure, machine, stop } from './config.mjs';
+import { now, onHost, P, policy, say, serve, withoutModel } from './host.mjs';
 import { DEFAULT_MODEL, fill, FROM_SOUND, isMedia, mermaidIn, MODEL_KINDS, placeholdersIn, templateFor } from './rules.mjs';
 
 export const settings = () => (P ? policy() : machine());
@@ -32,7 +32,7 @@ export const commandFor = (model, values, folder, name = model.model ?? model.ki
 // One question to a text model of the catalogue, and its answer.
 export const ask = async (all, name, messages) => {
   const agent = textAgent(all, name);
-  if (!(await serve(agent))) stop('the model does not answer: "peer logs engine"');
+  if (!(await serve(agent))) hostFailure('the model does not answer: "peer logs engine"');
   const r = await fetch(`${agent.url}/v1/chat/completions`, {
     method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer local' }, signal: AbortSignal.timeout(all.limits.agent_minutes * 60_000),
     body: JSON.stringify({ model: agent.model, messages }),
@@ -49,6 +49,7 @@ export const generate = async (model, values, folder, minutes, name) => {
   if (config) writeFileSync(config.file, config.text);
   const trace = join(folder, 'generator.log');
   say(`working; to follow it: tail -f ${trace}`);
+  now({ log: trace });
   const r = await onHost(shell, { cwd: folder, minutes, trace });
   const missing = (r.code === 127 || /no such file|can't cd/i.test(r.output)) && model.install ? `\nInstall it: ${model.install}` : '';
   if (r.code !== 0) stop(`the generator failed (code ${r.code}): ${r.output.trim().slice(-1500)}${missing}`);

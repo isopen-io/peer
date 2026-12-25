@@ -1,6 +1,6 @@
 // WHAT YOU SEE of the work, as text. No input or output here: the loop gathers the facts, this file words them.
 
-import { exact, nameOf } from './rules.mjs';
+import { exact, KIND_WORDS, nameOf } from './rules.mjs';
 
 // Logs hold what a model or a program printed: nothing in them may drive the terminal.
 export const plain = (text) => text.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(\u0007|\u001b\\)?/g, '').replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim();
@@ -35,25 +35,39 @@ const why = (task) => {
   ].join('\n');
 };
 
+// A film or a track, from its folder: who has the next move, and how.
+const yours = (p) => Boolean(p.stopped) || ['changed', 'finished'].includes(p.step);
+export const productionText = ({ number, kind }, p, project) => {
+  if (p.stopped) return `${KIND_WORDS[kind]} stopped: ${plain(p.stopped.split('\n')[0])}; correct ${p.folder}/production.yaml and peer approve ${number} -p ${project}, or peer retry ${number} -p ${project}`;
+  return exact({
+    changed: () => `${plain(p.why.split('\n')[0])}: read ${p.folder}/production.yaml, then peer approve ${number} -p ${project}`,
+    finished: () => `${KIND_WORDS[kind]} to ${kind === 'film' ? 'watch' : 'listen to'}: ${p.file}, then peer approve ${number} -p ${project}${p.takes?.length > 1 ? ` [--take ${p.takes.join('|')}]` : ''}`,
+    approved: () => `${KIND_WORDS[kind]}: ${p.file}`,
+    studio: () => `${KIND_WORDS[kind]}${p.hours ? `, made from ${p.hours.replace('-', ' to ')} h` : ''}`,
+  }[p.step]());
+};
+
 export const statusText = ({ engine, loop, paused, now, projects }, { at = Date.now(), width = 160 } = {}) => {
   const all = projects.flatMap((p) => p.tasks.map((t) => ({ ...t, project: p.name, clone: p.clone })));
   const mine = (t) => now?.number === t.number && now?.project === t.project;
   const waiting = all.filter((t) => t.stopped || t.stage === 'open');
   const queue = all.filter((t) => !t.stopped && !['open', 'closed'].includes(t.stage) && !mine(t));
   const closed = all.filter((t) => t.stage === 'closed' && !t.stopped);
-  const said = projects.flatMap((p) => (p.requests ?? []).filter((r) => !p.tasks.some((t) => t.number === r.number)).map((r) => ({ ...r, project: p.name })));
+  const said = projects.flatMap((p) => (p.requests ?? []).filter((r) => !r.production && !p.tasks.some((t) => t.number === r.number)).map((r) => ({ ...r, project: p.name })));
   const talk = (r) => `peer talk ${r.number} -p ${r.project}`;
   const answers = { asks: (r) => `asks you ${r.questions.length} question(s): ${talk(r)}`, proposed: (r) => `proposes "${plain(r.proposal.title)}": ${talk(r)}`, failed: (r) => `could not be answered: ${talk(r)}` };
   const later = { thinking: () => 'your message, answered between two steps', accepted: (r) => `accepted, goes next: ${plain(r.proposal.title)}` };
   const those = (words) => said.filter((r) => words[r.status] && !mine(r)).map((r) => line(r, words[r.status](r)));
+  const made = projects.flatMap((p) => (p.requests ?? []).filter((r) => r.production && !mine({ ...r, project: p.name })).map((r) => ({ ...r, project: p.name })));
+  const productions = (test) => made.filter((r) => test(r.production)).map((r) => line(r, `${plain(r.proposal.title)}  ${productionText(r, r.production, r.project)}`));
   const line = (t, text) => `  ${t.project} ${nameOf(t.number)}  ${text}`;
   const group = (title, list) => (list.length > 0 ? ['', title, ...list] : []);
   return [
     `engine ${engine} · loop ${loop}${paused ? ' (paused)' : ''}`, '',
     ...working(now, at),
-    ...group('WAITING FOR YOU', [...those(answers), ...waiting.map((t) => line(t, t.stopped ? why(t) : `pull request to read: ${t.url}`))]),
-    ...group('UNDER WAY, WAITING FOR ITS TURN', [...those(later), ...queue.map((t) => line(t, `at ${t.stage}  ${t.branch ?? ''}`))]),
-    ...group('DONE', closed.map((t) => line(t, t.url ?? ''))),
+    ...group('WAITING FOR YOU', [...those(answers), ...productions(yours), ...waiting.map((t) => line(t, t.stopped ? why(t) : `pull request to read: ${t.url}`))]),
+    ...group('UNDER WAY, WAITING FOR ITS TURN', [...those(later), ...productions((p) => !yours(p) && p.step === 'studio'), ...queue.map((t) => line(t, `at ${t.stage}  ${t.branch ?? ''}`))]),
+    ...group('DONE', [...productions((p) => p.step === 'approved'), ...closed.map((t) => line(t, t.url ?? ''))]),
     ...projects.flatMap((p) => ['', `${p.name}  ${p.repo}@${p.base}${p.enabled ? '' : '  (disabled)'}`, `  ${p.settings}`]),
     '', 'peer logs <issue> shows a task in detail; peer status --watch stays up to date.',
   ].flatMap((l) => l.split('\n')).map((l) => ([...l].length > width && !/^    (peer run|git -C|!) /.test(l) ? `${[...l].slice(0, width - 1).join('')}…` : l)).join('\n');

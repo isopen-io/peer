@@ -5,7 +5,16 @@
 The loop carries the three branches. You ask for a film or a track as you ask
 for a feature, and Peer advances it between two tasks.
 
-## Today (read in the code)
+## Where it stands (25 December 2026)
+
+Written, with `test/studio-loop.test.mjs` and fake generators. Not yet run
+with real ones. `src/productions.mjs` links a request to its folder; `turn`
+in `src/loop.mjs` alternates. One change to the design below: a studio turn
+is counted in time (`limits.studio_minutes`, 60), not in groups of assets. A
+film has about six groups, and some last a minute: one software task between
+each would have made a film wait for days.
+
+## Before (read in the code)
 
 - `turn` in `src/loop.mjs` knows issues and requests only. `peer produce` is
   typed by hand and holds the machine until it ends.
@@ -15,8 +24,8 @@ for a feature, and Peer advances it between two tasks.
 ## Design
 
 1. **At the same time means taking turns on one Mac.** Two heavy models do not
-   fit in 48 GB, so memory is shared in time. One turn = one group of assets
-   of one model, then the loop goes back to the issues. Two branches in the
+   fit in 48 GB, so memory is shared in time. One turn = one hour at
+   most, cut between two assets, then the loop goes back to the issues. Two branches in the
    same minute take a second machine (`03-fleet.md`).
 2. **A production is a request.** `peer talk --film "…"` and `--music "…"`,
    and `kind` in the API, reach the same conversation: questions, plan,

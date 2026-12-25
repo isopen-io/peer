@@ -13,6 +13,18 @@ peer produce keeper                                        # everything else
 peer approve keeper                                        # the film, once you have watched it
 ```
 
+## In the loop
+
+`peer talk --film "…"` or `--music "…"` asks for the same thing in the [chat](requests.md) of a project, with the models of that project or part. `peer go r3` approves the plan, and the loop does the rest: no `peer produce`.
+
+- **Turns.** Two heavy models do not fit in this Mac, so software and studio take turns: a pull request, then the studio, then the next one. When one has nothing to do, the other goes on.
+- **A studio turn** ends after `limits.studio_minutes` (60), between two assets, or as soon as you send a message or pause. What is made stays. A single asset is never cut, so a turn may last longer than its time.
+- **Hours.** `peer config set limits.studio_hours 22-7` keeps the studio for the night. By default it has none.
+- **A stop** waits for you in `peer status`: correct `production.yaml` and approve it again, or `peer retry r3` for new tries.
+- `peer approve r3`, `peer produce r3` and `peer drop r3` take the request in place of the folder. Giving up keeps the folder.
+
+One software turn carries a task to its pull request, which may take hours: a film advances slowly beside a full queue.
+
 ## The folder
 
 | File | Holds |
@@ -96,7 +108,7 @@ Each file says in its metadata that it is AI-generated, with the IPTC term `trai
 
 ## Safety and limits
 
-- Generators run with your rights, outside the sandbox, as with `peer make`. Only you start them.
+- Generators run with your rights, outside the sandbox, as with `peer make`. Only you start them, with `peer produce` or by accepting the plan of a request.
 - The text model writes the plan. It cannot choose a program, a file or a limit, and its words reach a program only as quoted values or in a file, never as a command, an option or an ffmpeg filter.
 - Peer follows no link inside the folder, and itself writes only there and in `~/.peer`. A generator is not held to that.
 - One heavy model at a time. Work is grouped by model, but a generator that is a command loads its model at each call.

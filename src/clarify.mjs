@@ -6,14 +6,14 @@ import { basename, join } from 'node:path';
 import { HostFailure, Stop } from './config.mjs';
 import { baseRef, ensureWorkTree, fetchBase, freshNotes, git, inTree, isAside, lives, now, P, policy, project, readFromAgent, say, sleep, taskFolder, usePart } from './host.mjs';
 import { ask } from './pipeline.mjs';
-import { QUESTIONS, readProposal, readQuestions, transcript } from './rules.mjs';
+import { KIND_WORDS, QUESTIONS, readProposal, readQuestions, transcript } from './rules.mjs';
+import { answerForStudio } from './productions.mjs';
 import { note, requestOf, unanswered } from './requests.mjs';
 
 const ROUNDS = 3; const TRIES = 3;
 
-const reply = async ({ number, events, rounds, part, pictures }) => {
+const reply = async ({ number, events, rounds, pictures }) => {
   const { issues } = project();
-  if (part) usePart(part);
   const { agent, model } = policy().flow[0];
   const sections = `Required sections of request.md, in this order: ${issues.required_sections.map(([n]) => `"## ${n}"`).join(', ')}.`;
   const silent = policy().questions === 'decide';
@@ -45,25 +45,31 @@ export const clarify = async (id) => {
   if (!claimed(id)) { await sleep(3000); return requestOf(P.name, id); }
   try { return await answerOne(id); } finally { rmSync(answering(id), { force: true }); }
 };
+// This machine failed: the message stays unanswered, and is taken again.
+const orFailed = async (work) => {
+  try { return await work(); } catch (e) {
+    if (!(e instanceof Stop) || e instanceof HostFailure) throw e;
+    return { type: 'failed', text: e.message.slice(0, 2000) };
+  }
+};
+// Its own tree, always the base branch: a task may be waiting in the other one.
+const fromRepository = (request) => inTree('ask', () => orFailed(async () => {
+  rmSync(join(P.common, 'worktrees', basename(P.work), 'index.lock'), { force: true });
+  // Beside a task, both may refresh at once: the last known state is good enough to talk.
+  try { fetchBase(); } catch (e) { if (!isAside()) throw e; }
+  ensureWorkTree();
+  git('checkout', '-q', '-f', '--detach', baseRef()); git('clean', '-ffdxq');
+  return reply(request);
+}));
+const answerIn = (request) => (request.kind ? orFailed(() => answerForStudio(request, { said: transcript(request.events), silent: policy().questions === 'decide' })) : fromRepository(request));
 const answerOne = async (id) => {
   const request = requestOf(P.name, id);
   if (request.status !== 'thinking') return request;
-  now({ project: P.name, number: id, title: 'your request', stage: 'clarify', doing: 'reading the repository' });
-  // Its own tree, always the base branch: a task may be waiting in the other one.
-  const said = await inTree('ask', async () => {
-    try {
-      rmSync(join(P.common, 'worktrees', basename(P.work), 'index.lock'), { force: true });
-      // Beside a task, both may refresh at once: the last known state is good enough to talk.
-      try { fetchBase(); } catch (e) { if (!isAside()) throw e; }
-      ensureWorkTree();
-      git('checkout', '-q', '-f', '--detach', baseRef()); git('clean', '-ffdxq');
-      return await reply(request);
-    } catch (e) {
-      // This machine failed: the message stays unanswered, and is taken again.
-      if (!(e instanceof Stop) || e instanceof HostFailure) throw e;
-      return { type: 'failed', text: e.message.slice(0, 2000) };
-    }
-  });
+  now({ project: P.name, number: id, title: 'your request', stage: 'clarify', doing: request.kind ? `thinking about your ${KIND_WORDS[request.kind]}` : 'reading the repository' });
+  // Another part may be at work: this answer takes the models of its own, then gives them back.
+  const before = P.part;
+  usePart(request.part);
+  const said = await answerIn(request).finally(() => usePart(before));
   note(P.name, id, { ...said, read: request.events.length });
   say(`${id}: ${{ asked: 'questions for you', proposed: 'a proposal for you', failed: 'no answer' }[said.type]}`);
   return requestOf(P.name, id);

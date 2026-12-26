@@ -6,7 +6,7 @@ import { ensureAccount, simulatorNames } from './acceptance.mjs';
 import { BUILT_IN } from './agents.mjs';
 import { starterIn, workflowFor } from './ci.mjs';
 import { HOME, machine, MACHINE_FILE, machineTemplate, setValue, stop } from './config.mjs';
-import { agentNamed, APP, callAgent, engineReady, ensureWorkTree, fetchBase, freshNotes, gh, LOGS, must, P, policy, prepareSandbox, project, projectFile, readFromAgent, run, say, serve, sleep, taskFolder, useProject } from './host.mjs';
+import { agentNamed, APP, callAgent, cannotRefuse, engineReady, ensureWorkTree, fetchBase, freshNotes, gh, LOGS, must, P, policy, prepareSandbox, project, projectFile, readFromAgent, run, say, serve, sleep, taskFolder, useProject } from './host.mjs';
 import { OS, platform } from './platform.mjs';
 import { which } from './platform/common.mjs';
 import { plainPicture } from './rules.mjs';
@@ -112,6 +112,7 @@ export const doctor = async () => {
       line(Object.keys(p.zones).length > 0, `zones: ${Object.keys(p.zones).join(', ')}`, 'no zone described: Peer would check nothing, so it refuses to work');
       line(gh('api', `repos/${P.repo}`, '-q', '.permissions.push') === 'true', 'GitHub: read and write', 'GitHub: no right to push ("gh auth login")');
       for (const [server, s] of Object.entries(p.acceptance?.servers ?? {})) {
+        const wrong = cannotRefuse(server, s); if (wrong) { line(false, '', wrong); continue; }
         const code = await fetch(s.health ?? s.url, { signal: AbortSignal.timeout(15_000) }).then((r) => r.status, (e) => e.message);
         line(code >= 200 && code < 400, `${server} server${s.read_only ? ` (read only${platform().sandbox.denies ? `; the sandbox refuses it ${platform().sandbox.denies}` : ''})` : ''}`, `${server} server: ${code}`);
       }

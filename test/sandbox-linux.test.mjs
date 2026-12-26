@@ -11,7 +11,7 @@ import { after, test } from 'node:test';
 const home = realpathSync(mkdtempSync(join(homedir(), '.peer-test- ')));
 process.env.PEER_HOME = home;
 const host = await import('../src/host.mjs');
-const { MACHINE_FILE } = await import('../src/config.mjs');
+const { BadSettings, MACHINE_FILE } = await import('../src/config.mjs');
 const { OS, platform } = await import('../src/platform.mjs');
 const { withoutSandbox } = OS === 'linux' ? await import('./real-sandbox.mjs') : { withoutSandbox: 'another system' };
 const skip = withoutSandbox;
@@ -112,9 +112,20 @@ test('libraries that a check made do not reach the next one', { skip }, async ()
   rmSync(join(work, 'gone'), { recursive: true, force: true });
 });
 test('a server called read-only is refused by its name', { skip }, async () => {
-  const reach = (name) => `node -e "require('net').connect(443, '${name}').on('error', (e) => console.log(e.code, e.address))"`;
-  assert.match(await play(reach('prod.invalid')), /^\w+ (255\.255\.255\.255|ff02::1)\n$/);
+  const reach = (name) => `node -e "require('net').connect(443, '${name}').on('error', (e) => console.log((e.errors ?? [e]).map((x) => x.address ?? x.code).join()))"`;
+  // With IPv6 on the machine both addresses are tried, and Node gives one error for the two.
+  assert.match(await play(reach('prod.invalid')), /^(255\.255\.255\.255|ff02::1)(,(255\.255\.255\.255|ff02::1))?\n$/);
   assert.match(await play(reach('other.invalid')), /ENOTFOUND|EAI_AGAIN/);
+});
+test('a read-only server that has no name stops everything, instead of staying within reach', { skip }, async () => {
+  const file = join(home, 'projects/demo/project.yaml'); const before = readFileSync(file, 'utf8');
+  try {
+    for (const url of ['https://10.0.0.5', 'http://[2001:db8::1]:8080/x', 'http://localhost:4000', 'http://127.1']) {
+      writeFileSync(file, before.replace('https://prod.invalid/x', url));
+      await assert.rejects(play('true'), (e) => e instanceof BadSettings && /servers\.p: .*give this server a name/.test(e.message), url);
+      assert.match(host.cannotRefuse('p', { url, read_only: true }), /give this server a name/); assert.equal(host.cannotRefuse('p', { url }), null);
+    }
+  } finally { writeFileSync(file, before); }
 });
 test('the model\'s port answers; a socket without a file, where a window system listens, does not', { skip }, async () => {
   const listening = (where) => new Promise((ready) => { const s = createServer((c) => c.end('IN\n')).listen(where, () => ready(s)); });

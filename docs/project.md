@@ -260,6 +260,6 @@ acceptance:
 
 A target takes `on`, `needs` and `ci` like a check. One that is not opened here is "not verified" in the pull request, whatever its job says, because a job looks at nothing: the task does not merge by itself. No other machine is asked to look.
 
-`smoke` opens the base branch's application without the model: `peer smoke staging web`. On a `read_only` server Peer erases the simulator first, never signs in and creates nothing. Agents and tests cannot reach it by its name; a development server started for an acceptance test still could. `signed_in` lists the texts that would betray an open session.
+`smoke` opens the base branch's application without the model: `peer smoke staging web`. On a `read_only` server Peer erases the simulator first, never signs in and creates nothing. Agents and tests cannot reach it by its name, so on Linux it needs one: an address or `localhost` is refused; a development server started for an acceptance test still could. `signed_in` lists the texts that would betray an open session.
 
 `unsupported` lists the platforms you know this machine cannot test: `[{ platform: Android, when: ["android/**"] }]`. Their screens are reported as not verified.

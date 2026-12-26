@@ -16,7 +16,7 @@ import { platform } from './platform.mjs';
 import { librariesNow, removeNewLibraries } from './platform/common.mjs';
 import { cannotHold, grantsFor, withGrants } from './grants.mjs';
 import { verdict } from './tiers.mjs';
-import { DEFAULT_MODEL, engineFor, fill, nameOf, networkLoss, quote, visible } from './rules.mjs';
+import { DEFAULT_MODEL, engineFor, fill, hasName, nameOf, networkLoss, quote, visible } from './rules.mjs';
 import { crowded, exclusively, nameIn, portsIn, SLOT, WRITERS } from './slots.mjs';
 
 export const APP = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -227,7 +227,14 @@ export const prepareSandbox = (agent = agentNamed()) => {
 
 // Servers the project calls read-only are refused to agents and tests. The proxy that does it is not one every
 // program can speak to: a development server, in an acceptance test, goes without it (`direct`).
-const refused = () => { const { servers = {} } = project().acceptance ?? {}; return Object.values(servers).filter((x) => x.read_only).map((x) => new URL(x.url).hostname); };
+const refused = () => {
+  const all = Object.entries(project().acceptance?.servers ?? {}).filter(([, s]) => s.read_only);
+  const wrong = all.map(([name, s]) => cannotRefuse(name, s)).find(Boolean); if (wrong) throw new BadSettings(wrong);
+  return all.map(([, s]) => new URL(s.url).hostname);
+};
+// A sandbox that refuses by name cannot refuse an address. → null, or what to correct.
+export const cannotRefuse = (name, { url, read_only: closed }) => (closed && platform().sandbox.denies && !hasName(url)
+  ? `acceptance.servers.${name}: the sandbox of this system refuses a server by its name, and "${url}" has none of its own: give this server a name, or do not mark it read_only` : null);
 // How a system does it is in src/platform. One that cannot is nobody's failure: Peer waits for it, it never goes without.
 const sandboxed = (cmd, { box = CODE_BOX, env = {}, read = [], direct = false, locked = false } = {}) => {
   here();

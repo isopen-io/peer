@@ -56,7 +56,7 @@ test('the libraries of a tree are found without following a link', { skip: onWin
   assert.deepEqual(libraries(tree).sort(), [join(tree, 'apps/web/node_modules'), join(tree, 'node_modules')]);
 });
 test('a read-only server leads nowhere, under any spelling of its name', () => {
-  const text = linux.hostsText(['Prod.example'], '127.0.0.1 localhost\n10.0.0.1 PROD.example. shop # prod\n10.0.0.2 other # prod.example\n');
+  const text = linux.hostsText(['Prod.example.'], '127.0.0.1 localhost\n10.0.0.1 PROD.example. shop # prod\n10.0.0.2 other # prod.example\n');
   assert.equal(text, '255.255.255.255 prod.example prod.example.\nff02::1 prod.example prod.example.\n127.0.0.1 localhost\n10.0.0.2 other # prod.example\n');
 });
 test('a door on the session is named, and other sockets are left alone', () => {

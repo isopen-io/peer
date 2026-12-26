@@ -267,6 +267,12 @@ export const filesFor = (paths, { cwd = '', files = [] }) => {
 // The project owner orders the steps. Three things are not theirs to remove: the claim at the start, the checks
 // played again on the merged tree, and the pull request at the end.
 export const KINDS = ['plan', 'test', 'code', 'hidden', 'review', 'security', 'acceptance'];
+// Whether the server of this address can be refused by its name: not a number, nor this machine itself, which never leaves
+// the sandbox. A last part made of digits is an address, however it is written.
+export const hasName = (url) => {
+  let host; try { host = new URL(url).hostname.toLowerCase().replace(/\.$/, ''); } catch { return false; }
+  return host !== '' && !host.startsWith('[') && !/(^|\.)(\d+|0x[0-9a-f]*|localhost)$/.test(host);
+};
 // After an interruption the work tree still holds the work of one task: that one goes on, not the first in the list.
 // The words git and gh use when nobody answered, or when GitHub itself is down: not when it answered no.
 export const networkLoss = (said) => /could not resolve (host|proxy)|error connecting to|failed to connect to|couldn'?t connect to server|dial tcp|no such host|temporary failure in name resolution|network is (down|unreachable)|no route to host|connection (timed out|refused|reset)|operation (timed out|too slow)|i\/o timeout|handshake timeout|context deadline exceeded|\bETIMEDOUT\b|empty reply from server|unexpected disconnect|(HTTP|returned error:?) 5\d\d\b/i.test(said);

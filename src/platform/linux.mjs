@@ -77,7 +77,7 @@ const lockedDown = (work) => libraries(work).flatMap((d) => {
 
 // Refused by its name, not by its address: `peer doctor` says so. These addresses lead nowhere, and answer at once.
 export const hostsText = (names, own) => {
-  const gone = names.map((n) => n.toLowerCase());
+  const gone = names.map((n) => n.toLowerCase().replace(/\.$/, ''));
   const kept = own.split('\n').filter((l) => !l.replace(/#.*/, '').trim().split(/\s+/).slice(1).some((n) => gone.includes(n.toLowerCase().replace(/\.$/, ''))));
   return `${gone.flatMap((n) => [`255.255.255.255 ${n} ${n}.`, `ff02::1 ${n} ${n}.`]).join('\n')}\n${kept.join('\n')}`;
 };

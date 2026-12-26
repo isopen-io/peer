@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  assertsFailure, branchName, escapingLines, filesFor, fill, flowProblems, hooksFor, isTest, journalEntry, journalProblems, lostNetwork, matches, missingReview, newFailures, reaches, nextStep, notReady, overBudget, placeholdersIn, protectedPaths,
+  assertsFailure, branchName, escapingLines, filesFor, fill, flowProblems, hasName, hooksFor, isTest, journalEntry, journalProblems, lostNetwork, matches, missingReview, newFailures, reaches, nextStep, notReady, overBudget, placeholdersIn, protectedPaths,
   compactPlan, decidedIn, journalSection, readAcceptance, readProposal, readReview, resumeBrief, sensitiveReasons, sequence, signatures, stageNotes, stripJournalSection, taskOrder, taskToResume, unannounced, zonesOf,
 } from '../src/rules.mjs';
 import { MACHINE_DEFAULTS, PROJECT_DEFAULTS } from '../src/config.mjs';
@@ -270,4 +270,8 @@ test('the title of a request ends at a word', () => {
   assert.equal(title('Say why it is too short'), 'Say why it is too short');
   assert.equal(title(`${'word '.repeat(23)}, another`), `${'word '.repeat(23).trim()}…`);
   assert.equal(title('x'.repeat(300)).length, 120);
+});
+test('a server is refused by its name only when it has one of its own', () => {
+  for (const url of ['https://prod.example', 'https://prod.example.:8443/x', 'http://db', 'https://3.example', 'postgres://db.example/x']) assert.equal(hasName(url), true, url);
+  for (const url of ['https://10.0.0.5', 'http://127.1', 'http://0x7f.1', 'http://2130706433', 'http://10.0.0.5.', 'postgres://127.1/x', 'http://[::1]', 'http://localhost:3000', 'http://LOCALHOST.', 'http://app.localhost', 'prod.example:443', 'prod.example', '']) assert.equal(hasName(url), false, url);
 });

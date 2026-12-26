@@ -104,3 +104,33 @@ test('with "assets: auto" nobody is asked, and a file that fails its checks stop
   assert.equal(merged(), '', 'nobody has listened to it: it does not merge alone');
   assert.match(readTask(n).merging.holds.join(), /nobody has looked at the media it brings: public\/media\/done\.wav/);
 });
+
+test('a file that the project keeps in Git LFS goes there, before its branch', { skip: skip || (spawnSync('git', ['lfs', 'version']).status === 0 ? false : 'git-lfs is not installed here'), timeout: 60_000 }, async () => {
+  const n = await world('large', { assets: 'assets: { paths: ["public/media/**"], kinds: [image, sound], max_mb: 0 }' });
+  const from = join(home, 'origin-large');
+  writeFileSync(MACHINE_FILE, `${readFileSync(MACHINE_FILE, 'utf8')}assets: auto\n`);
+  // Everything is kept there: no file is too large.
+  put(from, '.gitattributes', 'public/media/** filter=lfs diff=lfs merge=lfs -text\n'); sh(from, 'add', '.gitattributes'); sh(from, 'commit', '-qm', 'large files');
+  const settings = join(home, 'gitconfig'); const names = ['GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM']; const before = names.map((k) => process.env[k]);
+  try {
+    Object.assign(process.env, { GIT_CONFIG_GLOBAL: settings, GIT_CONFIG_NOSYSTEM: '1' }); writeFileSync(settings, '');
+    assert.match((await stopOf(runTask(n))).message, /installed but not switched on: git lfs install --skip-repo/); assert.deepEqual(calls(), [], 'said before anything is made');
+    sh(home, 'lfs', 'install', '--skip-repo');
+    await runTask(n);
+    const task = readTask(n); assert.equal(task.stage, 'open'); assert.ok(task.assets.every((a) => a.lfs && a.size > 0));
+    for (const { path, sha256, size } of task.assets) {
+      assert.equal(sh(from, 'show', `${task.branch}:${path}`), `version https://git-lfs.github.com/spec/v1\noid sha256:${sha256}\nsize ${size}`);
+      assert.ok(existsSync(join(from, '.git/lfs/objects', sha256.slice(0, 2), sha256.slice(2, 4), sha256)), `${path} reached the server`);
+      assert.equal(readFileSync(join(host.P.work, path)).length, size, 'the tree holds the file itself');
+    }
+    // A server that does not take it: the branch does not leave alone.
+    const { badPointers, sendLarge } = await import('../src/assets.mjs');
+    assert.deepEqual(badPointers([{ ...task.assets[0], size: 1 }]), [task.assets[0].path]);
+    const large = task.assets.map((a) => a.path);
+    git('config', 'lfs.url', 'file:///nowhere/at/all'); git('update-ref', '-d', `refs/remotes/origin/${task.branch}`); assert.throws(() => sendLarge(task.branch, large), /Git LFS did not take/);
+    sendLarge(task.branch, ['a.png']);
+    git('config', '--unset', 'lfs.url'); sendLarge(task.branch, large);
+  } finally { names.forEach((k, i) => { if (before[i] === undefined) delete process.env[k]; else process.env[k] = before[i]; }); }
+  put(from, '.gitattributes', 'public/media/** filter=secret\n'); sh(from, 'commit', '-qam', 'another filter'); git('fetch', '-q', 'origin'); git('checkout', '-q', '--detach', 'origin/main');
+  const { storeProblem } = await import('../src/assets.mjs'); assert.match(storeProblem(['public/media/a.png']), /a filter of git that Peer does not know/); assert.equal(storeProblem(['src/a.mjs']), null);
+});

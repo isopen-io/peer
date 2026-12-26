@@ -12,8 +12,11 @@ Not yet run with real ones. Two choices differ from the design below:
 
 - The provenance is in the commit and the pull request, not in a `.json`
   beside the file: many projects publish that folder, and the words with it.
-- Git LFS is refused for now. Peer runs without the repository's hooks, so
-  the file itself would never reach the server. Left to do.
+- Git LFS is used when `.gitattributes` says so, never decided by Peer from a
+  size. Peer runs without the repository's hooks, so it sends the files itself
+  before each push of the branch, and stops when the server does not take them.
+  Tested with the real git-lfs and a folder as the server; GitHub's own LFS
+  server has not been tried.
 
 Point 5 (3D) is left to do.
 

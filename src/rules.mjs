@@ -87,7 +87,7 @@ const PROTECTED = [
   '**/{Dockerfile,docker-compose}*', '**/{pyproject.toml,setup.py,setup.cfg,conftest.py,requirements*.txt,pytest.ini,.pytest.ini,tox.ini,noxfile.py,sitecustomize.py,Cargo.toml,Cargo.lock,build.rs,go.mod,go.sum,Gemfile,Gemfile.lock}',
   '/(^|\\/)(jest\\.(config|setup)|vite\\.config|vitest\\.(config|setup|workspace)|tsconfig|\\.?eslint|babel\\.config|postcss\\.config|playwright\\.config|\\.?mocharc|\\.?nycrc|\\.?c8rc|karma\\.conf|ava\\.config|\\.?swcrc|\\.babelrc|rollup\\.config|webpack\\.config|next\\.config)[^\\/]*$/',
   '/(^|\\/)\\.env/', '**/*.{sh,xcconfig}', '**/prisma.config.*', '/(^|\\/)(buildSrc|build-logic|\\.mvn|\\.yarn)\\//', '**/{project.yml,Package.swift,Package.resolved,Fastfile,Podfile}',
-  '/\\.gradle(\\.kts)?$|(^|\\/)gradle(\\/|w|\\.properties)/', '**/{CLAUDE,AGENTS}.md', '/(^|\\/)\\.git(attributes|modules)$/',
+  '/\\.gradle(\\.kts)?$|(^|\\/)gradle(\\/|w|\\.properties)/', '**/{CLAUDE,AGENTS}.md', '/(^|\\/)\\.(git(attributes|modules)|lfsconfig)$/',
 ];
 // This Mac's disk ignores case, and folds some letters into others: `Package.JSON` is `package.json` for a tool.
 const folded = (p) => p.normalize('NFKC').toLowerCase().replaceAll('ß', 'ss').normalize('NFC');

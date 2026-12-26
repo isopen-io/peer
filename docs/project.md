@@ -83,7 +83,7 @@ You then approve the list (`assets: ask` in [peer.yaml](peer-yaml.md), the defau
 - The pull request names each file, its model, licence, seed and words. It never merges by itself: nobody has looked at the files yet.
 - A file refused by the checks is made again, 3 times in all, then the task stops.
 - The extension is the one your model writes: Peer converts nothing.
-- Files kept in Git LFS are refused: Peer does not push them yet.
+- A place that `.gitattributes` keeps in Git LFS works when `git lfs install --skip-repo` was run on this computer: Peer checks that the commit holds a pointer, and sends the file before the branch. `max_mb` does not apply there. Any other git filter is refused.
 - An issue that only wants a picture has no test that can fail: use `peer make`.
 
 ## Limits of the model

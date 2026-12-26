@@ -9,6 +9,7 @@ import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, r
 import { join } from 'node:path';
 import { BadSettings, HOME, HostFailure, machine, Offline, policyFor, Stop, stop, Taken } from './config.mjs';
 import { mayClaim } from './fleet.mjs';
+import { forget } from './handoff.mjs';
 import {
   activity, adopt, agentNamed, alone, APP, cloneGit, doingIn, engineReady, fetchBase, LOGS, P, PAUSE_FILE, policy, project, readTask, replaceWorkTree, run, say, sleep, tryGit, useProject, wanted, writeTask, baseRef, ghBeside,
 } from './host.mjs';
@@ -93,7 +94,7 @@ const failed = (number, e, more) => {
   return WORKED;
 };
 // Good news stays silent unless it was asked for.
-const finished = (number) => { const { stage, refused, url } = readTask(number); if (stage === 'closed' && !refused && machine().notify.done) tell(`${P.name} ${nameOf(number)} is delivered: ${url}`); };
+const finished = (number) => { const { stage, refused, url, branch } = readTask(number); if (stage === 'closed' && machine().fleet) forget(branch); if (stage === 'closed' && !refused && machine().notify.done) tell(`${P.name} ${nameOf(number)} is delivered: ${url}`); };
 const LAST = () => join(P.root, 'last-turn');
 const studioTurn = async (r) => {
   writeFileSync(LAST(), 'studio');

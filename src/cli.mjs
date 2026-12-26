@@ -19,6 +19,7 @@ import { checkMarks, testMarks } from './marks.mjs';
 import { listModels, testModels } from './measures.mjs';
 import { closeTask, designProject, draftIssue, openIssue, readIssue } from './pipeline.mjs';
 import { fleetText } from './fleet.mjs';
+import { serveChecks } from './handoff.mjs';
 import { runHere } from './lanes.mjs';
 import { HANDS, nameIn, WRITERS } from './slots.mjs';
 import { apiHelp } from './api.mjs';
@@ -158,7 +159,7 @@ const main = async () => {
     // what the services call
     // An open API would keep this process alive, and the new version would never start.
     engine, loop: async () => { await loop(); process.exit(); }, updated,
-    reap: () => reapOrphans(),
+    'serve-checks': async () => { useProject(args[0]); await serveChecks(); }, reap: () => reapOrphans(),
     turn: async () => { useProject(args[0]); process.exitCode = await turn(); },
   };
   if (command === undefined || ['-h', '--help'].includes(command)) return console.log(help());

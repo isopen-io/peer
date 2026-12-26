@@ -5,6 +5,7 @@ import { say } from './host.mjs';
 // Each exports `keep(settings)`: called once when the loop starts, with a function that reads peer.yaml again. It looks after
 // its own timers, listens to nothing and sends nothing unless its settings say so.
 export const FOLLOWERS = [
+  './handoff.mjs',
 ];
 // Each exports `doctorLines()` → [{ ok, good, bad }], or a promise of it.
 export const DOCTORS = [

@@ -45,3 +45,10 @@ test('a push refused for another reason says it at once', async () => {
   write(a, 'x.txt', 'x');
   await assert.rejects(sync({ cwd: a, ...quiet }), /not allowed here/);
 });
+test('a branch that nobody pushed yet is created, and --pull says there is nothing to take', async () => {
+  const { g, write, a, root } = world(); const said = []; const log = (l) => said.push(l);
+  g(a, 'checkout', '-q', '-b', 'topic'); write(a, 't.txt', 't');
+  await sync({ cwd: a, push: false, log }); assert.match(said.at(-1), /no branch topic yet/);
+  await sync({ cwd: a, log }); assert.match(said.at(-1), /created origin\/topic/);
+  assert.equal(g(join(root, 'origin.git'), 'rev-parse', 'topic'), g(a, 'rev-parse', 'HEAD'));
+});

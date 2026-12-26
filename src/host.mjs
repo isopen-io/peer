@@ -12,7 +12,7 @@ import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentCommand, opencodeConfig, resolveAgent } from './agents.mjs';
 import { HOME, HostFailure, hostFailure, machine, MACHINE_FILE, policyFor, readProjectFile, same, stop } from './config.mjs';
-import { DEFAULT_MODEL, engineFor, fill, quote, visible } from './rules.mjs';
+import { DEFAULT_MODEL, engineFor, fill, quote, visible, nameOf } from './rules.mjs';
 
 export const APP = dirname(dirname(fileURLToPath(import.meta.url)));
 export let AGENT_BOX = join(HOME, 'box/agent');
@@ -445,16 +445,18 @@ export const lives = (pid) => /src\/cli\.mjs/.test(run('ps', ['-o', 'command=', 
 export const alone = async (work, { wait = false } = {}) => {
   mkdirSync(HOME, { recursive: true });
   const held = () => { const pid = existsSync(LOCK) ? Number(readFileSync(LOCK, 'utf8')) : 0; return pid && pid !== process.pid && lives(pid); };
-  if (wait && held()) say('a manual command is using the model: waiting for it to end');
-  while (wait && held()) await sleep(30_000);
-  if (held()) stop('a task is already running: "peer pause", then wait for it to end');
+  if (wait && held()) { const doing = activity(); say(`${doing?.number ? `${nameOf(doing.number)} is` : 'another command is'} using the model: this goes next, when it ends or stops`); }
+  // The loop lets go for a few seconds only between two tasks: whoever waits must be there.
+  while (wait && held()) await sleep(1000);
+  const lost = () => (wait ? alone(work, { wait }) : stop('another task has just started'));
+  if (held()) return wait ? lost() : stop('a task is already running: "peer pause", then wait for it to end');
   // Created or refused in one gesture. A dead one is moved away first: two processes cannot both move it.
   const take = () => { try { writeFileSync(LOCK, String(process.pid), { flag: 'wx' }); return true; } catch { return false; } };
   if (!take()) {
-    try { renameSync(LOCK, `${LOCK}.${process.pid}`); } catch { stop('another task has just started'); }
+    try { renameSync(LOCK, `${LOCK}.${process.pid}`); } catch { return lost(); }
     const owner = Number(readFileSync(`${LOCK}.${process.pid}`, 'utf8')); rmSync(`${LOCK}.${process.pid}`);
-    if (owner !== process.pid && lives(owner)) { writeFileSync(LOCK, String(owner)); stop('another task has just started'); }
-    if (!take()) stop('another task has just started');
+    if (owner !== process.pid && lives(owner)) { writeFileSync(LOCK, String(owner)); return lost(); }
+    if (!take()) return lost();
   }
   rmSync(NOW, { force: true });
   // With this lock held, an index.lock can only come from an interruption.

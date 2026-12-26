@@ -1,8 +1,11 @@
 // The API follows peer.yaml while the loop is busy with a task.
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import './scene.mjs';
+import { home, put } from './scene.mjs';
 
 const { keepApi } = await import('../src/api.mjs');
 const free = async () => { const s = createServer().listen(0, '127.0.0.1'); await new Promise((r) => s.once('listening', r)); const { port } = s.address(); await new Promise((r) => s.close(r)); return port; };
@@ -23,4 +26,13 @@ test('a connection the model server has just closed does not mean the model is g
   await new Promise((r) => server.once('listening', r)); const url = `http://127.0.0.1:${server.address().port}`;
   try { assert.equal(await engineReady({ agent: { url, model: 'm' } }), true); assert.equal(calls, 2); } finally { server.close(); server.closeAllConnections(); }
   assert.equal(await engineReady({ agent: { url, model: 'm' } }), false, 'a server that is not there is still said');
+});
+test('a command that waits for the model takes the short moment between two tasks', async () => {
+  const { alone } = await import('../src/host.mjs');
+  put(home, 'other/src/cli.mjs', 'setTimeout(() => {}, 1500);');
+  const other = spawn(process.execPath, [join(home, 'other/src/cli.mjs')]); await new Promise((r) => other.once('spawn', r));
+  writeFileSync(join(home, 'busy.pid'), String(other.pid));
+  await assert.rejects(alone(() => 'done'), /already running/);
+  const start = Date.now(); assert.equal(await alone(() => 'done', { wait: true }), 'done');
+  assert.ok(Date.now() - start < 5000);
 });

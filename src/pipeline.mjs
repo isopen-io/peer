@@ -5,7 +5,7 @@
 // peer.yaml orders the steps between brackets and says which agent plays them.
 // Each stage is judged by a program, and its result is written down: an interruption resumes where it was.
 
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
@@ -262,7 +262,9 @@ const claim = async (task) => {
   if (again) git('switch', '-q', task.branch);
   else {
     git('switch', '-q', '--no-track', '-c', task.branch, baseRef());
-    git('commit', '-q', '--allow-empty', '-m', `chore(peer): claim ${nameOf(number)}`);
+    // Two machines of one person that claim in the same second would otherwise make the same commit, and git would tell
+    // both that their push went well.
+    git('commit', '-q', '--allow-empty', '-m', `chore(peer): claim ${nameOf(number)}\n\nClaim: ${randomUUID()}`);
   }
   // The push is the claim: git creates the branch only if nobody has, so two machines cannot both win. A branch that is
   // already here may have been cut off before its push: it is pushed again, which changes nothing when it was there.

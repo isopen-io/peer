@@ -13,7 +13,7 @@ export const spent = (ms) => {
 
 // A pull request that may merge by itself says why it has not. Peer goes on with other work meanwhile.
 export const redSince = (t) => `merged by itself, and the CI of ${t.merged.base} is red since: ${t.merged.red}`;
-const pull = (t) => (t.merged ? redSince(t) : [`pull request to read: ${t.url}`, ...(t.merging?.holds ?? []).map((h) => `    not merged by itself: ${plain(h)}`)].join('\n'));
+const pull = (t) => (t.merged ? redSince(t) : [`pull request to read: ${t.url}`, ...(t.merging?.holds ?? []).map((h) => `    not merged by itself: ${plain(h)}`), ...(t.elsewhere?.says ?? []).map((l) => `    not judged here: ${plain(l)}`)].join('\n'));
 const mergesLater = (t) => t.stage === 'open' && !t.stopped && Boolean((t.merged && !t.merged.red) || (t.merging?.waits && !(t.merging.holds?.length > 0)));
 
 const working = (now, at) => {

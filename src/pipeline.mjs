@@ -10,7 +10,8 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSy
 import { homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { accept, testSimulator } from './acceptance.mjs';
-import { asCommitted, bringsDependencies, checkShape, judge, ownProducts, regenerate, separate, startFresh, testChecks, testsReaching, withoutCode, zonesTouched } from './checks.mjs';
+import { asCommitted, bringsDependencies, checkShape, judge, ownProducts, regenerate, separate, startFresh, testableHere, testChecks, testsReaching, withoutCode, zonesTouched } from './checks.mjs';
+import { isOwed, lookElsewhere, notPlayedHere } from './elsewhere.mjs';
 import { ifOnline } from './hindrance.mjs';
 import { filesNamed } from './impact.mjs';
 import { Delivered, hostFailure, machine, NeedsApproval, Stop, stop } from './config.mjs';
@@ -19,11 +20,12 @@ import {
   agentNamed, APP, baseRef, callAgent, check, cloneGit, ensureWorkTree, fetchBase, freshNotes, gh, git, gitList, giveAgent, NOTES, now, onBase, onHost, P, policy,
   prepareSandbox, project, readFromAgent, reapOrphans, readTask, remoteFailure, run, say, serve, taskFolder, tryGit, usePart, writeTask,
 } from './host.mjs';
-import { baseMoved, changeOf, factsOf, flowNow, forgetSecrets, holdsOf, MOVES, owedReview, secretsOf, settle } from './proven.mjs';
+import { baseMoved, changeOf, factsOf, flowNow, forgetSecrets, holdsOf, MOVES, owedReview, secretsOf, sentBack, settle } from './proven.mjs';
 import { requestIssue } from './requests.mjs';
 import {
   assertsFailure, branchName, compactPlan, dependsOn, draftDependencies, draftProblems, exact, fill, formatOf, hooksFor, imagesIn, interrupted, isMedia, isRequest, journalEntry, journalProblems, journalSection, linkDependencies, placeholdersIn, readRequirements, kindOf, matches, nameOf, networkLoss, nextStep, notReady, partOf, protectedPaths, readReview, reasonFor, resumeBrief, sequence, signatures, stageNotes, stripJournalSection, trailer, unannounced, readDelivered,
 } from './rules.mjs';
+import { sayPlace } from './places.mjs';
 import { foldersOf, guardedPaths, readSecurity } from './trust.mjs';
 
 // A step's own prompt comes from this machine (absolute path) or from the project's base branch.
@@ -415,8 +417,7 @@ const examine = async (task, step) => {
   const { issue } = task; const { number } = issue;
   const none = (why) => { say(`no hidden check: ${why}`); writeHidden(number, { body: bodyOf(issue), files: [], requirements: [], none: why }); };
   const paths = since(task.base);
-  const { zones } = project();
-  if (!Object.values(zones).some((z) => z.tests && paths.some((p) => matches(p, z.paths)))) return none('no zone of this change has a quick test command');
+  if (!testableHere(paths)) return none('no zone of this change has a quick test command here');
   const log = join(taskFolder(number), 'hidden.log');
   let feedback = '';
   for (let attempt = 1; attempt <= (step.tries ?? 3); attempt += 1) {
@@ -634,7 +635,7 @@ export const kinds = {
       const scope = zonesTouched(tests)[0] ?? 'repo';
       if (tests.length > 0 && runs.length === 0) {
         commit(`test(${scope}): tests for ${nameOf(number)}\n\n${trailer(number)}`);
-        return { stage: next(task), tests, testsAt: git('rev-parse', 'HEAD'), red: 'not replayed: this zone has no quick test command, the whole suite judges it' };
+        return { stage: next(task), tests, testsAt: git('rev-parse', 'HEAD'), red: 'not replayed: this zone has no quick test command here, the whole suite judges it' };
       }
       if (runs.length === 0) { feedback = 'Peer found no new or changed test file.'; continue; }
       // File by file: one that already passes proves nothing and leaves, without taking the good ones with it.
@@ -844,12 +845,13 @@ export const kinds = {
       isRequest(number) ? `Asked for directly in Peer (${number}), without an issue. The text its author accepted is below.` : `Refs #${number}`, '',
       sensitive.length > 0 ? `> **Sensitive (${sensitive.join(', ')}).** Do not merge before a security review.\n` : '',
       '## Proof', `Judged locally at \`${head.slice(0, 10)}\`, which contains \`${branch}\` at \`${task.base.slice(0, 10)}\`.`, '',
-      `- failing test before the code: ${task.red ?? 'none, the flow has no test step'}`, ...task.proofs.map((p) => `- ${p.name}: ${p.state} (${p.seconds} s)`),
+      `- failing test before the code: ${task.red ?? 'none, the flow has no test step'}`, ...task.proofs.filter((p) => p.state !== 'elsewhere').map((p) => `- ${p.name}: ${p.state} (${p.seconds} s)`),
       ...rounds.map(([name, n]) => `- ${name}, by a fresh session: accepted in round ${n}${reviewScope(name)}`),
       ...(checks ? [`- hidden checks, written from the issue by a session that did not write the code: ${played.length > 0 ? 'pass' : `NONE (${checks.none ?? 'all were set aside'})`}`, ...checks.requirements.map((x) => `  - ${played.includes(x.file) ? 'proven' : 'NOT PROVEN by them'}: ${x.requirement}${played.includes(x.file) ? '' : ` (${x.why ?? 'its check was removed'})`}`)] : []),
       ...(task.restarts ? [`- the code was started again ${task.restarts} time(s) from its tests; the abandoned versions stay on the machine`] : []),
       `- screen: ${{ yes: 'verified on the test server', none: 'not applicable, no interface touched' }[seen] ?? 'NOT VERIFIED'}`,
       ...(task.screen ?? []).map((c) => `  - ${c.state}: ${shown(`${c.criterion} (${c.seen})`)}`), '',
+      ...(isOwed(task) ? ['## Not played on this machine', 'Nobody has judged these yet: each one counts once it is green on this very commit.', '', ...notPlayedHere(task).map((l) => `- ${shown(l)}`), ''] : []),
       ...(media.length > 0 ? ['## Made by generators', 'AI-generated. Peer checked that each file reads to its end and is neither empty nor silent; nobody has judged it.', '',
         ...media.map((a) => `- \`${a.path}\`: ${a.kind}, ${shown(`${a.model ?? a.name}${a.license ? ` (${a.license})` : ''}`)}, seed ${a.seed}, from the words ${shown(a.words)}`), ''] : []),
       '## Left for a human', '- Read the change, and look at the screen when it touches an interface.', ...(media.length > 0 ? ['- Look at, or listen to, each file above.'] : []),
@@ -871,7 +873,7 @@ export const kinds = {
     if (existing) gh('pr', 'edit', url, '--body-file', file);
     say(`${existing ? '' : 'draft '}pull request: ${url}`);
     // Its first look comes with the next turn of the loop: the CI has not started, and another task may.
-    return { stage: 'open', url, sensitive, seen, head, auto, publishedAt: Date.now(), merging: auto ? { holds, ...(holds.length === 0 ? { waits: 'its CI' } : {}) } : undefined };
+    return { stage: 'open', url, sensitive, seen, head, auto, publishedAt: Date.now(), elsewhere: undefined, merging: auto ? { holds, ...(holds.length === 0 ? { waits: 'its CI' } : {}) } : undefined };
   },
 };
 
@@ -985,9 +987,29 @@ export const tidy = (number) => {
 
 // One look at a pull request opened under "merge: auto". What holds it, or what it waits for, is kept for `peer status`.
 // null when it went further: merged, or sent back to be judged with what others delivered.
+// A draft left to you still says what its CI jobs and the other machines answered, and goes back to its code when one refuses.
+const followOthers = (number) => {
+  const task = readTask(number);
+  if (!isOwed(task) || task.elsewhere?.done) return task.elsewhere?.says ?? [];
+  const moved = JSON.parse(gh('pr', 'view', task.url, '--json', 'headRefOid')).headRefOid !== task.head;
+  const seen = moved ? { holds: ['the branch holds another commit than the one Peer judged'], waits: [] } : lookElsewhere(task);
+  const { holds = [], waits = [], back, ...more } = seen; const next = back ? sentBack(task, back) : { holds };
+  if (next.stage) { writeTask(number, { ...task, ...next }); return null; }
+  const says = [...next.holds, ...waits.map((w) => `waits: ${w}`)]; const done = says.length === 0;
+  if (JSON.stringify(task.elsewhere?.says) !== JSON.stringify(says)) say(`${nameOf(number)}: ${done ? 'what was not played here is green' : says.join('; ')}`);
+  writeTask(number, { ...task, ...more, elsewhere: { says, done } });
+  return says;
+};
 const mergeAlone = (number) => {
   const task = readTask(number);
-  if (!task.auto) return [];
+  if (!task.auto) return followOthers(number);
+  const alone = lookToMerge(number, task);
+  // Held for you, it still goes back to its code when what was not played here refuses it.
+  if (!(alone?.length > 0) || readTask(number).merging?.waits) return alone;
+  const said = followOthers(number);
+  return said === null ? null : [...new Set([...alone, ...said])];
+};
+const lookToMerge = (number, task) => {
   const keep = (merging) => {
     const says = [...(merging.holds ?? []), ...(merging.waits ? [`waits: ${merging.waits}`] : [])];
     if (JSON.stringify(task.merging) !== JSON.stringify(merging)) say(`${nameOf(number)} is not merged by itself: ${says.join('; ')}`);
@@ -1039,7 +1061,8 @@ const closeDelivered = (number, { reason, commits, witnesses, left }) => {
   return say(`${nameOf(number)} ${left.length > 0 ? 'has its evidence, and stays open for what nobody verified' : 'closed'}`);
 };
 export const closeTask = (number, { quiet = false } = {}) => {
-  const { url, seen = 'no', findings: noted = {}, proofs = [], stopped } = readTask(number);
+  const { url, seen = 'no', findings: noted = {}, proofs = [], stopped, elsewhere } = readTask(number);
+  const sayAway = (p) => `${elsewhere?.done ? 'passes in' : 'not played by Peer, left to'} ${sayPlace(p.place)}`;
   if (stopped?.delivered) return closeDelivered(number, stopped.delivered);
   const findings = Object.values(noted).flat();
   const { base } = policy();
@@ -1056,7 +1079,7 @@ export const closeTask = (number, { quiet = false } = {}) => {
   // An interface nobody has seen is not declared delivered: the issue stays open.
   if (!isRequest(number)) gh('issue', ...(seen === 'no' ? ['comment', String(number), '-R', P.repo, '--body'] : ['close', String(number), '-R', P.repo, '--comment']), [
     `Delivered by #${pr.number}, on \`${base}\` at \`${pr.mergeCommit.oid.slice(0, 10)}\`. Green CI: ${passed.url}`, '',
-    ...proofs.map((p) => `- ${p.name}: ${p.state}`), ...(findings.length > 0 ? ['', 'Still noted by the review:', ...findings.map((f) => `- ${f.where ?? ''} ${f.text ?? ''}`)] : []),
+    ...proofs.map((p) => `- ${p.name}: ${p.state === 'elsewhere' ? sayAway(p) : p.state}`), ...(findings.length > 0 ? ['', 'Still noted by the review:', ...findings.map((f) => `- ${f.where ?? ''} ${f.text ?? ''}`)] : []),
     ...(seen === 'no' ? ['', 'Nobody has verified the screen on a device: the issue stays open for that.'] : []),
   ].join('\n'));
   writeTask(number, { ...readTask(number), stage: 'closed' });

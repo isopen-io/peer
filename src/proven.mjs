@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { touchesScreen } from './acceptance.mjs';
 import { bringsDependencies, separate, zonesTouched } from './checks.mjs';
 import { hostFailure } from './config.mjs';
+import { jobFailed, machinesSay, owedJobs, readRuns } from './elsewhere.mjs';
 import { baseRef, fetchBase, gh, git, gitList, P, policy, project, readTask, say, taskFolder, tryGit, writeTask } from './host.mjs';
 import { decidedIn, kindOf, sensitiveReasons, stripJournalSection, trailer } from './rules.mjs';
 import { changeId, ciVerdict, leftToPeople, mergeHolds, pullHolds, reviewOwed, secretsAdded, withSecurity } from './trust.mjs';
@@ -56,12 +57,24 @@ export const baseMoved = (task, head, paths) => {
 };
 export const MOVES = 3;
 const STARTS = 2 * 60_000;
+const ROUNDS = 3;
+// A check judged elsewhere refused this commit: the task goes back to its code, like after one played here.
+export const sentBack = (task, { name, details }) => {
+  const elsewhereRounds = (task.elsewhereRounds ?? 0) + 1;
+  if (elsewhereRounds > ROUNDS) return { holds: [`${name} still refuses it after ${ROUNDS} corrections`] };
+  say(`${name} refuses ${task.head.slice(0, 10)}: back to the code`);
+  return { stage: flowNow().find((s) => kindOf(s) === 'code').step, elsewhereRounds, feedback: `## ${name}\n${details}`, accepted: {}, passed: undefined, readied: undefined, elsewhere: undefined };
+};
 
 // One look at a pull request that may merge by itself: `holds` says why it does not, `waits` what it waits for.
 // `check` is the last word of the caller before the merge, such as its journal.
 export const settle = (task, number, { issue, waiting, pr, check = () => {} }) => {
   const { base } = policy(); const { head, url } = task;
   const hold = (...holds) => ({ holds });
+  const waited = Date.now() - (task.publishedAt ?? 0); const there = machinesSay(task);
+  if (there?.back) return pr.headRefOid === head ? sentBack(task, there.back) : hold(...pullHolds(pr, { head, base, ready: task.readied }));
+  if (there?.proofs) { task = { ...task, proofs: there.proofs }; writeTask(number, { ...readTask(number), proofs: there.proofs }); }
+  if (there?.holds || there?.waits) return { holds: there.holds, waits: there.waits };
   const facts = factsOf(task, number, head);
   const holds = [...holdsOf(facts, issue, waiting), ...pullHolds(pr, { head, base, ready: task.readied })];
   if (holds.length > 0) return { holds };
@@ -69,9 +82,11 @@ export const settle = (task, number, { issue, waiting, pr, check = () => {} }) =
   let { readied } = task;
   if (pr.isDraft) { gh('pr', 'ready', url); readied = Date.now(); writeTask(number, { ...readTask(number), readied }); say(`${url}: everything is proven here, the CI has the last word`); }
   const { workflow } = project().ci;
-  let runs;
-  try { runs = JSON.parse(gh('run', 'list', '-R', P.repo, '--workflow', workflow, '--commit', head, '--limit', '50', '--json', 'databaseId,headSha,event,status,conclusion,url')); } catch (e) { return hold(`the CI cannot be read (${workflow}): ${e.message.split('\n').at(-1).slice(0, 200)}`); }
-  const ci = ciVerdict({ runs, checks: pr.statusCheckRollup ?? [] }, { head, workflow, waited: Date.now() - (task.publishedAt ?? 0) });
+  const required = owedJobs(task);
+  let read;
+  try { read = readRuns(head, required); } catch (e) { return hold(`the CI cannot be read (${workflow}): ${e.message.split('\n').at(-1).slice(0, 200)}`); }
+  const ci = ciVerdict({ ...read, checks: pr.statusCheckRollup ?? [] }, { head, workflow, waited, required });
+  if (ci.failed) { const r = jobFailed(ci.failed); return r.back ? sentBack(task, r.back) : r; }
   if (ci.red) return hold(ci.red);
   if (!ci.green) return { waits: ci.waits };
   // What is green may be the short run of a draft: the one that being ready starts is not listed at once.

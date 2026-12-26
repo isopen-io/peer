@@ -28,8 +28,10 @@ export const profileFor = ({ box, mark, work, state, closed = [], locked = false
       // `/tmp` holds other sessions' scripts and locks; the user's cache folder says which program `xcrun` starts.
       '(deny file-write* (subpath "/private/tmp"))', '(deny file-write* (subpath "/private/var/folders"))',
       `(allow file-write* (subpath "/private/tmp/opencode-pty-${process.getuid()}"))`,
-      // The box has a cache folder of its own, but not this file: it would choose the compiler of the next check.
-      `(deny file-write* (regex #"^${box.replaceAll('.', '\\.')}/cache/xcrun_db"))`,
+      // xcrun may keep there which compiler to start: no check may choose the one of the next. The folders themselves
+      // cannot be moved or replaced either, or another one would take their place with that file in it.
+      ...[box, ...Object.values(FOLDERS).map((d) => join(box, d))].map((d) => `(deny file-write* (literal ${JSON.stringify(d)}))`),
+      ...Object.values(FOLDERS).map((d) => `(deny file-write* (regex #"^${join(box, d).replace(/[.+*?()[\]{}|^$\\]/g, '\\$&')}/${XCRUN}"))`),
       '(deny file-read-data (regex #"^/private/tmp/(claude-|cc-socks)"))',
       // Unix sockets are other programs' front doors.
       '(deny network-outbound (remote unix-socket))',
@@ -50,6 +52,8 @@ export const profileFor = ({ box, mark, work, state, closed = [], locked = false
 // make or change.
 const FOLDERS = { DARWIN_USER_TEMP_DIR: 'tmp', DARWIN_USER_CACHE_DIR: 'cache' };
 let places;
+// The disk does not tell capitals from small letters.
+const XCRUN = [...'xcrun_db'].map((c) => (c === '_' ? c : `[${c}${c.toUpperCase()}]`)).join('');
 // A Peer that was removed, or a test that ended, leaves a link to nothing.
 const forgetGone = (place) => readdirSync(place).filter((n) => /^io\.isopen\.peer\.[0-9a-f]{16}$/.test(n)).map((n) => join(place, n)).forEach((link) => {
   try { if (!existsSync(dirname(dirname(dirname(readlinkSync(link)))))) rmSync(link, { force: true }); } catch { /* not a link, or another Peer has just removed it */ }

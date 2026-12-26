@@ -21,6 +21,8 @@ export class Stop extends Error {}
 export const stop = (reason) => { throw new Stop(reason); };
 // The native gate and the list of media ask for an approval: it is a fact kept with the task, never read back from a text.
 export class NeedsApproval extends Stop { constructor(reason, { native, assets } = {}) { super(reason); this.native = native; this.assets = assets; } }
+// The base already does what the issue asks, and Peer has checked the proof: a person closes the issue.
+export class Delivered extends Stop { constructor(reason, delivered) { super(reason); this.delivered = delivered; } }
 // A failure of this machine (network, disk, simulator, model), not of the task: the loop tries again.
 export class HostFailure extends Stop {}
 // GitHub cannot be reached: what needs it waits, and no task pays for it.

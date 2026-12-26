@@ -64,7 +64,7 @@ const gh = () => {
   put(home, 'fake/bin/gh', `#!/bin/sh
 echo "$@" >> ${home}/fake/gh.log
 [ -f ${CUT} ] && { echo "error connecting to api.github.com" >&2; exit 1; }
-case "$1 $2" in "pr list") echo '[]';; "pr create") echo https://x/pull/1;; "api --paginate") cat ${home}/fake/issues.json;; "api repos/me/demo/issues/7") cat ${home}/fake/issue.json;; "api rate_limit") echo '{}';; *) exit 1;; esac
+case "$1 $2" in "pr list") echo '[]';; "pr create") echo https://x/pull/1;; "api repos/me/demo/issues?state=open"*) cat ${home}/fake/issues.json;; "api repos/me/demo/issues/7") cat ${home}/fake/issue.json;; "api rate_limit") echo '{}';; *) exit 1;; esac
 `);
   chmodSync(join(home, 'fake/bin/gh'), 0o755);
   if (!process.env.PATH.startsWith(home)) process.env.PATH = `${home}/fake/bin:${process.env.PATH}`;
@@ -77,7 +77,7 @@ const ISSUE = { number: 7, title: 'Double', body: '## Context\nzero\n\n## Done w
 const all = { test: file('test/double.test.mjs', VISIBLE), code: file('src/double.mjs', RIGHT), examiner, fair: ACCEPT, review: ACCEPT };
 
 test('the network lost during a task does not stop the work on this machine, and costs the task nothing', { timeout: 90_000 }, async () => {
-  put(home, 'fake/issues.json', JSON.stringify([[ISSUE]])); put(home, 'fake/issue.json', JSON.stringify(ISSUE));
+  put(home, 'fake/issues.json', JSON.stringify([ISSUE])); put(home, 'fake/issue.json', JSON.stringify(ISSUE));
   // The cable is pulled while the first test is being written.
   const pull = `touch ${CUT}; git config --file ${home}/projects/demo/repo/.git/config remote.origin.url http://127.0.0.1:1/gone`;
   start('unplugged', { ...all, test: `${pull}\n${all.test}` });
@@ -107,7 +107,7 @@ test('a request made here starts and goes on without the network; an issue is no
   assert.equal(requestOf('demo', number).status, 'accepted');
 });
 test('an issue whose claim was cut is claimed again before anything is written', { timeout: 60_000 }, async () => {
-  put(home, 'fake/issues.json', JSON.stringify([[ISSUE]])); put(home, 'fake/issue.json', JSON.stringify(ISSUE));
+  put(home, 'fake/issues.json', JSON.stringify([ISSUE])); put(home, 'fake/issue.json', JSON.stringify(ISSUE));
   start('claim', all);
   sh(host.P.clone, 'remote', 'set-url', '--push', 'origin', 'http://127.0.0.1:1/gone');
   await turn();
@@ -135,19 +135,19 @@ test('a dead model server is started again once, then Peer pauses and says why',
   assert.equal(later(40), 'stop'); assert.equal(restarts(), 1);
   assert.match(readFileSync(join(home, 'paused'), 'utf8'), /does not answer/); resume();
   await turn(); assert.equal(noted().model.misses, 1, 'after "peer resume" it has its chances again');
-  writeFileSync(join(home, 'peer.yaml'), settings); put(home, 'fake/issues.json', '[[]]');
+  writeFileSync(join(home, 'peer.yaml'), settings); put(home, 'fake/issues.json', '[]');
   assert.equal(await turn(), 10); assert.equal(noted().model, undefined);
 });
 test('a turn that cannot be played says why until it can', async () => {
   start('broken', all); const own = join(host.P.root, 'project.yaml');
   const { waitingFor } = await import('../src/notify.mjs');
   const heard = () => waitingFor({ projects: [], hindrances: noted(), paused: false }).map((w) => w.text);
-  writeFileSync(own, 'zones: ['); put(home, 'fake/issues.json', JSON.stringify([[ISSUE]]));
+  writeFileSync(own, 'zones: ['); put(home, 'fake/issues.json', JSON.stringify([ISSUE]));
   await turn().catch(() => {}); assert.match(heard()[0], /not valid YAML.*correct it/);
   const { since } = noted()['turn of demo']; await turn().catch(() => {}); assert.equal(noted()['turn of demo'].since, since);
   rmSync(own); put(home, 'fake/issues.json', 'no json');
   await turn().catch(() => {}); assert.deepEqual(heard(), [], 'tried again before anybody is told');
-  put(home, 'fake/issues.json', '[[]]'); assert.equal(await turn(), 10); assert.deepEqual(noted(), {});
+  put(home, 'fake/issues.json', '[]'); assert.equal(await turn(), 10); assert.deepEqual(noted(), {});
 });
 test('a server that closed an old connection is not taken for dead', { timeout: 60_000 }, async () => {
   start('kept', all);

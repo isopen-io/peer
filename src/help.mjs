@@ -18,7 +18,7 @@ export const COMMANDS = {
     run: ['<issue> [--native <commit>] [--assets <list>]', 'Carry one task now, or resume it. --native approves running that exact commit outside the sandbox, --assets making that exact list of media'],
     retry: ['<issue>', 'Forget why a task stopped: the loop will take it again at the same stage'],
     remind: ['<issue | request id> [hours]', 'Be told once more, later, if that task or request still waits for you'],
-    close: ['<issue>', 'Close an issue whose pull request is merged and green. With "merge: auto", look now whether it can merge'],
+    close: ['<issue>', 'Close an issue whose pull request is merged and green, or that the base already delivered, with the evidence. With "merge: auto", look now whether it can merge'],
     draft: ['"<request>"', 'The model writes an issue from your words, for you to read'],
     design: ['"<idea>"', 'The model turns an idea into a product description and ordered issues, for you to read'],
     open: ['<file or folder> ["<milestone>"]', 'Open on GitHub the issue, or the set of issues, you have read'],
@@ -171,6 +171,8 @@ const TOPICS = {
 
   ready        the issue is complete, from a team member, claimed; a branch is pushed
   plan         an agent writes what it will change and how it will prove it
+  (delivered)  if the base already does it, Peer checks the commits and plays the tests that prove it; peer close
+               <issue> then posts the evidence
   (media)      if the plan asks for pictures or sounds, and the project accepts some (assets in project.yaml), you approve
                the list, then Peer makes them
   test         it writes tests, and Peer checks that they FAIL without the code

@@ -10,4 +10,13 @@ Explore the repository, then write the file `.peer-task/plan.md`, 60 lines at mo
 
 Look at the pictures of the issue if it has some. When a library, an API or a platform rule matters and the repository does not settle it, check it on the web and give the address.
 
-If the issue is already delivered, or needs a product decision, write on the first line `BLOCKED: <reason>`.
+If the issue needs a product decision, write on the first line `BLOCKED: <reason>`.
+
+If every criterion is already met by the code you see, do not plan it again. Peer checks your proof and plays the tests itself. Write these lines first, one item per line:
+
+    DELIVERED: <what already does it, in one sentence>
+    COMMIT: <hash of a commit that delivered it>
+    WITNESS: <path of a test file that proves a criterion and can be played alone>
+    LEFT: <a criterion that you could not verify, such as a measure on a device>
+
+If one criterion can still be met by code, it is not delivered: plan that part.

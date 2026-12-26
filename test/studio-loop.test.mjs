@@ -34,7 +34,7 @@ const made = () => (existsSync(CALLS) ? readFileSync(CALLS, 'utf8').split('\n').
 const generator = (kind, extension, rest) => `{ kind: ${kind}, file: ${extension}, license: MIT, run: "/bin/sh ${home}/generator.sh ${kind} {out} ${rest}" }`;
 const scene = (name, { limits = '', scripts = {} } = {}) => {
   origin(name); writeFileSync(CALLS, ''); writeFileSync(DO, ''); answers = []; asked.length = 0;
-  put(home, 'fake/bin/gh', `#!/bin/sh\ncase "$1 $2" in "pr list") echo '[]';; "pr create") echo https://x/pull/1;; "api --paginate") echo '[[]]';; *) exit 1;; esac\n`);
+  put(home, 'fake/bin/gh', `#!/bin/sh\ncase "$1 $2" in "pr list") echo '[]';; "pr create") echo https://x/pull/1;; "api repos/me/demo/issues?state=open"*) echo '[]';; *) exit 1;; esac\n`);
   chmodSync(join(home, 'fake/bin/gh'), 0o755);
   if (!process.env.PATH.startsWith(home)) process.env.PATH = `${home}/fake/bin:${process.env.PATH}`;
   agents(scripts, { extra: `models:

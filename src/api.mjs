@@ -93,8 +93,8 @@ export const apiServer = () => {
   return server;
 };
 
-// The loop calls it at each round: the port follows peer.yaml.
-let open = null;
+// The port follows peer.yaml, even while a task runs for an hour.
+let open = null; let refused = '';
 export const apiFollows = (port) => {
   if ((open?.port ?? 0) === port) return;
   if (open) { open.server.close(); open.server.closeAllConnections(); open = null; }
@@ -102,9 +102,11 @@ export const apiFollows = (port) => {
   const mine = { port, server: apiServer() };
   open = mine;
   // It is tried again at the next round. The work goes on without it.
-  mine.server.on('error', (e) => { say(`the API cannot listen on port ${port}: ${e.message}`); if (open === mine) open = null; });
-  mine.server.listen(port, '127.0.0.1', () => say(`API: http://127.0.0.1:${port}`));
+  mine.server.on('error', (e) => { if (refused !== e.message) say(`the API cannot listen on port ${port}: ${e.message}`); refused = e.message; if (open === mine) open = null; });
+  mine.server.listen(port, '127.0.0.1', () => { refused = ''; say(`API: http://127.0.0.1:${port}`); });
 };
+// A file being written may be unreadable for an instant: the next look will do.
+export const keepApi = (port, every = 3000) => { const look = () => { try { apiFollows(port()); } catch { /* the loop says it */ } }; look(); return setInterval(look, every); };
 
 export const apiHelp = () => {
   token();

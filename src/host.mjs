@@ -3,7 +3,7 @@
 // Everything the model writes runs INSIDE the sandbox (`inSandbox`), tests included. Peer itself runs outside,
 // with GitHub access: so it never executes a file from the branch (git hooks off, scripts taken from the base branch).
 
-import { spawn, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import {
   appendFileSync, closeSync, constants, existsSync, readdirSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync,
 } from 'node:fs';
@@ -12,7 +12,7 @@ import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentCommand, opencodeConfig, resolveAgent } from './agents.mjs';
 import { HOME, HostFailure, hostFailure, machine, MACHINE_FILE, Offline, policyFor, readProjectFile, same, stop } from './config.mjs';
-import { DEFAULT_MODEL, engineFor, fill, networkLoss, quote, visible } from './rules.mjs';
+import { DEFAULT_MODEL, engineFor, fill, nameOf, networkLoss, quote, visible } from './rules.mjs';
 
 export const APP = dirname(dirname(fileURLToPath(import.meta.url)));
 export let AGENT_BOX = join(HOME, 'box/agent');
@@ -30,7 +30,8 @@ export const run = (cmd, args, { cwd, env, input, timeout = 600_000, killSignal 
   return { code: r.status ?? 1, output: `${r.stdout ?? ''}${r.stderr ?? ''}${r.error ? `\n${r.error.message}` : ''}`, raw: r.stdout ?? '', text: (r.stdout ?? '').trim() };
 };
 // GitHub refused, or nobody answered: only the second is waited for.
-export const remoteFailure = (reason) => { throw networkLoss(reason) ? new Offline(reason) : new HostFailure(reason); };
+const remoteError = (reason) => (networkLoss(reason) ? new Offline(reason) : new HostFailure(reason));
+export const remoteFailure = (reason) => { throw remoteError(reason); };
 export const must = (cmd, args, { remote = false, ...options } = {}) => {
   const r = run(cmd, args, options);
   return r.code === 0 ? r.text : (remote ? remoteFailure : hostFailure)(`${cmd} ${args.slice(0, 4).join(' ')}: ${r.output.trim().slice(-600)}`);
@@ -91,6 +92,10 @@ export const gitList = (...args) => {
   return r.raw.split('\0').filter(Boolean);
 };
 export const gh = (...args) => must('gh', args, { cwd: HOME, remote: true });
+// The same, without holding the others up.
+export const ghBeside = (...args) => new Promise((done, fail) => {
+  execFile('gh', args, { cwd: HOME, encoding: 'utf8', timeout: 120_000, maxBuffer: 256 * 1024 * 1024 }, (e, out, err) => (e ? fail(remoteError(`gh ${args.join(' ')}: ${(err || e.message).trim().slice(-600)}`)) : done(out)));
+});
 
 export const ensureWorkTree = () => {
   if (existsSync(P.work)) { genuine(); return; }
@@ -387,7 +392,7 @@ export const withoutModel = async (work) => {
 };
 
 // A frozen engine still lists its model: only a generation proves that it answers.
-export const engineReady = async ({ seconds = 120, agent } = {}) => {
+export const engineReady = async ({ seconds = 120, agent, again = true } = {}) => {
   const { engine } = machine();
   const url = agent?.url ?? `http://127.0.0.1:${engine.port}`;
   try {
@@ -398,7 +403,11 @@ export const engineReady = async ({ seconds = 120, agent } = {}) => {
       body: JSON.stringify({ model: agent?.model ?? served()?.engine?.model ?? engine.model, max_tokens: 4, messages: [{ role: 'user', content: 'ok' }] }),
     });
     return r.ok && Array.isArray((await r.json()).choices);
-  } catch { return false; }
+  } catch (e) {
+    // A server closes a connection that has been idle, and the next request may still take it: that says nothing about the
+    // model. A new one is tried once.
+    return again && e.name !== 'TimeoutError' ? engineReady({ seconds, agent, again: false }) : false;
+  }
 };
 
 // --- the state of a task ----------------------------------------------------------------------------
@@ -444,16 +453,18 @@ export const lives = (pid) => /src\/cli\.mjs/.test(run('ps', ['-o', 'command=', 
 export const alone = async (work, { wait = false } = {}) => {
   mkdirSync(HOME, { recursive: true });
   const held = () => { const pid = existsSync(LOCK) ? Number(readFileSync(LOCK, 'utf8')) : 0; return pid && pid !== process.pid && lives(pid); };
-  if (wait && held()) say('a manual command is using the model: waiting for it to end');
-  while (wait && held()) await sleep(30_000);
-  if (held()) stop('a task is already running: "peer pause", then wait for it to end');
+  if (wait && held()) { const doing = activity(); say(`${doing?.number ? `${nameOf(doing.number)} is` : 'another command is'} using the model: this goes next, when it ends or stops`); }
+  // The loop lets go for a few seconds only between two tasks: whoever waits must be there.
+  while (wait && held()) await sleep(1000);
+  const lost = () => (wait ? alone(work, { wait }) : stop('another task has just started'));
+  if (held()) return wait ? lost() : stop('a task is already running: "peer pause", then wait for it to end');
   // Created or refused in one gesture. A dead one is moved away first: two processes cannot both move it.
   const take = () => { try { writeFileSync(LOCK, String(process.pid), { flag: 'wx' }); return true; } catch { return false; } };
   if (!take()) {
-    try { renameSync(LOCK, `${LOCK}.${process.pid}`); } catch { stop('another task has just started'); }
+    try { renameSync(LOCK, `${LOCK}.${process.pid}`); } catch { return lost(); }
     const owner = Number(readFileSync(`${LOCK}.${process.pid}`, 'utf8')); rmSync(`${LOCK}.${process.pid}`);
-    if (owner !== process.pid && lives(owner)) { writeFileSync(LOCK, String(owner)); stop('another task has just started'); }
-    if (!take()) stop('another task has just started');
+    if (owner !== process.pid && lives(owner)) { writeFileSync(LOCK, String(owner)); return lost(); }
+    if (!take()) return lost();
   }
   rmSync(NOW, { force: true });
   // With this lock held, an index.lock can only come from an interruption.

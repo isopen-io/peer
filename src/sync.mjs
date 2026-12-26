@@ -10,12 +10,25 @@ import { stop } from './config.mjs';
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export const sync = async ({ cwd = process.cwd(), push = true, tries = 6, log = console.log } = {}) => {
-  const g = (...args) => { const r = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }); return { code: r.status ?? 1, text: (r.stdout ?? '').trim(), error: (r.stderr ?? '').trim() }; };
+  // Its messages are read below: git speaks English here, whatever the language of this Mac.
+  const g = (...args) => { const r = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: { ...process.env, LC_ALL: 'C' } }); return { code: r.status ?? 1, text: (r.stdout ?? '').trim(), error: (r.stderr ?? '').trim() }; };
   const must = (...args) => { const r = g(...args); return r.code === 0 ? r.text : stop(`git ${args[0]}: ${r.error || r.text}`); };
   const branch = g('symbolic-ref', '--short', 'HEAD').text || stop('no branch is checked out here');
   const remote = `refs/remotes/origin/${branch}`;
   for (let turn = 1; turn <= tries; turn += 1) {
-    must('fetch', '-q', '--no-tags', 'origin', `+refs/heads/${branch}:${remote}`);
+    const got = g('fetch', '-q', '--no-tags', 'origin', `+refs/heads/${branch}:${remote}`);
+    // A branch that nobody has pushed yet: the first one creates it. If two do at once, the second finds it and goes on.
+    if (/couldn't find remote ref/.test(got.error)) {
+      if (!push) { log(`origin has no branch ${branch} yet: nothing to take`); return; }
+      const sent = g('push', '-q', '-u', 'origin', `HEAD:refs/heads/${branch}`);
+      if (sent.code === 0) { log(`created origin/${branch} with your commits`); return; }
+      if (!/\[rejected\]|cannot lock ref|incorrect old value/.test(sent.error)) stop(`your commits are safe here, but the server refuses them:\n${sent.error}`);
+      await pause(200 + Math.random() * 800 * turn);
+      continue;
+    }
+    if (got.code !== 0) stop(`git fetch: ${got.error || got.text}`);
+    // A clone made before anybody pushed has no commit yet: it simply takes theirs.
+    if (g('rev-parse', '-q', '--verify', 'HEAD').code !== 0) { must('merge', '-q', '--ff-only', remote); log(`received ${must('rev-list', '--count', 'HEAD')} commit(s) from origin/${branch}`); return; }
     const head = must('rev-parse', 'HEAD'); const theirs = must('rev-parse', remote);
     if (g('merge-base', '--is-ancestor', theirs, head).code !== 0) {
       let next = theirs;

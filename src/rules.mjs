@@ -165,9 +165,10 @@ export const readAcceptance = (output) => {
   try {
     const { criteria } = JSON.parse(lastVerdict(output));
     if (!Array.isArray(criteria) || criteria.length === 0) return silent;
-    return criteria.map(({ criterion, state, seen }) => ({
-      criterion: String(criterion).slice(0, 300), seen: String(seen ?? '').slice(0, 600),
-      state: ['proven', 'false'].includes(state) && seen ? state : 'unverifiable',
+    // A small model renames the keys: a failure it saw must not be lost for that.
+    return criteria.map(({ criterion, name, id, status, state = status, seen }, i) => ({
+      criterion: String(criterion ?? name ?? `criterion ${id ?? i + 1}`).slice(0, 300), seen: String(seen ?? '').slice(0, 600),
+      state: ['proven', 'false'].includes(String(state)) && seen ? String(state) : 'unverifiable',
     }));
   } catch { return silent; }
 };
@@ -226,6 +227,18 @@ export const escapingLines = (diff) => {
     else if (l[0] === '+' && added > 0) { added -= 1; return around(l).map((text) => exact(`${file ? `${file}: ` : ''}${text}`)); }
     return [];
   });
+};
+
+// "This already exists": what the model claims, before Peer checks any of it. Small models add bullets, bold and
+// backquotes. It comes from the sandbox: bounded, and read without a pattern that could backtrack.
+export const readDelivered = (plan) => {
+  const lines = plan.slice(0, 40_000).trim().split('\n').map((l) => l.slice(0, 1000).replace(/[`*]/g, '').replace(/^[\s>#-]+/, '').trim());
+  const said = (line, word) => (line.slice(0, word.length).toUpperCase() === word && !/^\w/.test(line.slice(word.length)) ? line.slice(word.length).replace(/^[\s:—–-]+/, '') : null);
+  const reason = said(lines[0], 'DELIVERED');
+  if (reason === null) return null;
+  const all = (word) => lines.slice(1).map((l) => said(l, word)).filter(Boolean).slice(0, 20);
+  const names = (word) => [...new Set(all(word).map((l) => l.split(/\s/)[0]))];
+  return { reason, commits: names('COMMIT'), witnesses: names('WITNESS'), left: all('LEFT').filter((l) => !['none', 'nothing'].includes(l.toLowerCase().replace(/\.$/, ''))) };
 };
 
 export const quote = (s) => `'${String(s).replaceAll("'", "'\\''")}'`;

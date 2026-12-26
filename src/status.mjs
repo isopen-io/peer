@@ -41,6 +41,13 @@ const why = (task) => {
   ].join('\n');
 };
 
+const already = ({ number, project, stopped: { delivered: d } }) => [
+  plain(d.reason),
+  `    ${[d.commits.map((c) => c.slice(0, 10)).join(', '), `${d.witnesses.length} test file(s) pass`, ...(d.named ? [] : ['no commit names this issue'])].join(' · ')}`,
+  ...d.left.map((l) => `    left: ${plain(l)}`),
+  `    peer close ${number} -p ${project}`,
+].join('\n');
+
 // A film or a track, from its folder: who has the next move, and how.
 export const yours = (p) => Boolean(p.stopped) || ['changed', 'finished'].includes(p.step);
 export const productionText = ({ number, kind }, p, project) => {
@@ -56,7 +63,8 @@ export const productionText = ({ number, kind }, p, project) => {
 export const statusText = ({ engine, loop, paused, hindrances = [], now, projects }, { at = Date.now(), width = 160 } = {}) => {
   const all = projects.flatMap((p) => p.tasks.map((t) => ({ ...t, project: p.name, clone: p.clone })));
   const mine = (t) => now?.number === t.number && now?.project === t.project;
-  const waiting = all.filter((t) => t.stopped || (t.stage === 'open' && !mergesLater(t)));
+  const there = all.filter((t) => t.stopped?.delivered);
+  const waiting = all.filter((t) => !there.includes(t) && (t.stopped || (t.stage === 'open' && !mergesLater(t))));
   const queue = all.filter((t) => !t.stopped && !['open', 'closed'].includes(t.stage) && !mine(t));
   const closed = all.filter((t) => t.stage === 'closed' && !t.stopped);
   const said = projects.flatMap((p) => (p.requests ?? []).filter((r) => !r.production && !p.tasks.some((t) => t.number === r.number)).map((r) => ({ ...r, project: p.name })));
@@ -77,6 +85,7 @@ export const statusText = ({ engine, loop, paused, hindrances = [], now, project
     `engine ${engine} · loop ${loop}${paused ? ' (paused)' : ''}`, ...held, '',
     ...working(now, at),
     ...group('WAITING FOR YOU', [...those(answers), ...productions(yours), ...waiting.map((t) => line(t, t.stopped ? why(t) : pull(t)))]),
+    ...group('ALREADY DELIVERED, TO CLOSE', there.map((t) => line(t, already(t)))),
     ...group('UNDER WAY, WAITING FOR ITS TURN', [...those(later), ...productions((p) => !yours(p) && p.step === 'studio'), ...all.filter(mergesLater).map((t) => line(t, t.merged ? `merged by itself, closes once the CI is green on ${t.merged.base}: ${t.url}` : `merges by itself once its CI is green: ${t.url}\n    waits: ${plain(t.merging.waits)}`)), ...queue.map((t) => line(t, `at ${t.stage}  ${t.branch ?? ''}`))]),
     ...group('DONE', [...productions((p) => p.step === 'approved'), ...closed.map((t) => line(t, t.url ?? ''))]),
     ...projects.flatMap((p) => ['', `${p.name}  ${p.repo}@${p.base}${p.enabled ? '' : '  (disabled)'}`, `  ${p.settings}`]),

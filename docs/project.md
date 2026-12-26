@@ -139,7 +139,7 @@ You then approve the list (`assets: ask` in [peer.yaml](peer-yaml.md), the defau
 - `max_file_lines`, `test_files`, `language`.
 - `affected_tests`: how many existing tests, the nearest to the change by their imports, are played before the other checks (40; 0 turns it off). The model is also told their names. Nothing is left out: the other checks still run.
 
-Access, cryptography, payments and migrations are always sensitive. So are the project files that a new source has to be named in (CMake, Meson, Kbuild, .NET and Visual C++ projects, Maven, Flutter): a task may change them, and never merges by itself then. Build files, CI, scripts, lockfiles and tool settings are always protected, whatever the case of their letters. You can add to these lists, not remove from them.
+Access, cryptography, payments and migrations are always sensitive. So are the project files that a new source has to be named in (CMake, Meson, Automake, Kbuild, Xcode, .NET and Visual C++ projects, Maven, Flutter): a task may change them, and never merges by itself then. Build files, CI, scripts, lockfiles and the settings of what tests, reads or formats the code (Cargo, Clippy, Ruff, Dart analysis, `.editorconfig`, Xcode schemes…) are always protected, whatever the case of their letters. You can add to these lists, not remove from them.
 
 ## What agents may use
 

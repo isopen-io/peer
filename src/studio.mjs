@@ -13,6 +13,7 @@ import { parse, stringify } from 'yaml';
 import { HOME, Stop, stop } from './config.mjs';
 import { APP, now, say, withoutModel } from './host.mjs';
 import { ask, generate, settings, textAgent } from './make.mjs';
+import { layerChecks, marksOf, needMarks, putMarks } from './marks.mjs';
 import { editFilm, mark, masterTrack, measure, MEASURED, needFfmpeg } from './media.mjs';
 import { formatOf, ignoredSettings, isMedia, languageName, QUESTIONS, readQuestions } from './rules.mjs';
 import {
@@ -342,7 +343,10 @@ const production = (work, leave) => {
   };
 
   // The edit is an asset too: known by what it is made of, made once.
-  const assemble = (made, extension, wanted, build) => {
+  const assemble = async (parts, extension, wanted, build, { sound } = {}) => {
+    const marks = marksOf(all);
+    // The marks are part of the file: another choice makes it again. Without any, nothing changes in what is already made.
+    const made = marks.length === 0 ? parts : { ...parts, marks: marks.map(({ install, license, ...m }) => m) };
     const key = keyOf(made);
     let edit = state.edits[key];
     const cached = Boolean(edit) && intact(edit);
@@ -353,9 +357,10 @@ const production = (work, leave) => {
       const folder = mkdtempSync(join(HOME, 'made', 'edit-'));
       const out = join(folder, `result.${extension}`);
       build(folder, out);
+      const layers = marks.length === 0 ? [] : await putMarks(out, { all, sound: sound && join(folder, sound) });
       const file = `edit-${key}.${extension}`;
       put(join(assets, file), { copy: out });
-      edit = { files: [{ file, sha256: hashOf(join(assets, file)) }], made: new Date().toISOString() };
+      edit = { files: [{ file, sha256: hashOf(join(assets, file)) }], made: new Date().toISOString(), layers };
       state.edits[key] = edit;
       save();
       rmSync(folder, { recursive: true, force: true });
@@ -365,7 +370,7 @@ const production = (work, leave) => {
     // A refusal stops everything: it is never believed from memory.
     if (cached && refusals(checks).length > 0) { gauge(edit, { again: true }); checks = judgeFinal(work.kind, edit.files[0].measures, wanted); }
     if (refusals(checks).length > 0) stop(`the finished file fails its checks: ${refusals(checks).join(' · ')}\nLook at it: ${at(edit.files[0])}`);
-    return { ...edit.files[0], path: at(edit.files[0]), made: edit.made, checks };
+    return { ...edit.files[0], path: at(edit.files[0]), made: edit.made, checks: [...checks, ...layerChecks(edit.layers ?? [])], layers: (edit.layers ?? []).map(({ layer, name, where, state: found }) => ({ layer, name, where, state: found })) };
   };
 
   const finish = ({ final, items, notes, more = {} }) => {
@@ -375,7 +380,7 @@ const production = (work, leave) => {
     const report = { title: plan.title, kind: work.kind, file: name, sha: final.sha256, checks: final.checks, items: listed, notes, digest: work.digest };
     const approved = work.approvals.final?.sha256 === final.sha256 ? work.approvals.final.at : null;
     deliver(work, `${name}.json`, json({
-      ai_generated: true, title: plan.title, plan: { sha256: work.digest, approved: work.approvals.plan.at }, approved, made: final.made, sha256: final.sha256, checks: final.checks,
+      ai_generated: true, title: plan.title, plan: { sha256: work.digest, approved: work.approvals.plan.at }, approved, made: final.made, sha256: final.sha256, checks: final.checks, marks: final.layers,
       assets: listed.map(({ checks, n, marked, ...i }) => i),
     }));
     deliver(work, 'report.md', reportOf(report, approved));
@@ -465,7 +470,7 @@ const film = async (p) => {
   const title = plain(plan.title); const { loudness } = plan.limits; const silent = placed.voices.length + placed.sounds.length === 0 && !music;
   const items = [...voices, ...sounds, ...(music ? [music] : []), ...references, ...clips];
   const without = ({ file, ...x }) => x;
-  const final = assemble(
+  const final = await assemble(
     { edit: 1, clips: clips.map((c) => c.sha256), cuts, format: plan.format, sounds: [...voices, ...sounds, ...(music ? [music] : [])].map((x) => x.sha256), placed: { voices: placed.voices.map(without), sounds: placed.sounds.map(without) }, subtitles, title, language: plan.language, loudness },
     'mp4', { ...plan.format, seconds: total, subtitles: Boolean(subtitles), silent, loudness },
     (folder, out) => editFilm({ clips: clips.map((c) => c.path), cuts, format: plan.format, ...placed, subtitles, title, language: plan.language, loudness }, folder, out),
@@ -487,7 +492,7 @@ const music = async (p) => {
   if (approvals.take !== undefined && !chosen) stop(`take ${approvals.take}, which you chose, no longer passes its checks: choose another one with "peer approve <folder> --take <number>" (${ranked.map((t) => `take ${t.number}: ${t.file}`).join(', ')})`);
   notes.push(`Track made from take ${best.number}, ${best.number === approvals.take ? 'your choice' : 'the one with the fewest measured defects, which is not a judgement of the music'}. Listen to the others too: ${ranked.map((t) => `take ${t.number}: ${t.file}`).join(', ')}. To take another one: peer approve <folder> --take <number>.`);
   const title = plain(plan.title); const { loudness } = plan.limits;
-  const final = assemble({ master: 1, take: best.sha256, title, loudness }, 'flac', { seconds: best.measures.seconds, loudness }, (folder, out) => masterTrack({ take: best.path, title, loudness }, folder, out));
+  const final = await assemble({ master: 1, take: best.sha256, title, loudness }, 'flac', { seconds: best.measures.seconds, loudness }, (folder, out) => masterTrack({ take: best.path, title, loudness }, folder, out), { sound: 'master.wav' });
   const separator = modelFor('stems');
   const stems = separator ? await fulfil([{ label: `stems of take ${best.number}`, several: true, model: separator, seed: 0, inputs: { audio: [best] }, wanted: { seconds: best.measures.seconds } }]) : [];
   notes.push(separator ? `Stems: ${stems[0].files.map((f) => `assets/${f.file}`).join(', ')}. How clean they are is not verified.` : 'No stems: no separator configured (use.stems).');
@@ -500,6 +505,7 @@ export const produce = async (folder, { leave = () => false } = {}) => {
   const now = approvalState(work.approvals, { digest: work.digest });
   if (!now.plan) stop(`${now.edited ? `${PLAN} changed since you approved it` : 'nobody approved this plan yet'}: read ${join(work.root, PLAN)}, then "peer approve ${folder}"`);
   needFfmpeg();
+  await needMarks(settings());
   const p = production(work, leave);
   try { await withoutModel(() => (work.kind === 'film' ? film(p) : music(p))); return true; } catch (e) { if (e instanceof HandedOver) return false; throw e; }
 };

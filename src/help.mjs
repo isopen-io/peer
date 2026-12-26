@@ -33,6 +33,7 @@ export const COMMANDS = {
     make: ['<kind> "<description>" [--part <part>] [--model <name>] [--out <file>] [--seed <n>] [--lyrics <file>]', 'Make an image, video, music, sound, voice, 3d or diagram on this Mac, with the model chosen for it'],
   },
   Studio: {
+    mark: ['check <file> | test <file>...', 'check says which layers a file still holds: metadata, watermark, signature. test marks copies of your own files, compresses them once and counts how often each watermark is found again'],
     new: ['music|film "<idea>" [folder]', 'The text model writes a plan, production.yaml, for you to read and correct. Nothing is made yet'],
     approve: ['<folder | request id> [--take <n>]', 'Approve the plan as it is now, then the finished file. Any later change to the plan voids it. --take chooses another take of a track'],
     produce: ['<folder | request id>', 'Make everything the approved plan asks for, check it and assemble it. Run it again after an interruption: what is made stays'],
@@ -101,6 +102,7 @@ const TOPICS = {
   Report      report.md says what passed, what was measured, and what nobody verified.
   Not judged  whether it is good, whether a character keeps the same face, whether lips follow the voices.
   Mark        the files say in their metadata that they are AI-generated. That is easy to remove, and is not a watermark.
+              For more layers, a watermark and a C2PA signature: peer config set use.mark '[audioseal, trustmark, c2patool]'
 
   The programs run with your rights. The text model writes the plan; its words never become a command.
   docs/studio.md lists every key of production.yaml.`,

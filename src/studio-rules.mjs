@@ -26,7 +26,7 @@ const seed = whole(0, 999_999_999);
 const bpm = whole(30, 300);
 const key = like(/^[A-G][#b]? (major|minor)$/, 'a key, such as C major or F# minor');
 const limits = shape({ tries: whole(1, 10), word_errors: between(0, 1), loudness: between(-30, -8) });
-const use = shape(Object.fromEntries(MODEL_KINDS.filter((k) => !['text', 'diagram', '3d'].includes(k)).map((k) => [k, line(100)])));
+const use = shape(Object.fromEntries(MODEL_KINDS.filter((k) => !['text', 'diagram', '3d', 'mark'].includes(k)).map((k) => [k, line(100)])));
 // Only a person may choose a model, open a file of theirs or move a limit: the text model that writes the plan cannot.
 const own = (person, keys) => (person ? keys : {});
 

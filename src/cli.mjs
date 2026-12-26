@@ -14,6 +14,7 @@ import { help } from './help.mjs';
 import { alone, APP, engineReady, gh, LOGS, P, project, readTask, reapOrphans, run, say, taskFolder, usePart, useProject } from './host.mjs';
 import { candidates, loop, pause, resume, retry, status, turn } from './loop.mjs';
 import { make, tryModel } from './make.mjs';
+import { checkMarks, testMarks } from './marks.mjs';
 import { listModels, testModels } from './measures.mjs';
 import { closeTask, designProject, draftIssue, openIssue, readIssue, runTask } from './pipeline.mjs';
 import { apiHelp } from './api.mjs';
@@ -106,6 +107,12 @@ const main = async () => {
     make: () => {
       chooseModels();
       return alone(() => make(args[0], args.slice(1).join(' '), choices), { wait: true });
+    },
+    mark: () => {
+      chooseModels();
+      if (args[0] === 'check' && args.length === 2) return checkMarks(args[1]);
+      if (args[0] === 'test') return alone(() => testMarks(args.slice(1)), { wait: true });
+      return stop(`usage: ${help('mark').split('\n')[0]}`);
     },
     // music and films
     new: () => { chooseModels(); if (args.length > 3) stop(`the idea goes between quotes: ${help('new').split('\n')[0]}`); return alone(() => newProduction(args[0], args[1], args[2]), { wait: true }); },

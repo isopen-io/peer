@@ -205,7 +205,9 @@ const photographBase = async ({ number, name, target, server, base }) => {
     const session = await openTarget({ number, target, name, server });
     try { return { fileOf, missing: await photograph(session, target, plan().account, fileOf) }; } finally { await session.close(); }
   } catch (e) {
-    if (!(e instanceof Stop) || e instanceof HostFailure) throw e;
+    // The base may not even install or start, and the task be what repairs it. A machine that fails is seen just after,
+    // when the task itself is opened.
+    if (!(e instanceof Stop)) throw e;
     return { fileOf, missing: Object.fromEntries(target.visual.map((v) => [v.name, e.message.split('\n')[0].slice(0, 300)])) };
   } finally { if (branch) { reapOrphans(); git('checkout', '-q', '-f', branch); } }
 };

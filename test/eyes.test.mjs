@@ -110,6 +110,15 @@ test('another size is a difference, and one the model did not open is not judged
   assert.equal(r.findings.at(-1).state, 'unverifiable');
 });
 
+test('a task that repairs an application which does not start is not held by its base', async () => {
+  const task = world(207, `    web: { driver: browser, when: ["src/**"], start: "exit 1", visual: [{ name: home, steps: [{ open: / }] }] }`,
+    (d) => { put(d, 'src/a.txt', '1'); writeFileSync(join(d, '.peer/project.yaml'), readFileSync(join(d, '.peer/project.yaml'), 'utf8').replace('run: "true"', `run: "ls src >> ${home}/prepared"`)); }, (d) => put(d, 'src/repaired.txt', '1'));
+  // No driver can start here, for the task either: what counts is that it had its turn.
+  await assert.rejects(accept(task, ['src/a.txt'], async () => verdict(), { sees: true }), /does not start/);
+  assert.match(readFileSync(join(home, 'prepared'), 'utf8'), /repaired\.txt/);
+  assert.equal(git('symbolic-ref', '--short', 'HEAD'), 'peer/207');
+});
+
 test('the pull request says that nobody looked, and what differs', async () => {
   const { task } = phone(206, move(35));
   agents({ acceptance: `echo '${verdict()}'` }, { extra: 'native: auto' });

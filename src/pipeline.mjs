@@ -1127,7 +1127,7 @@ export const openIssue = (file, milestone) => {
 // Peer writes, you read and correct, then you open: no issue exists before a person has read it.
 const draftFile = (i) => `issue-${String(i + 1).padStart(2, '0')}.md`;
 const MOST = 12;
-export const designProject = async (text) => {
+export const designProject = async (text, { again } = {}) => {
   if (!text) stop('give the idea between quotes');
   fetchBase(); ensureWorkTree(); prepareSandbox();
   if (changes().length > 0) stop(`${P.work} holds uncommitted work`);
@@ -1135,6 +1135,7 @@ export const designProject = async (text) => {
   const { agent, model } = policy().flow[0]; const { issues } = project();
   let feedback = '';
   for (let attempt = 1; attempt <= 3; attempt += 1) {
+    if (attempt > 1) await again?.();
     await ask({ issue: { number: 0, title: 'idea', body: text } }, { step: 'design', kind: 'design', agent, model }, `Required sections of every issue, in this order: ${issues.required_sections.map(([n]) => `"## ${n}"`).join(', ')}.${feedback}`);
     restore(changes());
     const product = readFromAgent('product.md');

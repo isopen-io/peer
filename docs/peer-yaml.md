@@ -31,6 +31,8 @@ The size of this machine: `auto` (by its memory), or 24, 48, 96, 128 to say it y
 
 What you write yourself wins over these defaults. A model of the catalogue above the cap is served with a warning; above the memory of the machine it is refused, and the task waits for the setting. On 16 GB the default model (15.7 GB) is not expected to run: choose a smaller one, or one on another machine.
 
+From 48 on, `peer design`, `peer draft` and `peer review` also work beside the task under way, one at a time. They only read, in a copy of the project of their own, with the model the task put in memory. They wait while it is lent to a generator or about to change, and while the machine is hot, on a low battery or short of disk. On 24, they are refused until the task ends.
+
 ## models
 
 A catalogue, by name. `peer models` prints it, with what each project uses. Yours are added to these: `qwen4-35b`, `nemochonk-nano`, `flux2-klein`, `ltx-2.5`, `ace-step`, `stable-audio`, `qwen3-tts`, `whisper`, `demucs`, `audioseal`, `trustmark`, `c2patool`. `default` always means the `engine`'s own model.

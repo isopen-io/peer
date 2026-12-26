@@ -22,6 +22,7 @@ export const COMMANDS = {
     close: ['<issue>', 'Close an issue whose pull request is merged and green, or that the base already delivered, with the evidence. With "merge: auto", look now whether it can merge'],
     draft: ['"<request>"', 'The model writes an issue from your words, for you to read'],
     design: ['"<idea>"', 'The model turns an idea into a product description and ordered issues, for you to read'],
+    review: ['<branch>', 'A fresh session tries to prove a pushed branch wrong, whoever wrote it. It plays no check and publishes nothing'],
     open: ['<file or folder> ["<milestone>"]', 'Open on GitHub the issue, or the set of issues, you have read'],
   },
   'Without an issue': {
@@ -149,6 +150,8 @@ const TOPICS = {
                another system is played there: git carries the question and the verdict. No verdict is never a pass.
     slots      with limits.writers above 1, this machine carries several tasks whose plans touch different zones.
                peer status says where each works, and what the others wait for.
+    beside     peer talk, design, draft and review work beside the task under way, on a machine of 48 GB and more. They only
+               read, never change the model, and wait while the machine is hot, unplugged, full, or lent to a generator.
 
   You, in your own clone
     peer sync          before you start, after each commit, and before you stop

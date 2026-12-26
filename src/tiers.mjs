@@ -11,6 +11,9 @@ const CAPS = { 24: 20, 48: 36, 96: 64 };
 export const capFor = (tier, gb) => (CAPS[tier] === undefined ? null : Math.max(4, Math.min(CAPS[tier], gb - 8)));
 // `limit` is the person's own: it lowers the number, and never raises it.
 export const writersFor = (tier, limit = 0) => { const most = { 24: 1, 48: 1, 96: 2, 128: 3 }[tier]; return limit > 0 ? Math.min(limit, most) : most; };
+// Work that only reads, beside the task (src/beside.mjs). The model server answers one request at a time: a second reader would
+// only wait behind the first, on any machine.
+export const investigatorsFor = (tier) => (tier === 24 ? 0 : 1);
 export const freeDiskFor = (tier) => (tier === 24 ? 25 : 40);
 
 // What a person did not write follows the machine: what they wrote is theirs.

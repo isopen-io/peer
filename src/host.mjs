@@ -59,7 +59,7 @@ export const useProject = (name, root = join(HOME, 'projects', name), guide = jo
 // From here on, this command works beside the task under way: its own sandboxes, its own copy of the project, and it
 // leaves the model where the task put it.
 let beside = false;
-export const aside = () => { beside = true; note(BESIDE, {}); AGENT_BOX = join(HOME, 'box/ask-agent'); CODE_BOX = join(HOME, 'box/ask-code'); };
+export const aside = (name = 'ask') => { beside = true; note(besideNote(name), {}); AGENT_BOX = join(HOME, `box/${name}-agent`); CODE_BOX = join(HOME, `box/${name}-code`); };
 export const isAside = () => beside;
 // The same project in another work tree: a question is answered there while a task waits in its own.
 export const inTree = async (folder, work) => {
@@ -199,7 +199,7 @@ export const markBoxes = () => [AGENT_BOX, CODE_BOX].map((d) => { mkdirSync(d, {
 // A step may name its own model: it wins over its agent's.
 export const agentNamed = (name, model, { free = false } = {}) => {
   const mine = free ? named(name, model) : withGrants(named(name, model), grants(), [`node ${join(APP, 'tools/screen.mjs')} *`]);
-  const there = beside && activity() && mine.url === `http://127.0.0.1:${machine().engine.port}` ? served()?.engine : null;
+  const there = beside && mine.url === `http://127.0.0.1:${machine().engine.port}` ? served()?.engine : null;
   return there ? { ...mine, entry: undefined, model: there.model, context: there.context, vision: there.vision ?? !/--language-only/.test(there.serve ?? '') } : mine;
 };
 // What the project's agents may do here. A project without its file yet asks for nothing.
@@ -341,8 +341,9 @@ const running = (pid) => { try { process.kill(pid, 0); return true; } catch (e) 
 const readNote = (file) => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; } };
 const note = (file, value) => { writeFileSync(`${file}.${process.pid}`, JSON.stringify({ pid: process.pid, ...value })); renameSync(`${file}.${process.pid}`, file); };
 // Work beside a task does not show in `activity`: whoever restarts the model asks here too.
-const BESIDE = join(HOME, 'beside.json');
-export const besideWork = () => { const b = readNote(BESIDE); return Boolean(b && running(b.pid)); };
+// A conversation and an investigator (src/beside.mjs) each have their note.
+const besideNote = (name) => join(HOME, `beside-${name}.json`);
+export const besideWork = () => ['ask', 'look'].some((name) => { const b = readNote(besideNote(name)); return Boolean(b && running(b.pid)); });
 export const want = (name) => note(WANTED, { name });
 export const wanted = () => { const w = readNote(WANTED); return w?.name === null && running(w.pid) ? null : w?.name ?? DEFAULT_MODEL; };
 export const serving = (engine, code) => (engine === undefined ? rmSync(SERVED, { force: true }) : note(SERVED, { engine, code, since: Date.now() }));
@@ -364,8 +365,9 @@ const aloneWithModel = async (work) => {
 };
 const entryOf = (agent, m) => (agent.entry && Object.hasOwn(m.models, agent.entry) ? agent.entry : DEFAULT_MODEL);
 export const localEntry = (agent, m = machine()) => (agent.url === `http://127.0.0.1:${m.engine.port}` ? entryOf(agent, m) : null);
+// Work beside a task takes the model it finds, even once that task has ended: the loop alone chooses the next one.
 export const serve = async (agent, options) => {
-  const entry = crowded() && !(beside && activity()) ? localEntry(agent) : null;
+  const entry = crowded() && !beside ? localEntry(agent) : null;
   if (entry === null || (SLOT === 0 && wanted() === entry)) return bringIn(agent, options);
   return SLOT === 0 ? aloneWithModel(() => bringIn(agent, options)) : answersAsItIs(agent, entry, options);
 };
@@ -380,7 +382,7 @@ const answersAsItIs = async (agent, entry, { minutes = 30 } = {}) => {
 const bringIn = async (agent, { minutes = 30 } = {}) => {
   const m = machine();
   const mine = entryOf(agent, m);
-  if (agent.url !== `http://127.0.0.1:${m.engine.port}` || (beside && activity())) return engineReady({ agent });
+  if (agent.url !== `http://127.0.0.1:${m.engine.port}` || beside) return engineReady({ agent });
   const goal = engineFor(m, mine);
   const there = () => same(served()?.engine, goal);
   // Chosen by hand, a heavy model is served with a warning, and refused only when this machine cannot hold it.

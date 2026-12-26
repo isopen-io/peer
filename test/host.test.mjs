@@ -46,7 +46,7 @@ test('beside a task, the ports of its acceptance test can be neither taken nor r
   assert.equal(host.besideWork(), false);
   host.aside(); markBoxes();
   assert.equal(host.besideWork(), true, 'an update must not restart the model now');
-  for (const port of [8130, 8131, 8140, 8141]) { assert.equal(bind(port), 'EPERM'); assert.equal(reach(port), 'EPERM'); }
+  for (const port of [8130, 8131, 8132, 8140, 8141, 8142]) { assert.equal(bind(port), 'EPERM'); assert.equal(reach(port), 'EPERM'); }
   assert.equal(bind(0), 'ok'); assert.equal(reach(listening.address().port), 'ok', 'the model still answers');
   listening.close();
 });

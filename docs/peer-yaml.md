@@ -228,7 +228,7 @@ Hooks belong to the machine only: a repository cannot grant itself one, and `hoo
 
 ## limits
 
-`open_prs`, `free_disk_gb`, `battery_percent`, `agent_minutes`, `agent_silence_minutes`, `check_minutes`, `make_minutes` (one call of a generator), `studio_minutes` (the longest turn of the [studio](studio.md#in-the-loop), 60), `studio_hours` (its hours, such as `"22-7"`; none by default), and `build_lock`, a file that other builds on this Mac can share through `lockf` (`flock` on Linux).
+`open_prs`, `free_disk_gb`, `battery_percent`, `agent_minutes`, `agent_silence_minutes`, `check_minutes`, `make_minutes` (one call of a generator), `studio_minutes` (the longest turn of the [studio](studio.md#in-the-loop), 60), `studio_hours` (its hours, such as `"22-7"`; none by default), and `build_lock`, a file that other builds on this Mac can share through `lockf` (`flock` on Linux). It is `/tmp/peer-build.lock` on a Mac, and has your account's number in its name on Linux, where one account cannot open the lock of another in `/tmp`: a lock that cannot be opened stops the work and blames no task.
 
 `writers`: how many tasks may be under way at the same minute, 1 to 3. The default is 1, on every machine: whether two finish sooner than one after the other has not been measured. Above 1, and never more than the memory of this machine allows:
 

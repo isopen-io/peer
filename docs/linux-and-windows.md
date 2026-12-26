@@ -50,6 +50,6 @@ A Peer started on Windows itself reads and changes its settings, and shows its h
 
 ## What was proven, and where
 
-On Ubuntu 24.04 with Linux 6.18, bubblewrap 0.9.0 and Landlock 7, on 26 December 2026, as an ordinary user and as root: writes outside refused, secrets absent, detached processes killed, libraries locked, ports and sockets closed (`test/sandbox-linux.test.mjs`), the code step from end to end, and a web acceptance test in a real Chromium.
+On Ubuntu 24.04 with Linux 6.18, bubblewrap 0.9.0 and Landlock 7, on 26 December 2026, as an ordinary user and as root: writes outside refused, secrets absent, detached processes killed, libraries locked, ports and sockets closed, MPTCP included, forged libraries removed (`test/sandbox-linux.test.mjs`), the code step from end to end, and a web acceptance test in a real Chromium.
 
 Not proven yet: the installers on a new machine, the services over days, `llama-server` with the default model, WSL2 and Windows, other distributions, aarch64.

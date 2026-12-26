@@ -125,6 +125,10 @@ test('the check-up names the system and its sandbox', () => {
   assert.match(lines('macos')[0].good, /^system: macOS/); assert.match(lines('linux')[0].good, /^system: Linux/);
   const [system, sandbox] = lines('windows'); assert.match(system.good, /^system: Windows/); assert.equal(sandbox.ok, false); assert.match(sandbox.bad, /WSL2/);
 });
+test('the lock of the builds is the one of a Mac there, and one for each account on Linux', () => {
+  const lock = (os) => as(os, "import { readFileSync } from 'node:fs'; import { checkText, machineTemplate, MACHINE_DEFAULTS } from './src/config.mjs'; console.log(MACHINE_DEFAULTS.limits.build_lock, checkText('machine', machineTemplate(readFileSync('templates/peer.yaml', 'utf8'))).limits.build_lock);").split(' ');
+  assert.deepEqual(lock('macos'), Array(2).fill('/tmp/peer-build.lock')); assert.deepEqual(lock('linux'), Array(2).fill(`/tmp/peer-build-${process.getuid?.() ?? 0}.lock`));
+});
 test('each system starts with a model server it can run', () => {
   const serve = (os) => as(os, "import { readFileSync } from 'node:fs'; import { checkText, machineTemplate, MACHINE_DEFAULTS } from './src/config.mjs'; const read = checkText('machine', machineTemplate(readFileSync('templates/peer.yaml', 'utf8'))); if (read.engine.serve !== MACHINE_DEFAULTS.engine.serve) throw new Error(read.engine.serve); console.log(read.engine.serve);");
   assert.match(serve('macos'), /^splash serve .*--no-webui$/); assert.match(serve('linux'), /^llama-server .*--host 127\.0\.0\.1/);

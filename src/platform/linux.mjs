@@ -3,7 +3,7 @@
 // The sandbox shows what is listed below, and nothing else: no home folder, no key, no socket of another program. Its
 // processes have a world of their own, so killing the first one kills them all, whatever they did to hide.
 
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, release, userInfo } from 'node:os';
 import { basename, dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -208,6 +208,12 @@ const secret = {
   },
   how: (account, name) => (which('secret-tool') ? `secret-tool store --label=Peer service ${name} account ${account}` : `(umask 077; mkdir -p "${vault()}"; cat > "${secretFile(account, name)}")`),
 };
+// The way `flock` opens it: a folder may also be locked.
+const openable = (file) => {
+  try { closeSync(openSync(file, constants.O_RDONLY | constants.O_CREAT | constants.O_NONBLOCK, 0o666)); } catch (e) {
+    if (e.code !== 'EISDIR') throw new Error(`the build lock ${file} cannot be opened (${e.code}): it may belong to another account. Give limits.build_lock another path in peer.yaml`);
+  }
+};
 export default {
   name: 'this machine', plug: 'plug this machine in', refuses: null, needs: ['bwrap', 'flock', 'python3'],
   shell: {
@@ -215,8 +221,9 @@ export default {
     // The home folder cannot be written in the sandbox: these would insist on it.
     env: (box) => ({ CARGO_HOME: join(box, 'cache/cargo'), GOPATH: join(box, 'cache/go') }),
   },
+  // One that cannot be opened is said here: the code of `flock` would pass for the verdict of the check.
   // 75 is what a lock that stayed taken answers on a Mac. The lock is not handed to the command: what it leaves behind would hold it.
-  lock: (file, seconds, argv) => ['flock', '--close', '--conflict-exit-code', '75', '--timeout', String(seconds), file, ...argv],
+  lock: (file, seconds, argv) => { openable(file); return ['flock', '--close', '--conflict-exit-code', '75', '--timeout', String(seconds), file, ...argv]; },
   processes: { command: (pid) => read(`/proc/${pid}/cmdline`).replaceAll('\0', ' ').trim(), table },
   sandbox, service, secret, power: () => powerIn(),
   alert: (text) => ask('notify-send', ['--app-name=Peer', '--', 'Peer', text]),

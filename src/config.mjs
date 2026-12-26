@@ -156,7 +156,9 @@ const projectShape = shape({
 const SERVE = OS === 'macos' ? 'splash serve --model {model} --port {port} --max-context {context} --max-concurrent-requests 1 --max-memory {memory} --persistent-cache --no-webui'
   : 'llama-server -hf {model} --alias {model} --host 127.0.0.1 --port {port} --ctx-size {context} --parallel 1';
 // The starter file says this machine's own line.
-export const machineTemplate = (text) => (OS === 'macos' ? text : text.replace(/^# It sees pictures\..*\r?\n/m, '# It sees pictures. With --no-mmproj in "serve" it no longer does: then add "vision: false".\n').replace(/^( {2}serve: >-\r?\n)(?: {4}.*\n)+/m, `$1    ${SERVE}\n`));
+// Linux refuses to open in /tmp a file that belongs to somebody else: each account has its own.
+const BUILD_LOCK = OS === 'linux' ? `/tmp/peer-build-${process.getuid?.() ?? 0}.lock` : '/tmp/peer-build.lock';
+export const machineTemplate = (text) => (OS === 'macos' ? text : text.replace(/^# It sees pictures\..*\r?\n/m, '# It sees pictures. With --no-mmproj in "serve" it no longer does: then add "vision: false".\n').replace(/^( {2}serve: >-\r?\n)(?: {4}.*\n)+/m, `$1    ${SERVE}\n`).replace(/^( {2}build_lock: ).*$/m, `$1${BUILD_LOCK}`));
 
 // --- defaults ---------------------------------------------------------------------------------------
 export const MACHINE_DEFAULTS = {
@@ -275,7 +277,7 @@ export const MACHINE_DEFAULTS = {
     // Tasks under way at the same minute. One, whatever the machine, until two are measured to be worth it (roadmap/04).
     writers: 1,
     open_prs: 8, free_disk_gb: 40, battery_percent: 40,
-    agent_minutes: 90, agent_silence_minutes: 25, check_minutes: 150, make_minutes: 240, studio_minutes: 60, build_lock: '/tmp/peer-build.lock',
+    agent_minutes: 90, agent_silence_minutes: 25, check_minutes: 150, make_minutes: 240, studio_minutes: 60, build_lock: BUILD_LOCK,
   },
   projects: {},
   hooks: { before: [], after: [] },

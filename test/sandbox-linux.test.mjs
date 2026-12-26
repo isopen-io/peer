@@ -11,7 +11,7 @@ import { after, test } from 'node:test';
 const home = realpathSync(mkdtempSync(join(homedir(), '.peer-test- ')));
 process.env.PEER_HOME = home;
 const host = await import('../src/host.mjs');
-const { BadSettings, MACHINE_FILE } = await import('../src/config.mjs');
+const { BadSettings, HostFailure, MACHINE_FILE } = await import('../src/config.mjs');
 const { doctorLines, OS, platform, use } = await import('../src/platform.mjs');
 const { withoutSandbox } = OS === 'linux' ? await import('./real-sandbox.mjs') : { withoutSandbox: 'another system' };
 const skip = withoutSandbox;
@@ -140,6 +140,14 @@ test('a check waits for the lock of the other builds, and says when its turn nev
   const [program, ...args] = platform().lock(join(home, 'busy'), 0, ['true']);
   const holder = platform().lock(join(home, 'busy'), 0, ['sh', '-c', `${[program, ...args].map((a) => `'${a}'`).join(' ')}; echo $?`]);
   assert.equal(spawnSync(holder[0], holder.slice(1), { encoding: 'utf8' }).stdout, '75\n');
+});
+test('a lock that cannot be opened is the fault of this machine, not of the task', { skip }, async () => {
+  const before = readFileSync(MACHINE_FILE, 'utf8');
+  try {
+    writeFileSync(MACHINE_FILE, before.replace(`${home}/lock`, `${home}/nowhere/lock`));
+    await assert.rejects(host.check('true'), (e) => e instanceof HostFailure && /build lock .*nowhere\/lock cannot be opened \(ENOENT\).*limits\.build_lock/.test(e.message));
+  } finally { writeFileSync(MACHINE_FILE, before); }
+  assert.equal((await host.check('exit 66')).code, 66, 'what the check itself answers is left as it is');
 });
 test('a Peer reached through a link works under its two names', { skip }, () => {
   const link = `${home}-link`; symlinkSync(home, link);

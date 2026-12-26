@@ -343,7 +343,8 @@ export const check = async (shell, { host = false, trace, cwd = '', locked = fal
   const { limits } = machine();
   const cmd = ['/bin/sh', '-c', cwd ? `cd ${quote(cwd)} && ${shell}` : shell];
   const known = locked && !host ? librariesNow(P.work) : null;
-  const [first, ...rest] = platform().lock(limits.build_lock, 5400, host ? cmd : sandboxed(cmd, { locked }).flat());
+  const inner = host ? cmd : sandboxed(cmd, { locked }).flat();
+  let first; let rest; try { [first, ...rest] = platform().lock(limits.build_lock, 5400, inner); } catch (e) { hostFailure(e.message); }
   return follow(first, rest, { cwd: host ? P.native : P.work, env: host ? hostEnvironment() : environment(), minutes: limits.check_minutes, silence, trace }).then((r) => {
     if (host) return r;
     andNothingLeft(r);

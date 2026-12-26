@@ -34,7 +34,7 @@ the same gates — only the host seams change.
 
 On one machine, Ubuntu 24.04, Linux 6.18, bubblewrap 0.9.0, as a user and as root:
 
-- `test/sandbox-linux.test.mjs`, 13 plays, most of them real attempts at getting out.
+- `test/sandbox-linux.test.mjs`, 17 plays, most of them real attempts at getting out.
 - `test/dispute.test.mjs`, the code step from end to end in that sandbox:
   before, it was played on a Mac only.
 - A web acceptance test in a real Chromium inside it, played once by hand.

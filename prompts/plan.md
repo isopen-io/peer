@@ -17,6 +17,6 @@ If every criterion is already met by the code you see, do not plan it again. Pee
     DELIVERED: <what already does it, in one sentence>
     COMMIT: <hash of a commit that delivered it>
     WITNESS: <path of a test file that proves a criterion and can be played alone>
-    LEFT: <a criterion that you could not verify, such as a measure on a device>
+    LEFT: <a criterion of the issue that you could not verify, such as a measure on a device. Not the tests above: Peer plays them itself, right after you>
 
 If one criterion can still be met by code, it is not delivered: plan that part.

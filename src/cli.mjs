@@ -11,6 +11,7 @@ import { BUILT_IN } from './agents.mjs';
 import { bench } from './bench.mjs';
 import { benchMusic } from './bench-music.mjs';
 import { getValue, HOME, machine, MACHINE_FILE, removeValue, setValue, Stop, stop } from './config.mjs';
+import { others } from './elsewhere.mjs';
 import { help } from './help.mjs';
 import { alone, APP, engineReady, gh, LOGS, P, project, readTask, reapOrphans, run, say, taskFolder, usePart, useProject } from './host.mjs';
 import { candidates, loop, pause, remind, resume, retry, status, turn } from './loop.mjs';
@@ -58,6 +59,8 @@ const main = async () => {
   const isKind = (k) => { const i = argv.indexOf(`--${k}`); if (argv[0] !== 'talk' || i < 0) return false; argv.splice(i, 1); return true; };
   const kinds = ['film', 'music'].filter(isKind);
   if (kinds.length > 1) stop('--film or --music, not both');
+  // A runner has neither settings nor projects.
+  const inCi = argv[0] === 'ci' ? { job: flag('--job'), file: flag('--file'), base: flag('--base') } : {};
   const take = argv[0] === 'approve' ? flag('--take') : undefined;
   const [command, ...args] = argv;
   const inProject = (work) => () => { choose(named); if (part) usePart(part); return work(); };
@@ -98,7 +101,7 @@ const main = async () => {
     add: inProject(() => label('add', 'goes first')), remove: inProject(() => label('remove', 'is no longer first')),
     check: inProject(() => { const n = software(); const reasons = notReady(readIssue(n), project().issues); if (reasons.length > 0) stop(`${nameOf(n)} is not ready:\n- ${reasons.join('\n- ')}`); say(`${nameOf(n)} is ready`); }),
     run: inProject(() => alone(() => runTask(software(), approved, { between: answerAll, assets: listed }))),
-    retry: inProject(() => retry(task())), remind: inProject(() => remind(task(), args[1])), close: inProject(() => closeTask(software())),
+    retry: inProject(() => retry(task())), remind: inProject(() => remind(task(), args[1])), close: inProject(async () => { await others; return closeTask(software()); }),
     draft: inProject(() => alone(() => draftIssue(args.join(' ')))), open: inProject(() => openIssue(args[0], args[1])),
     design: inProject(() => alone(() => designProject(args.join(' ')))),
     // The bench of music needs no project.
@@ -125,6 +128,9 @@ const main = async () => {
       if (isRequest(args[0])) { choose(named); return alone(() => advanceProduction(args[0], { minutes: Infinity }), { wait: true }).then(() => undefined); }
       chooseModels(); return alone(() => produce(args[0]), { wait: true });
     },
+    // any product
+    kinds: async () => (await import('./ci.mjs')).kinds(args[0]),
+    ci: async () => { const jobs = args.includes('--jobs'); if (args.length > (jobs ? 1 : 0)) stop(help('ci').split('\n')[0]); return (await import('./ci.mjs')).ci({ ...inCi, jobs }); },
     // setup
     init: () => init(args[0], args[1]), setup, doctor,
     config: () => {

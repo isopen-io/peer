@@ -89,7 +89,8 @@ export const mergeHolds = (f) => [
   !(f.head && f.head === f.judged) && 'the checks judged another commit',
   ...(f.people ?? ['the issue could not be read']),
   !(f.proofs?.length > 0) && 'no check judged it',
-  ...(f.proofs ?? []).filter((p) => !/^passes/.test(p.state ?? '')).map((p) => `"${p.name}" is not green: ${p.state ?? 'no result'}`),
+  // What a CI job judges is asked of that very job, by `ciVerdict`: it is not green yet, and nobody pretends it is.
+  ...(f.proofs ?? []).filter((p) => !/^passes/.test(p.state ?? '') && !(p.state === 'elsewhere' && p.place?.ci)).map((p) => `"${p.name}" is not green: ${p.state ?? 'no result'}`),
   f.red !== 'proven' && 'its tests were not all proven to fail before the code',
   f.hidden?.wanted && !f.hidden.played && 'no hidden check judged it',
   f.hidden?.wanted && f.hidden.doubt && 'nobody could say whether a hidden check was fair',
@@ -110,28 +111,47 @@ export const mergeHolds = (f) => [
 
 // GitHub's word on one commit. `red` holds, `waits` may still change by itself, neither merges.
 const OVER = new Set(['completed', 'COMPLETED']);
-const NEVER = 60 * 60_000;
-export const ciVerdict = ({ runs, checks }, { head, workflow, waited = 0 }) => {
-  // Only these two events test the pull request's own code: another one may have run the base, or a part.
-  const mine = runs.filter((r) => r.headSha === head && ['pull_request', 'push'].includes(r.event));
+export const NEVER = 60 * 60_000;
+// Only these two events test the pull request's own code: another one may have run the base, or a part.
+const runsOf = (runs, head) => runs.filter((r) => r.headSha === head && ['pull_request', 'push'].includes(r.event));
+const lastOf = (mine) => [...new Set(mine.map((r) => r.event))].map((e) => mine.filter((r) => r.event === e).reduce((a, b) => (b.databaseId > a.databaseId ? b : a)));
+export const lastRuns = (runs, head) => lastOf(runsOf(runs, head));
+// The jobs that judge what this machine cannot play. A run is green when one of its jobs was skipped, or never existed:
+// only a success of that very job counts. `jobs` are those of the last runs of this commit.
+export const jobVerdict = (jobs, job, { head, over }) => {
+  const mine = jobs.filter((j) => j.name === job); const done = mine.filter((j) => OVER.has(j.status));
+  const word = (j) => String(j.conclusion ?? '').toLowerCase() || 'no result';
+  const at = head.slice(0, 10); const bad = done.find((j) => !['success', 'skipped'].includes(word(j)));
+  if (bad) return { red: `the job "${job}" ended with "${word(bad)}" on ${at}`, failed: word(bad) === 'failure' ? bad : undefined };
+  if (done.length < mine.length) return { waits: `the job "${job}" is running on ${at}` };
+  if (done.some((j) => word(j) === 'success')) return { green: true };
+  if (!over) return { waits: `the job "${job}" has not judged ${at} yet` };
+  return { red: `the job "${job}" did not judge ${at}: ${mine.length > 0 ? 'it was skipped' : 'no run of the CI holds it'}` };
+};
+export const ciVerdict = ({ runs, checks, jobs = [] }, { head, workflow, waited = 0, required = [] }) => {
+  const mine = runsOf(runs, head);
   const none = `no CI run of ${workflow} for ${head.slice(0, 10)}`;
   if (mine.length === 0) return waited < NEVER ? { waits: `${none} yet` } : { red: `${none}: it never started` };
-  const last = [...new Set(mine.map((r) => r.event))].map((e) => mine.filter((r) => r.event === e).reduce((a, b) => (b.databaseId > a.databaseId ? b : a)));
+  const last = lastOf(mine); const over = last.every((r) => OVER.has(r.status));
+  const asked = required.map((job) => jobVerdict(jobs, job, { head, over }));
+  const refused = asked.find((v) => v.failed) ?? asked.find((v) => v.red);
+  if (refused) return { red: refused.red, ...(refused.failed ? { failed: refused.failed } : {}) };
   const bad = last.find((r) => OVER.has(r.status) && r.conclusion !== 'success');
   if (bad) return { red: `CI is not green: ${workflow} ended with "${bad.conclusion}", ${bad.url}` };
   // The other checks of the same commit: one that ran again counts by its last result.
-  const over = (c) => (c.context !== undefined ? !['PENDING', 'EXPECTED'].includes(c.state) : OVER.has(c.status));
+  const ended = (c) => (c.context !== undefined ? !['PENDING', 'EXPECTED'].includes(c.state) : OVER.has(c.status));
   const latest = new Map();
   checks.forEach((c) => {
     const name = c.context ?? [c.workflowName, c.name ?? 'unnamed'].filter(Boolean).join(' / '); const before = latest.get(name);
-    if (!before || !over(c) || (over(before) && (c.startedAt ?? '') >= (before.startedAt ?? ''))) latest.set(name, c);
+    if (!before || !ended(c) || (ended(before) && (c.startedAt ?? '') >= (before.startedAt ?? ''))) latest.set(name, c);
   });
-  const results = [...latest].map(([name, c]) => ({ name, over: over(c), result: String(c.context !== undefined ? c.state : c.conclusion).toLowerCase() }));
+  const results = [...latest].map(([name, c]) => ({ name, over: ended(c), result: String(c.context !== undefined ? c.state : c.conclusion).toLowerCase() }));
   const failed = results.filter((c) => c.over && !['success', 'neutral', 'skipped'].includes(c.result));
   if (failed.length > 0) return { red: `CI is not green: ${some(failed.map((c) => `${c.name} (${c.result})`))}` };
   const running = [...last.filter((r) => !OVER.has(r.status)).map(() => workflow), ...results.filter((c) => !c.over).map((c) => c.name)];
   if (running.length > 0) return { waits: `CI is running on ${head.slice(0, 10)}: ${some([...new Set(running)])}` };
-  return { green: last[0].url };
+  const pending = asked.find((v) => !v.green);
+  return pending ? { waits: pending.waits } : { green: last[0].url };
 };
 // The pull request itself, as GitHub shows it now: what people did there since counts.
 export const pullHolds = (pr, { head, base, ready }) => [

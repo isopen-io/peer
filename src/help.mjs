@@ -42,6 +42,10 @@ export const COMMANDS = {
   Measure: {
     bench: ['[report | list | fill [<n>] | add <issue> [commit] | remove <issue> | run [--passes <n>] | music [report | run [--model <name>] | listen]]', 'Do closed issues again without their answer, and have the tests people wrote judge the result. fill finds the issues by itself. music makes twenty fixed tracks, and you judge them on a page that does not say which model made them'],
   },
+  Products: {
+    kinds: ['[folder]', 'What a repository holds (web, server, command line, C, kernel module, .NET, iOS, Android…) and a first .peer/project.yaml for it. Changes nothing'],
+    ci: ['[--job <name>] [--file <project.yaml>] [--jobs [--base <ref>]]', 'On a CI runner: play the checks of .peer/project.yaml that belong to this system, without a model. It fails when it played nothing. --jobs only lists the jobs a change needs'],
+  },
   Setup: {
     init: ['<owner/name> [branch]', 'Add a project: clone it, write a starter description, create its label'],
     setup: ['', 'Install or repair the services and what each project needs'],
@@ -58,6 +62,23 @@ export const COMMANDS = {
 };
 
 const TOPICS = {
+  places: `Peer can develop for a system it does not run on. Each check, and each screen, has a place where it is judged.
+
+  In .peer/project.yaml, on a check or a target:
+    on: [windows]            the systems that can play it: linux, macos, windows (absent: all)
+    needs: [cmake, ctest]    the programs it takes
+    ci: windows              the CI job that judges it where the two above do not hold
+
+  here         it is played by Peer, as always
+  a CI job     Peer opens the draft pull request, then waits for that very job on that very commit. Missing, skipped or red,
+               it holds: a failure goes back to the code with the end of its log, unless the base fails there too
+  a machine    another writer of your fleet, when there is one
+  nowhere      the task stops and says what is missing. "peer doctor" says it before
+
+  What was not judged here is never shown as passed: the pull request lists it under "Not played on this machine".
+
+    peer kinds               a first description of the repository you are in
+    peer init                writes it, with a workflow that plays the same checks on GitHub's machines (peer ci)`,
   models: `A catalogue of models, and a choice for each kind of work: text, image, video, music, sound, voice, 3d, diagram.
 
   models     the catalogue, by name; "default" is the engine's own model
@@ -144,6 +165,7 @@ const TOPICS = {
 
   <repository>/.peer/project.yaml
     how to prepare, test and try that project: zones, checks, acceptance, what is sensitive or protected
+    on, needs, ci: where a check or a screen is judged (peer help places)
     ${HOME}/projects/<name>/project.yaml replaces it on this machine, to try before committing
 
   Examples
@@ -251,6 +273,7 @@ Topics
   peer help studio              Films and music: from an idea to an approved file
   peer help requests            Ask for work without an issue
   peer help flow                What happens to an issue, step by step
+  peer help places              Develop for Windows, macOS or a device from this machine
   peer help safety              What the model can and cannot do
   peer help together            How several sessions and machines work at once
   peer help files               Where everything is

@@ -1,0 +1,51 @@
+# The checks of .peer/project.yaml, on GitHub's machines: no model, no secret. Commit it as .github/workflows/peer-ci.yml.
+# A job starts only when the change needs it. Peer waits for the ones that judge what your machine cannot play.
+name: Peer CI
+on:
+  push: { branches: [__BASE__] }
+  pull_request:
+permissions: { contents: read }
+concurrency: { group: "peer-ci-${{ github.ref }}", cancel-in-progress: "${{ github.event_name == 'pull_request' }}" }
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs: { jobs: "${{ steps.needed.outputs.jobs }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Peer
+        shell: bash
+        run: git clone -q --depth 1 https://github.com/isopen-io/peer "$RUNNER_TEMP/peer" && npm ci --prefix "$RUNNER_TEMP/peer" --ignore-scripts --no-audit --no-fund
+      - id: needed
+        shell: bash
+        env: { BASE: "${{ github.base_ref }}" }
+        run: |
+          jobs="$(node "$RUNNER_TEMP/peer/src/cli.mjs" ci --jobs ${BASE:+--base "origin/$BASE"})"
+          echo "$jobs"
+          echo "jobs=$jobs" >> "$GITHUB_OUTPUT"
+  # One job for each name that a check gives: "linux", "windows", "macos", or yours. Write your own workflow job instead when
+  # it needs more than the checks: a simulator, a device, a licence.
+  play:
+    name: ${{ matrix.job }}
+    needs: plan
+    if: needs.plan.outputs.jobs != '[]'
+    strategy:
+      fail-fast: false
+      matrix: { job: "${{ fromJSON(needs.plan.outputs.jobs) }}" }
+    runs-on: ${{ fromJSON('{"windows":"windows-latest","macos":"macos-latest"}')[matrix.job] || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Peer
+        shell: bash
+        run: git clone -q --depth 1 https://github.com/isopen-io/peer "$RUNNER_TEMP/peer" && npm ci --prefix "$RUNNER_TEMP/peer" --ignore-scripts --no-audit --no-fund
+      - name: Checks
+        shell: bash
+        env: { JOB: "${{ matrix.job }}" }
+        run: node "$RUNNER_TEMP/peer/src/cli.mjs" ci --job "$JOB"

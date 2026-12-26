@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse, parseDocument } from 'yaml';
 import { BUILT_IN } from './agents.mjs';
+import { SYSTEMS } from './places.mjs';
 import { chooseAgents, DEFAULT_MODEL, flowProblems, KINDS, MARK_PLACEHOLDERS, MODEL_KINDS, PLACEHOLDERS, placeholdersIn, SETTINGS, toRegExp } from './rules.mjs';
 
 export const HOME = process.env.PEER_HOME ?? join(homedir(), '.peer');
@@ -79,7 +80,12 @@ const machineShape = shape({
   projects: mapOf(shape({ ...POLICY, parts, repo: text, base: text, enabled: flag }, ['repo'])),
 });
 const ASSETS = ['image', 'video', 'music', 'sound', 'voice'];
-const command = { name: text, run: text, cwd: text, files: patterns, accept: list(number), ends: text, host: flag, slow: flag };
+// Where it may be judged. Absent: everywhere, as before.
+const systems = (v, at) => (Array.isArray(v) && v.length === 0 ? [`${at}: name at least one of ${SYSTEMS.join(', ')}`] : list(one(...SYSTEMS))(v, at));
+const programs = list((v, at) => (typeof v === 'string' && /^[A-Za-z0-9][\w.+-]*$/.test(v) ? [] : [`${at}: expected the name of a program`]));
+const job = (v, at) => (typeof v === 'string' && v.trim() === v && v !== '' ? [] : [`${at}: expected the name of a CI job, as GitHub shows it`]);
+const where = { on: systems, needs: programs, ci: job };
+const command = { name: text, run: text, cwd: text, files: patterns, accept: list(number), ends: text, host: flag, slow: flag, ...where };
 const step = shape({ if: words, wait: words, gone: words, for: number, because: text, tap: text, type: text, password: flag, secure_field: flag, key: text, open: text, xy: list(number), pause: number, done: flag });
 const projectShape = shape({
   instructions: text, language: text, max_file_lines: number, affected_tests: number, test_files: patterns, protected: patterns,
@@ -98,7 +104,7 @@ const projectShape = shape({
     servers: mapOf(shape({ url: text, health: text, read_only: flag }, ['url'])), server: text,
     account: shape({ username: text, keychain: text, register: shape({ url: text, body: mapOf(text) }, ['url', 'body']) }, ['username', 'keychain']),
     targets: mapOf(shape({
-      driver: one('browser', 'simulator', 'android'), platform: text, devices: mapOf(text), package: text, activity: text, adb: text, when: patterns, start: text, env: mapOf(text), build: text, bundle_id: text,
+      driver: one('browser', 'simulator', 'android', 'terminal', 'http', 'desktop'), ...where, screen: flag, base: text, platform: text, devices: mapOf(text), package: text, activity: text, adb: text, when: patterns, start: text, env: mapOf(text), build: text, bundle_id: text,
       simulators: mapOf(text), before: text, locale: text, viewport: list(number), ready: words, signed_in: words, sign_in: list(step),
       visual: list(shape({ name: text, steps: list(step), tolerance: number }, ['name'])),
     }, ['driver', 'when'])),
@@ -310,15 +316,27 @@ const checkMachine = (raw, at) => {
     })),
   ];
 };
+const PICTURED = ['browser', 'simulator', 'android', 'desktop'];
+const standsAlone = ({ servers, server, account, targets }) => servers === undefined && server === undefined && account === undefined
+  && isMap(targets) && Object.values(targets).every((t) => t?.driver !== 'simulator' && !JSON.stringify(t ?? '').match(/\{(url|host)\}/));
+const targetProblems = (targets) => Object.entries(targets).filter(([, t]) => isMap(t)).flatMap(([n, t]) => [
+  t.visual !== undefined && !PICTURED.includes(t.driver) && `visual: a ${t.driver} target has no picture to compare`,
+  t.screen !== undefined && t.driver !== 'terminal' && 'screen: only for a terminal target',
+  t.base !== undefined && t.driver !== 'http' && 'base: only for an http target',
+  typeof t.base === 'string' && !t.base.startsWith('/') && 'base: a path that starts with "/"',
+].filter(Boolean).map((p) => `acceptance.targets.${n}.${p}`));
 const checkProject = (raw, at) => {
   const zones = isMap(raw?.zones) ? raw.zones : {};
   const servers = raw?.acceptance?.servers ?? {}; const server = raw?.acceptance?.server;
   return [
     ...projectShape(raw, at),
     ...Object.entries(zones).flatMap(([z, v]) => (Array.isArray(v?.affects) ? v.affects : []).filter((a) => !Object.hasOwn(zones, a)).map((a) => `zones.${z}.affects: "${a}" is not a zone`)),
-    ...(raw?.acceptance?.targets && !Object.hasOwn(servers, server ?? '') ? ['acceptance.server: name one of acceptance.servers'] : []),
-    // Android can open an installed application by its name; the others need a command.
-    ...Object.entries(isMap(raw?.acceptance?.targets) ? raw.acceptance.targets : {}).filter(([, t]) => isMap(t) && !t.start && !(t.driver === 'android' && t.package))
+    ...Object.entries(zones).filter(([, v]) => v?.tests?.ci !== undefined).map(([z]) => `zones.${z}.tests.ci: a test is proven to fail on this machine, or not at all; give "ci" to a check`),
+    ...targetProblems(isMap(raw?.acceptance?.targets) ? raw.acceptance.targets : {}),
+    // A program that needs no server of yours names none.
+    ...(raw?.acceptance?.targets && !Object.hasOwn(servers, server ?? '') && !standsAlone(raw.acceptance) ? ['acceptance.server: name one of acceptance.servers'] : []),
+    // Android can open an installed application by its name, a terminal waits for commands; the others need one.
+    ...Object.entries(isMap(raw?.acceptance?.targets) ? raw.acceptance.targets : {}).filter(([, t]) => isMap(t) && !t.start && !(t.driver === 'android' && t.package) && !(t.driver === 'terminal' && !t.screen))
       .map(([n, t]) => `acceptance.targets.${n}.start: missing${t.driver === 'android' ? ', or give "package"' : ''}`),
     // The name becomes the name of a file.
     ...Object.entries(isMap(raw?.acceptance?.targets) ? raw.acceptance.targets : {}).flatMap(([n, t]) => (Array.isArray(t?.visual) ? t.visual : []).flatMap((v, i, all) => [

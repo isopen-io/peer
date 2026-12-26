@@ -11,6 +11,7 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const folder = realpathSync(mkdtempSync(join(tmpdir(), 'peer-platform-'))); process.env.PEER_HOME = join(folder, 'home');
 after(() => rmSync(folder, { recursive: true, force: true }));
 const darwin = await import('../src/platform/darwin.mjs'); const linux = await import('../src/platform/linux.mjs'); const { default: windows } = await import('../src/platform/windows.mjs');
+const { libraries } = await import('../src/platform/common.mjs');
 const onWindows = process.platform === 'win32';
 const put = (file, text, mode) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text); if (mode) chmodSync(file, mode); return file; };
 const as = (os, script, env = {}) => { const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd: root, encoding: 'utf8', env: { ...process.env, PEER_OS: os, ...env } }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
@@ -52,7 +53,7 @@ test('Node or a tool kept in a home never shows that home', () => {
 test('the libraries of a tree are found without following a link', { skip: onWindows }, () => {
   const tree = join(folder, 'tree'); put(join(tree, 'node_modules/a/node_modules/b/i.js'), ''); put(join(tree, 'apps/web/node_modules/c.js'), ''); put(join(tree, '.git/node_modules/x'), '');
   spawnSync('ln', ['-s', '/usr', join(tree, 'elsewhere')]); spawnSync('ln', ['-s', '/usr', join(tree, 'apps/node_modules')]);
-  assert.deepEqual(linux.libraries(tree).sort(), [join(tree, 'apps/web/node_modules'), join(tree, 'node_modules')]);
+  assert.deepEqual(libraries(tree).sort(), [join(tree, 'apps/web/node_modules'), join(tree, 'node_modules')]);
 });
 test('a read-only server leads nowhere, under any spelling of its name', () => {
   const text = linux.hostsText(['Prod.example'], '127.0.0.1 localhost\n10.0.0.1 PROD.example. shop # prod\n10.0.0.2 other # prod.example\n');

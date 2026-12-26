@@ -7,7 +7,7 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSy
 import { homedir, release, userInfo } from 'node:os';
 import { basename, dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ask, signalGroup, which } from './common.mjs';
+import { ask, libraries, signalGroup, soft, which } from './common.mjs';
 
 const APP = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const CONFINE = join(APP, 'tools/confine.py');
@@ -70,12 +70,9 @@ const under = (file, folder) => { const r = posix.relative(folder, file); return
 
 // Libraries may not change under a final judgement. What tools keep there for themselves may, as on a Mac.
 const CACHES = ['.cache', '.vite', '.vite-temp'];
-const HELD = ['.bin', '.bun', '.pnpm'];
-export const libraries = (folder) => list(folder).filter((f) => f !== '.git').map((f) => join(folder, f)).filter((f) => lstatSync(f, { throwIfNoEntry: false })?.isDirectory())
-  .flatMap((f) => (basename(f) === 'node_modules' ? [f] : libraries(f)));
 const lockedDown = (work) => libraries(work).flatMap((d) => {
   CACHES.map((c) => join(d, c)).filter((c) => !lstatSync(c, { throwIfNoEntry: false })).forEach((c) => mkdirSync(c));
-  return ['--ro-bind', d, d, ...list(d).filter((f) => f.startsWith('.') && !HELD.includes(f)).map((f) => join(d, f)).filter((f) => lstatSync(f).isDirectory()).flatMap((f) => ['--bind', f, f])];
+  return ['--ro-bind', d, d, ...soft(d).flatMap((f) => ['--bind', f, f])];
 });
 
 // Refused by its name, not by its address: `peer doctor` says so. These addresses lead nowhere, and answer at once.

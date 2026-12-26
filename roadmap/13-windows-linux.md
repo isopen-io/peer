@@ -54,8 +54,10 @@ On one machine, Ubuntu 24.04, Linux 6.18, bubblewrap 0.9.0, as a user and as roo
 - A read-only server is refused by its name, not by its address. A proxy in a
   network of its own would do better; the model's port, the tests' servers and
   the drivers would all have to go through it.
-- `node_modules` cannot change under a final judgement, but a folder above it
-  can be renamed. The same is true on a Mac.
+- `node_modules` cannot change under a final judgement, but a new one can be
+  made, or a folder above it renamed, while a check runs. Peer looks when the
+  check ends, and removes every `node_modules` that was not there before, on
+  every system: it never serves the next check.
 
 ## Done when
 

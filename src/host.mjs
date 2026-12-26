@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { agentCommand, opencodeConfig, resolveAgent } from './agents.mjs';
 import { BadSettings, HOME, HostFailure, hostFailure, machine, MACHINE_FILE, Offline, policyFor, readProjectFile, same, stop } from './config.mjs';
 import { platform } from './platform.mjs';
+import { librariesNow, removeNewLibraries } from './platform/common.mjs';
 import { cannotHold, grantsFor, withGrants } from './grants.mjs';
 import { verdict } from './tiers.mjs';
 import { DEFAULT_MODEL, engineFor, fill, nameOf, networkLoss, quote, visible } from './rules.mjs';
@@ -320,13 +321,24 @@ export const callAgent = (agent, prompt, { title, minutes, trace }) => {
   return inSandbox(cmd, { env, read, box: AGENT_BOX, minutes: minutes ?? limits.agent_minutes, silence: limits.agent_silence_minutes, trace });
 };
 
+// The next check would load the libraries that this one has made, and git does not see them.
+const withoutNewLibraries = (known) => {
+  let made; try { made = removeNewLibraries(P.work, known); } catch (e) { hostFailure(`what a check left in the work tree cannot be removed: ${e.message}`); }
+  if (made.length > 0) say(`  · removed what this check made in place of libraries: ${made.slice(0, 3).map((f) => relative(P.work, f)).join(', ')}${made.length > 3 ? ` and ${made.length - 3} more` : ''}`);
+};
 // A heavy check waits its turn behind the other builds of this machine, never next to them.
 export const check = async (shell, { host = false, trace, cwd = '', locked = false, silence } = {}) => {
   here();
   const { limits } = machine();
   const cmd = ['/bin/sh', '-c', cwd ? `cd ${quote(cwd)} && ${shell}` : shell];
+  const known = locked && !host ? librariesNow(P.work) : null;
   const [first, ...rest] = platform().lock(limits.build_lock, 5400, host ? cmd : sandboxed(cmd, { locked }).flat());
-  return follow(first, rest, { cwd: host ? P.native : P.work, env: host ? hostEnvironment() : environment(), minutes: limits.check_minutes, silence, trace }).then((r) => (host ? r : andNothingLeft(r)));
+  return follow(first, rest, { cwd: host ? P.native : P.work, env: host ? hostEnvironment() : environment(), minutes: limits.check_minutes, silence, trace }).then((r) => {
+    if (host) return r;
+    andNothingLeft(r);
+    if (known) withoutNewLibraries(known);
+    return r;
+  });
 };
 // A program the user installed and described in peer.yaml, started by the user: never on behalf of a model.
 export const onHost = async (shell, { cwd, minutes, trace }) => here() ?? follow('/bin/sh', ['-c', shell], { cwd, env: environment(), minutes, trace });

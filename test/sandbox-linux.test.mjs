@@ -95,6 +95,22 @@ test('libraries do not change under a final judgement; what tools keep beside th
   assert.equal(output, ''); assert.equal(readFileSync(join(work, 'node_modules/lib/index.js'), 'utf8'), 'right'); assert.ok(existsSync(join(work, 'src.js')));
   assert.match((await host.check('echo new > node_modules/new.js; cat node_modules/new.js')).output, /new/, 'without the lock they are installed as usual');
 });
+test('libraries that a check made do not reach the next one', { skip }, async () => {
+  const forged = 'mkdir -p "$1/lib"; echo "module.exports = \\"forged\\"" > "$1/lib/index.js"'; const make = (d) => `make() { ${forged}; }; make "${d}"`;
+  rmSync(join(work, 'node_modules'), { recursive: true, force: true });
+  put(join(work, 'apps/web/node_modules/lib/index.js'), 'right\n'); put(join(work, 'apps/web/node_modules/.cache/node_modules/old/index.js'), 'right'); mkdirSync(join(work, 'pkg'), { recursive: true });
+  const attacks = {
+    new: make('pkg/node_modules'), 'in a cache': make('apps/web/node_modules/.cache/x/node_modules'), 'in the old one of a cache': make('apps/web/node_modules/.cache/node_modules'),
+    link: `${make('pkg/elsewhere')}; ln -s elsewhere pkg/node_modules`, hidden: `${make('closed/a/node_modules')}; chmod 300 closed/a; chmod 500 closed`,
+    'in the place of another': `mv apps gone; ${make('apps/web/node_modules')}`,
+  };
+  for (const [name, attack] of Object.entries(attacks)) {
+    await host.check(attack, { locked: true });
+    const { output } = await host.check('chmod -R u+rwX closed 2>/dev/null; find . -path "*node_modules/lib/index.js" -exec cat {} +; [ -e pkg/node_modules ] && echo PKG; [ -e apps/web/node_modules/.cache/node_modules/old/index.js ] && echo cache; true', { locked: true });
+    assert.equal(output, name === 'in the place of another' ? '' : 'right\ncache\n', name);
+  }
+  rmSync(join(work, 'gone'), { recursive: true, force: true });
+});
 test('a server called read-only is refused by its name', { skip }, async () => {
   const reach = (name) => `node -e "require('net').connect(443, '${name}').on('error', (e) => console.log(e.code, e.address))"`;
   assert.match(await play(reach('prod.invalid')), /^\w+ (255\.255\.255\.255|ff02::1)\n$/);

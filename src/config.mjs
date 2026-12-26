@@ -84,6 +84,7 @@ const machineShape = shape({
   projects: mapOf(shape({ ...POLICY, parts, grants, repo: text, base: text, enabled: flag }, ['repo'])),
 });
 const ASSETS = ['image', 'video', 'music', 'sound', 'voice'];
+// A 3D object starts from a picture: a project asks for that kind by its name.
 const command = { name: text, run: text, cwd: text, files: patterns, accept: list(number), ends: text, host: flag, slow: flag };
 const step = shape({ if: words, wait: words, gone: words, for: number, because: text, tap: text, type: text, password: flag, secure_field: flag, key: text, open: text, xy: list(number), pause: number, done: flag });
 const projectShape = shape({
@@ -99,7 +100,7 @@ const projectShape = shape({
   host_env: mapOf(text),
   tools: grants,
   ci: shape({ workflow: text }),
-  assets: shape({ paths: patterns, kinds: list(one(...ASSETS)), max_mb: number }, ['paths']),
+  assets: shape({ paths: patterns, kinds: list(one(...ASSETS, '3d')), max_mb: number }, ['paths']),
   acceptance: shape({
     servers: mapOf(shape({ url: text, health: text, read_only: flag }, ['url'])), server: text,
     account: shape({ username: text, keychain: text, register: shape({ url: text, body: mapOf(text) }, ['url', 'body']) }, ['username', 'keychain']),
@@ -163,6 +164,12 @@ export const MACHINE_DEFAULTS = {
       kind: 'sound', file: 'wav', license: 'Stability AI community: free under 1 million dollars of yearly revenue', install: 'git clone https://github.com/Stability-AI/stable-audio-3 ~/stable-audio-3 && cd ~/stable-audio-3/optimized/mlx && ./install.sh',
       run: 'cd ~/stable-audio-3/optimized/mlx && ./sa3 --dit sm-sfx --decoder same-s --seed {seed} --prompt {prompt} --out {out}',
       options: ['--seconds {seconds}'],
+    },
+    // Chosen by hand: it starts from a picture, and one of its weights asks for an account and the acceptance of its licence.
+    trellis2: {
+      kind: '3d', file: 'glb', license: 'MIT, and the DINOv3 licence for one of its weights',
+      install: 'git clone https://github.com/lyonsno/trellis2mlx ~/trellis2mlx && cd ~/trellis2mlx && uv venv .venv --python python3.11 && uv pip install -e .  # then its weights: docs/platform.md',
+      run: 'cd ~/trellis2mlx && PYTHONPATH=. .venv/bin/python generate.py --image {image} --seed {seed} --output {out}',
     },
     'qwen3-tts': {
       kind: 'voice', model: 'mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit', file: 'wav', license: 'Apache 2.0', install: 'uv tool install --force mlx-audio --prerelease=allow',

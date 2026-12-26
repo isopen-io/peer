@@ -31,7 +31,7 @@ export const COMMANDS = {
   },
   Models: {
     models: ['[try <name> | test <name> | test all]', 'This machine, the models you may choose, where each is used, and what each was measured to do here. try loads a text model and downloads it the first time. test runs one small job and keeps its time and memory; all takes the models in use'],
-    make: ['<kind> "<description>" [--part <part>] [--model <name>] [--out <file>] [--seed <n>] [--lyrics <file>]', 'Make an image, video, music, sound, voice, 3d or diagram on this Mac, with the model chosen for it'],
+    make: ['<kind> "<description>" [--part <part>] [--model <name>] [--out <file>] [--seed <n>] [--lyrics <file>] [--image <file>]', 'Make an image, video, music, sound, voice, 3d or diagram on this Mac, with the model chosen for it. --image is the picture to start from'],
   },
   Studio: {
     mark: ['check <file> | test <file>...', 'check says which layers a file still holds: metadata, watermark, signature. test marks copies of your own files, compresses them once and counts how often each watermark is found again'],

@@ -52,7 +52,7 @@ const main = async () => {
   const passes = argv[0] === 'bench' ? flag('--passes') : undefined;
   const musicModel = argv[0] === 'bench' && argv[1] === 'music' ? flag('--model') : undefined;
   // Only `make` knows these: anywhere else, they belong to the request.
-  const choices = argv[0] === 'make' ? { name: flag('--model'), out: flag('--out'), seed: flag('--seed'), lyrics: flag('--lyrics') } : {};
+  const choices = argv[0] === 'make' ? { name: flag('--model'), out: flag('--out'), seed: flag('--seed'), lyrics: flag('--lyrics'), image: flag('--image') } : {};
   const pictures = [];
   while (argv[0] === 'talk' && argv.includes('--image')) pictures.push(resolve(flag('--image')));
   const isKind = (k) => { const i = argv.indexOf(`--${k}`); if (argv[0] !== 'talk' || i < 0) return false; argv.splice(i, 1); return true; };

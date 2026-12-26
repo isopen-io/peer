@@ -83,7 +83,7 @@ The choice closest to the work wins: machine, project, part, then the `model` of
 
 ### peer make
 
-`peer make <kind> "<description>"` makes one file with the model chosen for that kind: `-p` and `--part` say for which project and part, `--model`, `--out`, `--seed` and `--lyrics <file>` do the rest. The text model leaves the memory meanwhile. Peer checks that the file is what its kind says, never replaces an existing one, and writes a `.json` beside it with the model, its licence, the words and the seed. Pictures, sounds and videos say in their metadata that a model made them, and carry the layers of `use.mark`.
+`peer make <kind> "<description>"` makes one file with the model chosen for that kind: `-p` and `--part` say for which project and part, `--model`, `--out`, `--seed`, `--lyrics <file>` and `--image <file>`, the picture to start from, do the rest. A 3D model that only reads a picture needs no description. The text model leaves the memory meanwhile. Peer checks that the file is what its kind says, never replaces an existing one, and writes a `.json` beside it with the model, its licence, the words and the seed. Pictures, sounds and videos say in their metadata that a model made them, and carry the layers of `use.mark`.
 
 The command is a program you installed and it runs with your rights, outside the sandbox. No agent can start it. A task may ask for files with a [list](project.md#media) that you approve.
 

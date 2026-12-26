@@ -316,6 +316,8 @@ export const templateFor = (model, values) => ({
   run: values.image !== undefined && model.with_image ? model.with_image : model.run,
   options: (model.options ?? []).filter((o) => placeholdersIn(o).every((n) => values[n] !== undefined)),
 });
+// Whether this model has a place for a value, such as a picture to start from.
+export const takes = (model, name) => [model.run, model.with_image, model.config, ...(model.options ?? [])].some((t) => placeholdersIn(t).includes(name));
 // The settings this generator has no place for: said in the report rather than believed. Two names of one thing count once.
 export const ignoredSettings = (model, values) => {
   const { run, options } = templateFor(model, values);
@@ -356,6 +358,15 @@ const SOUNDS = ['wav', 'flac', 'mp3', 'ogg', 'm4a'];
 const FORMATS = { image: ['png', 'jpg', 'webp'], video: ['mp4', 'webm'], music: SOUNDS, sound: SOUNDS, voice: SOUNDS, stems: SOUNDS };
 // Nothing heard is an answer too.
 export const isMedia = (kind, bytes) => kind === 'transcript' || (FORMATS[kind] ? FORMATS[kind].includes(formatOf(bytes)) : bytes.length > 0);
+
+// A 3D object in one file: its header, its own length, then a description in JSON that holds a mesh. Null when all is there.
+export const glbProblem = (b) => {
+  if (formatOf(b) !== 'glb' || b.length < 20) return 'it is not a glb file';
+  if (b.readUInt32LE(8) !== b.length) return `it says ${b.readUInt32LE(8)} bytes and has ${b.length}`;
+  const size = b.readUInt32LE(12);
+  if (b.readUInt32LE(4) !== 2 || b.toString('latin1', 16, 20) !== 'JSON' || 20 + size > b.length) return 'it does not start with a description of glTF 2';
+  try { return JSON.parse(b.toString('utf8', 20, 20 + size)).meshes?.length > 0 ? null : 'it holds no mesh'; } catch { return 'its description is not JSON'; }
+};
 
 // The diagram in a model's answer, or nothing when it wrote something else.
 export const mermaidIn = (answer) => {

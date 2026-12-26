@@ -72,7 +72,7 @@ selection:                           # with "pick: auto", what the loop leaves t
 ```yaml
 assets:
   paths: ["public/media/**"]      # the only places a task may ask files for
-  kinds: [image, sound]           # among image, video, music, sound and voice; all of them by default
+  kinds: [image, sound]           # among image, video, music, sound, voice and 3d; all of them but 3d by default
   max_mb: 10                      # for each file
 ```
 
@@ -82,6 +82,7 @@ You then approve the list (`assets: ask` in [peer.yaml](peer-yaml.md), the defau
 
 - The pull request names each file, its model, licence, seed and words. It never merges by itself: nobody has looked at the files yet.
 - A file refused by the checks is made again, 3 times in all, then the task stops.
+- A 3D object is made from a picture of the same list, so `kinds` needs `image` too. Peer reads the structure of a `glb`, never its look, and that file does not say that a model made it.
 - The extension is the one your model writes: Peer converts nothing.
 - A place that `.gitattributes` keeps in Git LFS works when `git lfs install --skip-repo` was run on this computer: Peer checks that the commit holds a pointer, and sends the file before the branch. `max_mb` does not apply there. Any other git filter is refused.
 - An issue that only wants a picture has no test that can fail: use `peer make`.

@@ -134,3 +134,26 @@ test('a file that the project keeps in Git LFS goes there, before its branch', {
   put(from, '.gitattributes', 'public/media/** filter=secret\n'); sh(from, 'commit', '-qam', 'another filter'); git('fetch', '-q', 'origin'); git('checkout', '-q', '--detach', 'origin/main');
   const { storeProblem } = await import('../src/assets.mjs'); assert.match(storeProblem(['public/media/a.png']), /a filter of git that Peer does not know/); assert.equal(storeProblem(['src/a.mjs']), null);
 });
+
+test('a 3D object is made from a picture of the same list, and again when that picture changes', { skip, timeout: 60_000 }, async () => {
+  const where = { paths: ['public/media/**'], extensions: { image: 'png', '3d': 'glb' }, pictured: ['3d'] };
+  const cart = { path: 'public/media/cart.glb', kind: '3d', words: 'a red cart', image: 'public/media/cart.png' };
+  assert.deepEqual(assetProblems([cart, LIST[0]], where), []);
+  assert.match(assetProblems([{ ...cart, image: undefined }, LIST[0]].map((a) => JSON.parse(JSON.stringify(a))), where)[0], /\[0\]\.image: missing/);
+  for (const image of ['public/media/other.png', '/etc/passwd', 'public/media/cart.glb']) assert.match(assetProblems([{ ...cart, image }, LIST[0]], where)[0], /not a picture of this list/);
+  // The object is listed first, and still made last.
+  const n = await world('solid', { assets: 'assets: { paths: ["public/media/**"], kinds: [image, 3d] }', plan: `${file('.peer-task/plan.md', 'Change src/double.mjs, show public/media/cart.glb')}\n${file('.peer-task/assets.json', JSON.stringify([cart, LIST[0]]))}` });
+  const object = join(home, 'cart-object'); const json = '{"meshes":[{}]}  '.slice(0, 16); const head = Buffer.alloc(20); head.write('glTF'); [2, 36, 16].forEach((x, i) => head.writeUInt32LE(x, 4 + i * 4)); head.write('JSON', 16); writeFileSync(object, Buffer.concat([head, Buffer.from(json)]));
+  writeFileSync(MACHINE_FILE, readFileSync(MACHINE_FILE, 'utf8').replace('models:\n', `models:\n  solid: { kind: 3d, file: glb, license: MIT, run: "echo solid $(shasum -a 256 {image} | cut -c1-64) >> ${CALLS}; cp ${object} {out}" }\n`).replace('sound: bell }', 'sound: bell, 3d: solid }\nassets: auto'));
+  await runTask(n);
+  const task = readTask(n); const [solid, picture] = task.assets; const made = calls();
+  assert.equal(task.stage, 'open'); assert.match(made[0], /^draw/); assert.deepEqual(made.slice(1), [`solid ${picture.sha256}`]);
+  assert.equal(git('show', `HEAD:${solid.path}`).slice(0, 4), 'glTF'); assert.match(readFileSync(join(home, 'fake/pr.md'), 'utf8'), /only read the structure[\s\S]*cart\.glb`: 3d, /);
+  assert.ok(seen('.prompt').some((p) => p.includes('- 3d: "image"')));
+  // An object made from another take of the picture is not kept.
+  const { makeAssets, mediaFor } = await import('../src/assets.mjs'); const folder = join(host.P.root, 'made-3d'); const list = [cart, LIST[0]]; const media = mediaFor();
+  await makeAssets(list, media, folder); const before = calls().length;
+  await makeAssets(list, media, folder); assert.equal(calls().length, before, 'nothing twice');
+  const file3 = join(folder, 'made.json'); const kept = JSON.parse(readFileSync(file3, 'utf8')); const key = Object.keys(kept).find((k) => kept[k].picture); kept[key].picture = 'another'; writeFileSync(file3, JSON.stringify(kept));
+  await makeAssets(list, media, folder); assert.equal(calls().length, before + 1); assert.match(calls().at(-1), /^solid/);
+});

@@ -21,7 +21,7 @@ is a promise: a lot is done when its proof runs green.
 | 96 | 57–112 GB | + NemoChonk Nano + remote servers | up to 2 writers if you ask for them, and one reader |
 | 128+ | > 112 GB | all models | up to 3 writers if you ask for them, and one reader |
 
-`00-tiers.md` defines the profiles: memory caps, model routing by difficulty,
+`00-tiers.md` defines the profiles: memory caps, why no model is chosen by difficulty,
 and the rule that a profile never changes a verdict, only its speed.
 
 ## What was asked, and where it stands

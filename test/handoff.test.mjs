@@ -59,9 +59,11 @@ const serve = () => new Promise((done) => {
 });
 const CHECKS = `checks:
   - { name: good, run: "grep -q 1 src/new.mjs" }
-  - { name: bad, run: "echo 'FAIL old.test.ts'; exit 1" }
+  - { name: bad, run: "test ! -f src/new.mjs || { echo 'FAIL old.test.ts'; exit 1; }" }
+  - { name: red, run: "echo 'FAIL ever.test.ts'; exit 1" }
+  - { name: worse, run: "echo 'FAIL ever.test.ts'; test ! -f src/new.mjs || echo 'FAIL mine.test.ts'; exit 1" }
   - { name: native, run: "touch ${second}/escaped", host: true }
-  - { name: short, run: "echo begin", ends: "the end" }
+  - { name: short, run: "echo begin; test -f src/new.mjs || echo the end", ends: "the end" }
   - { name: docs only, run: "true", files: ["docs/**"] }
 `;
 let bare; let clone;
@@ -103,6 +105,13 @@ test('a check asked of the other machine comes back as its verdict, for that com
   ask(later.head, ['good'], { os: OS, branch: name }); assert.equal(verdictFor(later.head, { branch: name }).state, 'waits', 'the old verdict is still there');
   await serve(); assert.equal(verdictFor(later.head, { branch: name }).state, 'passed');
   assert.equal(refs().length, 2); forget(name); assert.deepEqual(refs(), []); forget('main'); forget(undefined);
+});
+test('a check that is red on the base too does not blame the task, over there either', { timeout: 120_000 }, async () => {
+  world('red'); const { name, head } = branch(8, (d) => put(d, 'src/new.mjs', 'export const n = 1;\n'));
+  ask(head, ['red', 'worse', 'good'], { os: OS, branch: name }); const { code, text } = await serve(); assert.equal(code, 0, text);
+  const v = verdictFor(head, { branch: name }); const of = (n) => v.results.find((r) => r.name === n);
+  assert.equal(v.state, 'holds'); assert.match(of('red').refused, /fails on the base too/); assert.equal(of('good').passes, true, 'the tree is that of the task again');
+  assert.equal(of('worse').passes, false); assert.deepEqual(of('worse').signatures, ['FAIL mine.test.ts'], 'only what the task adds');
 });
 test('a branch cannot change what judges it over there, and an old commit is not played', { timeout: 120_000 }, async () => {
   world('hostile');

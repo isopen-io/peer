@@ -12,7 +12,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { asCommitted, checkShape, commandOf, named, startFresh } from './checks.mjs';
+import { asCommitted, beyondBase, checkShape, commandOf, named, startFresh } from './checks.mjs';
 import { HOME, machine, Offline, policyFor, readProjectFile, Stop, stop } from './config.mjs';
 import { helpers, me, serves } from './fleet.mjs';
 import { noted, paused } from './hindrance.mjs';
@@ -137,13 +137,17 @@ const playOne = async (name, paths, trace) => {
   const [c] = known;
   if (c.host) return { refused: 'it runs outside the sandbox: a person plays it on that machine' };
   const shell = commandOf(c, paths); if (!shell) return { refused: 'nothing it looks at has changed' };
-  const { accept, ends, cwd } = named(c, shell); const start = Date.now();
+  const mine = named(c, shell); const { accept, ends, cwd } = mine; const start = Date.now();
   asCommitted('HEAD');
   const r = await check(shell, { cwd, trace, locked: true });
   const seconds = Math.round((Date.now() - start) / 1000);
   if (r.code === 75) return { refused: 'another build held the lock', seconds };
   if (r.cut || interrupted(r)) return { refused: 'it was cut before its end', seconds };
-  return { code: r.code, passes: accept.includes(r.code) && reaches(ends, r.output), seconds, signatures: signatures(r.output).slice(0, 40).map((s) => discreet(s).slice(0, 300)) };
+  const passes = accept.includes(r.code) && reaches(ends, r.output);
+  // Red before the task too: it is not to blame, as with a check played by its own machine.
+  const { refused, fresh } = passes ? { fresh: signatures(r.output) } : await beyondBase(git('merge-base', 'HEAD', baseRef()), mine, r, trace);
+  if (refused) return { refused, seconds };
+  return { code: r.code, passes, seconds, signatures: fresh.slice(0, 40).map((s) => discreet(s).slice(0, 300)) };
 };
 // A tree of its own, with no branch: neither a task nor a conversation is there.
 const playAsked = ({ head, checks }) => inTree('hand', async () => {

@@ -14,6 +14,7 @@ import { asCommitted, bringsDependencies, checkShape, judge, ownProducts, regene
 import { ifOnline } from './hindrance.mjs';
 import { filesNamed } from './impact.mjs';
 import { Delivered, hostFailure, machine, NeedsApproval, Stop, stop } from './config.mjs';
+import { grantFacts } from './grants.mjs';
 import { listHash, makeAssets, mediaFor, offer, readList, sayList } from './assets.mjs';
 import {
   agentNamed, APP, baseRef, callAgent, check, cloneGit, ensureWorkTree, fetchBase, freshNotes, gh, git, gitList, giveAgent, NOTES, now, onBase, onHost, P, policy,
@@ -211,6 +212,7 @@ export const ask = async (task, step, more = '', holes = {}) => {
     say(`${stage}: ${agent.name} is working with ${agent.tool}, ${agent.entry ?? agent.model}${call > 1 ? ` (call ${call})` : ''}`);
     const trace = join(taskFolder(issue.number), `${stage}.log`);
     now({ doing: `${agent.name}, with ${agent.tool}, ${agent.entry ?? agent.model}`, log: trace });
+    if (agent.granted) appendJournal(issue.number, 'grants', { step: stage, agent: agent.name, ...grantFacts(agent) });
     const r = await callAgent(agent, text, { title: `${nameOf(issue.number)} ${stage}`, minutes: step.minutes, trace });
     if (r.code === 0 && !r.cut) {
       const notes = stageNotes(r.output);

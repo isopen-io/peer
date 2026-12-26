@@ -6,10 +6,13 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULT_MODEL, fill } from './rules.mjs';
+import { cannotHold } from './grants.mjs';
 
 export const BUILT_IN = ['opencode', 'claude', 'codex'];
 // The sandbox already makes the repository read-only; these spare the model a useless attempt.
 const NEVER = ['git push *', 'git commit *', 'git checkout *', 'git reset *', 'git stash *', 'gh *'];
+// A command allowed with what follows is allowed alone too.
+const allowed = (agent) => agent.shell.flatMap((c) => (c.endsWith(' *') ? [c.slice(0, -2), c] : [c]));
 const denied = (agent) => [...NEVER, ...(agent.deny_commands ?? [])];
 
 // A name of the catalogue says everything about its model: where it answers, and its context. Anything else is the model's own identifier.
@@ -31,6 +34,8 @@ export const opencodeConfig = (template, agent) => ({
   policies: [
     ...template.policies,
     ...(agent.web ? [] : ['webfetch:*', 'websearch:*'].map((resource) => ({ action: 'tool.use', resource, effect: 'deny' }))),
+    // The last rule that matches decides: everything is closed, the list is opened, and what is never allowed is closed again.
+    ...(agent.shell ? [{ action: 'tool.use', resource: 'shell:*', effect: 'deny' }, ...allowed(agent).map((c) => ({ action: 'tool.use', resource: `shell:${c}`, effect: 'allow' }))] : []),
     ...denied(agent).map((c) => ({ action: 'tool.use', resource: `shell:${c}`, effect: 'deny' })),
   ],
   mcp: { servers: Object.fromEntries(Object.entries(agent.mcp).map(([name, s]) => [name, s.url
@@ -43,8 +48,11 @@ const claude = (agent, { prompt, box }) => {
     ? { type: 'http', url: s.url, ...(s.headers ? { headers: s.headers } : {}) } : { command: s.command[0], args: s.command.slice(1), ...(s.env ? { env: s.env } : {}) }]));
   return {
     // `--bare`: no CLAUDE.md (a large one can fill the context alone), no extensions, no keychain.
-    cmd: ['claude', '--bare', '-p', prompt, '--model', agent.model, '--permission-mode', 'bypassPermissions', '--append-system-prompt-file', join(box, 'config/opencode/AGENTS.md'),
-      '--strict-mcp-config', ...(Object.keys(servers).length > 0 ? ['--mcp-config', JSON.stringify({ mcpServers: servers })] : []), '--no-session-persistence', '--disallowedTools', ...off],
+    cmd: ['claude', '--bare', '-p', prompt, '--model', agent.model, '--permission-mode', agent.shell ? 'dontAsk' : 'bypassPermissions', '--append-system-prompt-file', join(box, 'config/opencode/AGENTS.md'),
+      '--strict-mcp-config', ...(Object.keys(servers).length > 0 ? ['--mcp-config', JSON.stringify({ mcpServers: servers })] : []), '--no-session-persistence',
+      // Without the bypass, only what is named here runs; the rest is refused without a question.
+      ...(agent.shell ? ['--allowedTools', 'Read', 'Glob', 'Grep', ...(agent.edit ? ['Edit', 'Write', 'NotebookEdit'] : []), ...(agent.web ? ['WebSearch', 'WebFetch'] : []), ...Object.keys(servers).map((n) => `mcp__${n}`), ...allowed(agent).map((c) => `Bash(${c})`)] : []),
+      '--disallowedTools', ...off],
     env: {
       CLAUDE_CONFIG_DIR: join(box, 'claude'), CLAUDE_CODE_TMPDIR: join(box, 'tmp'), ANTHROPIC_BASE_URL: agent.url, ANTHROPIC_API_KEY: 'local',
       ANTHROPIC_DEFAULT_OPUS_MODEL: agent.model, ANTHROPIC_DEFAULT_SONNET_MODEL: agent.model, ANTHROPIC_DEFAULT_HAIKU_MODEL: agent.model,
@@ -73,6 +81,7 @@ const codex = (agent, { prompt, box }) => {
 };
 
 export const agentCommand = (agent, tools, { prompt, title, box }) => {
+  const loose = cannotHold(agent); if (loose) throw new Error(loose);
   const built = {
     opencode: () => ({ cmd: ['opencode', 'run', '--standalone', '--auto', '--agent', agent.edit ? 'build' : 'reviewer', '--model', 'local/model', '--title', title, prompt], env: {}, read: [] }),
     claude: () => claude(agent, { prompt, box }), codex: () => codex(agent, { prompt, box }),

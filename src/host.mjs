@@ -12,6 +12,7 @@ import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentCommand, opencodeConfig, resolveAgent } from './agents.mjs';
 import { HOME, HostFailure, hostFailure, machine, MACHINE_FILE, Offline, policyFor, readProjectFile, same, stop } from './config.mjs';
+import { cannotHold, grantsFor, withGrants } from './grants.mjs';
 import { DEFAULT_MODEL, engineFor, fill, nameOf, networkLoss, quote, visible } from './rules.mjs';
 
 export const APP = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -213,11 +214,13 @@ export const profileFor = (box, { locked = false } = {}) => {
 };
 
 // A step may name its own model: it wins over its agent's.
-export const agentNamed = (name, model) => {
-  const mine = named(name, model);
+export const agentNamed = (name, model, { free = false } = {}) => {
+  const mine = free ? named(name, model) : withGrants(named(name, model), grants(), [`node ${join(APP, 'tools/screen.mjs')} *`]);
   const there = beside && activity() && mine.url === `http://127.0.0.1:${machine().engine.port}` ? served()?.engine : null;
   return there ? { ...mine, entry: undefined, model: there.model, context: there.context, vision: there.vision ?? !/--language-only/.test(there.serve ?? '') } : mine;
 };
+// What the project's agents may do here. A project without its file yet asks for nothing.
+const grants = () => { const all = policy(); const file = projectFile(); return grantsFor(all.mcp, all.grants, file && readProjectFile(file).tools); };
 const named = (name, model) => {
   const all = policy(); const found = name && Object.hasOwn(all.agents, name) ? name : Object.keys(all.agents)[0];
   return resolveAgent(found, model === undefined ? all : { ...all, agents: { ...all.agents, [found]: { ...all.agents[found], model } } });
@@ -326,6 +329,7 @@ export const inSandbox = (cmd, { minutes = 45, silence, trace, env, read, box } 
 
 export const callAgent = (agent, prompt, { title, minutes, trace }) => {
   const { tools, limits } = policy();
+  const loose = cannotHold(agent); if (loose) stop(loose);
   const { cmd, env, read } = agentCommand(agent, tools, { prompt, title, box: AGENT_BOX });
   return inSandbox(cmd, { env, read, box: AGENT_BOX, minutes: minutes ?? limits.agent_minutes, silence: limits.agent_silence_minutes, trace });
 };

@@ -120,7 +120,9 @@ export const testAgents = async (only) => {
   fetchBase(); ensureWorkTree();
   if (only && !Object.hasOwn(policy().agents, only)) stop(`agent: ${Object.keys(policy().agents).join(' or ')}`);
   // The same agent counts twice when a step gives it another model.
-  const all = only ? [agentNamed(only)] : policy().flow.map((s) => agentNamed(s.agent, s.model));
+  // The trial is a command that no project lists: it is played without the lists.
+  const free = { free: true };
+  const all = only ? [agentNamed(only, undefined, free)] : policy().flow.map((s) => agentNamed(s.agent, s.model, free));
   for (const agent of all.filter((a, i) => all.findIndex((b) => b.name === a.name && b.model === a.model) === i)) {
     const { name } = agent;
     if (!(await serve(agent))) stop('the model generates nothing');

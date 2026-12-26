@@ -96,6 +96,17 @@ You then approve the list (`assets: ask` in [peer.yaml](peer-yaml.md), the defau
 
 Access, cryptography, payments and migrations are always sensitive. Build files, CI, scripts, lockfiles and tool settings are always protected, whatever the case of their letters. You can add to these lists, not remove from them.
 
+## What agents may use
+
+```yaml
+tools:
+  shell: [npm test *, npx tsc --noEmit, git diff *]
+  web: false
+  mcp: [docs]
+```
+
+It can only ask for less than [this machine lends](peer-yaml.md#what-the-agents-of-a-project-may-use). `shell` lists the only commands an agent may run, in plain words, with ` *` at the end to allow what follows. `mcp` names servers of `peer.yaml`: one it does not lend is not given, and `peer doctor` says so. Without this section, nothing changes. Peer's own checks are not concerned.
+
 ## Hooks
 
 ```yaml

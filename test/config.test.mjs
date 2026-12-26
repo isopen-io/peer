@@ -34,7 +34,7 @@ test('a screen to compare has a name that can be a file, once, and a tolerance i
   assert.throws(at('[{ steps: [] }]'), /name: missing/);
 });
 test('a repository cannot grant itself the right to merge, to run outside the sandbox, or to choose the tools', () => {
-  for (const key of ['merge: auto', 'native: auto', 'agents: {}', 'tools: {}', 'flow: []', 'hooks: {}']) assert.throws(() => checkText('project', key), /unknown setting/, key);
+  for (const key of ['merge: auto', 'native: auto', 'agents: {}', 'tools: { mine: { run: x } }', 'flow: []', 'hooks: {}', 'mcp: {}', 'grants: {}']) assert.throws(() => checkText('project', key), /unknown setting/, key);
 });
 test('hooks are commands of the machine, narrowed by step, kind or agent, with known placeholders only', () => {
   const ok = checkText('machine', 'hooks:\n  before:\n    - run: "echo {issue} {branch} {step} {kind} {agent}"\n      step: code\n      minutes: 5\n  after:\n    - run: "make lint"\n      kind: review');

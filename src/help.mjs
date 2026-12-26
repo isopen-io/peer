@@ -141,9 +141,11 @@ const TOPICS = {
     notify     remind_after: hours before a second and last notice (12, 0 for none) · done: also told of what is delivered (false)
     limits     open pull requests, free disk, battery, time given to the model, time and hours of the studio
     projects   the repositories; each may override agents, use, flow, pick, merge, native and assets, and have parts
+    mcp        MCP servers by name, lent to a project by projects.<name>.grants: { shell: [commands], web, mcp: [names] }
 
   <repository>/.peer/project.yaml
     how to prepare, test and try that project: zones, checks, acceptance, what is sensitive or protected
+    tools: { shell: [commands], web, mcp: [names] }: what its agents may use, never more than this machine lends
     ${HOME}/projects/<name>/project.yaml replaces it on this machine, to try before committing
 
   Examples

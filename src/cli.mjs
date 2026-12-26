@@ -117,6 +117,8 @@ const main = async () => {
     bench: () => { if (args[0] !== 'music') return inProject(() => bench(args, passes))(); chooseModels(); return benchMusic(args.slice(1), { model: musicModel }); },
     // without an issue
     talk: inProject(() => talk(args, part, pictures, kinds[0])), go: inProject(() => agree(args[0])), drop: inProject(() => drop(args[0])), api: () => console.log(apiHelp()),
+    // from a phone
+    remote: async () => (await import('./remote.mjs')).remoteCommand(args),
     // models
     models: () => (['try', 'test'].includes(args[0]) && args[1] ? alone(() => (args[0] === 'try' ? tryModel : testModels)(args[1]), { wait: true }) : args[0] ? stop(help('models').split('\n')[0]) : listModels()),
     make: () => {

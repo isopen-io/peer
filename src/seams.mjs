@@ -6,6 +6,7 @@ import { say } from './host.mjs';
 // its own timers, listens to nothing and sends nothing unless its settings say so.
 export const FOLLOWERS = [
   './handoff.mjs',
+  './remote.mjs',
 ];
 // Each exports `doctorLines()` → [{ ok, good, bad }], or a promise of it.
 export const DOCTORS = [
@@ -13,6 +14,7 @@ export const DOCTORS = [
   './fleet.mjs',
   './elsewhere.mjs',
   './grants.mjs',
+  './remote.mjs',
 ];
 
 // One that fails is said, and the work goes on without it.

@@ -136,7 +136,7 @@ peer approve keeper                                         # you have watched t
 
 `peer new music` does the same for a track. In a project, `peer talk --film "…"` or `--music "…"` asks for one as you ask for a feature, and the loop makes it between two software tasks. [The studio](docs/studio.md) says what is checked and what is not. It needs `brew install ffmpeg`.
 
-Reference: [requests](docs/requests.md), [peer.yaml](docs/peer-yaml.md) and [project.yaml](docs/project.md). A complete example is [Meeshy's](https://github.com/isopen-io/meeshy/blob/dev/.peer/project.yaml).
+Reference: [requests](docs/requests.md), [from a phone](docs/remote.md), [peer.yaml](docs/peer-yaml.md) and [project.yaml](docs/project.md). A complete example is [Meeshy's](https://github.com/isopen-io/meeshy/blob/dev/.peer/project.yaml).
 
 ## What keeps it honest
 

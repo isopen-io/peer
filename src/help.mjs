@@ -29,6 +29,9 @@ export const COMMANDS = {
     drop: ['<request id>', 'Give up a request whose work has not started, or a film or a track at any time'],
     api: ['', 'The same conversation for your own programs, over HTTP on this machine: how to turn it on and use it'],
   },
+  'From a phone': {
+    remote: ['[pair <person> | unpair <person> | test <person>]', 'Command Peer by SMS or WhatsApp. Alone: the channels, who is paired, what leaves. pair shows, in this terminal, what a phone needs once. unpair closes it at once. test sends one line'],
+  },
   Models: {
     models: ['[try <name> | test <name> | test all]', 'This machine, the models you may choose, where each is used, and what each was measured to do here. try loads a text model and downloads it the first time. test runs one small job and keeps its time and memory; all takes the models in use'],
     make: ['<kind> "<description>" [--part <part>] [--model <name>] [--out <file>] [--seed <n>] [--lyrics <file>] [--image <file>]', 'Make an image, video, music, sound, voice, 3d or diagram on this Mac, with the model chosen for it. --image is the picture to start from'],
@@ -149,6 +152,25 @@ const TOPICS = {
   You, in your own clone
     peer sync          before you start, after each commit, and before you stop
     peer sync --pull   only take, for example in a folder shared by several sessions`,
+  remote: `Peer reads its messages at Twilio or on a USB modem. Nobody calls this machine, and nothing listens. Off by default.
+
+    peer config set remote.people.ana '{ sms: "+33600000000", may: [read, control, talk] }'
+    peer config set remote.channels.sms '{ kind: twilio, number: "+15550000000", account: AC… }'
+    (put its secret in the keychain: docs/remote.md)
+    peer remote pair ana
+
+  channels   kind: twilio or modem · whatsapp: true for a WhatsApp number · secret_env: the variable that holds the secret
+  people     sms, whatsapp: their numbers · may: read (the default), control, talk, approve
+  notify     the people who also receive the notices of this screen
+  approve    never: a native build is approved at the machine · totp: also from a phone, with two codes
+  poll_seconds  20, 10 at least
+
+  Words      status · waiting · read r3 [page] · help
+             with a code: pause [why] · resume · talk <project> <text> · answer r3 <text> · go r3 · drop r3 · remind r3
+             · approve 42, then yes 42 <word>
+  Code       the 6 digits of an authenticator app, at the end: pause 492817. Each serves once.
+  Never      merging, changing a setting, running a command. go needs every page of the proposal to have been sent to you.
+  Trust      the operator, and Meta for WhatsApp, can read every message. docs/remote.md says what that costs.`,
   config: `Two YAML files. Both are read again at every step: save, and it applies.
 
   ${MACHINE_FILE}
@@ -166,6 +188,7 @@ const TOPICS = {
     api        port: the conversation for your own programs, on this machine only (0, the default: closed)
     notify     remind_after: hours before a second and last notice (12, 0 for none) · done: also told of what is delivered (false)
     fleet      the other machines on the same projects: writer, bench or model (docs/peer-yaml.md)
+    remote     who may command Peer by SMS or WhatsApp (nobody by default): peer help remote
     limits     writers (tasks at the same minute, 1), open pull requests, free disk, battery, time given to the model, time and hours of the studio
     projects   the repositories; each may override agents, use, flow, pick, merge, native and assets, and have parts
     mcp        MCP servers by name, lent to a project by projects.<name>.grants: { shell: [commands], web, mcp: [names] }
@@ -256,6 +279,7 @@ const TOPICS = {
   ${HOME}/app                       Peer itself
   ${HOME}/logs                      engine.log, loop.log
   ${HOME}/api-token                 what a program must show to use the API; delete it to change it
+  ${HOME}/remote                    the paired phones and what they did; readable by you alone
   ${HOME}/projects/<name>/repo      its clone, always on the base branch
   ${HOME}/projects/<name>/work      where the model works
   ${HOME}/projects/<name>/native    where native suites run, out of the model's reach
@@ -282,6 +306,7 @@ Topics
   peer help models              Choose a model for each project, part and kind of work
   peer help studio              Films and music: from an idea to an approved file
   peer help requests            Ask for work without an issue
+  peer help remote              Command Peer from a phone
   peer help flow                What happens to an issue, step by step
   peer help places              Develop for Windows, macOS or a device from this machine
   peer help safety              What the model can and cannot do

@@ -252,7 +252,11 @@ You are told of what needs you: a task that stopped, a question, a proposal, a f
 | `remind_after` | hours before a second and last notice about what still waits (12). `0`: never a second one |
 | `done` | `true`: also be told when an issue is delivered, merged and green (`false`) |
 
-`peer remind <issue> [hours]` tells you once more, later, if it still waits. Nothing leaves this machine.
+`peer remind <issue> [hours]` tells you once more, later, if it still waits. Nothing leaves this machine, unless you name people in `remote.notify`.
+
+## remote
+
+Who may command Peer by SMS or WhatsApp: `channels`, `people` and what each `may` do, `notify`, `approve` (`never`) and `poll_seconds` (20). Nobody by default. [Peer from a phone](remote.md) explains each, how to set it up, and what it costs in trust.
 
 ## When something is missing
 

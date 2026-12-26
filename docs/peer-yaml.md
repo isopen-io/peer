@@ -18,6 +18,19 @@ The server that runs the model.
 
 Any server with an OpenAI-compatible API works with OpenCode. Codex also needs the Responses API, and Claude Code the Anthropic Messages API. A change here restarts the model.
 
+## tier
+
+The size of this machine: `auto` (by its memory), or 24, 48, 96, 128 to say it yourself. It changes speed, never what is checked. `peer doctor` prints it, with a verdict for each text model.
+
+| Profile | Memory of the machine | Default `engine.memory` | Default `limits.free_disk_gb` |
+|---|---|---|---|
+| 24 | up to 40 GB | 20G at most, and 8 GB left free | 25 |
+| 48 | 41 to 56 GB | 28G (a model may ask for 36) | 40 |
+| 96 | 57 to 112 GB | 28G (64) | 40 |
+| 128 | more | 28G (no cap) | 40 |
+
+What you write yourself wins over these defaults. A model of the catalogue above the cap is served with a warning; above the memory of the machine it is refused, and the task waits for the setting. On 16 GB the default model (15.7 GB) is not expected to run: choose a smaller one, or one on another machine.
+
 ## models
 
 A catalogue, by name. `peer models` prints it, with what each project uses. Yours are added to these: `qwen4-35b`, `nemochonk-nano`, `flux2-klein`, `ltx-2.5`, `ace-step`, `stable-audio`, `qwen3-tts`, `whisper`, `demucs`, `audioseal`, `trustmark`, `c2patool`. `default` always means the `engine`'s own model.
@@ -62,6 +75,10 @@ A model of kind `mark` puts a [mark](studio.md#the-mark) in a file and finds it 
 | `answers` | what `find` prints, as patterns: `found` and `absent`, and if it can tell, `other` and `broken`. An answer that fits none is "not checked" |
 
 `{config}`, `{model}` and `{programs}` (the folder of Peer's own small programs, `marks/`) also work, and in `run` and `config`, `{signing_key}` and `{signing_certificate}`, the key of this machine.
+
+### A server that already runs
+
+`peer models add <name> <url> [<model>]` asks that server which model it holds, measures its speed, and writes the entry. Under 1 token a second nothing is written. The server must count its tokens (`stream_options.include_usage`). The address is used as you give it: over `http`, what the model reads crosses your network unencrypted.
 
 ### Measures
 
@@ -236,6 +253,22 @@ You are told of what needs you: a task that stopped, a question, a proposal, a f
 ## api
 
 `port`: where `peer talk`'s conversation is offered to your own programs, on this machine only. `0`, the default, keeps it closed. [Requests](requests.md) says how to use it.
+
+## dashboard
+
+What `peer status` says, in a page. `peer dashboard` serves it until Ctrl-C and prints its address.
+
+| Key | Says |
+|---|---|
+| `port` | the loop serves it there while it runs, on 127.0.0.1 only. `0`, the default: only with `peer dashboard` |
+| `write` | `true`: also pause, resume, ask, answer and accept from the page (`false`) |
+| `hosts` | the names under which your own tunnel shows it, such as `[mac.example.ts.net]` |
+
+The address holds your key after the `#`, the same as the [API](requests.md)'s: whoever has it reads your work, so do not share it. A browser never sends that part. The page keeps it until the tab is closed.
+
+**From a phone.** Peer opens nothing to the network. Bring a tunnel: `tailscale serve`, or `ssh -L 8012:127.0.0.1:8012`, and for the first one add its name to `hosts`. A request that arrives under such a name, or with the headers a relay adds, must give the 6-digit code of a person paired with `peer remote pair` for each change; a code opens once, and five wrong ones close this way for a quarter of an hour. `remote.people.<name>.may` needs `control` to pause and resume, `talk` for the requests. A tunnel that shows itself as `localhost` and adds no header, as `ssh -L` does, counts as this machine: whoever holds both it and the key needs no code. Do not use a plain port forward that others can reach.
+
+The page never approves native code, media, or a finished film, and never merges.
 
 ## projects
 

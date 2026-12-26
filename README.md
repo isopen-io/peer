@@ -39,6 +39,7 @@ peer config edit         # choose what Peer may do alone
 peer doctor              # check every part
 peer start               # work day and night, and come back with the Mac
 peer status              # see where each task stands
+peer dashboard           # the same in a web page, on this machine only
 peer help                # everything else
 ```
 

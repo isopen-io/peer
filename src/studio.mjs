@@ -14,12 +14,13 @@ import { HOME, Stop, stop } from './config.mjs';
 import { APP, now, say, withoutModel } from './host.mjs';
 import { ask, generate, settings, textAgent } from './make.mjs';
 import { layerChecks, marksOf, needMarks, putMarks } from './marks.mjs';
-import { editFilm, mark, masterTrack, measure, MEASURED, needFfmpeg } from './media.mjs';
+import { editFilm, mark, masterTrack, measure, MEASURED, needFfmpeg, samplesOf } from './media.mjs';
 import { formatOf, ignoredSettings, isMedia, languageName, QUESTIONS, readQuestions } from './rules.mjs';
 import {
   approvalState, filmPrompts, filmSeconds, framesFor, judge, judgeFinal, keyOf, lastTake, levelOf, musicPrompt, nextTake, placeLines, plain, plainLines, planIn, productionProblems,
   rankTakes, refusals, renderSize, reportOf, seedFor, sha256, srt, timeline, withDefaults, wordCheck, wordErrors,
 } from './studio-rules.mjs';
+import { keyOfSound, RATE, tempoOf, tuneNotes } from './tune.mjs';
 
 const PLAN = 'production.yaml';
 const RESULT = { film: 'film.mp4', music: 'track.flac' };
@@ -97,7 +98,7 @@ const open = (folder) => {
     .filter(([name]) => name !== undefined).map(([name, at]) => [name, ownPicture(root, name, at)]));
   // The person's own pictures are part of what they approve.
   const digest = pictures.size === 0 ? sha256(bytes) : sha256([sha256(bytes), ...[...pictures.values()].map((p) => p.sha256)].join('\n'));
-  const state = { takes: {}, heard: {}, edits: {}, written: {}, ...readJson(inside(root, 'state.json'), {}) };
+  const state = { takes: {}, heard: {}, tunes: {}, edits: {}, written: {}, ...readJson(inside(root, 'state.json'), {}) };
   // Finished before Peer kept these hashes.
   if (state.finished) state.written[RESULT[raw.kind]] ??= [state.finished.sha256];
   return { root, plan, kind: raw.kind, digest, pictures, approvals: readJson(inside(root, 'approvals.json'), {}), state };
@@ -262,6 +263,13 @@ const production = (work, leave) => {
   // Measured once for each way of measuring; `again` when a measure is in doubt.
   const gauge = ({ files }, { again = false } = {}) => files.filter((f) => again || f.measures?.by !== MEASURED).forEach((f) => { f.measures = measure(at(f)); save(); });
 
+  // Estimated once for each sound, and only when something was asked.
+  const tuned = (take) => {
+    const id = take.files[0].sha256;
+    if (!state.tunes[id]) { const samples = samplesOf(at(take.files[0]), RATE); state.tunes[id] = { tempo: tempoOf(samples), key: keyOfSound(samples) }; save(); }
+    return state.tunes[id];
+  };
+
   const heard = async (want, take) => {
     const id = `${take.files[0].sha256}:${identify({ model: transcriber, settings: { language: want.language } })}`;
     if (state.heard[id] === undefined) {
@@ -397,7 +405,7 @@ const production = (work, leave) => {
     if (hashOf(join(assets, file)) !== sha) put(join(assets, file), bytes);
     return { path: join(assets, file), sha256: sha };
   };
-  return { ...work, own, modelFor, needed, fulfil, assemble, finish };
+  return { ...work, own, modelFor, needed, fulfil, tuned, assemble, finish };
 };
 
 
@@ -480,13 +488,13 @@ const film = async (p) => {
 };
 
 const music = async (p) => {
-  const { plan, needed, fulfil, assemble, finish, modelFor, approvals } = p;
+  const { plan, needed, fulfil, tuned, assemble, finish, modelFor, approvals } = p;
   const notes = []; const model = needed('music');
   const lyrics = plan.lyrics?.trim() ? plainLines(plan.lyrics) : undefined;
   const asked = { seconds: plan.seconds, bpm: plan.bpm, key: plan.key, ...(lyrics ? { language: plan.language, language_name: languageName(plan.language) } : {}) };
   const told = !ignoredSettings(model.entry, asked).includes('seconds');
   const made = await fulfil(plan.seeds.map((seed, i) => ({ label: `take ${i + 1}`, model, prompt: musicPrompt(plan), lyrics, words: lyrics, language: plan.language, seed, settings: asked, wanted: { seconds: plan.seconds, told } })), { spare: true });
-  const takes = made.map((t, i) => t && { ...t, number: i + 1, wanted: plan.seconds }).filter(Boolean);
+  const takes = made.map((t, i) => t && { ...t, number: i + 1, wanted: plan.seconds, checks: [...t.checks, ...(plan.bpm || plan.key ? tuneNotes(plan, tuned(t)) : [])] }).filter(Boolean);
   if (takes.length < plan.seeds.length) notes.push(`${plan.seeds.length - takes.length} of ${plan.seeds.length} takes failed their checks and are left out.`);
   const ranked = rankTakes(takes); const chosen = takes.find((t) => t.number === approvals.take); const best = chosen ?? ranked[0];
   if (approvals.take !== undefined && !chosen) stop(`take ${approvals.take}, which you chose, no longer passes its checks: choose another one with "peer approve <folder> --take <number>" (${ranked.map((t) => `take ${t.number}: ${t.file}`).join(', ')})`);

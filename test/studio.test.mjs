@@ -189,8 +189,9 @@ test('music: takes, checks, a choice, stems and the words', { skip, timeout: 60_
   await assert.rejects(produce(wrong), /words: 100 % of words differ/);
   removeValue('use.transcript'); removeValue('use.stems');
 
-  const two = place('two', { ...plan, brief: 'piano', lyrics: undefined, seeds: [1, 2] }); approve(two);
+  const two = place('two', { ...plan, brief: 'piano', lyrics: undefined, seeds: [1, 2], bpm: 120, key: 'C major' }); approve(two);
   await produce(two);
+  assert.match(readFileSync(join(two, 'report.md'), 'utf8'), /\| tempo \| note \| .* for 120 asked.*\|\n\| key \| note \| .* for C major asked/);
   const track = join(two, 'track.flac'); const before = readFileSync(track); const m = measure(track);
   assert.ok(Math.abs(m.loudness + 14) < 1 && m.peak <= -0.5 && m.marked && Math.abs(m.seconds - 10) < 0.1, JSON.stringify(m));
   const state = JSON.parse(readFileSync(join(two, 'state.json'), 'utf8')).finished;

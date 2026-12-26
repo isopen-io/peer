@@ -89,6 +89,14 @@ export const measure = (file) => {
   return { ...nothing, ...probe, black: readBlack(text), frozen: readFrozen(text, probe.video?.seconds ?? 0), silence: readSilence(text, probe.seconds), ...(probe.audio ? readLevels(text) : {}) };
 };
 
+// The samples of a sound, in one channel at a low rate: what the estimates of tempo and key read.
+export const samplesOf = (file, rate) => {
+  const r = child('ffmpeg', ['-hide_banner', '-nostdin', '-v', 'error', '-i', file, '-map', '0:a:0', '-ac', '1', '-ar', String(rate), '-f', 'f32le', '-'], { encoding: 'buffer' });
+  if (r.code !== 0) hostFailure(`ffmpeg cannot read the sound of ${file}: ${r.output.trim().slice(-600)}`);
+  // Copied: the buffer of a process may start anywhere in the memory, and four bytes make a sample.
+  return new Float32Array(Uint8Array.from(r.raw).buffer, 0, Math.floor(r.raw.length / 4));
+};
+
 // --- the mark ---------------------------------------------------------------------------------------
 // The pieces a picture is made of, without its points and without its C2PA manifest, which holds the same term: a
 // signature is another layer, and must not pass for this one.

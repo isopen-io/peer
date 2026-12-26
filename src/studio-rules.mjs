@@ -266,7 +266,7 @@ ${table(checks)}
 
 ## What nobody measured
 
-${['Whether it is good: the pictures, the acting, the music and the story are for you to judge.', kind === 'film' && 'Whether a character looks the same from shot to shot, whether lips follow the voices, whether the pictures show what was asked, and whether the voices stay clear over the music.', kind === 'music' && 'Tempo and key: not verified, no analyser is configured.', 'Likeness to an existing work, person or voice.', ...notes].filter(Boolean).map((n) => `- ${cell(n)}`).join('\n')}
+${['Whether it is good: the pictures, the acting, the music and the story are for you to judge.', kind === 'film' && 'Whether a character looks the same from shot to shot, whether lips follow the voices, whether the pictures show what was asked, and whether the voices stay clear over the music.', kind === 'music' && 'Tempo and key: only estimated, as a note, when the plan asks for them. How often the estimate is right is not measured yet.', 'Likeness to an existing work, person or voice.', ...notes].filter(Boolean).map((n) => `- ${cell(n)}`).join('\n')}
 
 ## Each asset
 

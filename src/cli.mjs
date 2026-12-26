@@ -91,7 +91,7 @@ const main = async () => {
     },
     stop: async () => { ['loop', 'engine'].forEach(stopService); await new Promise((r) => setTimeout(r, 2000)); reapOrphans(); say('stopped; "peer start" goes on'); },
     // tasks
-    next: inProject(() => { requests(P.name).filter((r) => r.status === 'accepted' && (r.kind ? productionOf(P.name, r).step === 'studio' : !readTask(r.number).branch)).forEach((r) => console.log(`${r.number}  ${r.proposal.title.slice(0, 110)}`)); const list = candidates(); console.log(list.slice(0, 15).map((i) => `#${i.number}  ${i.title.slice(0, 110)}`).join('\n') || 'no issue is ready'); if (list.length > 15) console.log(`… and ${list.length - 15} more`); }),
+    next: inProject(async () => { requests(P.name).filter((r) => r.status === 'accepted' && (r.kind ? productionOf(P.name, r).step === 'studio' : !readTask(r.number).branch)).forEach((r) => console.log(`${r.number}  ${r.proposal.title.slice(0, 110)}`)); const list = await candidates(); console.log(list.slice(0, 15).map((i) => `#${i.number}  ${i.title.slice(0, 110)}`).join('\n') || 'no issue is ready'); if (list.length > 15) console.log(`… and ${list.length - 15} more`); }),
     add: inProject(() => label('add', 'goes first')), remove: inProject(() => label('remove', 'is no longer first')),
     check: inProject(() => { const n = software(); const reasons = notReady(readIssue(n), project().issues); if (reasons.length > 0) stop(`${nameOf(n)} is not ready:\n- ${reasons.join('\n- ')}`); say(`${nameOf(n)} is ready`); }),
     run: inProject(() => alone(() => runTask(software(), approved, { between: answerAll, assets: listed }))),

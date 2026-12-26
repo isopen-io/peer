@@ -12,7 +12,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { accept, testSimulator, touchesScreen } from './acceptance.mjs';
 import { asCommitted, bringsDependencies, checkShape, judge, ownProducts, regenerate, separate, startFresh, testChecks, testsReaching, withoutCode, zonesTouched } from './checks.mjs';
 import { filesNamed } from './impact.mjs';
-import { hostFailure, machine, NeedsApproval, stop } from './config.mjs';
+import { Delivered, hostFailure, machine, NeedsApproval, stop } from './config.mjs';
 import { listHash, makeAssets, mediaFor, offer, readList, sayList } from './assets.mjs';
 import {
   agentNamed, APP, baseRef, callAgent, check, cloneGit, ensureWorkTree, fetchBase, freshNotes, gh, git, gitList, giveAgent, NOTES, now, onBase, onHost, P, policy,
@@ -20,7 +20,7 @@ import {
 } from './host.mjs';
 import { requestIssue } from './requests.mjs';
 import {
-  assertsFailure, branchName, compactPlan, decidedIn, dependsOn, draftDependencies, draftProblems, exact, fill, formatOf, hooksFor, imagesIn, interrupted, isMedia, isRequest, journalEntry, journalProblems, journalSection, linkDependencies, placeholdersIn, readRequirements, kindOf, matches, missingReview, nameOf, nextStep, notReady, partOf, protectedPaths, readReview, reasonFor, resumeBrief, sensitiveReasons, sequence, signatures, stageNotes, stripJournalSection, trailer, unannounced,
+  assertsFailure, branchName, compactPlan, decidedIn, dependsOn, draftDependencies, draftProblems, exact, fill, formatOf, hooksFor, imagesIn, interrupted, isMedia, isRequest, journalEntry, journalProblems, journalSection, linkDependencies, placeholdersIn, readDelivered, readRequirements, kindOf, matches, missingReview, nameOf, nextStep, notReady, partOf, protectedPaths, readReview, reasonFor, resumeBrief, sensitiveReasons, sequence, signatures, stageNotes, stripJournalSection, trailer, unannounced,
 } from './rules.mjs';
 
 // A step's own prompt comes from this machine (absolute path) or from the project's base branch.
@@ -354,7 +354,7 @@ const correctTests = async (task, texts, why) => {
   return { corrected: { ...task.corrected, ...Object.fromEntries(files.map((f) => [f, { at, why: reasonFor(f, why) }])) } };
 };
 const DISPUTES = 2;
-const DECIDE = 'You may settle an open product choice yourself: take the option that fits the repository best and is easiest to undo, and add a section titled exactly "## Decided by default" to the plan, with each choice, why, and the alternative, or "None". Write BLOCKED only when a choice touches security, personal data, money, or something that cannot be undone, or when the issue is already delivered.';
+const DECIDE = 'You may settle an open product choice yourself: take the option that fits the repository best and is easiest to undo, and add a section titled exactly "## Decided by default" to the plan, with each choice, why, and the alternative, or "None". Write BLOCKED only when a choice touches security, personal data, money, or something that cannot be undone.';
 
 // --- the hidden checks ------------------------------------------------------------------------------
 // A small model learns to satisfy the tests it sees. These are written from the issue by another session, once the
@@ -508,20 +508,50 @@ const startOver = (task, why) => {
   return { stage: codeStep(), restarts, lesson, corrected: task.corrected, disputes: task.disputes, feedback: '', accepted: {}, rounds: {}, findings: {}, hiddenRounds: 0, vetted: [], acceptances: 0, seen: undefined, screen: [], judged: undefined, proofs: [], passed: undefined };
 };
 
+// The model says the base already does it. That is a claim: the commits must be in the base, and tests that people can
+// read must pass now. What it could not verify is kept, and said.
+const proveDelivered = async (task, { reason, commits, witnesses, left }) => {
+  const again = 'Correct the proof, or write the plan of what is missing.';
+  if (commits.length === 0 || witnesses.length === 0) return { problem: `"DELIVERED" needs at least one line "COMMIT: <hash>" and one line "WITNESS: <test file>".\n${again}` };
+  const found = commits.map((c) => (/^[0-9a-f]{7,40}$/i.test(c) ? tryGit('rev-parse', '-q', '--verify', `${c}^{commit}`).text : ''));
+  const absent = commits.filter((_, i) => !found[i] || tryGit('merge-base', '--is-ancestor', found[i], task.base).code !== 0);
+  if (absent.length > 0) return { problem: `These commits are not in the base: ${absent.join(', ')}.\n${again}` };
+  const not = witnesses.filter((w) => !separate([w]).tests.includes(w) || gitList('ls-files', '-z', '--', `:(literal)${w}`).length !== 1);
+  if (not.length > 0) return { problem: `Each of these is not a test file of the repository: ${not.join(', ')}.\n${again}` };
+  const played = witnesses.filter((w) => testChecks([w]).length > 0);
+  const { state, moved } = await playEach(played, join(taskFolder(task.issue.number), 'delivered.log'), []);
+  restore(changes());
+  const failing = played.filter((w) => state[w] !== 'passes');
+  if (moved || failing.length > 0) return { problem: `${failing.map((w) => `${w} ${state[w]}`).join('\n') || 'These tests change files of the repository while they run.'}\nSo it is not delivered. ${again}` };
+  // One that only a whole native suite can play says nothing here.
+  if (played.length === 0) return { problem: `None of these tests can be played alone: ${witnesses.join(', ')}. Name one that can, or write \`BLOCKED: <reason>\` so that a person looks.` };
+  const named = found.some((c) => new RegExp(`#${task.issue.number}\\b`).test(git('log', '-1', '--format=%B', c)));
+  return { delivered: { reason: reason.slice(0, 500), commits: [...new Set(found)], named, witnesses: played, left: [...left, ...witnesses.filter((w) => !played.includes(w)).map((w) => `not played alone: ${w}`)].map((l) => l.slice(0, 300)) } };
+};
+
 export const kinds = {
   ready: async (task) => { await claim(task); return { stage: next(task), base: git('merge-base', 'HEAD', baseRef()) }; },
 
   plan: async (task, step) => {
     const { number } = task.issue;
     const media = task.issue.media === false ? null : mediaFor(); const list = join(taskFolder(number), 'assets.json');
-    let refused = '';
+    let refused = ''; let doubted = false;
     for (let attempt = 1; attempt <= 3; attempt += 1) {
+      doubted = false;
       await ask(task, step, [policy().questions === 'decide' && DECIDE, media && offer(media), refused].filter(Boolean).join('\n\n'));
       restore(changes());
       const plan = readFromAgent('plan.md') ?? stop('the model wrote no plan');
       writeFileSync(join(taskFolder(number), 'plan.md'), plan);
       const [first] = plan.trim().split('\n');
       if (/^\W*BLOCKED/i.test(first)) stop(first);
+      const claim = readDelivered(plan);
+      if (claim) {
+        const { problem, delivered } = await proveDelivered(task, claim);
+        if (delivered) throw new Delivered(`already delivered, and verified: ${delivered.reason}`, delivered);
+        refused = problem; doubted = true;
+        say(`already delivered? not proven: ${problem.split('\n')[0].slice(0, 300)}`);
+        continue;
+      }
       const asked = media && readFromAgent('assets.json');
       rmSync(list, { force: true });
       if (!asked) return { stage: next(task) };
@@ -530,7 +560,7 @@ export const kinds = {
       refused = `${read.problem}\nWrite the plan and the list again.`;
       say(read.problem.split('\n').slice(0, 2).join(' '));
     }
-    return stop(refused);
+    return stop(doubted ? `the model says this is already delivered, and Peer could not verify it: ${refused}` : refused);
   },
 
   // The media the plan asked for, made by Peer before the tests: the person has read the list, or lets it through.
@@ -919,17 +949,35 @@ export const tidy = (number) => {
   if (git('diff', '--name-only', `${baseRef()}...HEAD`) === '') tryGit('push', '-q', 'origin', '--delete', branch);
 };
 
+// The first green CI run of the base that contains these commits.
+const greenWith = (commits) => {
+  fetchBase();
+  return JSON.parse(gh('run', 'list', '-R', P.repo, '--workflow', project().ci.workflow, '--branch', policy().base, '--status', 'success', '--limit', '30', '--json', 'headSha,url'))
+    .find((r) => commits.every((c) => tryGit('merge-base', '--is-ancestor', c, r.headSha).code === 0));
+};
+// Nothing was written for this one: its evidence is what the base already holds.
+const closeDelivered = (number, { reason, commits, witnesses, left }) => {
+  if (isRequest(number)) stop(`${number} is a request, not an issue: peer drop ${number}`);
+  const passed = greenWith(commits) ?? stop(`no green CI run of ${policy().base} contains these commits yet`);
+  gh('issue', left.length > 0 ? 'comment' : 'close', String(number), '-R', P.repo, left.length > 0 ? '--body' : '--comment', [
+    `Already delivered on \`${policy().base}\`: ${exact(reason)}`, '', ...commits.map((c) => `- ${c}`), '', `Green CI: ${passed.url}`, '',
+    'These tests were played again and pass:', ...witnesses.map((w) => `- \`${w}\``),
+    ...(left.length > 0 ? ['', 'Not verified, so the issue stays open:', ...left.map((l) => `- ${exact(l)}`)] : []),
+  ].join('\n'));
+  const { stopped, ...rest } = readTask(number);
+  writeTask(number, { ...rest, stage: 'closed' });
+  return say(`${nameOf(number)} ${left.length > 0 ? 'has its evidence, and stays open for what nobody verified' : 'closed'}`);
+};
 export const closeTask = (number, { quiet = false } = {}) => {
-  const { url, seen = 'no', findings: noted = {}, proofs = [] } = readTask(number);
+  const { url, seen = 'no', findings: noted = {}, proofs = [], stopped } = readTask(number);
+  if (stopped?.delivered) return closeDelivered(number, stopped.delivered);
   const findings = Object.values(noted).flat();
   const { base } = policy();
   if (!url) stop('Peer opened no pull request for this issue');
   const pr = JSON.parse(gh('pr', 'view', url, '--json', 'state,mergeCommit,number'));
   if (pr.state === 'CLOSED') { writeTask(number, { ...readTask(number), stage: 'closed' }); return say(`${nameOf(number)}: pull request #${pr.number} was refused`); }
   if (pr.state !== 'MERGED') return quiet ? undefined : stop(`pull request #${pr.number} is not merged`);
-  fetchBase();
-  const green = JSON.parse(gh('run', 'list', '-R', P.repo, '--workflow', project().ci.workflow, '--branch', base, '--status', 'success', '--limit', '30', '--json', 'headSha,url'));
-  const passed = green.find((r) => tryGit('merge-base', '--is-ancestor', pr.mergeCommit.oid, r.headSha).code === 0);
+  const passed = greenWith([pr.mergeCommit.oid]);
   if (!passed) return quiet ? undefined : stop(`no green CI run of ${base} contains this task yet`);
   // An interface nobody has seen is not declared delivered: the issue stays open.
   if (!isRequest(number)) gh('issue', ...(seen === 'no' ? ['comment', String(number), '-R', P.repo, '--body'] : ['close', String(number), '-R', P.repo, '--comment']), [

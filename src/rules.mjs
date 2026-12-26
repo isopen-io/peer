@@ -227,6 +227,15 @@ export const escapingLines = (diff) => {
   });
 };
 
+// "This already exists": what the model claims, before Peer checks any of it. Small models add bullets, bold and backquotes.
+export const readDelivered = (plan) => {
+  const [first, ...rest] = plan.trim().split('\n');
+  const reason = first.match(/^\W*DELIVERED\b\W*(.*)$/i)?.[1].trim();
+  if (reason === undefined) return null;
+  const all = (word) => rest.map((l) => l.match(new RegExp(`^\\W*${word}\\W*:\\W*(.+)$`))?.[1].replace(/[`*]/g, '').trim()).filter(Boolean);
+  return { reason, commits: all('COMMIT').map((c) => c.split(/\s/)[0]), witnesses: [...new Set(all('WITNESS').map((w) => w.split(/\s/)[0]))], left: all('LEFT').filter((l) => !/^(none|nothing)\W*$/i.test(l)) };
+};
+
 export const quote = (s) => `'${String(s).replaceAll("'", "'\\''")}'`;
 
 // {name} in a command from the project file becomes a quoted value. An unknown name is an error, not an empty string.

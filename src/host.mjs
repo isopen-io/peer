@@ -3,7 +3,7 @@
 // Everything the model writes runs INSIDE the sandbox (`inSandbox`), tests included. Peer itself runs outside,
 // with GitHub access: so it never executes a file from the branch (git hooks off, scripts taken from the base branch).
 
-import { spawn, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import {
   appendFileSync, closeSync, constants, existsSync, readdirSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync,
 } from 'node:fs';
@@ -11,7 +11,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentCommand, opencodeConfig, resolveAgent } from './agents.mjs';
-import { HOME, hostFailure, machine, MACHINE_FILE, policyFor, readProjectFile, same, stop } from './config.mjs';
+import { HOME, HostFailure, hostFailure, machine, MACHINE_FILE, policyFor, readProjectFile, same, stop } from './config.mjs';
 import { DEFAULT_MODEL, engineFor, fill, quote, visible } from './rules.mjs';
 
 export const APP = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -86,6 +86,10 @@ export const gitList = (...args) => {
   return r.raw.split('\0').filter(Boolean);
 };
 export const gh = (...args) => must('gh', args, { cwd: HOME });
+// The same, without holding the others up.
+export const ghBeside = (...args) => new Promise((done, fail) => {
+  execFile('gh', args, { cwd: HOME, encoding: 'utf8', timeout: 120_000, maxBuffer: 256 * 1024 * 1024 }, (e, out, err) => (e ? fail(new HostFailure(`gh ${args.join(' ')}: ${(err || e.message).trim().slice(-600)}`)) : done(out)));
+});
 
 export const ensureWorkTree = () => {
   if (existsSync(P.work)) { genuine(); return; }

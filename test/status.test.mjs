@@ -44,3 +44,9 @@ test('a request that waits for you says how to answer it', () => {
   assert.match(text, /WAITING FOR YOU\n {2}shop r1 {2}asks you 2 question\(s\): peer talk r1 -p shop\n {2}shop r2 {2}proposes "Export"/);
   assert.match(text, /ITS TURN\n {2}shop r3 {2}accepted, goes next: Print/);
 });
+test('what is already delivered is told apart from what is stuck, with its proof and the command that closes it', () => {
+  const delivered = { reason: 'the filter exists', commits: ['a'.repeat(40)], named: false, witnesses: ['test/a.test.mjs'], left: ['the frame rate'] };
+  const text = statusText({ ...base, projects: [project([{ number: 8, stage: 'plan', stopped: { reason: 'x', delivered } }])] }, { at });
+  assert.doesNotMatch(text, /WAITING FOR YOU/);
+  assert.match(text, /ALREADY DELIVERED, TO CLOSE\n {2}shop #8 {2}the filter exists\n {4}aaaaaaaaaa · 1 test file\(s\) pass · no commit names this issue\n {4}left: the frame rate\n {4}peer close 8 -p shop/);
+});

@@ -10,7 +10,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { BadSettings, HOME, HostFailure, machine, policyFor, Stop, stop } from './config.mjs';
 import {
-  activity, adopt, agentNamed, alone, APP, cloneGit, engineReady, fetchBase, gh, LOGS, P, PAUSE_FILE, policy, project, readTask, replaceWorkTree, run, say, sleep, tryGit, useProject, writeTask, baseRef,
+  activity, adopt, agentNamed, alone, APP, cloneGit, engineReady, fetchBase, gh, ghBeside, LOGS, P, PAUSE_FILE, policy, project, readTask, replaceWorkTree, run, say, sleep, tryGit, useProject, writeTask, baseRef,
 } from './host.mjs';
 import { apiFollows } from './api.mjs';
 import { answerAll } from './clarify.mjs';
@@ -32,15 +32,24 @@ export const tasks = () => (existsSync(P.state) ? readdirSync(P.state) : []).fil
   // A folder with neither a branch nor a stop is a false start: the issue is still to take.
   .filter((t) => (t.branch || t.stopped) && t.stage !== 'studio');
 
-export const openIssues = () => JSON.parse(gh('api', '--paginate', '--slurp', `repos/${P.repo}/issues?state=open&per_page=100`)).flat()
+// One page at a time takes over a minute with thousands of issues: they are read ten at a time, until one is empty.
+const PAGES = 10;
+const pagesOfIssues = async () => {
+  const page = async (n) => { const text = await ghBeside('api', `repos/${P.repo}/issues?state=open&per_page=100&page=${n}`); return JSON.parse(text); };
+  const pages = [await page(1)];
+  while (pages.at(-1).length > 0 && !(pages.length === 1 && pages[0].length < 100)) pages.push(...await Promise.all(Array.from({ length: PAGES }, (_, i) => page(pages.length + 1 + i))));
+  // An issue opened meanwhile pushes the others down: one may then be read twice.
+  return [...new Map(pages.flat().map((i) => [i.number, i])).values()];
+};
+export const openIssues = async () => (await pagesOfIssues())
   .filter((i) => !i.pull_request)
   .map((i) => ({
     number: i.number, title: i.title, body: i.body ?? '', state: 'OPEN', authorAssociation: i.author_association, labels: i.labels,
     milestone: i.milestone && { title: i.milestone.title, dueOn: i.milestone.due_on },
   }));
-export const candidates = () => {
+export const candidates = async () => {
   const p = project(); const { pick, native } = policy();
-  return taskOrder(openIssues(), { pick, native, seen: new Set(tasks().map((t) => t.number)), issues: p.issues, selection: p.selection, sensitive: p.sensitive });
+  return taskOrder(await openIssues(), { pick, native, seen: new Set(tasks().map((t) => t.number)), issues: p.issues, selection: p.selection, sensitive: p.sensitive });
 };
 
 // Nobody edits the clone: it always moves straight ahead.
@@ -107,7 +116,7 @@ const softwareTurn = async () => {
   // What you asked for yourself, and accepted, goes before the issues and does not wait for your other pull requests.
   const asked = current ? undefined : requests(P.name).find((r) => r.status === 'accepted' && !r.kind && !known.some((t) => t.number === r.number));
   if (!current && !asked && waiting >= limits.open_prs) { say(`${P.name}: ${waiting} pull requests wait for you, I open no other`); return IDLE; }
-  const { number } = current ?? asked ?? candidates()[0] ?? {};
+  const { number } = current ?? asked ?? (await candidates())[0] ?? {};
   if (!number) { say(`${P.name}: no issue is ready`); return IDLE; }
   writeFileSync(LAST(), 'software');
   try {
@@ -116,7 +125,7 @@ const softwareTurn = async () => {
     if (readTask(number).retries) writeTask(number, { ...readTask(number), retries: 0 });
     return WORKED;
   } catch (e) {
-    const code = failed(number, e, { ...(e.native && { native: e.native }), ...(e.assets && { assets: e.assets }) });
+    const code = failed(number, e, { ...(e.native && { native: e.native }), ...(e.assets && { assets: e.assets }), ...(e.delivered && { delivered: e.delivered }) });
     if (code !== WORKED) return code;
     // Whatever the model left behind, the next task finds a clean tree.
     await alone(() => { try { tidy(number); } catch (x) { if (x instanceof BadSettings) throw x; say(`the tree cannot be cleaned (${x.message.slice(0, 200)}): it is set aside, a new one takes its place`); replaceWorkTree(); } }, { wait: true });

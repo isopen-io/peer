@@ -52,3 +52,11 @@ test('a branch that nobody pushed yet is created, and --pull says there is nothi
   await sync({ cwd: a, log }); assert.match(said.at(-1), /created origin\/topic/);
   assert.equal(g(join(root, 'origin.git'), 'rev-parse', 'topic'), g(a, 'rev-parse', 'HEAD'));
 });
+test('a clone made before the first push takes what came since, and keeps a file in its way', async () => {
+  const { g, a, root } = world();
+  g(root, 'init', '-q', '--bare', '-b', 'main', 'empty.git'); g(root, 'clone', '-q', 'empty.git', 'late'); const late = join(root, 'late');
+  g(a, 'push', '-q', join(root, 'empty.git'), 'main');
+  writeFileSync(join(late, 'shared.txt'), 'mine\n'); await assert.rejects(sync({ cwd: late, ...quiet }), /shared\.txt/); assert.equal(readFileSync(join(late, 'shared.txt'), 'utf8'), 'mine\n');
+  g(late, 'clean', '-fq'); await sync({ cwd: late, ...quiet });
+  assert.equal(readFileSync(join(late, 'shared.txt'), 'utf8'), 'one\n');
+});

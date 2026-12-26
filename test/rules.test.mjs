@@ -259,3 +259,7 @@ test('the journal section lives inside the plan, is rebuilt in place, and gates 
   assert.doesNotMatch(alone, /peer-journal|src\/a\.ts \|/); assert.equal(decidedIn(alone), '');
   assert.deepEqual(unannounced(['src/secret.ts'], alone), ['src/secret.ts']);
 });
+test('a failure seen on screen is kept when the model renames its keys', () => {
+  const read = readAcceptance('VERDICT: {"criteria":[{"id":1,"status":"false","seen":"nothing opened"},{"name":"the menu","state":false,"seen":"empty"},{"seen":"x"}]}');
+  assert.deepEqual(read.map((c) => [c.criterion, c.state]), [['criterion 1', 'false'], ['the menu', 'false'], ['criterion 3', 'unverifiable']]);
+});

@@ -164,9 +164,10 @@ export const readAcceptance = (output) => {
   try {
     const { criteria } = JSON.parse(lastVerdict(output));
     if (!Array.isArray(criteria) || criteria.length === 0) return silent;
-    return criteria.map(({ criterion, state, seen }) => ({
-      criterion: String(criterion).slice(0, 300), seen: String(seen ?? '').slice(0, 600),
-      state: ['proven', 'false'].includes(state) && seen ? state : 'unverifiable',
+    // A small model renames the keys: a failure it saw must not be lost for that.
+    return criteria.map(({ criterion, name, id, status, state = status, seen }, i) => ({
+      criterion: String(criterion ?? name ?? `criterion ${id ?? i + 1}`).slice(0, 300), seen: String(seen ?? '').slice(0, 600),
+      state: ['proven', 'false'].includes(String(state)) && seen ? String(state) : 'unverifiable',
     }));
   } catch { return silent; }
 };

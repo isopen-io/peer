@@ -27,6 +27,8 @@ export const sync = async ({ cwd = process.cwd(), push = true, tries = 6, log = 
       continue;
     }
     if (got.code !== 0) stop(`git fetch: ${got.error || got.text}`);
+    // A clone made before anybody pushed has no commit yet: it simply takes theirs.
+    if (g('rev-parse', '-q', '--verify', 'HEAD').code !== 0) { must('merge', '-q', '--ff-only', remote); log(`received ${must('rev-list', '--count', 'HEAD')} commit(s) from origin/${branch}`); return; }
     const head = must('rev-parse', 'HEAD'); const theirs = must('rev-parse', remote);
     if (g('merge-base', '--is-ancestor', theirs, head).code !== 0) {
       let next = theirs;

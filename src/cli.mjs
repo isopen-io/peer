@@ -139,7 +139,8 @@ const main = async () => {
     ...Object.fromEntries(['update', 'upgrade'].map((word) => [word, () => interactive('/bin/bash', [join(APP, 'installer-peer.sh'), word], { env: { ...process.env, PEER_APP: APP } })])),
     uninstall: () => { removeServices(); reapOrphans(); rmSync(join(homedir(), '.local/bin/peer'), { force: true }); say(`services and command removed; ${HOME} keeps your settings and the work`); },
     // what the services call
-    engine, loop, updated,
+    // An open API would keep this process alive, and the new version would never start.
+    engine, loop: async () => { await loop(); process.exit(); }, updated,
     turn: async () => { useProject(args[0]); process.exitCode = await turn(); },
   };
   if (command === undefined || ['-h', '--help'].includes(command)) return console.log(help());

@@ -519,12 +519,14 @@ const proveDelivered = async (task, { reason, commits, witnesses, left }) => {
   const not = witnesses.filter((w) => !separate([w]).tests.includes(w) || gitList('ls-files', '-z', '--', `:(literal)${w}`).length !== 1);
   if (not.length > 0) return { problem: `Each of these is not a test file of the repository: ${not.join(', ')}.\n${again}` };
   const played = witnesses.filter((w) => testChecks([w]).length > 0);
+  // One that only a whole native suite can play says nothing here.
+  if (played.length === 0) return { problem: `None of these tests can be played alone: ${witnesses.join(', ')}. Name one that can, or write \`BLOCKED: <reason>\` so that a person looks.` };
+  // The session that claims it had the tree, its dependencies and its caches in hand: none of them judges.
+  await forget(task.issue.number);
   const { state, moved } = await playEach(played, join(taskFolder(task.issue.number), 'delivered.log'), []);
   restore(changes());
   const failing = played.filter((w) => state[w] !== 'passes');
   if (moved || failing.length > 0) return { problem: `${failing.map((w) => `${w} ${state[w]}`).join('\n') || 'These tests change files of the repository while they run.'}\nSo it is not delivered. ${again}` };
-  // One that only a whole native suite can play says nothing here.
-  if (played.length === 0) return { problem: `None of these tests can be played alone: ${witnesses.join(', ')}. Name one that can, or write \`BLOCKED: <reason>\` so that a person looks.` };
   const named = found.some((c) => new RegExp(`#${task.issue.number}\\b`).test(git('log', '-1', '--format=%B', c)));
   return { delivered: { reason: reason.slice(0, 500), commits: [...new Set(found)], named, witnesses: played, left: [...left, ...witnesses.filter((w) => !played.includes(w)).map((w) => `not played alone: ${w}`)].map((l) => l.slice(0, 300)) } };
 };
@@ -960,9 +962,9 @@ const closeDelivered = (number, { reason, commits, witnesses, left }) => {
   if (isRequest(number)) stop(`${number} is a request, not an issue: peer drop ${number}`);
   const passed = greenWith(commits) ?? stop(`no green CI run of ${policy().base} contains these commits yet`);
   gh('issue', left.length > 0 ? 'comment' : 'close', String(number), '-R', P.repo, left.length > 0 ? '--body' : '--comment', [
-    `Already delivered on \`${policy().base}\`: ${exact(reason)}`, '', ...commits.map((c) => `- ${c}`), '', `Green CI: ${passed.url}`, '',
+    `Already delivered on \`${policy().base}\`: ${shown(reason)}`, '', ...commits.map((c) => `- ${c}`), '', `Green CI: ${passed.url}`, '',
     'These tests were played again and pass:', ...witnesses.map((w) => `- \`${w}\``),
-    ...(left.length > 0 ? ['', 'Not verified, so the issue stays open:', ...left.map((l) => `- ${exact(l)}`)] : []),
+    ...(left.length > 0 ? ['', 'Not verified, so the issue stays open:', ...left.map((l) => `- ${shown(l)}`)] : []),
   ].join('\n'));
   const { stopped, ...rest } = readTask(number);
   writeTask(number, { ...rest, stage: 'closed' });

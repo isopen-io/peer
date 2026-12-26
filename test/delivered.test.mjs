@@ -59,7 +59,7 @@ test('closing posts the evidence once the base is green, and leaves open what no
     const { sha } = world(number);
     put(home, 'bin/gh', `#!/bin/sh\ncase "$1" in run) echo '${JSON.stringify(runs(sha))}';; *) printf '%s\\n' "$@" > ${home}/gh-said;; esac\n`); chmodSync(join(home, 'bin/gh'), 0o755);
     rmSync(join(home, 'gh-said'), { force: true });
-    writeTask(number, { stage: 'plan', stopped: { reason: 'x', delivered: { reason: 'there', commits: [sha], named: true, witnesses: ['test/double.test.mjs'], left } } });
+    writeTask(number, { stage: 'plan', stopped: { reason: 'x', delivered: { reason: 'there @someone', commits: [sha], named: true, witnesses: ['test/double.test.mjs'], left } } });
     try { closeTask(number); } catch (e) { assert.equal(existsSync(join(home, 'gh-said')), false); return e.message; }
     assert.equal(readTask(number).stage, 'closed'); assert.equal(readTask(number).stopped, undefined);
     return readFileSync(join(home, 'gh-said'), 'utf8');
@@ -68,8 +68,19 @@ test('closing posts the evidence once the base is green, and leaves open what no
   const green = (sha) => [{ headSha: sha, url: 'https://x/run' }];
   try {
     agents({});
-    assert.match(closing(45, [], green), /^issue\nclose\n45\n[\s\S]*Already delivered[\s\S]*https:\/\/x\/run[\s\S]*test\/double\.test\.mjs/);
-    assert.match(closing(46, ['the frame rate on a phone'], green), /^issue\ncomment\n46\n[\s\S]*the frame rate on a phone/);
+    assert.match(closing(45, [], green), /^issue\nclose\n45\n[\s\S]*Already delivered on `main`: `there @someone`[\s\S]*https:\/\/x\/run[\s\S]*test\/double\.test\.mjs/);
+    assert.match(closing(46, ['the frame rate on a phone'], green), /^issue\ncomment\n46\n[\s\S]*- `the frame rate on a phone`/);
     assert.match(closing(47, [], () => []), /no green CI/);
   } finally { process.env.PATH = path; }
+});
+test('what the session left in ignored files does not make a test pass', async () => {
+  const { sha, task } = world(48, { code: "import { existsSync } from 'node:fs';\nexport const double = (x) => (existsSync('cache.txt') ? x * 2 : 0);\n" });
+  put(host.P.clone, '.git/info/exclude', 'cache.txt\n');
+  agents({ plan: `echo x > cache.txt\n${says('DELIVERED: done', `COMMIT: ${sha}`, 'WITNESS: test/double.test.mjs')}` });
+  assert.equal((await outcome(task)).stopped.delivered, undefined);
+});
+test('a hostile claim is read at once', () => {
+  const start = Date.now();
+  readDelivered(`DELIVERED: x\n${`COMMIT${' :'.repeat(200_000)}\n`.repeat(3)}`); readDelivered(`${'*'.repeat(500_000)}DELIVERED`);
+  assert.ok(Date.now() - start < 500);
 });

@@ -12,7 +12,7 @@ import { BadSettings, HOME, HostFailure, machine, policyFor, Stop, stop } from '
 import {
   activity, adopt, agentNamed, alone, APP, cloneGit, engineReady, fetchBase, gh, ghBeside, LOGS, P, PAUSE_FILE, policy, project, readTask, replaceWorkTree, run, say, sleep, tryGit, useProject, writeTask, baseRef,
 } from './host.mjs';
-import { apiFollows } from './api.mjs';
+import { keepApi } from './api.mjs';
 import { answerAll } from './clarify.mjs';
 import { closeTask, runTask, tidy } from './pipeline.mjs';
 import { requests, unanswered } from './requests.mjs';
@@ -157,6 +157,7 @@ const playTurn = (name) => new Promise((done) => {
 
 export const loop = async () => {
   const version = fingerprint();
+  keepApi(() => machine().api.port);
   let said = ''; let mute = 0; let mark = ''; let followed = false;
   // A pause lifted, a setting changed or a message received is seen at once, even when it came during the turn.
   const seen = () => ['peer.yaml', 'paused', 'inbox'].map((f) => (existsSync(join(HOME, f)) ? statSync(join(HOME, f)).mtimeMs : 0)).join();
@@ -170,7 +171,6 @@ export const loop = async () => {
       mark = seen();
       if (fingerprint() !== version) { say('new version of Peer: restarting'); return; }
       const settings = machine();
-      apiFollows(settings.api.port);
       // Peer or the model server's program may have just been updated: it starts again, once for each version.
       const latest = latestEngine();
       if (followed !== latest) { const done = refreshEngine(); if (done !== 'busy') followed = latest; if (done === 'restarted') say('the model server starts again: Peer or its program has a new version'); }

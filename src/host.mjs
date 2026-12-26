@@ -386,7 +386,7 @@ export const withoutModel = async (work) => {
 };
 
 // A frozen engine still lists its model: only a generation proves that it answers.
-export const engineReady = async ({ seconds = 120, agent } = {}) => {
+export const engineReady = async ({ seconds = 120, agent, again = true } = {}) => {
   const { engine } = machine();
   const url = agent?.url ?? `http://127.0.0.1:${engine.port}`;
   try {
@@ -395,7 +395,11 @@ export const engineReady = async ({ seconds = 120, agent } = {}) => {
       body: JSON.stringify({ model: agent?.model ?? served()?.engine?.model ?? engine.model, max_tokens: 4, messages: [{ role: 'user', content: 'ok' }] }),
     });
     return r.ok && Array.isArray((await r.json()).choices);
-  } catch { return false; }
+  } catch (e) {
+    // A server closes a connection that has been idle, and the next request may still take it: that says nothing about the
+    // model. A new one is tried once.
+    return again && e.name !== 'TimeoutError' ? engineReady({ seconds, agent, again: false }) : false;
+  }
 };
 
 // --- the state of a task ----------------------------------------------------------------------------

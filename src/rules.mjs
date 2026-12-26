@@ -227,13 +227,16 @@ export const escapingLines = (diff) => {
   });
 };
 
-// "This already exists": what the model claims, before Peer checks any of it. Small models add bullets, bold and backquotes.
+// "This already exists": what the model claims, before Peer checks any of it. Small models add bullets, bold and
+// backquotes. It comes from the sandbox: bounded, and read without a pattern that could backtrack.
 export const readDelivered = (plan) => {
-  const [first, ...rest] = plan.trim().split('\n');
-  const reason = first.match(/^\W*DELIVERED\b\W*(.*)$/i)?.[1].trim();
-  if (reason === undefined) return null;
-  const all = (word) => rest.map((l) => l.match(new RegExp(`^\\W*${word}\\W*:\\W*(.+)$`))?.[1].replace(/[`*]/g, '').trim()).filter(Boolean);
-  return { reason, commits: all('COMMIT').map((c) => c.split(/\s/)[0]), witnesses: [...new Set(all('WITNESS').map((w) => w.split(/\s/)[0]))], left: all('LEFT').filter((l) => !/^(none|nothing)\W*$/i.test(l)) };
+  const lines = plan.slice(0, 40_000).trim().split('\n').map((l) => l.slice(0, 1000).replace(/[`*]/g, '').replace(/^[\s>#-]+/, '').trim());
+  const said = (line, word) => (line.slice(0, word.length).toUpperCase() === word && !/^\w/.test(line.slice(word.length)) ? line.slice(word.length).replace(/^[\s:—–-]+/, '') : null);
+  const reason = said(lines[0], 'DELIVERED');
+  if (reason === null) return null;
+  const all = (word) => lines.slice(1).map((l) => said(l, word)).filter(Boolean).slice(0, 20);
+  const names = (word) => [...new Set(all(word).map((l) => l.split(/\s/)[0]))];
+  return { reason, commits: names('COMMIT'), witnesses: names('WITNESS'), left: all('LEFT').filter((l) => !['none', 'nothing'].includes(l.toLowerCase().replace(/\.$/, ''))) };
 };
 
 export const quote = (s) => `'${String(s).replaceAll("'", "'\\''")}'`;

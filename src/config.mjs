@@ -56,6 +56,29 @@ export const schema = { shape, list };
 const server = shape({ command: words, env: mapOf(text), url: text, headers: mapOf(text) });
 const agents = mapOf(shape({ tool: text, model: text, url: text, context: number, vision: flag, edit: flag, web: flag, search: text, deny_commands: words, mcp: mapOf(server), instructions: text, env: mapOf(text) }));
 const flow = list(shape({ step: text, kind: text, agent: text, model: text, prompt: text, when: patterns, tries: number, restarts: number, minutes: number }, ['step']));
+// The numbers and the people of the remote control. A repository has no such section: only this machine names who commands it.
+const phone = (v, at) => (typeof v === 'string' && /^\+[1-9]\d{6,14}$/.test(v) ? [] : [`${at}: expected a number such as "+33600000000", between quotes`]);
+const remote = shape({
+  poll_seconds: (v, at) => (Number.isFinite(v) && v >= 10 && v <= 3600 ? [] : [`${at}: expected 10 to 3600 seconds`]), approve: one('never', 'totp'),
+  channels: mapOf(shape({ kind: one('twilio', 'modem'), number: phone, account: text, whatsapp: flag, secret_env: text }, ['kind', 'number'])),
+  people: mapOf(shape({ sms: phone, whatsapp: phone, may: list(one('read', 'control', 'talk', 'approve')) })), notify: words,
+});
+const remoteProblems = (raw) => {
+  const [channels, people] = ['channels', 'people'].map((k) => Object.entries(isMap(raw?.[k]) ? raw[k] : {}).filter(([, v]) => isMap(v)));
+  const numbers = (m) => people.map(([, p]) => p[m]).filter(Boolean);
+  return [
+    ...[['channels', channels], ['people', people]].flatMap(([k, all]) => all.filter(([n]) => !/^[a-z0-9][a-z0-9-]*$/.test(n)).map(([n]) => `remote.${k}.${n}: use lower-case letters, digits and dashes`)),
+    ...channels.flatMap(([n, c]) => [
+      ...(c.kind === 'twilio' && !/^AC[0-9a-f]{32}$/i.test(c.account ?? '') ? [`remote.channels.${n}.account: expected Twilio's account, AC and 32 letters or digits`] : []),
+      ...(c.kind === 'modem' && c.whatsapp ? [`remote.channels.${n}.whatsapp: a modem sends SMS only`] : []),
+      ...(c.secret_env !== undefined && !/^[A-Z][A-Z0-9_]*$/.test(c.secret_env) ? [`remote.channels.${n}.secret_env: give the name of an environment variable, never the secret itself`] : []),
+      // It would answer itself for ever.
+      ...(people.some(([, p]) => [p.sms, p.whatsapp].includes(c.number)) ? [`remote.channels.${n}.number: this is a person's number too`] : []),
+    ]),
+    ...['sms', 'whatsapp'].filter((m) => new Set(numbers(m)).size !== numbers(m).length).map((m) => `remote.people: two people have the same ${m} number`),
+    ...(Array.isArray(raw?.notify) ? raw.notify : []).filter((n) => !people.some(([p]) => p === n)).map((n) => `remote.notify: "${n}" is not one of remote.people`),
+  ];
+};
 // Several marks may go into one file, each surviving what removes another; the rest is one model for each kind.
 const use = shape(Object.fromEntries(MODEL_KINDS.map((k) => [k, k === 'mark' ? (v, at) => (typeof v === 'string' ? [] : words(v, at)) : text])));
 const parts = list(shape({ part: text, titles: patterns, labels: patterns, agents, use }, ['part']));
@@ -72,6 +95,7 @@ const machineShape = shape({
   engine: shape({ model: text, port: number, context: number, vision: flag, memory: text, serve: text }),
   api: shape({ port: number }),
   notify: shape({ done: flag, remind_after: number }),
+  remote,
   limits: shape({
     open_prs: number, free_disk_gb: number, battery_percent: number,
     agent_minutes: number, agent_silence_minutes: number, check_minutes: number, make_minutes: number, studio_minutes: number, studio_hours: hours, build_lock: text,
@@ -208,6 +232,8 @@ export const MACHINE_DEFAULTS = {
   api: { port: 0 },
   // remind_after, in hours; 0: never a second time.
   notify: { done: false, remind_after: 12 },
+  // Without a channel, nothing is asked and nothing leaves.
+  remote: { poll_seconds: 20, approve: 'never', channels: {}, people: {}, notify: [] },
   limits: {
     open_prs: 8, free_disk_gb: 40, battery_percent: 40,
     agent_minutes: 90, agent_silence_minutes: 25, check_minutes: 150, make_minutes: 240, studio_minutes: 60, build_lock: '/tmp/peer-build.lock',
@@ -293,6 +319,7 @@ const checkMachine = (raw, at) => {
         .flatMap(([k, t]) => (typeof t === 'string' ? placeholdersIn(t) : []).filter((p) => !placesFor(m).includes(p)).map((p) => `models.${n}.${k}: unknown placeholder {${p}} (known: ${placesFor(m).join(', ')})`))),
       ...(typeof m?.file === 'string' && !/^[a-z0-9]+$/.test(m.file) ? [`models.${n}.file: expected an extension, such as png`] : []),
     ]),
+    ...remoteProblems(raw?.remote),
     ...(raw?.api?.port ? [raw.api.port].filter((p) => !Number.isInteger(p) || p < 1024 || p > 65535 || p === engine.port).map((p) => `api.port: ${p} is not a free port between 1024 and 65535 (the model has ${engine.port})`) : []),
     ...names.filter((n) => !/^[a-z0-9][a-z0-9-]*$/.test(n)).map((n) => `projects.${n}: use lower-case letters, digits and dashes`),
     ...names.filter((n) => !/^[\w.-]+\/[\w.-]+$/.test(raw.projects[n]?.repo ?? '')).map((n) => `projects.${n}.repo: expected owner/name`),

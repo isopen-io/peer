@@ -16,6 +16,7 @@ import { keepAll } from './seams.mjs';
 import { answerAll } from './clarify.mjs';
 import { freed, hindered, hindrances, missed, modelRemedy, modelRestarted, networkDown, noted, observed, paused } from './hindrance.mjs';
 import { keepTold, notices, reminderFile, tell, waitingFor } from './notify.mjs';
+import { toPhones } from './outbox.mjs';
 import { closeTask, runTask, tidy } from './pipeline.mjs';
 import { requests, unanswered } from './requests.mjs';
 import { advanceProduction, nextProduction, productionOf } from './productions.mjs';
@@ -84,8 +85,10 @@ const failed = (number, e, more) => {
   else writeFileSync(SICK, String(number));
   return WORKED;
 };
+// On this screen, and to the phones that peer.yaml names.
+const announce = (text) => { tell(text); toPhones(text); };
 // Good news stays silent unless it was asked for.
-const finished = (number) => { const { stage, refused, url } = readTask(number); if (stage === 'closed' && !refused && machine().notify.done) tell(`${P.name} ${nameOf(number)} is delivered: ${url}`); };
+const finished = (number) => { const { stage, refused, url } = readTask(number); if (stage === 'closed' && !refused && machine().notify.done) announce(`${P.name} ${nameOf(number)} is delivered: ${url}`); };
 const LAST = () => join(P.root, 'last-turn');
 const studioTurn = async (r) => {
   writeFileSync(LAST(), 'studio');
@@ -266,7 +269,7 @@ export const notify = () => {
     const orUnknown = (work) => { try { return work(); } catch { partial = true; return undefined; } };
     orUnknown(() => { const m = machine(); hours = m.notify.remind_after; names = Object.keys(m.projects); });
     const projects = names.map((n) => orUnknown(() => projectNow(n))).filter((p) => p?.enabled);
-    notices(waitingFor({ projects, hindrances: noted(), paused: paused() }), { hours, partial }).forEach(tell);
+    notices(waitingFor({ projects, hindrances: noted(), paused: paused() }), { hours, partial }).forEach(announce);
   } catch (e) { say(`nobody could be told: ${e.message.slice(0, 200)}`); }
 };
 export const remind = (number, hours = machine().notify.remind_after || 12) => {

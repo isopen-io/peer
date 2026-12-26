@@ -115,7 +115,7 @@ const main = async () => {
     retry: inProject(() => retry(task())), remind: inProject(() => remind(task(), args[1])), close: inProject(async () => { await others; return closeTask(software()); }),
     draft: inProject(() => investigate(() => draftIssue(args.join(' ')))), open: inProject(() => openIssue(args[0], args[1])),
     design: inProject(() => investigate((again) => designProject(args.join(' '), { again }))),
-    review: inProject(() => investigate(() => reviewBranch(args[0]))),
+    review: inProject(() => investigate(() => reviewBranch(args[0]), { kind: 'review' })),
     // The benches of music and of faces need no project.
     bench: () => { if (args[0] === 'faces') return benchFaces(args.slice(1)); if (args[0] !== 'music') return inProject(() => bench(args, passes))(); chooseModels(); return benchMusic(args.slice(1), { model: musicModel }); },
     // without an issue

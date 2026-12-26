@@ -5,7 +5,20 @@
 See what Peer is doing — tasks, stages, hindrances, PRs — in a browser,
 without giving the browser power over the machine.
 
-## Today (measured)
+## Written on 26 December 2026
+
+`peer dashboard`, `src/dashboard.mjs` and `templates/dashboard/`. The page also writes when `dashboard.write` is on (pause,
+resume, ask, answer, accept, give up), through the functions of the command line. From a tunnel each change asks for the
+code of a paired person. `docs/peer-yaml.md#dashboard` says who may do what.
+
+- Beside the loop it lives in a thread of its own, because `picture()` changes the current project of its process.
+- "Recent entries" are the last facts of the journals of the ten tasks that moved last. The chain is not verified there.
+- One task is shown under "Now". The page already takes a list, for `04-parallel-tasks.md`.
+
+Seen in Chromium at 390 and 1280 px, light and dark, with invented data. Not proven: Safari, a real phone, a real tunnel,
+a screen reader, a real loop with a real model. Until `14-remote-control.md` is joined nobody can be paired, so a tunnel only reads.
+
+## Today (measured, before this lot)
 
 - `src/status.mjs` `statusText` renders a plain-text status; `loop`
   prints progress to stdout. `src/api.mjs` exists but serves the agent

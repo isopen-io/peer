@@ -7,14 +7,17 @@ import { say } from './host.mjs';
 export const FOLLOWERS = [
   './handoff.mjs',
   './remote.mjs',
+  './dashboard.mjs',
 ];
 // Each exports `doctorLines()` → [{ ok, good, bad }], or a promise of it.
 export const DOCTORS = [
   './platform.mjs',
+  './tiers.mjs',
   './fleet.mjs',
   './elsewhere.mjs',
   './grants.mjs',
   './remote.mjs',
+  './dashboard.mjs',
 ];
 
 // One that fails is said, and the work goes on without it.

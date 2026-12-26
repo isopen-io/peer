@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
 import { cpus, homedir, totalmem } from 'node:os';
 import { join } from 'node:path';
-import { HOME, HostFailure, machine, Stop, stop } from './config.mjs';
+import { HOME, HostFailure, machine, setValue, Stop, stop } from './config.mjs';
 import { APP, run, say, serve, want, wanted, withoutModel } from './host.mjs';
 import { generate, settings, textAgent } from './make.mjs';
 import { measure, needFfmpeg } from './media.mjs';
@@ -159,6 +159,28 @@ export const testModels = async (asked) => {
   const lost = results.filter((r) => !r.works);
   if (lost.length > 0) stop(`${lost.length} of ${results.length} do not work here: ${lost.map((r) => r.name).join(', ')}`);
   say(`${results.length === 1 ? 'it works' : `all ${results.length} work`} here: "peer models" keeps these measures`);
+};
+
+// --- peer models add --------------------------------------------------------------------------------
+// A server that already runs, here or elsewhere: it is written in the catalogue only if it answers fast enough to be of use.
+export const addModel = async (name, address, id) => {
+  const all = machine();
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(name ?? '') || name === DEFAULT_MODEL) stop('usage: peer models add <name> <url> [model], a name of lower-case letters, digits and dashes');
+  if (Object.hasOwn(all.models, name)) stop(`"${name}" is already in the catalogue: choose another name, or "peer config unset models.${name}"`);
+  if (!/^https?:\/\/[^\s/?#@]+(\/[^\s?#@]*)?$/.test(address ?? '')) stop('the address is http://… or https://…, such as http://192.168.1.20:8000');
+  const url = address.replace(/\/+$/, '').replace(/\/v1$/, '');
+  const list = await fetch(`${url}/v1/models`, { headers: { authorization: 'Bearer local' }, signal: AbortSignal.timeout(30_000) }).then((r) => (r.ok ? r.json() : null), () => null);
+  const known = (Array.isArray(list?.data) ? list.data : []).map((x) => x?.id).filter((x) => typeof x === 'string' && x !== '');
+  if (known.length === 0) stop(`${url}/v1/models does not answer with a model: start the server first`);
+  const model = id ?? (known.length === 1 ? known[0] : stop(`which one? peer models add ${name} ${url} <model>: ${known.slice(0, 20).join(', ')}`));
+  if (!known.includes(model)) stop(`this server has no "${model}": ${known.slice(0, 20).join(', ')}`);
+  say(`${model} answers a first question, to measure its speed`);
+  const { speed, first } = await speedOf({ url, model }, all.limits.agent_minutes);
+  if (speed === undefined) stop('this server does not count its tokens (stream_options.include_usage): its speed cannot be measured, write the entry by hand in "peer config edit"');
+  if (speed < 1) stop(`${speed} tokens a second: a review would take hours, nothing was written`);
+  setValue(`models.${name}`, JSON.stringify({ kind: 'text', model, url }));
+  say(`${name}: ${speed} tokens a second, first token in ${first} s. Give it one step first, such as a review: "peer help models"`);
+  if (speed < 10) say('that is slow: raise limits.agent_silence_minutes, and keep it for a review');
 };
 
 export const listModels = () => {

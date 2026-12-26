@@ -1,7 +1,7 @@
 // PEER FROM A PHONE, by SMS or WhatsApp. The loop asks each channel for its messages; `remote-rules.mjs` judges them, and
 // each accepted word plays what the command line already plays. Nothing listens. Off until peer.yaml names a channel.
 
-import { randomBytes, randomInt } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import { appendFileSync, chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { channelOf } from './channels.mjs';
@@ -20,11 +20,14 @@ const HOUR = 3_600_000;
 
 // --- what is remembered -----------------------------------------------------------------------------
 // It holds the secrets of the phones. What cannot be read pairs nobody, and is never written over.
+const usedOnPage = () => { try { return JSON.parse(readFileSync(join(HOME, 'dashboard-codes.json'), 'utf8')) ?? {}; } catch { return {}; } };
 export const stateNow = () => {
   if (!existsSync(STATE)) return EMPTY;
   if (process.platform !== 'win32' && (statSync(STATE).mode & 0o077) !== 0) stop(`${STATE} can be read by others: chmod 600 it, and pair the phones again`);
   let read; try { read = JSON.parse(readFileSync(STATE, 'utf8')); } catch { /* said below */ }
-  return read?.paired && read.seen ? { ...EMPTY, ...read } : stop(`${STATE} cannot be read: delete it, and pair the phones again`);
+  // A code given to the dashboard is used here too.
+  if (read?.paired && read.seen) { const used = usedOnPage(); return { ...EMPTY, ...read, paired: Object.fromEntries(Object.entries(read.paired).map(([n, p]) => [n, { ...p, lastStep: Math.max(p.lastStep ?? -1, used[n] ?? -1) }])) }; }
+  return stop(`${STATE} cannot be read: delete it, and pair the phones again`);
 };
 // The loop and the command line both write it. A lost write would let a code serve twice: one at a time.
 const update = async (change) => {

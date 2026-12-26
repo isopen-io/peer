@@ -16,6 +16,7 @@ import { OS } from './platform.mjs';
 import { fleetProblems, modelsFrom, ROLES } from './fleet.mjs';
 import { SYSTEMS } from './places.mjs';
 import { commandProblem, HOLDS } from './grants.mjs';
+import { sized, TIERS } from './tiers.mjs';
 import { chooseAgents, DEFAULT_MODEL, flowProblems, KINDS, MARK_PLACEHOLDERS, MODEL_KINDS, PLACEHOLDERS, placeholdersIn, SETTINGS, toRegExp } from './rules.mjs';
 
 export const HOME = process.env.PEER_HOME ?? join(homedir(), '.peer');
@@ -98,12 +99,14 @@ const hooks = shape({ before: list(hook), after: list(hook) });
 const machineShape = shape({
   ...POLICY,
   hooks,
+  tier: one('auto', ...TIERS),
   tools: mapOf(shape({ run: text, env: mapOf(text), read: words }, ['run'])),
   models: mapOf(shape({ kind: one(...MODEL_KINDS), model: text, url: text, context: number, vision: flag, memory: text, serve: text, run: text, with_image: text, options: words, voices: mapOf(text), config: text, file: text, install: text, license: text,
     layer: one('signature', 'watermark'), find: text, takes: words, answers: shape({ found: pattern, absent: pattern, other: pattern, broken: pattern }, ['found', 'absent']) }, ['kind'])),
   mcp: mapOf(server),
   engine: shape({ model: text, port: number, context: number, vision: flag, memory: text, serve: text }),
   api: shape({ port: number }),
+  dashboard: shape({ port: number, write: flag, hosts: words }),
   notify: shape({ done: flag, remind_after: number }),
   fleet: shape({ name: text, machines: mapOf(shape({ role: one(...ROLES), os: one('linux', 'macos', 'windows'), url: text, model: text, context: number, vision: flag }, ['role'])) }, ['name', 'machines']),
   remote,
@@ -159,6 +162,8 @@ export const machineTemplate = (text) => (OS === 'macos' ? text : text.replace(/
 export const MACHINE_DEFAULTS = {
   pick: 'label', merge: 'draft', native: 'ask', assets: 'ask', questions: 'ask',
   tools: {}, mcp: {},
+  // By the memory of the machine: src/tiers.mjs.
+  tier: 'auto',
   agents: {
     builder: { tool: 'opencode', edit: true },
     reviewer: { tool: 'opencode', edit: false },
@@ -261,6 +266,7 @@ export const MACHINE_DEFAULTS = {
   },
   // 0: nothing listens.
   api: { port: 0 },
+  dashboard: { port: 0, write: false, hosts: [] },
   // remind_after, in hours; 0: never a second time.
   notify: { done: false, remind_after: 12 },
   // Without a channel, nothing is asked and nothing leaves.
@@ -296,7 +302,7 @@ const load = (file, check, defaults, source = readFileSync(file, 'utf8')) => {
   try { raw = parse(source) ?? {}; } catch (e) { return unreadable(`${file} is not valid YAML: ${e.message.split('\n')[0]}`); }
   const problems = check(raw, '');
   if (problems.length > 0) unreadable(`${file} has ${problems.length} problem(s):\n${problems.map((p) => `  - ${p}`).join('\n')}`);
-  const read = merge(defaults, raw);
+  const read = merge(typeof defaults === 'function' ? defaults(raw) : defaults, raw);
   // A machine that serves a model is one more name of the catalogue.
   if (isMap(read.fleet)) read.models = { ...read.models, ...modelsFrom(read.fleet) };
   // Without the section, a task may ask for no media.
@@ -371,6 +377,8 @@ const checkMachine = (raw, at) => {
     ...[raw?.limits?.writers].filter((n) => n !== undefined && ![1, 2, 3].includes(n)).map((n) => `limits.writers: ${n} is not 1, 2 or 3`),
     ...remoteProblems(raw?.remote),
     ...(raw?.api?.port ? [raw.api.port].filter((p) => !Number.isInteger(p) || p < 1024 || p > 65535 || p === engine.port).map((p) => `api.port: ${p} is not a free port between 1024 and 65535 (the model has ${engine.port})`) : []),
+    ...(raw?.dashboard?.port ? [raw.dashboard.port].filter((p) => !Number.isInteger(p) || p < 1024 || p > 65535 || p === engine.port || p === raw?.api?.port).map((p) => `dashboard.port: ${p} is not a free port between 1024 and 65535 (the model has ${engine.port}${raw?.api?.port ? `, the API ${raw.api.port}` : ''})`) : []),
+    ...(Array.isArray(raw?.dashboard?.hosts) ? raw.dashboard.hosts : []).filter((h) => typeof h === 'string' && !/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(h)).map((h) => `dashboard.hosts: "${h}" is not a name such as mac.example.ts.net, in lower case, without a scheme or a port`),
     ...names.filter((n) => !/^[a-z0-9][a-z0-9-]*$/.test(n)).map((n) => `projects.${n}: use lower-case letters, digits and dashes`),
     ...names.filter((n) => !/^[\w.-]+\/[\w.-]+$/.test(raw.projects[n]?.repo ?? '')).map((n) => `projects.${n}.repo: expected owner/name`),
     ...names.filter((n) => raw.projects[n]?.base !== undefined && !/^[\w][\w./-]*$/.test(raw.projects[n].base)).map((n) => `projects.${n}.base: not a branch name`),
@@ -419,9 +427,10 @@ const checkProject = (raw, at) => {
   ];
 };
 
-export const machine = () => (existsSync(MACHINE_FILE) ? load(MACHINE_FILE, checkMachine, MACHINE_DEFAULTS) : MACHINE_DEFAULTS);
+const forHere = (raw) => sized(MACHINE_DEFAULTS, raw);
+export const machine = () => (existsSync(MACHINE_FILE) ? load(MACHINE_FILE, checkMachine, forHere) : forHere({}));
 export const readProjectFile = (file) => load(file, checkProject, PROJECT_DEFAULTS);
-export const checkText = (kind, source) => load(kind, kind === 'project' ? checkProject : checkMachine, kind === 'project' ? PROJECT_DEFAULTS : MACHINE_DEFAULTS, source);
+export const checkText = (kind, source) => load(kind, kind === 'project' ? checkProject : checkMachine, kind === 'project' ? PROJECT_DEFAULTS : forHere, source);
 
 const withTools = (all) => Object.fromEntries(Object.entries(all).map(([n, a]) => [n, { tool: 'opencode', ...a }]));
 // What this machine allows for one project: the general choice, unless that project has its own.
@@ -452,7 +461,7 @@ const edit = (change) => {
   if (doc.errors.length > 0) stop(`${MACHINE_FILE} is not valid YAML: ${doc.errors[0].message.split('\n')[0]}`);
   change(doc);
   const next = String(doc);
-  load(MACHINE_FILE, checkMachine, MACHINE_DEFAULTS, next);
+  load(MACHINE_FILE, checkMachine, forHere, next);
   writeFileSync(`${MACHINE_FILE}.new`, next, { mode: 0o600 });
   renameSync(`${MACHINE_FILE}.new`, MACHINE_FILE);
 };

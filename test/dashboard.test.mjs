@@ -1,0 +1,145 @@
+// The page of this machine: what it says, who may read it, and who may change something from it.
+import { agents, file, home, host, origin, put } from './scene.mjs';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createServer, request as call } from 'node:http';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+const { token } = await import('../src/api.mjs');
+const { checkText, MACHINE_FILE, setValue } = await import('../src/config.mjs');
+const { answerAll } = await import('../src/clarify.mjs');
+const { addresses, cameFrom, dashboardServer, doctorLines, keep, listen, pairedPeople, recent, stateNow, viewOf } = await import('../src/dashboard.mjs');
+const { codeAt, stepAt } = await import('../src/totp.mjs');
+const SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+const EMPTY = { engine: 'running', loop: 'running', paused: false, hindrances: [], now: null, projects: [] };
+
+const serving = async (options, work) => {
+  const server = dashboardServer({ settings: () => ({ port: 0, write: false, hosts: [] }), state: async () => viewOf(EMPTY), people: () => [], ...options });
+  const port = await listen(server, 0);
+  const send = (method, path, { body, key = token(), ...headers } = {}) => new Promise((done, fail) => {
+    const r = call({ host: '127.0.0.1', port, method, path, headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), ...(body ? { 'content-type': 'application/json' } : {}), ...headers } }, (a) => {
+      let text = ''; a.on('data', (b) => { text += b; }); a.on('end', () => { let read = {}; try { read = JSON.parse(text); } catch { /* a page */ } done({ code: a.statusCode, headers: a.headers, text, ...read, status: read.status }); });
+    });
+    r.on('error', fail); r.end(body && JSON.stringify(body));
+  });
+  try { return await work(send, server, port); } finally { server.close(); server.closeAllConnections(); }
+};
+const free = async () => { const s = createServer(); const port = await listen(s, 0); await new Promise((r) => s.close(r)); return port; };
+const until = async (work) => { for (let i = 0; i < 200; i += 1) { const r = await work(); if (r) return r; await new Promise((d) => setTimeout(d, 50)); } return undefined; };
+
+test('the page says what runs, what waits and what holds, and nothing that looks like a secret', () => {
+  const task = (number, more) => ({ number, stage: 'code', branch: `peer/${number}-x`, ...more });
+  const v = viewOf({
+    ...EMPTY, paused: 'lunch', hindrances: [{ text: 'network\u001b[31m down', remedy: 'wait', since: 5, last: 6 }],
+    now: { project: 'shop', number: 7, title: 'Export', stage: 'code', attempt: 1, tries: 4, stageSince: 1, since: 2, doing: 'the tests', last: `key ghp_${'a1'.repeat(20)}` },
+    projects: [{ name: 'shop', repo: 'me/shop', base: 'main', enabled: true, clone: '/secret/place', settings: '', tasks: [task(7), task(8, { stopped: { reason: 'no\nmore' } }), task(9, { stage: 'open', url: 'javascript:alert(1)' }), task(10, { stage: 'open', url: 'https://x/pull/1' }), task(11, { stage: 'open', url: 'https://x/pull/2', merging: { waits: 'the CI' } })],
+      requests: [{ number: 'r1', status: 'asks', questions: [{}], proposal: null, events: [{ type: 'said', text: 'export' }] }] }],
+  }, { at: 1000, flows: { shop: ['plan', 'code'] } });
+  assert.deepEqual([v.now[0].name, v.now[0].stages, v.now[0].last], ['#7', ['plan', 'code'], '(hidden: it looks like a secret)']);
+  assert.deepEqual(v.waiting.map((w) => [w.name, w.text, w.url, w.talk]), [['#8', 'stopped: no', null, false], ['#9', 'has a pull request to read: javascript:alert(1)', null, false], ['#10', 'has a pull request to read', 'https://x/pull/1', false], ['r1', 'asks you 1 question(s)', null, true]]);
+  assert.deepEqual(v.held, [{ text: 'network down', remedy: 'wait', since: 5 }]); assert.equal(v.paused, 'lunch');
+  assert.doesNotMatch(JSON.stringify(v), /secret\/place|ghp_/);
+  assert.deepEqual(viewOf({ ...EMPTY, loop: 'off', hindrances: [{ text: 'old', remedy: '', since: 1 }] }).held, [], 'a loop that is off has seen nothing lately');
+});
+test('a request comes from here, from a named tunnel, or is refused', () => {
+  const from = (host, more = {}) => cameFrom({ host, ...more }, ['mac.example.net']);
+  assert.deepEqual(['127.0.0.1:8012', 'localhost:9000', '[::1]:80', 'LOCALHOST'].map((h) => from(h)), Array(4).fill('here'));
+  assert.deepEqual([from('mac.example.net'), from('mac.example.net:443'), from('localhost', { 'x-forwarded-for': '10.0.0.9' })], Array(3).fill('tunnel'));
+  assert.deepEqual(['evil.example', 'localhost.evil.example', '127.0.0.1.evil.example', 'mac.example.net.evil', '', undefined].map((h) => from(h)), Array(6).fill(null));
+});
+test('without the key nothing is said, a foreign name gets not even the page, and the page brings nothing from outside', () => serving({}, async (send) => {
+  const page = await send('GET', '/', { key: null });
+  assert.equal(page.code, 200); assert.match(page.headers['content-security-policy'], /default-src 'none'.*frame-ancestors 'none'.*trusted-types 'none'/); assert.equal(page.headers['cache-control'], 'no-store');
+  const all = page.text + (await send('GET', '/app.js', { key: null })).text + (await send('GET', '/app.css', { key: null })).text;
+  assert.doesNotMatch(all.replaceAll("xmlns='http://www.w3.org/2000/svg'", ''), /https?:\/\/|innerHTML|outerHTML|insertAdjacentHTML|\beval\(/); assert.ok(!all.includes(token()));
+  assert.equal((await send('GET', '/state.json', { key: null })).code, 401); assert.equal((await send('GET', '/state.json', { key: 'x'.repeat(64) })).code, 401);
+  assert.equal((await send('GET', '/', { host: 'evil.example' })).code, 403); assert.equal((await send('GET', '/state.json', { host: 'evil.example' })).code, 403);
+  assert.equal((await send('GET', '/state.json')).engine, 'running'); assert.equal((await send('GET', `/state.json?key=${token()}`, { key: null })).code, 401);
+  assert.equal((await send('GET', '/../src/api.mjs')).code, 404); assert.equal((await send('GET', '/constructor')).code, 404);
+}));
+test('it listens on this machine only, and peer.yaml cannot ask for more', () => serving({}, async (_, server) => {
+  assert.equal(server.address().address, '127.0.0.1');
+  for (const [yaml, why] of [['address: 0.0.0.0', /unknown setting/], ['port: 80', /not a free port/], ['port: 8010', /the model has 8010/], ['hosts: ["https://x"]', /without a scheme/], ['hosts: [mac.example.net]', null]]) {
+    const read = () => checkText('machine', `dashboard: { ${yaml} }`); if (why) assert.throws(read, why); else read();
+  }
+  assert.throws(() => checkText('machine', 'api: { port: 8011 }\ndashboard: { port: 8011 }'), /the API 8011/);
+  assert.throws(() => checkText('project', 'dashboard: { write: true }'), /unknown setting/); assert.throws(() => checkText('machine', 'projects: { a: { repo: a/b, dashboard: { write: true } } }'), /unknown setting/);
+}));
+test('read-only, no address changes anything', () => serving({}, async (send) => {
+  for (const path of ['/pause', '/resume', '/requests/demo', '/requests/demo/r1/accept']) assert.equal((await send('POST', path, { body: { text: 'x' } })).code, 404, path);
+  assert.equal(existsSync(host.PAUSE_FILE), false);
+}));
+test('with write, a person pauses, asks, answers and accepts from the page', async () => {
+  origin('dashboard');
+  agents({ clarify: file('.peer-task/request.md', '# Any number is doubled\n\n## Context\nsrc/double.mjs returns 0 \u202e\n\n## Done when\n- [ ] double(x) is twice x') });
+  await serving({ settings: () => ({ write: true, hosts: [] }), state: stateNow }, async (send) => {
+    assert.equal((await send('POST', '/pause', { body: { why: 'lunch\u001b[2J' } })).code, 200); assert.equal(readFileSync(host.PAUSE_FILE, 'utf8'), 'lunch');
+    assert.equal((await send('POST', '/resume', { body: {} })).code, 200); assert.equal(existsSync(host.PAUSE_FILE), false);
+    assert.equal((await send('POST', '/pause', { 'content-type': 'text/plain' })).code, 415, 'a form on another page cannot send JSON'); assert.equal((await send('GET', '/pause')).code, 405);
+    const made = await send('POST', '/requests/demo', { body: { text: 'double' } }); assert.equal(made.id, 'r1');
+    host.useProject('demo'); await answerAll();
+    const read = await send('GET', '/requests/demo/r1'); assert.equal(read.status ?? JSON.parse(read.text).status, 'proposed'); assert.match(read.text, /returns 0 \\\\u202e/, 'a hidden character shows before it is accepted');
+    const seen = await send('GET', '/state.json'); assert.deepEqual([seen.write, seen.code], [true, false]); assert.deepEqual(JSON.parse(seen.text).waiting.map((w) => [w.name, w.talk]), [['r1', true]]); assert.ok(JSON.parse(seen.text).machine.tier);
+    assert.equal((await send('POST', '/requests/demo/r1/messages', { body: { text: ' ' } })).code, 409);
+    assert.equal((await send('POST', '/requests/demo/r1/accept', { body: { revision: 2 } })).code, 409); assert.equal((await send('POST', '/requests/demo/r1/accept', { body: { revision: 1 } })).code, 200);
+    assert.equal((await send('POST', '/requests/demo/r1/approve', { body: {} })).code, 404, 'what you must watch first is not approved here');
+  });
+});
+test('through a tunnel each change takes a new code, of somebody who may do it', async () => {
+  let at = 1_800_000_000_000; const people = () => [{ name: 'ana', secret: SECRET, lastStep: -1, may: ['read', 'control'] }]; const code = (d = 0) => codeAt(SECRET, stepAt(at) + d);
+  const settings = () => ({ write: true, hosts: ['mac.example.net'] }); const away = { host: 'mac.example.net', body: {} };
+  await serving({ settings, people, clock: () => at }, async (send) => {
+    assert.equal(JSON.parse((await send('GET', '/state.json', { host: 'mac.example.net' })).text).code, true);
+    assert.equal((await send('POST', '/pause', away)).code, 401); assert.equal((await send('POST', '/pause', { ...away, host: '127.0.0.1', 'x-forwarded-for': '1.2.3.4' })).code, 401, 'a relay that calls itself local');
+    assert.equal((await send('POST', '/pause', { ...away, 'x-peer-code': code() })).code, 200);
+    assert.equal((await send('POST', '/resume', { ...away, 'x-peer-code': code() })).code, 401, 'a code opens once');
+    assert.equal(statSync(join(home, 'dashboard-codes.json')).mode & 0o077, 0); assert.ok(!readFileSync(join(home, 'dashboard-codes.json'), 'utf8').includes(SECRET));
+  });
+  // Another server, such as "peer dashboard" beside the loop, knows the codes already used.
+  await serving({ settings, people, clock: () => at }, async (send) => {
+    assert.equal((await send('POST', '/resume', { ...away, 'x-peer-code': code() })).code, 401);
+    at += 60_000; assert.equal((await send('POST', '/resume', { ...away, 'x-peer-code': code() })).code, 200);
+    at += 60_000; const no = await send('POST', '/requests/demo', { ...away, body: { text: 'x' }, 'x-peer-code': code() }); assert.equal(no.code, 403); assert.match(no.error, /remote\.people\.ana\.may/);
+    for (let i = 0; i < 4; i += 1) assert.equal((await send('POST', '/pause', { ...away, 'x-peer-code': '000000' })).code, 401);
+    at += 60_000; assert.equal((await send('POST', '/pause', { ...away, 'x-peer-code': code() })).code, 429, 'nobody tries them all'); assert.equal(existsSync(host.PAUSE_FILE), false);
+    at += 16 * 60_000; assert.equal((await send('POST', '/resume', { ...away, 'x-peer-code': code() })).code, 200);
+  });
+  await serving({ settings }, async (send) => assert.equal((await send('POST', '/pause', { ...away, 'x-peer-code': '123456' })).code, 403, 'nobody is paired'));
+});
+test('paired people come from the remote control, and count only while peer.yaml names them', () => {
+  put(home, 'remote/state.json', JSON.stringify({ paired: { ana: { secret: SECRET, lastStep: 4 } } }));
+  try { assert.deepEqual(pairedPeople(), []); } finally { rmSync(join(home, 'remote'), { recursive: true }); }
+  assert.deepEqual(pairedPeople(), []);
+});
+test('beside the loop it has its own thread: the project under way never moves, and the port follows peer.yaml', async () => {
+  agents({}); host.useProject('demo'); const { P } = host; const port = await free(); const { machine } = await import('../src/config.mjs');
+  setValue('projects.other', '{ repo: me/other }'); setValue('dashboard.port', String(port)); const close = keep(machine, 50);
+  const ask = async () => { try { return await (await fetch(`http://127.0.0.1:${port}/state.json`, { headers: { authorization: `Bearer ${token()}`, connection: 'close' } })).json(); } catch { return null; } };
+  try {
+    const seen = await until(ask); assert.deepEqual(seen.projects.map((p) => p.name), ['demo', 'other']);
+    assert.equal(host.P, P, 'the very same object');
+    // `peer dashboard` finds the loop there, and says so instead of failing.
+    const said = await new Promise((done) => { let text = ''; const p = spawn(process.execPath, [join(host.APP, 'src/cli.mjs'), 'dashboard'], { env: { ...process.env, PEER_HOME: home } }); p.stdout.on('data', (b) => { text += b; }); p.stderr.on('data', (b) => { text += b; }); p.on('close', () => done(text)); });
+    assert.match(said, new RegExp(`http://127\\.0\\.0\\.1:${port}/#${token()}`)); assert.match(said, /The loop serves it already/);
+    setValue('dashboard.port', '0'); assert.ok(await until(async () => (await ask()) === null), 'closed');
+  } finally { await close(); }
+});
+test('the key goes to no other program that holds the port', async () => {
+  const other = createServer((q, r) => { r.end('{"proof":"no"}'); }); const port = await listen(other, 0); agents({}); setValue('dashboard.port', String(port));
+  const said = await new Promise((done) => { let text = ''; const p = spawn(process.execPath, [join(host.APP, 'src/cli.mjs'), 'dashboard'], { env: { ...process.env, PEER_HOME: home } }); p.stdout.on('data', (b) => { text += b; }); p.stderr.on('data', (b) => { text += b; }); p.on('close', () => done(text)); });
+  other.close(); other.closeAllConnections();
+  assert.match(said, /held by another program/); assert.ok(!said.includes(token()));
+});
+test('the addresses keep the key after the #, and the check-up says who may act', () => {
+  assert.deepEqual(addresses(8012, { hosts: ['mac.example.net'] }, 'k'), ['http://127.0.0.1:8012/#k', 'https://mac.example.net/#k']);
+  agents({}); assert.match(doctorLines()[0].good, /read-only/); setValue('dashboard', '{ write: true, hosts: [mac.example.net] }');
+  assert.equal(doctorLines()[0].ok, false); assert.match(doctorLines()[0].bad, /peer remote pair/); assert.ok(MACHINE_FILE);
+});
+test('the last facts come first, and a line cut short is left out', () => {
+  host.useProject('demo'); const entry = (at, step) => `${JSON.stringify({ at, type: 'step-done', facts: { step } })}\n`;
+  put(host.P.state, '3/journal.jsonl', `${entry('2026-01-01', 'plan')}${entry('2026-01-03', 'code')}{"at":"2026`); put(host.P.state, '4/journal.jsonl', entry('2026-01-02', 'test'));
+  const all = recent([{ name: 'demo', tasks: [{ number: 3 }, { number: 4 }, { number: 5 }] }]); assert.deepEqual(all.map((e) => e.facts.step), ['code', 'test', 'plan']);
+  assert.equal(viewOf(EMPTY, { journal: all }).journal[0].text, 'finished "code"'); writeFileSync(join(home, 'inbox'), '');
+});

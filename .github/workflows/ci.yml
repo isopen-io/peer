@@ -34,7 +34,19 @@ jobs:
       - if: hashFiles('examples/sonde/package.json') != ''
         run: node --test "examples/sonde/test/*.test.mjs"
       - if: hashFiles('src/ci.mjs') != '' && hashFiles('examples/sonde/.peer/project.yaml') != ''
-        run: node src/cli.mjs ci --file examples/sonde/.peer/project.yaml
+        run: node src/cli.mjs ci --job linux --file examples/sonde/.peer/project.yaml
+
+  # The kernel module of the example, built against the headers of this runner, and never loaded.
+  module:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: test -d "/lib/modules/$(uname -r)/build" || { sudo apt-get update -q && sudo apt-get install -y -q "linux-headers-$(uname -r)"; }
+      - run: npm ci --ignore-scripts
+      - run: node src/cli.mjs ci --job module --file examples/sonde/.peer/project.yaml
 
   # Native Windows reads, controls and refuses. The other tests play shell scripts: they are those of Linux, as in WSL2.
   windows:

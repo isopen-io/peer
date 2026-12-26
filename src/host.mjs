@@ -14,6 +14,7 @@ import { agentCommand, opencodeConfig, resolveAgent } from './agents.mjs';
 import { BadSettings, HOME, HostFailure, hostFailure, machine, MACHINE_FILE, Offline, policyFor, readProjectFile, same, stop } from './config.mjs';
 import { platform } from './platform.mjs';
 import { cannotHold, grantsFor, withGrants } from './grants.mjs';
+import { verdict } from './tiers.mjs';
 import { DEFAULT_MODEL, engineFor, fill, nameOf, networkLoss, quote, visible } from './rules.mjs';
 import { crowded, exclusively, nameIn, portsIn, SLOT, WRITERS } from './slots.mjs';
 
@@ -374,6 +375,10 @@ const bringIn = async (agent, { minutes = 30 } = {}) => {
   if (agent.url !== `http://127.0.0.1:${m.engine.port}` || (beside && activity())) return engineReady({ agent });
   const goal = engineFor(m, mine);
   const there = () => same(served()?.engine, goal);
+  // Chosen by hand, a heavy model is served with a warning, and refused only when this machine cannot hold it.
+  const { state, why } = mine === DEFAULT_MODEL || there() ? {} : verdict(m, mine);
+  if (state === 'refuse') throw new BadSettings(why);
+  if (state === 'warn') say(why);
   want(mine);
   if (there() || (mine === DEFAULT_MODEL && !served())) {
     if (await engineReady({ agent })) return true;

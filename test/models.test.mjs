@@ -26,7 +26,7 @@ writeFileSync(MACHINE_FILE, `
 engine: { model: small, port: ${port}, serve: "node ${SERVER} {model} {port}" }
 models:
   broken: { kind: text, model: org/broken, serve: "sleep 60" }
-  big: { kind: text, model: org/big, context: 9000, memory: 32G }
+  big: { kind: text, model: org/big, context: 9000, memory: 3G }
   far: { kind: text, model: org/far, url: "http://lan:1/" }
   paint: { kind: image, file: png, license: MIT, run: "${PNG.replaceAll('\\', '\\\\')} > {out}" }
   liar: { kind: image, file: png, run: "echo oops > {out}" }
@@ -117,7 +117,7 @@ test('the engine follows the work: another model, none while a generator works, 
   useProject('shop');
   assert.ok(await serve(agentNamed('builder')));
   assert.equal(served().engine.model, 'org/big');
-  assert.equal(served().engine.memory, '32G');
+  assert.equal(served().engine.memory, '3G');
   await withoutModel(async () => assert.equal(served().engine, null));
   assert.equal(wanted(), 'big');
   assert.ok(await serve(agentNamed('reviewer')));

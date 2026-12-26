@@ -47,6 +47,10 @@ test('a paired phone pauses the loop with the file the command line writes, and 
   const kept = readFileSync(join(home, 'remote/journal.jsonl'), 'utf8'); assert.match(kept, /"who":"ana","channel":"sms","did":"pause"/); assert.doesNotMatch(kept, /disk|\d{6}"/);
   assert.equal(statSync(join(home, 'remote/state.json')).mode & 0o077, 0);
 });
+test('a code already given to the dashboard opens nothing here', async () => {
+  put(home, 'dashboard-codes.json', JSON.stringify({ ana: stepAt(clock) }));
+  try { await phone(`pause ${code()}`); assert.ok(!existsSync(PAUSED)); } finally { rmSync(join(home, 'dashboard-codes.json')); }
+});
 test('a forged, unknown, unpaired or renumbered sender gets nothing, not even an answer', async () => {
   assert.deepEqual(await phone(['status', 'help', `pause ${code()}`, 'pair 12345678'], { from: '+33699999999' }), []);
   assert.deepEqual(await phone(['status', `pause ${code()}`, 'pair 12345678'], { from: BOB }), []);

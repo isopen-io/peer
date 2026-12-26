@@ -1,6 +1,7 @@
 // One notice when a person is needed, one reminder, and silence.
 import { home, host, origin, put } from './scene.mjs';
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -62,4 +63,15 @@ test('from a stop to the screen, through the loop\'s own files', () => {
   remind(5, 2); notify(); assert.deepEqual(heard(), []);
   writeFileSync(due, '1'); notify(); notify(); assert.deepEqual(heard(), ['demo #5 stopped: no way']); assert.ok(!existsSync(due));
   remind(5, 2); writeFileSync(due, '1'); retry(5); notify(); assert.deepEqual(heard(), [], 'it no longer waits');
+});
+test('a task that stops is told before the next project takes its turn', { timeout: 60_000 }, async () => {
+  const at = join(home, 'apart'); const HEARD = join(at, 'heard'); const LATER = join(at, 'later');
+  put(at, 'peer.yaml', 'limits: { free_disk_gb: 0, battery_percent: 0 }\nprojects: { a: { repo: me/a, base: main }, b: { repo: me/b, base: main } }\n');
+  // Each turn asks GitHub first. During the first one, a task of "a" stops; the second one notes what was heard so far.
+  put(at, 'bin/osascript', `#!/bin/sh\nfor last; do :; done\necho "$last" >> ${HEARD}\n`);
+  put(at, 'bin/gh', `#!/bin/sh\nif [ -f ${at}/projects/a/state/5/task.json ]; then cat ${HEARD} /dev/null > ${LATER} 2>/dev/null; else mkdir -p ${at}/projects/a/state/5; echo '{"stage":"code","branch":"x","stopped":{"reason":"no way","when":"1"}}' > ${at}/projects/a/state/5/task.json; fi\nexit 1\n`);
+  ['osascript', 'gh'].forEach((f) => chmodSync(join(at, 'bin', f), 0o755));
+  const child = spawn(process.execPath, ['src/cli.mjs', 'loop'], { env: { ...process.env, PEER_HOME: at, PATH: `${join(at, 'bin')}:${process.env.PATH}` }, stdio: 'ignore' });
+  try { for (let i = 0; i < 200 && !existsSync(LATER); i += 1) await host.sleep(200); } finally { child.kill('SIGKILL'); }
+  assert.match(readFileSync(LATER, 'utf8'), /a #5 stopped: no way/);
 });

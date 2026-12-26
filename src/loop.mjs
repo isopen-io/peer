@@ -211,7 +211,8 @@ export const loop = async () => {
       freed('loop');
       if (names.length === 0) { await wait('no project yet: "peer init owner/name"', 5); continue; }
       const codes = [];
-      for (const name of names) { if (existsSync(PAUSE_FILE)) break; codes.push(await playTurn(name)); }
+      // A turn lasts for hours: whoever is needed after this one is told before the next.
+      for (const name of names) { if (existsSync(PAUSE_FILE)) break; codes.push(await playTurn(name)); notify(); }
       if (nurseModel({ worked: codes.includes(WORKED) }) === 'stop') continue;
       if (codes.includes(NO_MODEL)) { await wait('the model does not answer yet', 1); continue; }
       if (codes.includes(WORKED)) { said = ''; continue; }

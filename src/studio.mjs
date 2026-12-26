@@ -189,6 +189,12 @@ export const progress = (folder) => {
   return { step: now.final ? 'approved' : 'finished', file: join(work.root, RESULT[kind]), sha256: finished.sha256, ...(finished.takes ? { take: finished.take, takes: finished.takes } : {}) };
 };
 
+// What the bench of music reads of a finished track.
+export const finishedTrack = (folder) => {
+  const { root, state: { takes, heard, tunes, finished } } = open(folder); const [take] = Object.values(takes).flat().filter((t) => t.files.some((f) => finished.report.items[0].sha256 === f.sha256)); const { sha256: sha } = take.files[0];
+  return { file: join(root, RESULT.music), heard: Object.entries(heard).findLast(([id]) => id.startsWith(`${sha}:`))?.[1], tune: tunes[sha] };
+};
+
 // --- peer approve -----------------------------------------------------------------------------------
 const outline = ({ kind, plan }) => (kind === 'film' ? [
   `${plan.title}: ${plan.shots.length} shots, ${filmSeconds(plan)} s, ${plan.format.width}×${plan.format.height}, ${plan.language}`,

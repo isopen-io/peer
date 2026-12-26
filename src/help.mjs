@@ -39,7 +39,7 @@ export const COMMANDS = {
     produce: ['<folder | request id>', 'Make everything the approved plan asks for, check it and assemble it. Run it again after an interruption: what is made stays'],
   },
   Measure: {
-    bench: ['[report | list | fill [<n>] | add <issue> [commit] | remove <issue> | run [--passes <n>]]', 'Do closed issues again without their answer, and have the tests people wrote judge the result. fill finds the issues by itself'],
+    bench: ['[report | list | fill [<n>] | add <issue> [commit] | remove <issue> | run [--passes <n>] | music [report | run [--model <name>] | listen]]', 'Do closed issues again without their answer, and have the tests people wrote judge the result. fill finds the issues by itself. music makes twenty fixed tracks, and you judge them on a page that does not say which model made them'],
   },
   Setup: {
     init: ['<owner/name> [branch]', 'Add a project: clone it, write a starter description, create its label'],

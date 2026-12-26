@@ -188,7 +188,8 @@ export const wordCheck = ({ written, heard, language: lang, limit }) => {
   if (written === undefined) return [];
   if (heard === undefined) return [check('words', null, 'words not verified: no transcriber configured (use.transcript)')];
   const rate = wordErrors(written, heard, lang);
-  return [check('words', rate <= limit, `${Math.round(rate * 100)} % of words differ, ${Math.round(limit * 100)} % allowed; this limit is not calibrated; heard: "${heard.replace(/\s+/g, ' ').trim().slice(0, 200)}"`)];
+  // A limit of 1 asks for the measure only: more words may be heard than were written.
+  return [check('words', limit >= 1 || rate <= limit, `${Math.round(rate * 100)} % of words differ, ${limit >= 1 ? 'any share' : `${Math.round(limit * 100)} %`} allowed; this limit is not calibrated; heard: "${heard.replace(/\s+/g, ' ').trim().slice(0, 200)}"`)];
 };
 
 // --- the model that sees ----------------------------------------------------------------------------

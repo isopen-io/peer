@@ -9,6 +9,7 @@ import { stringify } from 'yaml';
 import { smoke } from './acceptance.mjs';
 import { BUILT_IN } from './agents.mjs';
 import { bench } from './bench.mjs';
+import { benchMusic } from './bench-music.mjs';
 import { getValue, HOME, machine, MACHINE_FILE, removeValue, setValue, Stop, stop } from './config.mjs';
 import { help } from './help.mjs';
 import { alone, APP, engineReady, gh, LOGS, P, project, readTask, reapOrphans, run, say, taskFolder, usePart, useProject } from './host.mjs';
@@ -49,6 +50,7 @@ const main = async () => {
   const listed = flag('--assets');
   const part = flag('--part');
   const passes = argv[0] === 'bench' ? flag('--passes') : undefined;
+  const musicModel = argv[0] === 'bench' && argv[1] === 'music' ? flag('--model') : undefined;
   // Only `make` knows these: anywhere else, they belong to the request.
   const choices = argv[0] === 'make' ? { name: flag('--model'), out: flag('--out'), seed: flag('--seed'), lyrics: flag('--lyrics') } : {};
   const pictures = [];
@@ -99,7 +101,8 @@ const main = async () => {
     retry: inProject(() => retry(task())), close: inProject(() => closeTask(software())),
     draft: inProject(() => alone(() => draftIssue(args.join(' ')))), open: inProject(() => openIssue(args[0], args[1])),
     design: inProject(() => alone(() => designProject(args.join(' ')))),
-    bench: inProject(() => bench(args, passes)),
+    // The bench of music needs no project.
+    bench: () => { if (args[0] !== 'music') return inProject(() => bench(args, passes))(); chooseModels(); return benchMusic(args.slice(1), { model: musicModel }); },
     // without an issue
     talk: inProject(() => talk(args, part, pictures, kinds[0])), go: inProject(() => agree(args[0])), drop: inProject(() => drop(args[0])), api: () => console.log(apiHelp()),
     // models

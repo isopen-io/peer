@@ -17,7 +17,7 @@ export const COMMANDS = {
     check: ['<issue>', 'Say whether an issue is ready, and what it lacks'],
     run: ['<issue> [--native <commit>] [--assets <list>]', 'Carry one task now, or resume it. --native approves running that exact commit outside the sandbox, --assets making that exact list of media'],
     retry: ['<issue>', 'Forget why a task stopped: the loop will take it again at the same stage'],
-    close: ['<issue>', 'Close an issue whose pull request is merged and green'],
+    close: ['<issue>', 'Close an issue whose pull request is merged and green. With "merge: auto", look now whether it can merge'],
     draft: ['"<request>"', 'The model writes an issue from your words, for you to read'],
     design: ['"<idea>"', 'The model turns an idea into a product description and ordered issues, for you to read'],
     open: ['<file or folder> ["<milestone>"]', 'Open on GitHub the issue, or the set of issues, you have read'],
@@ -126,7 +126,7 @@ const TOPICS = {
     flow       the steps, their order, the agent and the prompt of each, how many tries
     hooks      your own commands on this machine, run in the working tree before or after a step, narrowed by step, kind or agent
     pick       auto: any ready issue Peer can check by itself · label: only the ones you labelled
-    merge      draft: you merge · auto: Peer merges what is proven and not sensitive
+    merge      draft: you merge · auto: Peer merges what is proven, not sensitive and green on your CI (peer help flow)
     questions  ask: a product choice waits for you · decide: Peer takes the safest one, says so, and leaves you the merge
     native     ask: you approve each native build · auto: they run without asking, outside the sandbox
     assets     ask: you approve the media a task asks for · auto: Peer makes them, and the pull request waits for you
@@ -175,18 +175,23 @@ const TOPICS = {
   hidden       another session writes checks from the issue; the one who codes is only told which requirement fails
   review       a fresh session tries to prove the work wrong; several reviews may follow each other
   (follow)     before test and code, the task takes what others delivered; the agent joins a conflict
+  security     only when a zone marked "security: true" in project.yaml is touched, whatever the flow: Peer looks for secrets,
+               then a session reads those files with fixed questions. Without its agreement, no pull request opens
   merge        always: the base is merged in, dependencies reinstalled, every check played again
   acceptance   the application runs, and an agent uses it on screen
-  pr           always: a pull request with its proofs, draft unless you chose "merge: auto"
+  pr           always: a draft pull request with its proofs
+  (CI)         with "merge: auto", Peer goes on with other work and looks at each turn: it merges that exact commit once
+               every proof holds and the CI is green on it. A missing run is not a green one. peer status says what holds it
   closed       once merged and green on CI, the issue is closed with the evidence
 
-  A security review for some paths only:
+  Another review for some paths only:
     flow:
       - { step: plan, agent: builder }
       - { step: test, agent: builder, tries: 4 }
       - { step: code, agent: builder, tries: 4 }
       - { step: review, agent: reviewer, tries: 3 }
-      - { step: security, kind: review, agent: reviewer, prompt: .peer/prompts/security.md, when: ["src/api/**"] }
+      - { step: api, kind: review, agent: reviewer, prompt: .peer/prompts/api.md, when: ["src/api/**"] }
+      - { step: security, agent: reviewer, model: qwen4-35b }   # another model than the one that writes the code
       - { step: acceptance, agent: reviewer }`,
   safety: `What the model can and cannot do.
 

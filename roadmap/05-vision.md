@@ -2,48 +2,48 @@
 
 ## Goal
 
-When a screen is the evidence, the model looks at the screen — and falls
-back to the accessibility tree when it cannot.
+When a screen is the evidence, the model looks at the screen, and a model
+that cannot look is never taken for one that did.
 
-## Today (measured)
+## Written
 
-- `src/agents.mjs`: `vision` is computed per agent (`--language-only`
-  turns it off; remote entries declare `vision`); the provider template
-  advertises `input: ['text', 'image']` when vision is on.
-- `tools/screen.mjs` + drivers (`browser`, simulator, `android`) expose
-  `shot` (screenshot) and `tree` (accessibility dump) over TCP.
-- Partly done: in the browser and on Android, `accept()` tells a model that
-  sees to take a `shot` of each changed screen and to open it (`LOOK`).
-- Left: the simulator, a trace that it did look, and a model that cannot see
-  being recorded as such rather than passing silently.
+- On every driver, simulator included, the model is told to take a picture of
+  each changed screen with `shot` and to open it. It speaks to Peer and no
+  longer to the driver (`src/eyes.mjs`): Peer takes the picture, keeps a copy
+  with the task, makes it smaller when it is large, and hands it over.
+- **The trace.** Peer draws a random number under each picture and says it
+  nowhere else. The verdict must give it back (`"looked"`). Reading the
+  agent's log was set aside: each tool writes its own, and a model can print
+  anything there.
+- **No vision, no lie.** A model that cannot see, takes no picture or gives
+  back no number leaves an `unverifiable` line in `acceptance.json` and in the
+  pull request. The screen is then "NOT VERIFIED", and `merge: auto` waits.
+- The Android driver runs outside the sandbox and wrote a picture wherever it
+  was told to. It no longer writes any.
 
-## Design
+## Changed from the first design
 
-1. **Screenshot as a step input.** A flow step may declare `see: shot`;
-   `pipeline` captures the current screen via the driver and attaches
-   the PNG to the agent call (when `vision` is on for that agent).
-2. **Tree first, image second.** The tree stays the primary evidence
-   (cheap, structured); the image is attached only for steps that need
-   layout, colour or rendering judgement — acceptance and visual diff.
-3. **No vision, no lie.** If the agent has no vision, `see: shot` is
-   skipped and recorded in the journal as `vision-unavailable`, never
-   silently treated as "looked fine".
-4. **Budget.** Screenshots are downscaled to a fixed width before
-   sending; one per step, never a stream.
+- No `see: shot` step: the screens worth looking at depend on the task, so the
+  model chooses them. Screens known in advance are the subject of lot 06.
+- Nothing goes to the journal: the finding is in the verdict, which the pull
+  request already shows.
+- At most 20 pictures for each target, instead of one for each step.
 
-## Tiers
+## Limits
 
-- Profile 24: vision only if the serving model declares it;
-  otherwise tree-only, recorded.
-- Profiles 48+: vision on the strong model for review/acceptance steps.
+- The number shows that something read the picture, not that it judged well.
+  A model with a shell could decode the file with a script.
 
 ## Proof
 
-- `test/vision.test.mjs`: a `see: shot` step attaches exactly one image
-  when vision is on, none when off, and journals the fallback.
-- Acceptance on a simulator attaches the shot to the acceptance call.
+- `test/visual.test.mjs`, `test/eyes.test.mjs`: the number, a model that is
+  blind, lazy or lying, the pull request; through a program that imitates
+  `adb`, and through a real Chromium when Playwright is installed globally.
+- **Not proven**: a real model reading the number, a real simulator or phone,
+  the macOS sandbox around the new local port.
 
 ## Done when
 
-A visual bug (wrong colour, clipped text) is caught by the acceptance
-step from the screenshot, not by a human reading the tree.
+A visual bug (wrong colour, clipped text) is caught by the acceptance step
+from the screenshot, not by a human reading the tree. The way there is
+written; only a real model can show it.

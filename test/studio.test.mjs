@@ -418,6 +418,19 @@ test('the model that sees refuses a shot that shows something else, and only tha
     assert.match(report, /\| shows where \| note \| the model that sees is unsure/); assert.match(report, /\| same face, Ana \| note \| .*says no: "blue eyes"\. Not shown to be reliable/);
     assert.match(report, /whether the model that looked at the shots saw them right/);
     const asks = asked.length; await produce(folder); assert.equal(asked.length, asks, 'nothing is looked at twice');
+    // A person compares the same faces, without knowing what the model said.
+    const { benchFaces } = await import('../src/bench-faces.mjs'); const at = join(home, 'bench-faces'); const kept = () => JSON.parse(readFileSync(join(at, 'pairs.json'), 'utf8'));
+    const said = []; const { log } = console; console.log = (...x) => said.push(x.join(' '));
+    try {
+      await benchFaces(['add', folder]); await benchFaces(['add', folder]);
+      const [pair, ...others] = kept(); assert.deepEqual([others, pair.answer, pair.by, pair.person], [[], 'no', 'words', undefined]);
+      const sheet = measure(join(at, `${pair.id}.jpg`)); assert.deepEqual([sheet.errors, sheet.video.width > 1900], ['', true], 'the character and three pictures of the shot');
+      await benchFaces([]); assert.match(said.at(-1), /^0 of 1 pairs judged\./);
+      const replies = ['perhaps', 'q', 'N']; const questions = []; const terminal = () => ({ ask: async (q) => { questions.push(q); return replies.shift(); }, close: () => {} });
+      await benchFaces(['judge'], { terminal }); assert.equal(kept()[0].person, undefined); assert.ok(!said.concat(questions).join().includes('blue eyes'));
+      await benchFaces(['judge'], { terminal }); assert.equal(kept()[0].person, 'no');
+      assert.match(said.at(-1), /^words\n  agrees with you     1 of 1.*\n  different faces     1 seen of the 1[\s\S]*Not shown to be reliable/);
+    } finally { console.log = log; }
     // Refused each time, it stops after its tries; an answer that cannot be read proves nothing and refuses nothing.
     const never = place('never-shown', { ...SHORT, characters: [], shots: [{ seconds: 0.5, image: 'x', motion: 'y' }], judge: true, limits: { tries: 2 } }); approve(never);
     answers = [sight('no', 'yes', 'yes'), sight('no', 'yes', 'yes')];

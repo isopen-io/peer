@@ -58,3 +58,17 @@ peer bench music                                # the report
 - **The limit of words** is the share of different words that best parts the songs you understood from the others. The report gives it with its table; you copy it in `production.yaml`. Ten songs give a rough limit: a second model gives ten more.
 
 Twenty tracks do not make a rate of quality: fifteen kept means between 53 % and 89 %. The tracks and answers stay in `~/.peer/bench-music`; remove it to start again. **No real model has been through this bench yet**: it was tested with programs that hum.
+
+## Faces
+
+In a film with `judge: true`, the model that sees says whether each character kept the face of their reference picture. Nobody knows how often it is right, so its answer is only a note. This bench has you answer the same question.
+
+```bash
+peer bench faces add keeper     # after "peer produce keeper": every face the model compared, refused takes included
+peer bench faces judge          # one sheet for each pair, to open yourself: the character, then three pictures of the shot
+peer bench faces                # the report
+```
+
+You answer y, n, or ? when you cannot tell. What the model said stays hidden until every pair is judged. The report gives, for each model, how often it agrees with you, how many of the faces you found different it saw, and how many shots it would have refused for nothing.
+
+It calls a model reliable from 50 pairs, with 9 answers out of 10 like yours, and more than half of at least 10 different faces seen: a model that always says "yes" agrees with every face that stayed the same. Even then Peer refuses nothing by itself: no real film has given a pair yet. The sheets and the answers stay in `~/.peer/bench-faces`. A film looked at by an older Peer gives no pair.

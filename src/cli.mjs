@@ -10,6 +10,7 @@ import { smoke } from './acceptance.mjs';
 import { BUILT_IN } from './agents.mjs';
 import { bench } from './bench.mjs';
 import { investigate, reviewBranch } from './beside.mjs';
+import { benchFaces } from './bench-faces.mjs';
 import { benchMusic } from './bench-music.mjs';
 import { getValue, HOME, machine, MACHINE_FILE, removeValue, setValue, Stop, stop } from './config.mjs';
 import { others } from './elsewhere.mjs';
@@ -115,8 +116,8 @@ const main = async () => {
     draft: inProject(() => investigate(() => draftIssue(args.join(' ')))), open: inProject(() => openIssue(args[0], args[1])),
     design: inProject(() => investigate((again) => designProject(args.join(' '), { again }))),
     review: inProject(() => investigate(() => reviewBranch(args[0]))),
-    // The bench of music needs no project.
-    bench: () => { if (args[0] !== 'music') return inProject(() => bench(args, passes))(); chooseModels(); return benchMusic(args.slice(1), { model: musicModel }); },
+    // The benches of music and of faces need no project.
+    bench: () => { if (args[0] === 'faces') return benchFaces(args.slice(1)); if (args[0] !== 'music') return inProject(() => bench(args, passes))(); chooseModels(); return benchMusic(args.slice(1), { model: musicModel }); },
     // without an issue
     talk: inProject(() => talk(args, part, pictures, kinds[0])), go: inProject(() => agree(args[0])), drop: inProject(() => drop(args[0])), api: () => console.log(apiHelp()),
     // from a phone

@@ -45,7 +45,7 @@ export const COMMANDS = {
     produce: ['<folder | request id>', 'Make everything the approved plan asks for, check it and assemble it. Run it again after an interruption: what is made stays'],
   },
   Measure: {
-    bench: ['[report | list | fill [<n>] | add <issue> [commit] | remove <issue> | run [--passes <n>] | music [report | run [--model <name>] | listen]]', 'Do closed issues again without their answer, and have the tests people wrote judge the result. fill finds the issues by itself. music makes twenty fixed tracks, and you judge them on a page that does not say which model made them'],
+    bench: ['[report | list | fill [<n>] | add <issue> [commit] | remove <issue> | run [--passes <n>] | music [report | run [--model <name>] | listen] | faces [report | add <folder> | judge]]', 'Do closed issues again without their answer, and have the tests people wrote judge the result. fill finds the issues by itself. music makes twenty fixed tracks, and you judge them on a page that does not say which model made them. faces takes from a film with "judge: true" the faces its model compared, and you compare them too, without its answer'],
   },
   Products: {
     kinds: ['[folder]', 'What a repository holds (web, server, command line, C, kernel module, .NET, iOS, Android…) and a first .peer/project.yaml for it. Changes nothing'],

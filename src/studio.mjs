@@ -498,10 +498,22 @@ const lookAt = async (work, shots) => {
         `who, the people or animals: ${shot.text.who}\nwhere, the place and the framing: ${shot.text.where}\ndoing, what moves or happens: ${shot.text.doing}`, three));
       const faces = {};
       for (const { name, path } of shot.faces) faces[name] = readFace(await question(`The first picture is a character. The three others come from a film. Is it the same face there? Answer with one JSON object and nothing else: {"answer": "yes|no|unsure", "seen": "..."}. ${rules} A face that is hidden, turned away or too small is "unsure".`, `The character is ${name}.`, [read(path), ...three]));
-      work.state.sights[shot.id] = { shows, faces };
+      // What was compared, for a person to compare it too: `peer bench faces`.
+      const from = { by: agent.entry ?? agent.model, clip: basename(shot.clip), sha256: hashOf(shot.clip), seconds: shot.seconds, references: Object.fromEntries(shot.faces.map(({ name, path, sha256: s }) => [name, { file: basename(path), sha256: s }])) };
+      work.state.sights[shot.id] = { shows, faces, ...(shot.faces.length > 0 ? { from } : {}) };
       saveState(work);
     } finally { rmSync(folder, { recursive: true, force: true }); }
   }
+};
+
+// Each face that the model compared with its reference in this film, with its answer. A file that is gone or changed since
+// is left out: the answer was about another one.
+export const facePairs = (folder) => {
+  const { root, state, kind } = open(folder); if (kind !== 'film') stop(`${folder} is not a film`);
+  const asset = ({ file, sha256: s }) => { const at = inside(join(root, 'assets'), basename(String(file))); return hashOf(at) === s ? at : null; };
+  return Object.values(state.sights).filter((s) => s.from).flatMap(({ faces, from }) => Object.entries(from.references).map(([name, reference]) => ({
+    id: sha256(`${from.by}\n${from.sha256}\n${reference.sha256}\n${name}`).slice(0, 16), by: from.by, answer: faces[name]?.answer ?? null, seconds: from.seconds, clip: asset({ file: from.clip, sha256: from.sha256 }), reference: asset(reference),
+  }))).filter((p) => p.clip && p.reference);
 };
 
 const film = async (p) => {

@@ -209,6 +209,7 @@ const TOPICS = {
 
   Sandbox     everything it writes runs inside: no GitHub token, SSH key, keychain or other folder of yours.
               The agent and the task's code each have their own. The network stays open, to install dependencies.
+              nono on a Mac, bubblewrap on Linux. Without one that works, Peer runs nothing: "peer doctor" says why.
   Repository  read-only for it. Peer commits and pushes, only on branches named peer/<issue>-…
   Protected   build files, CI, scripts, lockfiles, tool settings and .peer/ stop the task. A human changes them.
   Sensitive   access, cryptography, payments and migrations never merge by themselves.
@@ -217,6 +218,7 @@ const TOPICS = {
   Media       an agent never starts a generator. It asks with a list: places allowed by the project, words you approve.
   Issues      only those written by the repository's team reach an agent.
   Production  mark a server "read_only": Peer never signs in there; agents and tests cannot reach it by its name.
+              On Linux its address stays reachable for a program that knows it.
   Limits      a sandbox contains mistakes and ordinary attacks, not every attack. Use a test account without rights.`,
   files: `Where things are.
 

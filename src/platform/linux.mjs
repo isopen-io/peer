@@ -4,8 +4,8 @@
 // processes have a world of their own, so killing the first one kills them all, whatever they did to hide.
 
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { homedir, userInfo } from 'node:os';
-import { basename, dirname, join, relative } from 'node:path';
+import { homedir, release, userInfo } from 'node:os';
+import { basename, dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ask, signalGroup, which } from './common.mjs';
 
@@ -66,7 +66,7 @@ const homeOf = (name) => {
   const file = realpathSync(found); const at = file.indexOf('/node_modules/');
   return [at < 0 ? file : file.slice(0, at + '/node_modules'.length)];
 };
-const under = (file, folder) => { const r = relative(folder, file); return r === '' || !(r === '..' || r.startsWith('../')); };
+const under = (file, folder) => { const r = posix.relative(folder, file); return r === '' || !(r === '..' || r.startsWith('../')); };
 
 // Libraries may not change under a final judgement. What tools keep there for themselves may, as on a Mac.
 const CACHES = ['.cache', '.vite', '.vite-temp'];
@@ -94,8 +94,10 @@ const hosts = (deny, box, state) => {
 // Found by Peer, not chosen by a person: never a folder that holds a home, whatever Node or a tool was installed in.
 export const shown = (files, homes) => [...new Set(files)].filter((f) => !homes.some((h) => under(h, f)) && (homes.some((h) => under(f, h)) || !['/usr', '/opt'].some((d) => under(f, d))));
 // The order is the rule: the system, then an empty folder over every home, then the few places given back.
+// Git writes real paths: a home reached through a link (/home → /var/home) answers to both names.
+const otherName = (home) => { const real = existsSync(home) ? realpathSync(home) : home; return real === home ? [] : ['--symlink', home, real]; };
 export const argumentsFor = ({ cmd, box, mark, work, state, home, read: given = [], deny = [], closed = [], locked = false }, { user = homedir(), extra = [] } = {}) => [
-  ...APART, ...extra, ...system(), '--tmpfs', user, ...(under(home, user) ? [] : ['--tmpfs', home]),
+  ...APART, ...extra, ...system(), '--tmpfs', user, ...(under(home, user) ? [] : ['--tmpfs', home]), ...otherName(home),
   ...shown([...OWN.map((d) => join(user, d)), join(user, '.rustup'), ...nodeFiles(), ...[cmd.find((c, i) => i > 0 && !c.includes('=')) ?? cmd[0], 'opencode', 'claude', 'codex'].flatMap(homeOf)], [user, home]).flatMap(ro),
   ...given.flatMap(ro),
   '--bind', work, work, ...ro(join(work, '.git')), '--bind', box, box, '--ro-bind', mark, mark,
@@ -109,7 +111,7 @@ export const exposed = (sockets) => [...new Set([...sockets.matchAll(/\s(@\S*(?:
 const APPARMOR = `Ubuntu lets only named programs make a sandbox. Allow bubblewrap, and nothing else:
   printf 'abi <abi/4.0>,\\ninclude <tunables/global>\\nprofile bwrap /usr/bin/bwrap flags=(unconfined) {\\n  userns,\\n}\\n' | sudo tee /etc/apparmor.d/bwrap
   sudo apparmor_parser -r /etc/apparmor.d/bwrap`;
-export const remedyFor = (output, restricted) => (/namespace|uid map|Operation not permitted|Permission denied/i.test(output)
+export const remedyFor = (output, restricted) => (/source path/.test(output) ? 'Peer\'s folders must belong to whoever runs it' : /namespace|uid map|Operation not permitted|Permission denied/i.test(output)
   ? restricted ? APPARMOR : 'this kernel refuses to make a sandbox without being root (user namespaces): allow it, or run Peer on a machine or a container that does'
   : 'bubblewrap must start before Peer runs anything');
 let works;
@@ -127,7 +129,7 @@ const problem = () => {
   }
   // Closed by the kernel from Linux 6.12 on. Before, a program of your session that listens there can be reached.
   const open = works.abi < 6 ? exposed(read('/proc/net/unix')) : [];
-  return open.length === 0 ? null : `code in the sandbox could reach your session through ${open.slice(0, 3).join(', ')}: use Linux 6.12 or later, or run Peer on a machine without a graphical session`;
+  return open.length === 0 ? null : `code in the sandbox could reach your session through ${open.slice(0, 3).join(', ')}: ${/microsoft/i.test(release()) ? 'put "[wsl2]" and "guiApplications=false" in the .wslconfig of your Windows folder, then "wsl --shutdown"' : 'use Linux 6.12 or later, or run Peer on a machine without a graphical session'}`;
 };
 const sandbox = {
   kind: 'bubblewrap', denies: 'by name, not by address', problem, strays, leave,

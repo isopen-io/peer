@@ -1,7 +1,7 @@
 // The Linux sandbox, for real: what the model writes tries to get out, and the kernel says no.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -113,6 +113,13 @@ test('a check waits for the lock of the other builds, and says when its turn nev
   const [program, ...args] = platform().lock(join(home, 'busy'), 0, ['true']);
   const holder = platform().lock(join(home, 'busy'), 0, ['sh', '-c', `${[program, ...args].map((a) => `'${a}'`).join(' ')}; echo $?`]);
   assert.equal(spawnSync(holder[0], holder.slice(1), { encoding: 'utf8' }).stdout, '75\n');
+});
+test('a Peer reached through a link works under its two names', { skip }, () => {
+  const link = `${home}-link`; symlinkSync(home, link);
+  try {
+    const [program, args] = platform().sandbox.wrap({ cmd: ['/usr/bin/env', 'cat', join(work, '.git'), join(link, 'projects/demo/work/.git')], box: join(link, 'box/code'), mark: join(link, 'box/code/mark'), work: join(link, 'projects/demo/work'), state: host.P.state, home: link, read: [join(host.APP, 'tools')] });
+    assert.equal(spawnSync(program, args, { encoding: 'utf8' }).stdout, 'gitdir: elsewhere\n'.repeat(2));
+  } finally { rmSync(link); }
 });
 // Last: from here on, this process works beside a task.
 test('beside a task, the ports of its acceptance test can be neither taken nor reached', { skip }, async () => {

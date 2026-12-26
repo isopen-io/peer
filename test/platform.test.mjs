@@ -64,6 +64,7 @@ test('a door on the session is named, and other sockets are left alone', () => {
 test('a sandbox that does not start says how to repair it', () => {
   assert.match(linux.remedyFor('bwrap: setting up uid map: Permission denied', true), /apparmor\.d\/bwrap[\s\S]*apparmor_parser -r/);
   assert.match(linux.remedyFor('bwrap: No permissions to create new namespace', false), /user namespaces/);
+  assert.match(linux.remedyFor("bwrap: Can't find source path /x: Permission denied", true), /belong to whoever runs it/);
 });
 test('without a working sandbox nothing runs, inside it or beside it, and no task pays for it', { skip: onWindows }, () => {
   const script = (os) => `import { use, platform } from './src/platform.mjs';

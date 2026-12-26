@@ -161,3 +161,12 @@ test('what can be refused without the model is refused before waiting for it', (
   assert.throws(() => planMake('image', 'x', { out: join(home, 'a.png') }), /already exists/);
   assert.throws(() => planMake('opera', 'x'), /^Error: kind:/);
 });
+test('a server that finds its port still held tries again by itself', { timeout: 60_000 }, async () => {
+  const { want } = await import('../src/host.mjs'); want('default'); await until(() => !served());
+  const before = createServer().listen(port, '127.0.0.1'); await new Promise((r) => before.once('listening', r));
+  const next = spawn(process.execPath, [new URL('../src/cli.mjs', import.meta.url).pathname, 'engine'], { env: process.env, stdio: 'ignore' });
+  try {
+    await until(served); await new Promise((r) => setTimeout(r, 1500)); await new Promise((r) => before.close(r));
+    assert.ok(await serve(agentNamed('reviewer'))); assert.equal(next.exitCode, null);
+  } finally { next.kill('SIGTERM'); }
+});

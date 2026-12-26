@@ -238,7 +238,7 @@ export const readDelivered = (plan) => {
   if (reason === null) return null;
   const all = (word) => lines.slice(1).map((l) => said(l, word)).filter(Boolean).slice(0, 20);
   const names = (word) => [...new Set(all(word).map((l) => l.split(/\s/)[0]))];
-  return { reason, commits: names('COMMIT'), witnesses: names('WITNESS'), left: all('LEFT').filter((l) => !['none', 'nothing'].includes(l.toLowerCase().replace(/\.$/, ''))) };
+  return { reason, commits: names('COMMIT'), witnesses: [...new Set(names('WITNESS').map((w) => w.replace(/:\d[\d:,-]*$/, '')))], left: all('LEFT').filter((l) => !['none', 'nothing'].includes(l.toLowerCase().replace(/\.$/, ''))) };
 };
 
 export const quote = (s) => `'${String(s).replaceAll("'", "'\\''")}'`;

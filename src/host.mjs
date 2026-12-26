@@ -82,7 +82,15 @@ const safe = () => ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=fals
 export const git = (...args) => { genuine(); return must('git', [...safe(), ...args], { cwd: P.work, remote: REMOTE.includes(args[0]) }); };
 export const tryGit = (...args) => { genuine(); return run('git', [...safe(), ...args], { cwd: P.work }); };
 export const cloneGit = (...args) => must('git', ['-c', 'core.hooksPath=/dev/null', '-C', P.clone, ...args], { remote: REMOTE.includes(args[0]) });
-export const fetchBase = () => { const { base } = policy(); cloneGit('fetch', '-q', '--no-tags', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`); };
+// A command and the loop may fetch at the same moment: the second finds the branch already moved, and only has to look again.
+export const fetchBase = (tries = 5) => {
+  const { base } = policy();
+  try { cloneGit('fetch', '-q', '--no-tags', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`); } catch (e) {
+    if (tries <= 1 || !/cannot lock ref|\.lock'?: File exists/.test(e.message)) throw e;
+    run('sleep', ['0.5']);
+    fetchBase(tries - 1);
+  }
+};
 
 // NUL-separated: git quotes a name holding a newline or a tab, and that name would escape every path rule.
 // Such a name is refused anyway.

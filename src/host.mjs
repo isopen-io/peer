@@ -62,9 +62,10 @@ let beside = false;
 export const aside = (name = 'ask') => { beside = true; note(besideNote(name), {}); AGENT_BOX = join(HOME, `box/${name}-agent`); CODE_BOX = join(HOME, `box/${name}-code`); };
 export const isAside = () => beside;
 // The same project in another work tree: a question is answered there while a task waits in its own.
-export const inTree = async (folder, work) => {
+// `described`: another file describes it there than the one of the clone, which may be late.
+export const inTree = async (folder, work, { described } = {}) => {
   const before = P;
-  P = { ...before, work: join(before.root, beside ? `${folder}-beside` : folder), part: undefined };
+  P = { ...before, work: join(before.root, beside ? `${folder}-beside` : folder), part: undefined, described };
   try { return await work(); } finally { P = before; }
 };
 export const policy = () => policyFor(P.name, P.part);
@@ -75,7 +76,7 @@ export const usePart = (part) => {
 };
 export const baseRef = () => `origin/${policy().base}`;
 // A file kept on this machine wins over the one in the repository: that is how a project is tried before committing it.
-export const projectFile = () => [join(P.root, 'project.yaml'), join(P.clone, '.peer/project.yaml')].find((f) => existsSync(f));
+export const projectFile = () => [join(P.root, 'project.yaml'), P.described ?? join(P.clone, '.peer/project.yaml')].find((f) => existsSync(f));
 export const project = () => readProjectFile(projectFile() ?? stop(`${P.name} has no .peer/project.yaml: run "peer init ${P.repo}"`));
 
 // --- git and GitHub ---------------------------------------------------------------------------------

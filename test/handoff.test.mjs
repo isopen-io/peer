@@ -138,3 +138,27 @@ test('a broken question does not keep the others from being answered', { timeout
   assert.equal(verdictFor(head, { branch: name }).state, 'passed', text); assert.doesNotMatch((await serve()).text, /not played/, 'said once');
   sh(bare, 'update-ref', `refs/peer/verdict/${name}`, blob); assert.equal(verdictFor(head, { branch: name }).state, 'waits');
 });
+const onBase = (path, text) => { put(clone, path, text); sh(clone, 'add', '-A'); sh(clone, 'commit', '-qm', 'base'); sh(clone, 'push', '-q', 'origin', 'HEAD:main'); };
+test('a check is played as the base describes it today, whatever the clone over there still holds', { timeout: 120_000 }, async () => {
+  world('late'); const { name, head } = branch(10, (d) => put(d, 'src/new.mjs', '1'));
+  onBase('.peer/project.yaml', readFileSync(join(clone, '.peer/project.yaml'), 'utf8').replace('grep -q 1 src/new.mjs', "echo 'FAIL new.test.ts'; exit 1").replace('name: short', 'name: other'));
+  ask(head, ['good', 'short'], { os: OS, branch: name }); const { text } = await serve();
+  const v = verdictFor(head, { branch: name }); assert.equal(v.results?.find((r) => r.name === 'good').passes, false, text); assert.match(v.why, /no check of that name/);
+  assert.match(readFileSync(join(second, 'projects/demo/repo/.peer/project.yaml'), 'utf8'), /grep -q 1/, 'the clone has not moved');
+});
+test('a machine that fails for a reason of its own plays it again, says so after three times, and can be asked again', { timeout: 120_000 }, async () => {
+  world('passing'); onBase('.peer/project.yaml', `${readFileSync(join(clone, '.peer/project.yaml'), 'utf8')}prepare: { run: "test -e ${second}/net || { echo private; exit 1; }" }\n`); sh(clone, 'fetch', '-q');
+  const { name, head } = branch(11, (d) => put(d, 'src/new.mjs', '1')); const at = Date.now(); const again = (hours) => ask(head, ['good'], { os: OS, branch: name, now: at + hours * 3_600_000 });
+  again(0); for (let i = 0; i < 2; i += 1) { assert.match((await serve()).text, /played again at the next round/); assert.equal(verdictFor(head, { branch: name }).state, 'waits'); }
+  await serve(); const v = verdictFor(head, { branch: name }); assert.equal(v.state, 'holds'); assert.match(v.why, /failed 3 times/); assert.doesNotMatch(JSON.stringify(v), /private/); assert.doesNotMatch((await serve()).text, /asks for/);
+  again(0.5); assert.equal(verdictFor(head, { branch: name }).state, 'holds', 'not at once');
+  await new Promise((r) => setTimeout(r, 1100)); again(1.1); assert.equal(verdictFor(head, { branch: name }).state, 'waits', 'the old refusal does not answer the new question');
+  put(second, 'net', ''); try { const { text } = await serve(); assert.equal(verdictFor(head, { branch: name }).state, 'passed', text); } finally { rmSync(join(second, 'net')); }
+});
+test('it is asked three times in all, and another refusal is never asked again', () => {
+  const asked = { head: HEAD, os: OS, checks: ['a', 'b'], fleet: fleet('desk') };
+  const again = (...results) => settled({ at: 0, os: OS }, readVerdict(JSON.stringify({ head: HEAD, machine: 'box', results: results.map((r, i) => ({ name: 'ab'[i], ...r })) }), asked), { minutes: 1 }).again;
+  assert.equal(again({ refused: 'lock', again: true }, { passes: true, code: 0 }), true); assert.equal(again({ refused: 'lock', again: true }, { refused: 'no such check' }), false); assert.equal(again({ refused: 'x', again: 'yes' }, { passes: true, code: 0 }), false);
+  world('thrice'); const { name, head } = branch(12, (d) => put(d, 'src/new.mjs', '1')); const file = join(host.P.state, '12/handed-over.json'); const refused = () => writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), again: true }));
+  const times = [1, 2, 3, 4].map((n) => { const t = ask(head, ['good'], { os: OS, branch: name, now: n * 4_000_000 }).times; refused(); return t; }); assert.deepEqual(times, [1, 2, 3, 3]);
+});

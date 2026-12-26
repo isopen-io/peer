@@ -107,7 +107,7 @@ tools:
 
 The words of a search go to that search engine, outside this machine. The rules tell the model to use public technical words only, but nothing can check it: set `web: false` for a project where that is not acceptable.
 
-**Pictures.** The default model reads them. Peer fetches those that an issue shows (hosted by GitHub, 8 at most, 20 MB each) and hands them to every step; in a web acceptance test the model also looks at the screen. `--language-only` in `engine.serve` turns this off and saves about 4 GB of memory. `peer doctor` shows the model a picture to be sure.
+**Pictures.** The default model reads them. Peer fetches those that an issue shows (hosted by GitHub, 8 at most, 20 MB each) and hands them to every step; in an acceptance test the model also [looks at the screen](project.md#acceptance-test), and one that cannot is recorded in the pull request. `--language-only` in `engine.serve` turns this off and saves about 4 GB of memory. `peer doctor` shows the model a picture to be sure.
 
 An MCP server started by `command` runs inside the sandbox too. Do not put a secret in `headers` or `env`: the model could read it.
 

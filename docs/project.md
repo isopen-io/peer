@@ -137,11 +137,24 @@ acceptance:
         - { open: /login, wait: [Email], because: the sign-in page does not open }
         - { tap: Email, type: "{username}" }
         - { tap: Password, password: true, key: Enter, gone: [Password] }
+      visual:                        # screens compared with the base branch
+        - { name: home, steps: [{ open: /, wait: [Welcome] }] }
+        - { name: cart, tolerance: 0.2, steps: [{ open: /cart, wait: [Cart] }] }
 ```
 
 A step may hold `if`, `open`, `wait`, `tap`, `secure_field`, `type`, `password`, `key`, `xy`, `gone`, `pause` and `done`. They are played in that order. `if` skips the step when none of its texts is on screen, `done` ends the list, `for` is a delay in seconds, and `because` is the message when the step fails. Peer types the password, and no agent receives it. But the page that receives it runs the task's code: use an account of the test server that has no rights and whose password is used nowhere else.
 
-The `simulator` driver adds `simulators` (one per server), `build`, `before` and `start`. The `start` command must open a small text server on `{port}` that accepts `tree`, `tap`, `tapc`, `xy`, `press`, `drag`, `type`, `url` and `sleep`, one command per connection, each answer ending with `\n<<END>>\n`. In an iOS app, a UI test can do it.
+**Looking.** Names and positions say nothing of a cut text or a colour. On every driver, a model that reads pictures is told to take one of each screen the task changed (`shot`), and to open it. Peer takes the picture, keeps a copy with the task, and draws a number under the one it hands over: the model has to give the number back. A model that cannot see, or gives back no number, is recorded: the screen stays "not verified" in the pull request, and the task does not merge by itself. The number shows that the picture was read, not that it was well judged; a script written to read the pixels would find it too.
+
+**Comparing.** `visual` lists screens that Peer reaches by itself, with the same steps as above, after the sign-in. It opens the base branch on this machine and photographs them, then the task, and compares. The reference is therefore always the base branch: nothing is stored in the repository, and a task cannot bring its own. This opens the application twice (and builds it twice, for a simulator or Android), once per task and base commit.
+
+- Start each entry with `open`, or with a `tap` that works from anywhere: they are played one after the other.
+- `tolerance` is the share of pixels, in percent, that may differ (0.05). A shade at the edge of a letter does not count. A change of size always counts.
+- Beyond it, the model gets both pictures side by side, the difference framed in red, and says whether the request asks for it. If not, the task goes back to its code with the percentage and the region. A model that does not open them, or cannot, decides nothing: the pull request leaves it to you.
+- A screen that shows the time, or data that changes, differs each time: give it a tolerance, or leave it out.
+- The pictures are in the task's folder, under `visual/`.
+
+The `simulator` driver adds `simulators` (one per server), `build`, `before` and `start`. The `start` command must open a small text server on `{port}` that accepts `tree`, `tap`, `tapc`, `xy`, `press`, `drag`, `type`, `url` and `sleep`, one command per connection (Peer takes the pictures itself), each answer ending with `\n<<END>>\n`. In an iOS app, a UI test can do it.
 
 The `android` driver talks to an emulator or a phone through `adb`, on the Mac, outside the sandbox. `package` and `activity` open the application, or `start` does; `build` and `before` may use `{device}`, `{package}` and `{activity}`. `devices` names one device per server; without it, the first one attached serves. It was tested with a program that imitates `adb`, not yet with a device.
 

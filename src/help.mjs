@@ -176,7 +176,9 @@ const TOPICS = {
   review       a fresh session tries to prove the work wrong; several reviews may follow each other
   (follow)     before test and code, the task takes what others delivered; the agent joins a conflict
   merge        always: the base is merged in, dependencies reinstalled, every check played again
-  acceptance   the application runs, and an agent uses it on screen
+  acceptance   the application runs, and an agent uses it on screen. If its model sees, it must open pictures of it;
+               if not, the pull request says so. Screens listed under "visual" in project.yaml are compared with the
+               base branch, and a difference nobody asked for goes back to the code
   pr           always: a pull request with its proofs, draft unless you chose "merge: auto"
   closed       once merged and green on CI, the issue is closed with the evidence
 

@@ -38,7 +38,7 @@ test('a command line says how it ended, reads what is typed, and is stopped', { 
 }));
 test('a program that draws the whole screen is seen as a person sees it', { skip: !hasProgram('tmux', process.env.PATH) }, () => {
   writeFileSync(join(work, 'draw.sh'), `printf '\\033[2J\\033[3;5HMENU'; stty -icanon -echo; k=$(dd bs=1 count=1 2>/dev/null); printf '\\033[5;5Hgot %s' "$k"; exit 7\n`);
-  return drive({ screen: true, start: 'sh draw.sh' }, async (says) => {
+  return drive({ screen: true, start: 'sleep 1.5; sh draw.sh' }, async (says) => {
     assert.match((await says('read')).text, /^\n\n {4}MENU/); assert.ok((await says('key', 'q')).ok); await says('wait', '1');
     const { text } = await says('read'); assert.match(text, /got q/); assert.match(text, /\[the program ended with code 7\]/); assert.match((await says('type', 'x')).text, /^absent: the program ended with code 7/);
     // Again, with one that is stopped from the keyboard.

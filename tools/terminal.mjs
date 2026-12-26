@@ -89,16 +89,20 @@ export const inTmux = ({ work, port, start }) => {
   const pane = () => (tmux('display-message', '-p', '-t', 'peer', '#{pane_dead}').trim() === '1' ? `the program ended with code ${codeOf() || 'unknown'}` : null);
   const put = async (...args) => { const over = pane(); if (over) return `absent: ${over}`; tmux('send-keys', '-t', 'peer', ...args); await new Promise((r) => setTimeout(r, 300)); return 'ok'; };
   const read = () => { const over = pane(); return `${tmux('capture-pane', '-p', '-t', 'peer').trimEnd()}${over ? `\n[${over}]` : ''}`; };
+  // A program just started has drawn nothing yet: an empty screen would be taken for its own.
+  let since = 0;
+  const drawn = async () => { while (Date.now() - since < 5000 && read().trim() === '') await new Promise((r) => setTimeout(r, 100)); return read(); };
   return {
     begin: () => {
+      since = Date.now();
       // The setting comes first, and in the same call: a program that ends at once still leaves its last screen.
       // Its own "Pane is dead" would push the first line away; an old tmux has no such setting.
       tmux('set-option', '-g', 'remain-on-exit', 'on', ';', 'set-option', '-gq', 'remain-on-exit-format', '', ';', 'new-session', '-d', '-s', 'peer', '-x', '120', '-y', '40', ...kept(start));
     },
     end: () => { try { tmux('kill-server'); } catch { /* already gone */ } rmSync(ended, { force: true }); },
     actions: {
-      run: async (line) => { if (line === '') return 'absent: which command line?'; tmux('respawn-pane', '-k', '-t', 'peer', ...kept(line)); await new Promise((r) => setTimeout(r, 1000)); return read(); },
-      tree: async () => read(),
+      run: async (line) => { if (line === '') return 'absent: which command line?'; tmux('respawn-pane', '-k', '-t', 'peer', ...kept(line)); since = Date.now(); await new Promise((r) => setTimeout(r, 1000)); return drawn(); },
+      tree: drawn,
       type: (text) => put('-l', '--', text),
       key: (name) => { const key = keyOf(name); return key ? put(key.tmux) : `absent: unknown key ${name}`; },
       sleep: async (s) => { await rest(s); return 'ok'; },

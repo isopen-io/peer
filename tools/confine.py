@@ -6,7 +6,8 @@
 The network is shared with the machine, because the model answers there. Two doors come with it: sockets without a file
 (X11 listens on one: whoever reaches it types in your windows), and the ports of an acceptance test, where the test
 account's password goes. Landlock closes both. A filter of system calls closes the other kinds of sockets (vsock leads
-from a virtual machine, WSL among them, to its host), io_uring, which opens sockets behind the filter's back, and the
+from a virtual machine, WSL among them, to its host), the protocols that reach a TCP port without being TCP for Landlock
+(MPTCP, SMC), a connection opened by the first bytes it sends, io_uring, which opens sockets behind the filter's back, and the
 keys the kernel keeps for a person. All of it holds for this process and for all it starts, and cannot be undone.
 """
 import ctypes
@@ -37,11 +38,17 @@ def abi():
     return max(0, ask(libc.syscall, CREATE, None, 0, 1))
 
 
-# Machine: its number for seccomp, then socket, add_key, request_key and keyctl.
-CALLS = {"x86_64": (0xC000003E, 41, (248, 249, 250)), "aarch64": (0xC00000B7, 198, (217, 218, 219))}
+# Machine: its number for seccomp, then socket, then add_key, request_key and keyctl, then what sends to an address, with
+# the place of its flags.
+CALLS = {
+    "x86_64": (0xC000003E, 41, (248, 249, 250), ((44, 3), (46, 2), (307, 3))),
+    "aarch64": (0xC00000B7, 198, (217, 218, 219), ((206, 3), (211, 2), (269, 3))),
+}
 IO_URING_SETUP = 425
 UNIX, INET, INET6, NETLINK = 1, 2, 10, 16
-LOAD, EQUAL, AT_LEAST, RETURN = 0x20, 0x15, 0x35, 0x06
+LOAD, EQUAL, AT_LEAST, HAS, RETURN = 0x20, 0x15, 0x35, 0x45, 0x06
+MSG_FASTOPEN = 0x20000000
+BEYOND_IP = 256  # protocols from here on are Linux's own: MPTCP, SMC
 ALLOW, REFUSE = 0x7FFF0000, 0x00050000
 
 
@@ -49,7 +56,7 @@ def filter_calls():
     machine = os.uname().machine
     if machine not in CALLS:
         raise OSError(0, f"no filter of system calls for {machine}")
-    number, socket, keys = CALLS[machine]
+    number, socket, keys, sends = CALLS[machine]
     program = [
         (LOAD, 0, 0, 4), (EQUAL, 1, 0, number), (RETURN, 0, 0, REFUSE | 38),
         (LOAD, 0, 0, 0), (AT_LEAST, 0, 1, 0x40000000), (RETURN, 0, 0, REFUSE | 38),
@@ -57,8 +64,13 @@ def filter_calls():
     ]
     for key in keys:
         program += [(EQUAL, 0, 1, key), (RETURN, 0, 0, REFUSE | 1)]
+    # Such a call connects, and Linux only began to ask Landlock about it lately. Programs then connect the usual way.
+    for call, flags in sends:
+        program += [(EQUAL, 0, 4, call), (LOAD, 0, 0, 16 + 8 * flags), (HAS, 0, 1, MSG_FASTOPEN), (RETURN, 0, 0, REFUSE | 95), (RETURN, 0, 0, ALLOW)]
     program += [(EQUAL, 1, 0, socket), (RETURN, 0, 0, ALLOW), (LOAD, 0, 0, 16)]
-    for family in (UNIX, INET, INET6, NETLINK):
+    for family in (INET, INET6):
+        program += [(EQUAL, 0, 4, family), (LOAD, 0, 0, 32), (AT_LEAST, 0, 1, BEYOND_IP), (RETURN, 0, 0, REFUSE | 93), (RETURN, 0, 0, ALLOW)]
+    for family in (UNIX, NETLINK):
         program += [(EQUAL, 0, 1, family), (RETURN, 0, 0, ALLOW)]
     program += [(RETURN, 0, 0, REFUSE | 97)]
     code = ctypes.create_string_buffer(b"".join(struct.pack("=HBBI", *line) for line in program))

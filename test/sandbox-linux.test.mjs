@@ -151,6 +151,17 @@ test('beside a task, the ports of its acceptance test can be neither taken nor r
   const at = (script) => host.inSandbox(['/bin/sh', '-c', script], { box: host.CODE_BOX }).then((r) => r.output);
   try {
     assert.equal(await at(reach(closed)), 'EACCES\n'); assert.equal(await at(bind(kept.find((p) => p !== closed))), 'EACCES\n');
+    // Protocols that end at a TCP port without being TCP, and a connection that the first bytes open.
+    assert.equal(await at(`python3 -I -c '
+import socket
+for kind in (262, 256):
+    for family in (2, 10):
+        try: socket.socket(family, 1, kind).connect(("127.0.0.1" if family == 2 else "::ffff:127.0.0.1", ${closed})); print("REACHED", kind)
+        except OSError as e: print(e.errno)
+for send in (lambda s, to: s.sendto(b"x", 0x20000000, to), lambda s, to: s.sendmsg([b"x"], [], 0x20000000, to)):
+    try: send(socket.socket(), ("127.0.0.1", ${closed})); print("REACHED")
+    except OSError as e: print(e.errno)
+s = socket.create_connection(("127.0.0.1", ${free})); s.recv(9); print("usual ones work")'`), `${'93\n'.repeat(4)}${'95\n'.repeat(2)}usual ones work\n`);
     assert.equal(await at(reach(free)), 'IN\n', 'the model still answers'); assert.equal(await at(bind(0)), 'taken\n');
   } finally { servers.forEach((s) => s.close()); }
 });

@@ -63,8 +63,8 @@ const request = (act) => { const project = placed(act); return isRequest(act.id)
 const readable = (project, id) => { const r = requestOf(project, id); return { ...r, asked: listed(r.questions ?? []) }; };
 // `after` is kept once the answer has left: what was not sent was not read.
 const read = (project, id, page, name) => {
-  const p = conversationPage(readable(project, id), page, safe);
-  return { reply: p.text, ...(p.page ? { after: (s) => hasRead(s, name, `${project} ${id}`, p) } : {}) };
+  const p = conversationPage(readable(project, id), page, safe); const text = cut(p.text);
+  return { reply: text, ready: true, ...(p.page ? { after: (s) => hasRead(s, name, `${project} ${id}`, { ...p, held: p.held || text !== p.text }) } : {}) };
 };
 // Counted now, not once the message has left: Peer may have answered meanwhile.
 const follows = (project, id, name, channel) => { const told = requestOf(project, id).events.length; return (s) => ({ ...s, talks: { ...s.talks, [`${project} ${id}`]: { project, id, name, channel, told } } }); };
@@ -107,7 +107,8 @@ const VERBS = {
 
 // --- one message, one look --------------------------------------------------------------------------
 const theLoop = async () => { const [l, h] = await Promise.all([import('./loop.mjs'), import('./hindrance.mjs')]); return { picture: l.picture, pause: l.pause, resume: l.resume, remind: l.remind, held: h.noted, isPaused: h.paused }; };
-const send = (doors, { channel, to }, text) => doors(channel).send(to, cut(safe(text).text));
+// `ready`: a page of a conversation, already searched as a whole.
+const send = (doors, { channel, to }, text, { ready = false } = {}) => doors(channel).send(to, ready ? text : cut(safe(text).text));
 
 export const handle = async (message, { channel, remote, doors, at, loop }) => {
   const medium = mediumOf(remote.channels[channel]);
@@ -124,7 +125,7 @@ export const handle = async (message, { channel, remote, doors, at, loop }) => {
   }
   if (done.offer) await update((s) => ({ state: { ...s, offers: { ...s.offers, [name]: done.offer } } }));
   if (!done.reply) return;
-  try { await send(doors, { channel, to: remote.people[name][medium] }, done.reply); } catch (e) { say(`no answer could be sent to ${name}: ${e.message}`); if (act?.verb === 'read') return; }
+  try { await send(doors, { channel, to: remote.people[name][medium] }, done.reply, done); } catch (e) { say(`no answer could be sent to ${name}: ${e.message}`); if (act?.verb === 'read') return; }
   if (done.after) await update((s) => ({ state: done.after(s) }));
 };
 
@@ -139,7 +140,7 @@ const answers = async ({ remote, doors, at }) => {
     // Told once, whether it arrives or not: `read` asks for it again.
     await update((s) => ({ state: { ...s, talks: Object.fromEntries(Object.entries(s.talks).flatMap(([k, v]) => (k !== key ? [[k, v]] : over ? [] : [[k, { ...v, told: r.events.length }]]))) } }));
     if (!page) continue;
-    try { await send(doors, route, page.reply); if (page.after) await update((s) => ({ state: page.after(s) })); } catch (e) { say(`${key}: its answer could not be sent to ${t.name}: ${e.message}`); }
+    try { await send(doors, route, page.reply, page); if (page.after) await update((s) => ({ state: page.after(s) })); } catch (e) { say(`${key}: its answer could not be sent to ${t.name}: ${e.message}`); }
   }
 };
 // The notices of the screen, for the people named in remote.notify.

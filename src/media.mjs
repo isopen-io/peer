@@ -139,6 +139,20 @@ export const mark = (file) => {
   } finally { rmSync(next, { force: true }); }
 };
 
+// Three pictures of a shot, near its start, in its middle and near its end, small enough for a model to read them fast.
+export const threePictures = (clip, length, folder) => [0.1, 0.5, 0.9].map((part, i) => {
+  const out = join(folder, `seen-${i}.jpg`);
+  ffmpeg(['-ss', (length * part).toFixed(3), '-i', clip, '-map', '0:v:0', '-vf', "scale='min(768,iw)':-2", '-frames:v', '1', '-c:v', 'mjpeg', '-q:v', '3', out]);
+  return readFileSync(out);
+});
+// The key pictures of a film on one sheet, in the order of the shots: from left to right, then down.
+export const contactSheet = (files, { width, height }, out) => {
+  const [w, h] = [480, Math.max(2, Math.round((480 * height) / width / 2) * 2)]; const columns = Math.min(4, files.length);
+  ffmpeg([...files.flatMap((f) => [...opening(formatOf(readFileSync(f))), '-i', f]), '-filter_complex',
+    `${files.map((_, i) => `[${i}:v:0]trim=end_frame=1,scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:-1:-1,setsar=1,fps=25,format=yuvj420p[p${i}]`).join(';')};${files.map((_, i) => `[p${i}]`).join('')}concat=n=${files.length}:v=1:a=0,tile=${columns}x${Math.ceil(files.length / columns)}:margin=8:padding=8[sheet]`,
+    '-map', '[sheet]', '-frames:v', '1', '-c:v', 'mjpeg', '-q:v', '3', out]);
+};
+
 // --- the edit ---------------------------------------------------------------------------------------
 export const concatList = (files) => files.map((f) => `file '${f.replaceAll("'", "'\\''")}'\n`).join('');
 

@@ -59,7 +59,7 @@ export const advanceProduction = async (id, { minutes } = {}) => {
   now({ project: P.name, number: id, title: r.proposal.title, stage: 'studio', doing: 'starting' });
   const leave = () => minutes !== Infinity && (Date.now() >= end || existsSync(PAUSE_FILE) || !withinHours(hours, new Date().getHours()) || requestOf(P.name, id).status === 'cancelled' || unanswered(P.name).length > 0);
   const done = await produce(productionFolder(P.name, id), { leave });
-  say(done ? `${id} is finished and waits for you: peer approve ${id} -p ${P.name}` : `${id}: the machine goes to other work, the rest at the next turn`);
+  say(done === 'storyboard' ? `${id}: approve its key pictures with its plan: peer approve ${id} -p ${P.name}` : done ? `${id} is finished and waits for you: peer approve ${id} -p ${P.name}` : `${id}: the machine goes to other work, the rest at the next turn`);
   return done;
 };
 export const approveProduction = (project, id, { take } = {}) => {

@@ -38,7 +38,7 @@ const film = (person, pictures) => shape({
     dialogue: some(shape({ speaker: line(60), line: line(400) }, ['speaker', 'line']), 0, 6), sound: line(400), ...own(person, { seed }), ...own(person || pictures, { picture: line(300) }),
   }, ['seconds', 'image', 'motion']), 1, 40),
   music: shape({ brief: line(400), bpm, key, ...own(person, { seed }) }, ['brief']),
-  ...own(person, { kind: () => [], idea: line(4000), format: shape({ width: even, height: even, fps: whole(8, 60) }), seed, use, limits }),
+  ...own(person, { kind: () => [], idea: line(4000), format: shape({ width: even, height: even, fps: whole(8, 60) }), seed, use, limits, storyboard: like(/^approve$/, '"approve"'), judge: (v, at) => (typeof v === 'boolean' ? [] : [`${at}: expected true or false`]) }),
 }, ['title', 'language', 'shots']);
 const music = (person) => shape({
   title: line(120), language, brief: line(400), structure: some(line(60), 1, 20), lyrics: line(4000), bpm, key, seconds: whole(10, 600),
@@ -191,6 +191,23 @@ export const wordCheck = ({ written, heard, language: lang, limit }) => {
   return [check('words', rate <= limit, `${Math.round(rate * 100)} % of words differ, ${Math.round(limit * 100)} % allowed; this limit is not calibrated; heard: "${heard.replace(/\s+/g, ' ').trim().slice(0, 200)}"`)];
 };
 
+// --- the model that sees ----------------------------------------------------------------------------
+// It judges a shot question by question, from three pictures. It may be wrong, so a doubt never refuses, and an answer
+// that cannot be read is not an answer.
+export const QUESTIONS_OF_A_SHOT = ['who', 'where', 'doing'];
+const SURE = ['yes', 'no', 'unsure'];
+const answerOf = (x) => (SURE.includes(x?.answer) ? { answer: x.answer, seen: plain(String(x.seen ?? '')).slice(0, 160) } : null);
+const objectIn = (text) => { try { const read = JSON.parse(planIn(text)); return read !== null && typeof read === 'object' ? read : {}; } catch { return {}; } };
+export const readSight = (text) => { const read = objectIn(text); return Object.fromEntries(QUESTIONS_OF_A_SHOT.map((q) => [q, answerOf(read[q])])); };
+export const readFace = (text) => answerOf(objectIn(text));
+const sees = (a) => (a.seen ? `${a.answer}: "${a.seen}"` : a.answer);
+export const sightChecks = ({ shows, faces = {} }) => [
+  ...QUESTIONS_OF_A_SHOT.map((q) => (!shows[q] ? check(`shows ${q}`, null, 'the model that sees gave no answer Peer can read') : shows[q].answer === 'unsure' ? note(`shows ${q}`, `the model that sees is ${sees(shows[q])}`) : check(`shows ${q}`, shows[q].answer === 'yes', `the model that sees says ${sees(shows[q])}`))),
+  // Nobody has compared these answers with a person's yet: they refuse nothing.
+  ...Object.entries(faces).map(([name, a]) => note(`same face, ${name}`, a ? `against the reference picture, the model that sees says ${sees(a)}. Not shown to be reliable` : 'the model that sees gave no answer Peer can read')),
+];
+export const whoIsThere = (p, shot) => p.characters.filter((c) => c.look && (shot.characters ?? []).includes(c.name)).map((c) => `${c.name} (${plain(c.look)})`).join('; ') || 'whoever the next line describes, and nobody else in front';
+
 // `wanted` holds what was asked and whether the generator was told: a length it was never given cannot be its fault.
 export const judge = (kind, m, wanted = {}) => {
   const first = readable(m);
@@ -246,15 +263,16 @@ export const rankTakes = (takes) => [...takes].sort((a, b) => (a.wordRate ?? 0) 
 
 // --- the approvals ----------------------------------------------------------------------------------
 // Two, given by a person: the plan, bound to every byte of production.yaml, then the finished file.
-export const approvalState = ({ plan, final }, { digest, finished }) => ({
-  plan: plan?.sha256 === digest, edited: Boolean(plan) && plan.sha256 !== digest,
-  final: plan?.sha256 === digest && Boolean(finished) && final?.sha256 === finished,
+// With `storyboard: approve`, the plan is approved with its key pictures: `board` names them, or is null while they are not made.
+export const approvalState = ({ plan, final }, { digest, finished, board }) => ({
+  plan: plan?.sha256 === digest && (board === undefined || (board !== null && plan.board === board)), edited: Boolean(plan) && plan.sha256 !== digest,
+  final: plan?.sha256 === digest && (board === undefined || (board !== null && plan.board === board)) && Boolean(finished) && final?.sha256 === finished,
 });
 
 // --- the report -------------------------------------------------------------------------------------
 const cell = (t) => String(t).replace(/\s+/g, ' ').replaceAll('|', '\\|').replace(/[<>]/g, (c) => (c === '<' ? '&lt;' : '&gt;'));
 const table = (checks) => ['| Check | Result | Measure |', '|---|---|---|', ...checks.map((c) => `| ${cell(c.name)} | ${c.state} | ${cell(c.detail)} |`)].join('\n');
-export const reportOf = ({ title, kind, file, sha, checks, items, notes, digest }, approved) => `# ${cell(title)}
+export const reportOf = ({ title, kind, file, sha, checks, items, notes, digest, judged }, approved) => `# ${cell(title)}
 
 ${file}, sha256 ${sha}
 Made from production.yaml ${digest.slice(0, 12)}, whose plan a person approved.
@@ -266,7 +284,7 @@ ${table(checks)}
 
 ## What nobody measured
 
-${['Whether it is good: the pictures, the acting, the music and the story are for you to judge.', kind === 'film' && 'Whether a character looks the same from shot to shot, whether lips follow the voices, whether the pictures show what was asked, and whether the voices stay clear over the music.', kind === 'music' && 'Tempo and key: only estimated, as a note, when the plan asks for them. How often the estimate is right is not measured yet.', 'Likeness to an existing work, person or voice.', ...notes].filter(Boolean).map((n) => `- ${cell(n)}`).join('\n')}
+${['Whether it is good: the pictures, the acting, the music and the story are for you to judge.', kind === 'film' && `Whether a character looks the same from shot to shot, whether lips follow the voices, ${judged ? 'whether the model that looked at the shots saw them right' : 'whether the pictures show what was asked'}, and whether the voices stay clear over the music.`, kind === 'music' && 'Tempo and key: only estimated, as a note, when the plan asks for them. How often the estimate is right is not measured yet.', 'Likeness to an existing work, person or voice.', ...notes].filter(Boolean).map((n) => `- ${cell(n)}`).join('\n')}
 
 ## Each asset
 

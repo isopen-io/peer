@@ -64,6 +64,14 @@ test('peer make puts every layer and says so beside the file', { skip, timeout: 
   assert.deepEqual(readdirSync(home).filter((f) => f.startsWith('.')), [], 'nothing is left beside the files');
 });
 
+test('without ffmpeg, a picture still says that a model made it', { skip, timeout: 60_000 }, async () => {
+  const settings = readFileSync(MACHINE_FILE, 'utf8'); const path = process.env.PATH; const bare = join(home, 'bare'); mkdirSync(bare);
+  const picture = join(home, 'plain.png'); ff('-f', 'lavfi', '-i', 'testsrc=size=64x64', '-frames:v', '1', picture);
+  writeFileSync(MACHINE_FILE, JSON.stringify({ models: { copy: { kind: 'image', file: 'png', run: `/bin/cp ${picture} {out}` } } }));
+  process.env.PATH = bare;
+  try { await make('image', 'x', { out: join(home, 'bare.png'), name: 'copy' }); } finally { process.env.PATH = path; writeFileSync(MACHINE_FILE, settings); }
+  assert.ok(isMarked(join(home, 'bare.png'))); assert.deepEqual(JSON.parse(readFileSync(join(home, 'bare.png.json'), 'utf8')).marks, [{ layer: 'metadata', state: 'found' }]);
+});
 test('after one compression the watermark is there, the signature is not, and other files hold none', { skip, timeout: 60_000 }, async () => {
   const made = join(home, 'made music.wav'); const small = join(home, 'small.mp3');
   ff('-i', made, '-map_metadata', '-1', '-c:a', 'libmp3lame', '-b:a', '128k', small);

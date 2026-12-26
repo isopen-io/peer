@@ -8,7 +8,7 @@ import { constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSyn
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { resolveAgent } from './agents.mjs';
 import { HOME, hostFailure, machine, stop } from './config.mjs';
-import { putMarks, needMarks } from './marks.mjs';
+import { marksOf, needMarks, putMarks } from './marks.mjs';
 import { isMarked } from './media.mjs';
 import { now, onHost, P, run, policy, say, serve, withoutModel } from './host.mjs';
 import { DEFAULT_MODEL, fill, FROM_FILE, isMedia, mermaidIn, MODEL_KINDS, placeholdersIn, templateFor } from './rules.mjs';
@@ -80,7 +80,8 @@ export const make = async (kind, prompt, { name, out, seed, lyrics } = {}) => {
   // The mark goes in before the hash is taken. Without ffmpeg, a sound or a video gets none, and that is said.
   const layersOf = async (file, shown) => {
     if (!['image', 'video', 'music', 'sound', 'voice'].includes(kind)) return undefined;
-    if (run('ffprobe', ['-version']).code !== 0) { say(`${shown} says nowhere that it is AI-generated: ffmpeg is missing, brew install ffmpeg`); return []; }
+    // Peer writes the metadata of a picture by itself: only the other layers, and the other kinds, take ffmpeg.
+    if ((kind !== 'image' || marksOf(all).length > 0) && run('ffprobe', ['-version']).code !== 0) { say(`${shown} says nowhere that it is AI-generated: ffmpeg is missing, brew install ffmpeg`); return []; }
     const layers = await putMarks(file, { all });
     const metadata = isMarked(file);
     if (!metadata) say(`${shown}: no AI mark in its metadata, its format or its content did not allow it`);

@@ -45,6 +45,7 @@ test('a check of another system is never played, nor said to pass, and the pull 
   ci(task, [job('success', { name: 'linux' })]); assert.match(look(1).elsewhere.says[0], /"win" did not judge/);
   ci(task, [job('skipped')]); assert.match(look(1).elsewhere.says[0], /skipped/); assert.equal(readTask(1).elsewhere.done, false);
   ci({ head: 'f'.repeat(40) }, [job('success')]); assert.equal(look(1).elsewhere.done, false, 'the job of another commit');
+  answers('runs.json', 'not json'); assert.match(look(1).elsewhere.says[0], /could not be looked at/);
   ci(task, [job('success')]); assert.deepEqual(look(1).elsewhere, { says: [], done: true }); assert.doesNotMatch(text(1), /not judged here/);
   assert.deepEqual(asked(), [], 'a draft is left to its reader');
 });

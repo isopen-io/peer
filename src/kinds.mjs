@@ -110,7 +110,7 @@ const nodeStarter = ({ root, kind }, { has, read }) => {
   const go = (cmd) => (root === '' ? cmd : `cd ${quote(root)} && ${cmd}`);
   const target = kind === 'web' && start && some(deps, ['@playwright/test', 'playwright', 'playwright-core']) ? { driver: 'browser', when: sources, start: go(`exec ${start}`) }
     : kind === 'node-server' && scripts.start ? { driver: 'http', when: sources, start: go(`${own} start`), env: { PORT: '{port}' } }
-      : kind === 'node-cli' && typeof bin === 'string' && /^[\w./-]+$/.test(bin) ? { driver: 'terminal', when: sources, start: `node ${under(root, bin.replace(/^\.\//, ''))} --help` } : null;
+      : kind === 'node-cli' && typeof bin === 'string' && /^[\w./-]+$/.test(bin) ? { driver: 'terminal', when: sources, start: `node ${quote(under(root, bin.replace(/^\.\//, '')))} --help` } : null;
   return {
     ...(Object.keys(deps).length > 0 || lock.at !== null ? { prepare: lock.at ? `cd ${quote(lock.at)} && ${install}` : lock.at === null && root ? `cd ${quote(root)} && ${install}` : install } : {}),
     zone: { paths: sources, tests: { ...at(root), run: quick, ...needs }, checks }, ...(target ? { target } : kind === 'web' ? { unsupported: { platform: 'browser', when: sources } } : {}),

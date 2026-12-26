@@ -14,7 +14,7 @@ import { asCommitted, bringsDependencies, checkShape, judge, ownProducts, regene
 import { isOwed, lookElsewhere, notPlayedHere } from './elsewhere.mjs';
 import { ifOnline } from './hindrance.mjs';
 import { filesNamed } from './impact.mjs';
-import { Delivered, hostFailure, machine, NeedsApproval, Stop, stop } from './config.mjs';
+import { Delivered, hostFailure, machine, NeedsApproval, Offline, Stop, stop } from './config.mjs';
 import { listHash, makeAssets, mediaFor, offer, readList, sayList } from './assets.mjs';
 import {
   agentNamed, APP, baseRef, callAgent, check, cloneGit, ensureWorkTree, fetchBase, freshNotes, gh, git, gitList, giveAgent, NOTES, now, onBase, onHost, P, policy,
@@ -985,14 +985,18 @@ export const tidy = (number) => {
   if (git('diff', '--name-only', `${baseRef()}...HEAD`) === '') tryGit('push', '-q', 'origin', '--delete', branch);
 };
 
-// One look at a pull request opened under "merge: auto". What holds it, or what it waits for, is kept for `peer status`.
-// null when it went further: merged, or sent back to be judged with what others delivered.
 // A draft left to you still says what its CI jobs and the other machines answered, and goes back to its code when one refuses.
 const followOthers = (number) => {
   const task = readTask(number);
   if (!isOwed(task) || task.elsewhere?.done) return task.elsewhere?.says ?? [];
-  const moved = JSON.parse(gh('pr', 'view', task.url, '--json', 'headRefOid')).headRefOid !== task.head;
-  const seen = moved ? { holds: ['the branch holds another commit than the one Peer judged'], waits: [] } : lookElsewhere(task);
+  let seen;
+  try {
+    const moved = JSON.parse(gh('pr', 'view', task.url, '--json', 'headRefOid')).headRefOid !== task.head;
+    seen = moved ? { holds: ['the branch holds another commit than the one Peer judged'] } : lookElsewhere(task);
+  } catch (e) {
+    if (!(e instanceof Stop || e instanceof SyntaxError) || e instanceof Offline) throw e;
+    seen = { holds: [`what was not played here could not be looked at: ${e.message.split('\n')[0].slice(0, 200)}`] };
+  }
   const { holds = [], waits = [], back, ...more } = seen; const next = back ? sentBack(task, back) : { holds };
   if (next.stage) { writeTask(number, { ...task, ...next }); return null; }
   const says = [...next.holds, ...waits.map((w) => `waits: ${w}`)]; const done = says.length === 0;
@@ -1009,6 +1013,8 @@ const mergeAlone = (number) => {
   const said = followOthers(number);
   return said === null ? null : [...new Set([...alone, ...said])];
 };
+// One look at a pull request opened under "merge: auto". What holds it, or what it waits for, is kept for `peer status`.
+// null when it went further: merged, or sent back to be judged with what others delivered.
 const lookToMerge = (number, task) => {
   const keep = (merging) => {
     const says = [...(merging.holds ?? []), ...(merging.waits ? [`waits: ${merging.waits}`] : [])];

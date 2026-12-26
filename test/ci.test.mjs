@@ -70,7 +70,8 @@ test('the starter of a C project builds and judges it for real', { skip: !['gcc'
 test('the starter of a command line in Node judges it for real', () => {
   const at = repo({ 'package.json': '{"name":"x","type":"module","bin":"x.mjs"}', 'x.mjs': 'console.log("usage: x")', 'x.test.mjs': "import { test } from 'node:test';\ntest('a', () => {});\n" });
   mkdirSync(join(at, '.peer')); writeFileSync(join(at, '.peer/project.yaml'), starterIn(at).text);
-  const r = peer(at, '--job', 'linux'); assert.equal(r.code, 0, r.text);
+  // Such a check belongs to the job of Linux: by hand it is played on any system.
+  const r = peer(at, ...(process.platform === 'linux' ? ['--job', 'linux'] : [])); assert.equal(r.code, 0, r.text);
 });
 test('the workflow is plain YAML, asks for no right, and names its jobs as the checks do', () => {
   const w = parse(workflowFor('develop')); assert.deepEqual(w.on.push.branches, ['develop']); assert.deepEqual(w.permissions, { contents: 'read' });

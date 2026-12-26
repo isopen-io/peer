@@ -147,7 +147,7 @@ const setupMark = () => {
   const { flow, agents, engine, models, tools, parts } = policy();
   const version = run('git', ['-C', APP, 'rev-parse', '--short', 'HEAD']).text; const dirty = run('git', ['-C', APP, 'status', '--porcelain']).text;
   // What the files say, not only their names: a prompt changed twice is two setups.
-  const inside = ['src', 'prompts', 'templates'].flatMap((d) => readdirSync(join(APP, d)).sort().map((f) => `${f}\0${readFileSync(join(APP, d, f), 'utf8')}`));
+  const inside = ['src', 'prompts', 'templates'].flatMap((d) => readdirSync(join(APP, d), { recursive: true }).filter((f) => lstatSync(join(APP, d, f)).isFile()).sort().map((f) => `${f}\0${readFileSync(join(APP, d, f), 'utf8')}`));
   const { instructions } = project();
   const own = [...flow.map((s) => s.prompt), instructions].filter(Boolean).map((f) => resolve(P.guide, f.replace(/^~(?=\/)/, homedir()))).map((f) => (existsSync(f) ? readFileSync(f, 'utf8') : f));
   const who = [...new Set(flow.map((s) => { const a = agentNamed(s.agent, s.model); return `${a.entry ?? a.model} with ${a.tool}`; }))].join(', ');

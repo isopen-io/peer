@@ -55,6 +55,7 @@ export const baseMoved = (task, head, paths) => {
   return theirs.length > 0 && (bringsDependencies(theirs) || zonesTouched(theirs).some((z) => mine.includes(z)) || theirs.some((p) => paths.includes(p)) || tryGit('merge-tree', '--write-tree', head, baseRef()).code !== 0);
 };
 export const MOVES = 3;
+const STARTS = 2 * 60_000;
 
 // One look at a pull request that may merge by itself: `holds` says why it does not, `waits` what it waits for.
 // `check` is the last word of the caller before the merge, such as its journal.
@@ -65,13 +66,16 @@ export const settle = (task, number, { issue, waiting, pr, check = () => {} }) =
   const holds = [...holdsOf(facts, issue, waiting), ...pullHolds(pr, { head, base, ready: task.readied })];
   if (holds.length > 0) return { holds };
   // Some projects only play their CI on a pull request that is ready.
-  if (pr.isDraft) { gh('pr', 'ready', url); writeTask(number, { ...readTask(number), readied: true }); say(`${url}: everything is proven here, the CI has the last word`); }
+  let { readied } = task;
+  if (pr.isDraft) { gh('pr', 'ready', url); readied = Date.now(); writeTask(number, { ...readTask(number), readied }); say(`${url}: everything is proven here, the CI has the last word`); }
   const { workflow } = project().ci;
   let runs;
   try { runs = JSON.parse(gh('run', 'list', '-R', P.repo, '--workflow', workflow, '--commit', head, '--limit', '50', '--json', 'databaseId,headSha,event,status,conclusion,url')); } catch (e) { return hold(`the CI cannot be read (${workflow}): ${e.message.split('\n').at(-1).slice(0, 200)}`); }
   const ci = ciVerdict({ runs, checks: pr.statusCheckRollup ?? [] }, { head, workflow, waited: Date.now() - (task.publishedAt ?? 0) });
   if (ci.red) return hold(ci.red);
   if (!ci.green) return { waits: ci.waits };
+  // What is green may be the short run of a draft: the one that being ready starts is not listed at once.
+  if (Date.now() - (readied ?? 0) < STARTS) return { waits: 'the CI runs that start once a pull request is ready' };
   fetchBase();
   if (baseMoved(task, head, facts.paths)) {
     const moves = (task.moves ?? 0) + 1;

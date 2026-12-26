@@ -80,6 +80,7 @@ const opened = async (number, { issue = {}, merge = 'auto', until = ['open'] } =
 const github = (task, more = {}) => answers('pr', { state: 'OPEN', number: 1, headRefOid: task.head, baseRefName: 'main', isCrossRepository: false, isDraft: true, reviewDecision: '', statusCheckRollup: [], ...more });
 const green = (task, more) => answers('runs', [run({ headSha: task.head, ...more })]);
 const look = (number) => { closeTask(number, { quiet: true }); return readTask(number); };
+const later = (number) => writeTask(number, { ...readTask(number), readied: Date.now() - 3 * 60_000 });
 const text = (number) => statusText({ engine: 'on', loop: 'on', paused: false, now: null, projects: [{ name: 'demo', repo: 'x', base: 'main', enabled: true, settings: '', tasks: [{ number, ...readTask(number) }] }] });
 
 test('it waits for the CI without holding the loop, then merges the very commit that was proven', async () => {
@@ -94,7 +95,7 @@ test('it waits for the CI without holding the loop, then merges the very commit 
   assert.throws(() => closeTask(1), /is not merged\n- CI is not green/);
   assert.equal(asked().length, 1);
   // The work tree goes on with something else: the answer is about the commit, not about what lies there.
-  git('checkout', '-q', '--detach', task.base); green(task);
+  git('checkout', '-q', '--detach', task.base); green(task); later(1);
   assert.equal(look(1).merged.head, task.head); assert.match(text(1), /UNDER WAY[\s\S]*merged by itself, closes once the CI is green on main/);
   assert.deepEqual(asked().slice(1), [`pr merge https://x/pull/1 --merge --match-head-commit ${task.head}`]);
   assert.match(readFileSync(join(taskFolder(1), 'journal.jsonl'), 'utf8'), new RegExp(`"auto-merge","facts":\\{"head":"${task.head}","base":"main","ci":"https://x/run/1"`));
@@ -114,10 +115,17 @@ test('a push after the proofs, a changed mind and a refusal of GitHub each hold 
   writeTask(2, { ...readTask(2), judged: task.base }); held(/another commit/); writeTask(2, { ...readTask(2), judged: task.head });
   assert.deepEqual(asked(), [], 'none of them went as far as GitHub');
   put(home, 'fake/runs.json', 'not json'); held(/CI cannot be read/); green(task);
-  github(task); held(/back into a draft/); github(task, { isDraft: false });
+  github(task); held(/back into a draft/); github(task, { isDraft: false }); later(2);
   put(home, 'fake/refuse', ''); held(/GitHub refused the merge: .*not mergeable/);
   const { rmSync } = await import('node:fs'); rmSync(join(home, 'fake/refuse'));
   assert.equal(look(2).merged.head, task.head);
+});
+test('the green run of a draft does not merge it: being ready starts others', async () => {
+  const task = await opened(5); green(task);
+  assert.match(look(5).merging.waits ?? '', /once a pull request is ready/); github(task, { isDraft: false });
+  assert.match(look(5).merging.waits, /once a pull request is ready/); assert.deepEqual(asked(), ['pr ready https://x/pull/5']);
+  later(5); green(task, { databaseId: 2, status: 'queued', conclusion: '' }); assert.match(look(5).merging.waits, /CI is running/);
+  green(task); assert.equal(look(5).merged.head, task.head);
 });
 test('when the base moved in the same zones, everything is judged again before the merge', async () => {
   const task = await opened(3); github(task, { isDraft: false }); green(task);

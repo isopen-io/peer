@@ -46,3 +46,39 @@ answer its questions — without moving the model or the code.
 
 From another network, a human pauses a stuck loop and answers a
 question — and the machine's model and code never left the host.
+
+## Written, 26 December 2026
+
+The design above asked for a bridge to a relay. It was replaced: a relay is one
+more server to run and trust. Peer reads its messages at an operator instead,
+and still dials out only. The web page from outside belongs to `07-dashboard.md`.
+
+- `src/channels.mjs`: SMS and WhatsApp through Twilio's list of messages, SMS
+  through a USB modem. The secret comes from a variable, the keychain,
+  `secret-tool` or a file of mode 600, never from `peer.yaml`.
+- `src/remote-rules.mjs`: who speaks (known number, pairing, a code taken once),
+  the fixed words, the limits, what may leave. No input or output.
+- `src/remote.mjs`: beside the loop. Each word calls what the command line
+  calls: `pause`, `resume`, `openRequest`, `answer`, `accept`, `cancel`,
+  `remind`. `peer remote` pairs, unpairs, tests and shows.
+- `remote.approve` is `never`. With `totp`, two codes approve one commit, and
+  never a change with suspect lines. Media and merging have no word.
+- [docs/remote.md](../docs/remote.md): the setup, what leaves, what it costs in trust.
+
+Differences from the design of the lot, and why:
+- `go` needs every page of the proposal to have been sent: 600 characters do
+  not hold one. Hence the word `read`.
+- Message ids are kept a day, not seven: what is older than ten minutes is
+  refused by its age.
+- A code is judged at the time the operator received the message, or a slow
+  network would refuse good ones.
+- The notices use the ledger of the screen, through a small file, because
+  another program than the loop may speak.
+
+`test/remote.test.mjs` and `test/channels.test.mjs` play this with an operator
+and a modem that are only functions.
+
+**Not proven**: no real SMS, WhatsApp message, Twilio account, authenticator app
+or modem. Unknown: how long Twilio takes to list a message, what its limit on
+reading is, and whether `mmcli` answers on a given version as its manual says.
+The secret has not been read from a real keychain or keyring.

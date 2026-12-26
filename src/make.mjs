@@ -62,7 +62,8 @@ export const generate = async (model, values, folder, minutes, name) => {
   return files;
 };
 
-export const make = async (kind, prompt, { name, out, seed, lyrics } = {}) => {
+// Everything that can be refused without the model, so that nobody waits an hour for the model to read it.
+export const planMake = (kind, prompt, { name, out, seed, lyrics } = {}) => {
   const all = settings();
   if (['text', ...FROM_FILE].includes(kind) || !MODEL_KINDS.includes(kind)) stop(`kind: ${MODEL_KINDS.filter((k) => !['text', ...FROM_FILE].includes(k)).join(', ')}`);
   if (!prompt) stop('describe what you want between quotes');
@@ -75,6 +76,12 @@ export const make = async (kind, prompt, { name, out, seed, lyrics } = {}) => {
   const extension = written ? 'mmd' : model.file;
   const target = resolve(out ?? `${kind}-${new Date().toISOString().slice(0, 19).replace(/\D/g, '')}.${extension}`);
   if (extname(target) !== `.${extension}`) stop(`--out: ${chosen} writes .${extension} files`);
+  if (existsSync(target)) stop(`${target} already exists`);
+  return { all, chosen, model, written, extension, target };
+};
+export const make = async (kind, prompt, choices = {}) => {
+  const { seed, lyrics } = choices;
+  const { all, chosen, model, written, extension, target } = planMake(kind, prompt, choices);
   const values = { prompt, seed: seed ?? String(Math.floor(Math.random() * 1e9)) };
   // Told where it comes from: which model, under which licence, from which words. It can be made again.
   // The mark goes in before the hash is taken. Without ffmpeg, a sound or a video gets none, and that is said.

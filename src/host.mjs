@@ -367,6 +367,8 @@ export const serve = async (agent, { minutes = 30 } = {}) => {
   want(mine);
   if (there() || (mine === DEFAULT_MODEL && !served())) {
     if (await engineReady({ agent })) return true;
+    // Between a stop and a start, for an update, there is none at all for an instant.
+    for (let i = 0; i < 10 && !served(); i += 1) await sleep(1000);
     // One that has just started is still loading; one that has been there for long is stuck.
     if (Date.now() - (served()?.since ?? 0) > 10 * 60_000) return false;
   } else say(`changing the model: ${goal.model}`);

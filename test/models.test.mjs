@@ -10,7 +10,7 @@ const home = mkdtempSync(join(tmpdir(), 'peer-models-'));
 process.env.PEER_HOME = home;
 const { checkText, MACHINE_FILE, policyFor } = await import('../src/config.mjs');
 const { agentNamed, serve, served, usePart, useProject, wanted, withoutModel } = await import('../src/host.mjs');
-const { commandFor, make } = await import('../src/make.mjs');
+const { commandFor, make, planMake } = await import('../src/make.mjs');
 const { latestEngine, programOf } = await import('../src/services.mjs');
 const { formatOf, isMedia, mermaidIn, partOf } = await import('../src/rules.mjs');
 
@@ -148,4 +148,16 @@ test('peer make keeps a checked file and says where it comes from', { timeout: 9
   usePart(undefined);
   await make('diagram', 'A then B', { out: join(home, 'd.mmd') });
   assert.equal(readFileSync(join(home, 'd.mmd'), 'utf8'), 'flowchart LR\n  A --> B\n');
+});
+test('the model server that starts again is waited for, instead of passing for dead', { timeout: 60_000 }, async () => {
+  const { want } = await import('../src/host.mjs'); want('default');
+  service.kill('SIGTERM'); await until(() => !served());
+  let next; const later = setTimeout(() => { next = spawn(process.execPath, [new URL('../src/cli.mjs', import.meta.url).pathname, 'engine'], { env: process.env, stdio: 'ignore' }); }, 1500);
+  try { assert.ok(await serve(agentNamed('reviewer'))); } finally { clearTimeout(later); next?.kill('SIGTERM'); }
+});
+test('what can be refused without the model is refused before waiting for it', () => {
+  usePart(undefined);
+  assert.throws(() => planMake('diagram', 'x', { out: join(home, 'd.svg') }), /writes \.mmd files/);
+  assert.throws(() => planMake('image', 'x', { out: join(home, 'a.png') }), /already exists/);
+  assert.throws(() => planMake('opera', 'x'), /^Error: kind:/);
 });

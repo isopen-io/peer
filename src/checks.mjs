@@ -46,7 +46,8 @@ const here = () => tryGit('symbolic-ref', '-q', '--short', 'HEAD').text;
 const install = async (trace) => {
   rmSync(builtFor(), { force: true });
   const r = await prepare(trace);
-  if (r.code !== 0) return r.output.trim().slice(-3000);
+  // Never an empty text: whoever reads it takes that for a success.
+  if (r.code !== 0) return r.output.trim().slice(-3000) || `it ended with code ${r.code} and said nothing`;
   writeFileSync(builtFor(), JSON.stringify({ branch: here() }));
   return null;
 };
@@ -226,7 +227,7 @@ export const judge = async (base, paths, trace, approved, { skipHost = false, cl
   if (list.length + away.length === 0 && !skipHost) stop('no check covers this change: describe its zone in .peer/project.yaml');
   if (!passed && needsPrepare(paths)) {
     const r = await prepare(trace);
-    if (r.code !== 0) return { failures: [{ name: 'preparation', details: r.output.slice(-6000) }], proofs: [] };
+    if (r.code !== 0) return { failures: [{ name: 'preparation', details: r.output.trim().slice(-6000) || `it ended with code ${r.code} and said nothing` }], proofs: [] };
   }
 
   const failures = []; const proofs = passed ? [...passed] : away.map((c) => ({ name: c.name, state: 'elsewhere', place: c.place, accept: c.accept }));

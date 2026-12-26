@@ -51,10 +51,10 @@ const asset = { path: line(200), kind: line(20), words: line(900) };
 const ASSETS = {
   image: shape({ ...asset, width: side, height: side }, ['path', 'kind', 'words']), video: shape({ ...asset, width: side, height: side, seconds: between(1, 20) }, ['path', 'kind', 'words', 'seconds']),
   sound: shape({ ...asset, seconds: between(0.5, 30) }, ['path', 'kind', 'words', 'seconds']), music: shape({ ...asset, seconds: whole(10, 300) }, ['path', 'kind', 'words', 'seconds']),
-  voice: shape({ ...asset, language }, ['path', 'kind', 'words']),
+  voice: shape({ ...asset, language }, ['path', 'kind', 'words']), '3d': shape({ ...asset, image: line(200) }, ['path', 'kind', 'words']),
 };
 export const ASSET_KINDS = Object.keys(ASSETS);
-export const assetProblems = (raw, { paths, extensions }) => {
+export const assetProblems = (raw, { paths, extensions, pictured = [] }) => {
   if (!Array.isArray(raw) || raw.length > 12) return ['expected a list of 1 to 12 files'];
   const same = raw.map((a) => String(a?.path).normalize('NFKC').toLowerCase());
   return raw.flatMap((a, i) => {
@@ -66,6 +66,8 @@ export const assetProblems = (raw, { paths, extensions }) => {
       ...(!/^[\p{L}\p{N}_@.+ ()-]+(\/[\p{L}\p{N}_@.+ ()-]+)*$/u.test(a.path) || a.path.split('/').some((s) => /^[-.\s]|\s$/.test(s)) ? [`${at}.path: "${a.path}" must be a plain path inside the repository`]
         : !matches(a.path, paths) ? [`${at}.path: "${a.path}" is not where this project keeps its media (${paths.join(', ')})`] : []),
       ...(a.path.endsWith(`.${extensions[a.kind]}`) ? [] : [`${at}.path: ${a.kind} is written as .${extensions[a.kind]} here`]),
+      ...(a.image !== undefined && !raw.some((x) => x?.kind === 'image' && x.path === a.image) ? [`${at}.image: "${a.image}" is not a picture of this list`]
+        : a.image === undefined && pictured.includes(a.kind) ? [`${at}.image: missing, the "path" of the picture of this list it starts from`] : []),
       ...(same.indexOf(same[i]) !== i ? [`${at}.path: "${a.path}" appears twice`] : []),
     ];
   });

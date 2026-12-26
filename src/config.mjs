@@ -15,6 +15,7 @@ import { BUILT_IN } from './agents.mjs';
 import { OS } from './platform.mjs';
 import { fleetProblems, modelsFrom, ROLES } from './fleet.mjs';
 import { SYSTEMS } from './places.mjs';
+import { commandProblem, HOLDS } from './grants.mjs';
 import { chooseAgents, DEFAULT_MODEL, flowProblems, KINDS, MARK_PLACEHOLDERS, MODEL_KINDS, PLACEHOLDERS, placeholdersIn, SETTINGS, toRegExp } from './rules.mjs';
 
 export const HOME = process.env.PEER_HOME ?? join(homedir(), '.peer');
@@ -59,6 +60,9 @@ const hours = (v, at) => (typeof v === 'string' && /^([01]?\d|2[0-3])-([01]?\d|2
 export const schema = { shape, list };
 
 const server = shape({ command: words, env: mapOf(text), url: text, headers: mapOf(text) });
+const commands = list((v, at) => { const why = commandProblem(v); return why ? [`${at}: ${why}`] : []; });
+// What the agents of one project may use: this machine lends it, and the project file may ask for less.
+const grants = shape({ shell: commands, web: flag, mcp: words });
 const agents = mapOf(shape({ tool: text, model: text, url: text, context: number, vision: flag, edit: flag, web: flag, search: text, deny_commands: words, mcp: mapOf(server), instructions: text, env: mapOf(text) }));
 const flow = list(shape({ step: text, kind: text, agent: text, model: text, prompt: text, when: patterns, tries: number, restarts: number, minutes: number }, ['step']));
 // Several marks may go into one file, each surviving what removes another; the rest is one model for each kind.
@@ -74,6 +78,7 @@ const machineShape = shape({
   tools: mapOf(shape({ run: text, env: mapOf(text), read: words }, ['run'])),
   models: mapOf(shape({ kind: one(...MODEL_KINDS), model: text, url: text, context: number, vision: flag, memory: text, serve: text, run: text, with_image: text, options: words, voices: mapOf(text), config: text, file: text, install: text, license: text,
     layer: one('signature', 'watermark'), find: text, takes: words, answers: shape({ found: pattern, absent: pattern, other: pattern, broken: pattern }, ['found', 'absent']) }, ['kind'])),
+  mcp: mapOf(server),
   engine: shape({ model: text, port: number, context: number, vision: flag, memory: text, serve: text }),
   api: shape({ port: number }),
   notify: shape({ done: flag, remind_after: number }),
@@ -83,9 +88,10 @@ const machineShape = shape({
     open_prs: number, free_disk_gb: number, battery_percent: number,
     agent_minutes: number, agent_silence_minutes: number, check_minutes: number, make_minutes: number, studio_minutes: number, studio_hours: hours, build_lock: text,
   }),
-  projects: mapOf(shape({ ...POLICY, parts, repo: text, base: text, enabled: flag }, ['repo'])),
+  projects: mapOf(shape({ ...POLICY, parts, grants, repo: text, base: text, enabled: flag }, ['repo'])),
 });
 const ASSETS = ['image', 'video', 'music', 'sound', 'voice'];
+// A 3D object starts from a picture: a project asks for that kind by its name.
 // Where it may be judged. Absent: everywhere, as before.
 const systems = (v, at) => (Array.isArray(v) && v.length === 0 ? [`${at}: name at least one of ${SYSTEMS.join(', ')}`] : list(one(...SYSTEMS))(v, at));
 const programs = list((v, at) => (typeof v === 'string' && /^[A-Za-z0-9][\w.+-]*$/.test(v) ? [] : [`${at}: expected the name of a program`]));
@@ -104,8 +110,9 @@ const projectShape = shape({
   checks: list(shape(command, ['name', 'run'])),
   regenerate: list(shape({ name: text, when: patterns, run: text }, ['when', 'run'])),
   host_env: mapOf(text),
+  tools: grants,
   ci: shape({ workflow: text }),
-  assets: shape({ paths: patterns, kinds: list(one(...ASSETS)), max_mb: number }, ['paths']),
+  assets: shape({ paths: patterns, kinds: list(one(...ASSETS, '3d')), max_mb: number }, ['paths']),
   acceptance: shape({
     servers: mapOf(shape({ url: text, health: text, read_only: flag }, ['url'])), server: text,
     account: shape({ username: text, keychain: text, register: shape({ url: text, body: mapOf(text) }, ['url', 'body']) }, ['username', 'keychain']),
@@ -127,7 +134,7 @@ export const machineTemplate = (text) => (OS === 'macos' ? text : text.replace(/
 // --- defaults ---------------------------------------------------------------------------------------
 export const MACHINE_DEFAULTS = {
   pick: 'label', merge: 'draft', native: 'ask', assets: 'ask', questions: 'ask',
-  tools: {},
+  tools: {}, mcp: {},
   agents: {
     builder: { tool: 'opencode', edit: true },
     reviewer: { tool: 'opencode', edit: false },
@@ -175,6 +182,12 @@ export const MACHINE_DEFAULTS = {
       kind: 'sound', file: 'wav', license: 'Stability AI community: free under 1 million dollars of yearly revenue', install: 'git clone https://github.com/Stability-AI/stable-audio-3 ~/stable-audio-3 && cd ~/stable-audio-3/optimized/mlx && ./install.sh',
       run: 'cd ~/stable-audio-3/optimized/mlx && ./sa3 --dit sm-sfx --decoder same-s --seed {seed} --prompt {prompt} --out {out}',
       options: ['--seconds {seconds}'],
+    },
+    // Chosen by hand: it starts from a picture, and one of its weights asks for an account and the acceptance of its licence.
+    trellis2: {
+      kind: '3d', file: 'glb', license: 'MIT, and the DINOv3 licence for one of its weights',
+      install: 'git clone https://github.com/lyonsno/trellis2mlx ~/trellis2mlx && cd ~/trellis2mlx && uv venv .venv --python python3.11 && uv pip install -e .  # then its weights: docs/platform.md',
+      run: 'cd ~/trellis2mlx && PYTHONPATH=. .venv/bin/python generate.py --image {image} --seed {seed} --output {out}',
     },
     'qwen3-tts': {
       kind: 'voice', model: 'mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit', file: 'wav', license: 'Apache 2.0', install: 'uv tool install --force mlx-audio --prerelease=allow',
@@ -265,6 +278,13 @@ const load = (file, check, defaults, source = readFileSync(file, 'utf8')) => {
 };
 
 const placesFor = (model) => (model?.kind === 'mark' ? MARK_PLACEHOLDERS : [...PLACEHOLDERS, ...SETTINGS]);
+// A list of commands that a tool of the flow cannot hold would be a promise nobody keeps.
+const unheld = (raw, n) => {
+  const own = raw.projects[n]; const all = [MACHINE_DEFAULTS.agents, raw.agents, own.agents].filter(isMap).reduce((a, b) => merge(a, b)); const steps = own.flow ?? raw.flow ?? MACHINE_DEFAULTS.flow;
+  const toolOf = (a) => all[a]?.tool ?? (['researcher', 'examiner'].includes(a) ? all.builder?.tool : undefined) ?? 'opencode';
+  return [...new Set((Array.isArray(steps) ? steps : []).map((s) => s?.agent ?? 'builder'))].filter((a) => !HOLDS.includes(toolOf(a)))
+    .map((a) => `projects.${n}.grants.shell: the agent "${a}" works with ${toolOf(a)}, which cannot be held to a list of commands (${HOLDS.join(', ')} can)`);
+};
 const checkMachine = (raw, at) => {
   const names = isMap(raw?.projects) ? Object.keys(raw.projects) : [];
   const tools = [...BUILT_IN, ...Object.keys(isMap(raw?.tools) ? raw.tools : {})];
@@ -293,7 +313,12 @@ const checkMachine = (raw, at) => {
       ...(Array.isArray(steps) ? flowProblems(steps, Object.keys(all)).map((p) => `${where}flow: ${p}`) : []),
     ];
   };
+  const servers = isMap(raw?.mcp) ? raw.mcp : {};
   return [
+    ...Object.entries(servers).filter(([, s]) => Boolean(s?.url) === Boolean(s?.command?.length)).map(([s]) => `mcp.${s}: give either "command" or "url"`),
+    ...Object.keys(servers).filter((n) => !/^[A-Za-z0-9][\w-]*$/.test(n)).map((n) => `mcp.${n}: use letters, digits, dashes and underscores`),
+    ...names.flatMap((n) => (Array.isArray(raw.projects[n]?.grants?.mcp) ? raw.projects[n].grants.mcp : []).filter((s) => !Object.hasOwn(servers, s)).map((s) => `projects.${n}.grants.mcp: "${s}" is not in mcp (known: ${Object.keys(servers).join(', ') || 'none'})`)),
+    ...names.filter((n) => raw.projects[n]?.grants?.shell).flatMap((n) => unheld(raw, n)),
     ...machineShape(raw, at), ...team(raw, ''), ...names.flatMap((n) => (raw.projects[n]?.flow || raw.projects[n]?.agents || raw.projects[n]?.use ? team(raw.projects[n], `projects.${n}.`) : [])),
     ...names.flatMap((n) => {
       const all = Array.isArray(raw.projects[n]?.parts) ? raw.projects[n].parts.filter(isMap) : [];
@@ -390,7 +415,7 @@ export const policyFor = (name, part) => {
   });
   return {
     ...m, ...choices, parts: own.parts ?? [], part: piece.part, use: { ...m.use, ...own.use, ...piece.use },
-    agents: withTools(team), repo: own.repo, base: own.base ?? 'main', enabled: own.enabled !== false,
+    agents: withTools(team), grants: own.grants, repo: own.repo, base: own.base ?? 'main', enabled: own.enabled !== false,
   };
 };
 

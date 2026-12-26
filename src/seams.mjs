@@ -12,6 +12,7 @@ export const DOCTORS = [
   './platform.mjs',
   './fleet.mjs',
   './elsewhere.mjs',
+  './grants.mjs',
 ];
 
 // One that fails is said, and the work goes on without it.

@@ -116,7 +116,7 @@ selection:                           # with "pick: auto", what the loop leaves t
 ```yaml
 assets:
   paths: ["public/media/**"]      # the only places a task may ask files for
-  kinds: [image, sound]           # among image, video, music, sound and voice; all of them by default
+  kinds: [image, sound]           # among image, video, music, sound, voice and 3d; all of them but 3d by default
   max_mb: 10                      # for each file
 ```
 
@@ -126,8 +126,9 @@ You then approve the list (`assets: ask` in [peer.yaml](peer-yaml.md), the defau
 
 - The pull request names each file, its model, licence, seed and words. It never merges by itself: nobody has looked at the files yet.
 - A file refused by the checks is made again, 3 times in all, then the task stops.
+- A 3D object is made from a picture of the same list, so `kinds` needs `image` too. Peer reads the structure of a `glb`, never its look, and that file does not say that a model made it.
 - The extension is the one your model writes: Peer converts nothing.
-- Files kept in Git LFS are refused: Peer does not push them yet.
+- A place that `.gitattributes` keeps in Git LFS works when `git lfs install --skip-repo` was run on this computer: Peer checks that the commit holds a pointer, and sends the file before the branch. `max_mb` does not apply there. Any other git filter is refused.
 - An issue that only wants a picture has no test that can fail: use `peer make`.
 
 ## Limits of the model
@@ -139,6 +140,17 @@ You then approve the list (`assets: ask` in [peer.yaml](peer-yaml.md), the defau
 - `affected_tests`: how many existing tests, the nearest to the change by their imports, are played before the other checks (40; 0 turns it off). The model is also told their names. Nothing is left out: the other checks still run.
 
 Access, cryptography, payments and migrations are always sensitive. So are the project files that a new source has to be named in (CMake, Meson, Kbuild, .NET and Visual C++ projects, Maven, Flutter): a task may change them, and never merges by itself then. Build files, CI, scripts, lockfiles and tool settings are always protected, whatever the case of their letters. You can add to these lists, not remove from them.
+
+## What agents may use
+
+```yaml
+tools:
+  shell: [npm test *, npx tsc --noEmit, git diff *]
+  web: false
+  mcp: [docs]
+```
+
+It can only ask for less than [this machine lends](peer-yaml.md#what-the-agents-of-a-project-may-use). `shell` lists the only commands an agent may run, in plain words, with ` *` at the end to allow what follows. `mcp` names servers of `peer.yaml`: one it does not lend is not given, and `peer doctor` says so. Without this section, nothing changes. Peer's own checks are not concerned.
 
 ## Hooks
 

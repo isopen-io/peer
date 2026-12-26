@@ -27,6 +27,9 @@ tools: {}
 #  aider:
 #    run: aider --yes-always --no-git --model openai/{model} --openai-api-base {url}/v1 --openai-api-key local --read {rules} --message {prompt}
 
+# MCP servers by name. A project uses the ones that its "grants" name: grants: { shell: [npm test *], web: false, mcp: [docs] }
+mcp: {}
+
 # Who works.
 agents:
   builder:

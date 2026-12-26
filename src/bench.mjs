@@ -144,14 +144,14 @@ const fillUp = async (home, name, goal) => {
 
 // What is compared: the version of Peer, the flow, and who plays it. Two runs with the same mark are the same trial.
 const setupMark = () => {
-  const { flow, agents, engine, models, tools, parts } = policy();
+  const { flow, agents, engine, models, tools, parts, grants, mcp } = policy();
   const version = run('git', ['-C', APP, 'rev-parse', '--short', 'HEAD']).text; const dirty = run('git', ['-C', APP, 'status', '--porcelain']).text;
   // What the files say, not only their names: a prompt changed twice is two setups.
   const inside = ['src', 'prompts', 'templates'].flatMap((d) => readdirSync(join(APP, d), { recursive: true }).filter((f) => lstatSync(join(APP, d, f)).isFile()).sort().map((f) => `${f}\0${readFileSync(join(APP, d, f), 'utf8')}`));
   const { instructions } = project();
   const own = [...flow.map((s) => s.prompt), instructions].filter(Boolean).map((f) => resolve(P.guide, f.replace(/^~(?=\/)/, homedir()))).map((f) => (existsSync(f) ? readFileSync(f, 'utf8') : f));
   const who = [...new Set(flow.map((s) => { const a = agentNamed(s.agent, s.model); return `${a.entry ?? a.model} with ${a.tool}`; }))].join(', ');
-    return { setup: createHash('sha256').update(JSON.stringify([inside, own, flow, agents, parts, engine, models, tools, readFileSync(projectFile(), 'utf8')])).digest('hex').slice(0, 8), label: `Peer ${version}${dirty ? ' (modified)' : ''}: ${flow.map((s) => s.step).join(' → ')}; ${who}` };
+    return { setup: createHash('sha256').update(JSON.stringify([inside, own, flow, agents, parts, engine, models, tools, ...(grants ? [grants, mcp] : []), readFileSync(projectFile(), 'utf8')])).digest('hex').slice(0, 8), label: `Peer ${version}${dirty ? ' (modified)' : ''}: ${flow.map((s) => s.step).join(' → ')}; ${who}` };
 };
 
 const play = async (home, name, one, pass, mark) => {

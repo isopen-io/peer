@@ -83,7 +83,7 @@ The choice closest to the work wins: machine, project, part, then the `model` of
 
 ### peer make
 
-`peer make <kind> "<description>"` makes one file with the model chosen for that kind: `-p` and `--part` say for which project and part, `--model`, `--out`, `--seed` and `--lyrics <file>` do the rest. The text model leaves the memory meanwhile. Peer checks that the file is what its kind says, never replaces an existing one, and writes a `.json` beside it with the model, its licence, the words and the seed. Pictures, sounds and videos say in their metadata that a model made them, and carry the layers of `use.mark`.
+`peer make <kind> "<description>"` makes one file with the model chosen for that kind: `-p` and `--part` say for which project and part, `--model`, `--out`, `--seed`, `--lyrics <file>` and `--image <file>`, the picture to start from, do the rest. A 3D model that only reads a picture needs no description. The text model leaves the memory meanwhile. Peer checks that the file is what its kind says, never replaces an existing one, and writes a `.json` beside it with the model, its licence, the words and the seed. Pictures, sounds and videos say in their metadata that a model made them, and carry the layers of `use.mark`.
 
 The command is a program you installed and it runs with your rights, outside the sandbox. No agent can start it. A task may ask for files with a [list](project.md#media) that you approve.
 
@@ -288,3 +288,22 @@ projects:
 `parts` gives each part of a project its own models. An issue belongs to the first part with a matching label or title; `labels` and `titles` are patterns, as in project.yaml. A part may set `use` and `agents`. The pull request names the models that worked.
 
 Projects take turns, one task each.
+
+### What the agents of a project may use
+
+```yaml
+mcp:                                 # servers this machine knows, by name
+  docs: { command: [npx, -y, some-docs-server] }
+projects:
+  shop:
+    repo: me/shop
+    grants: { shell: [npm test *, git diff *], web: false, mcp: [docs] }
+```
+
+`grants` is this machine's word; [`tools`](project.md#what-agents-may-use) in the project file is the project's. Without both, nothing changes: an agent runs any command inside the sandbox, and has the web and the servers its own settings give it.
+
+- `shell`: the only commands an agent may run. Each is written in plain words, and ` *` at its end allows what follows. When both files have a list, a command must be allowed by both.
+- `web: false`: no agent of this project has the web. `true` gives it to nobody: that is said agent by agent.
+- `mcp`: the servers of `mcp` lent to this project. The project file may keep some of them; it can never describe one, nor name one that is not lent.
+
+OpenCode and Claude Code are held to the list. Codex and a tool of your own cannot be: `peer.yaml` refuses such an agent in the flow of a project with `grants.shell`, and a list that comes from the project file stops the task with the same reason. Claude Code always runs a few commands that only read, such as `ls`. The sandbox is what protects; the list spares the model useless attempts and says what it had. The journal of a task keeps the grants of each call, not the commands that ran, which are in the log of the step. `peer doctor` shows them for each project.

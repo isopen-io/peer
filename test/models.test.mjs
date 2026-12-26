@@ -12,7 +12,7 @@ const { checkText, MACHINE_FILE, policyFor } = await import('../src/config.mjs')
 const { agentNamed, serve, served, usePart, useProject, wanted, withoutModel } = await import('../src/host.mjs');
 const { commandFor, make } = await import('../src/make.mjs');
 const { latestEngine, programOf } = await import('../src/services.mjs');
-const { formatOf, isMedia, mermaidIn, partOf } = await import('../src/rules.mjs');
+const { formatOf, isMedia, mermaidIn, partOf, plainPicture } = await import('../src/rules.mjs');
 
 const PNG = "printf '\\211PNG\\r\\n\\032\\nrest'";
 const SERVER = join(home, 'server.mjs');
@@ -148,4 +148,28 @@ test('peer make keeps a checked file and says where it comes from', { timeout: 9
   usePart(undefined);
   await make('diagram', 'A then B', { out: join(home, 'd.mmd') });
   assert.equal(readFileSync(join(home, 'd.mmd'), 'utf8'), 'flowchart LR\n  A --> B\n');
+});
+
+test('a 3D object starts from a picture, and its file is read before it is kept', async () => {
+  useProject('site');
+  const glb = (json, { more = 0 } = {}) => { const j = Buffer.from(json.padEnd(Math.ceil(json.length / 4) * 4)); const h = Buffer.alloc(20); h.write('glTF'); [2, 20 + j.length + more, j.length].forEach((n, i) => h.writeUInt32LE(n, 4 + i * 4)); h.write('JSON', 16); return Buffer.concat([h, j]); };
+  const said = join(home, 'said-3d'); const object = join(home, 'object'); const out = (n) => join(home, `${n}.glb`);
+  const settings = readFileSync(MACHINE_FILE, 'utf8');
+  writeFileSync(MACHINE_FILE, settings.replace('models:\n', `models:\n  solid: { kind: 3d, file: glb, run: "echo {image} {seed} > ${said}; cp ${object} {out}" }\n  worded: { kind: 3d, file: glb, run: "echo {prompt} > ${said}; cp ${object} {out}" }\n`));
+  const photo = join(home, "a lamp's.png"); writeFileSync(photo, plainPicture([9, 9, 9], 8)); const go = (n, more) => make('3d', '', { name: 'solid', out: out(n), seed: '5', image: photo, ...more });
+  try {
+    writeFileSync(object, glb('{"meshes":[{}]}'));
+    await go('lamp'); assert.equal(readFileSync(said, 'utf8'), `${photo} 5\n`); assert.deepEqual(readFileSync(out('lamp')), readFileSync(object));
+    const kept = JSON.parse(readFileSync(`${out('lamp')}.json`, 'utf8'));
+    assert.deepEqual([kept.kind, kept.image.file, kept.image.format, kept.image.sha256.length, kept.prompt], ['3d', "a lamp's.png", 'png', 64, undefined]); assert.ok(!JSON.stringify(kept.image).includes(home), 'no path of this computer');
+    await assert.rejects(go('b', { image: undefined }), /describe what you want/); await assert.rejects(make('3d', 'a lamp', { name: 'solid', out: out('b') }), /solid starts from a picture: --image/);
+    await assert.rejects(go('b', { image: join(home, 'none.png') }), /no picture at/); await assert.rejects(go('b', { image: said }), /not a png, jpg or webp/);
+    await assert.rejects(go('b', { name: 'worded' }), /worded has no place for a picture/); await assert.rejects(make('image', 'x', { image: photo, out: join(home, 'z.png') }), /paint has no place for a picture/);
+    await make('3d', 'a lamp', { name: 'worded', out: out('w') }); assert.equal(readFileSync(said, 'utf8'), 'a lamp\n');
+    for (const [bytes, why] of [['oops', /not a glb/], [glb('{"meshes":[{}]}', { more: 9 }), /it says \d+ bytes and has/], [glb('{"meshes":[]}'), /no mesh/], [glb('{"mes'), /not JSON/], [glb('null'), /no mesh|not JSON/]]) { writeFileSync(object, bytes); await assert.rejects(go('b'), why); }
+    assert.ok(!existsSync(out('b')));
+  } finally { writeFileSync(MACHINE_FILE, settings); }
+  // What Peer knows by itself: an entry to choose by hand, never a default.
+  const { models, use } = policyFor('site'); assert.equal(models.trellis2.file, 'glb'); assert.equal(use['3d'], undefined);
+  assert.match(commandFor(models.trellis2, { seed: '1', image: "/x/it's.png" }, '/f').shell, /--image '\/x\/it'\\''s\.png' --seed '?1'? --output '?\/f\/result\.glb/);
 });

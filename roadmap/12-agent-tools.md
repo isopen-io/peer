@@ -1,5 +1,24 @@
 # 12 — More agent tools: denied by default, granted by the project file
 
+## Where it stands (26 December 2026)
+
+Written, with `test/tools.test.mjs`, against the settings each tool is given.
+No real OpenCode or Claude Code session has run with a list yet: that they
+refuse what is outside it rests on their own rules, and the sandbox stays the
+wall. What differs from the design below:
+
+- Two files may speak: `projects.<name>.grants` in `peer.yaml`, and `tools` in
+  the project file, read from the base branch. The narrower one wins, and
+  silence on both sides keeps today's behaviour.
+- An MCP server is lent by the machine and named by the project, never
+  described there.
+- Codex and a tool of one's own cannot be held to a list: a project with one
+  refuses them rather than pretend.
+- The journal keeps the grants of each call of a task. Point 4 asked for each
+  command and its result: the tools do not report them in one form, so they
+  stay in the log of the step. `peer talk` and `peer design` have no journal.
+- Sharing servers over the fleet is not written.
+
 ## Goal
 
 Agents get more hands — shell, web, MCP servers — without ever getting

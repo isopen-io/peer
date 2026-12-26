@@ -4,14 +4,14 @@
 // one, because it runs outside the sandbox: a task asks for media with a list that Peer reads (assets.mjs). A diagram is text, so the text model may write it.
 
 import { createHash } from 'node:crypto';
-import { constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { resolveAgent } from './agents.mjs';
 import { HOME, hostFailure, machine, stop } from './config.mjs';
 import { marksOf, needMarks, putMarks } from './marks.mjs';
 import { isMarked } from './media.mjs';
 import { now, onHost, P, run, policy, say, serve, withoutModel } from './host.mjs';
-import { DEFAULT_MODEL, fill, FROM_FILE, isMedia, mermaidIn, MODEL_KINDS, placeholdersIn, templateFor } from './rules.mjs';
+import { DEFAULT_MODEL, fill, formatOf, FROM_FILE, glbProblem, isMedia, mermaidIn, MODEL_KINDS, placeholdersIn, takes, templateFor } from './rules.mjs';
 
 export const settings = () => (P ? policy() : machine());
 export const textAgent = (all, name) => resolveAgent('make', { ...all, agents: { make: { model: name } } });
@@ -59,23 +59,35 @@ export const generate = async (model, values, folder, minutes, name) => {
   if (files.length === 0) stop(`the generator wrote no .${model.file} file: ${trace}`);
   const wrong = files.find((f) => !isMedia(model.kind, readFileSync(f)));
   if (wrong) stop(`${wrong} does not hold ${model.kind}`);
+  const broken = model.file === 'glb' && files.map((f) => [f, glbProblem(readFileSync(f))]).find(([, why]) => why);
+  if (broken) stop(`${broken[0]}: ${broken[1]}`);
   return files;
 };
 
-export const make = async (kind, prompt, { name, out, seed, lyrics } = {}) => {
+export const make = async (kind, prompt, { name, out, seed, lyrics, image } = {}) => {
   const all = settings();
   if (['text', ...FROM_FILE].includes(kind) || !MODEL_KINDS.includes(kind)) stop(`kind: ${MODEL_KINDS.filter((k) => !['text', ...FROM_FILE].includes(k)).join(', ')}`);
-  if (!prompt) stop('describe what you want between quotes');
+  if (!prompt && !image) stop('describe what you want between quotes');
   if (seed !== undefined && !/^\d{1,9}$/.test(seed)) stop('--seed: a number of at most nine digits');
   if (lyrics && !existsSync(lyrics)) stop(`no lyrics at ${lyrics}`);
+  const picture = image === undefined ? undefined : resolve(image);
+  if (picture && !statSync(picture, { throwIfNoEntry: false })?.isFile()) stop(`no picture at ${image}`);
+  const shown = picture && readFileSync(picture);
+  if (picture && !isMedia('image', shown)) stop(`${image} is not a png, jpg or webp picture`);
   const chosen = name ?? all.use[kind] ?? stop(`no ${kind} model yet: describe one in "models", then peer config set use.${kind} <name>`);
   const model = chosen === DEFAULT_MODEL ? { kind: 'text', model: all.engine.model } : all.models[chosen] ?? stop(`unknown model "${chosen}": "peer models"`);
   const written = kind === 'diagram' && model.kind === 'text';
   if (model.kind !== kind && !written) stop(`${chosen} makes ${model.kind}, not ${kind}`);
+  const from = !written && takes(model, 'image');
+  if (picture && !from) stop(`${chosen} has no place for a picture`);
+  if (!picture && from && !model.with_image && placeholdersIn(model.run).includes('image')) stop(`${chosen} starts from a picture: --image <file>`);
+  const worded = written || takes(model, 'prompt');
+  if (!prompt && worded) stop('describe what you want between quotes');
+  if (prompt && !worded) say(`${chosen} takes no words: yours are only kept beside the file`);
   const extension = written ? 'mmd' : model.file;
   const target = resolve(out ?? `${kind}-${new Date().toISOString().slice(0, 19).replace(/\D/g, '')}.${extension}`);
   if (extname(target) !== `.${extension}`) stop(`--out: ${chosen} writes .${extension} files`);
-  const values = { prompt, seed: seed ?? String(Math.floor(Math.random() * 1e9)) };
+  const values = { ...(prompt ? { prompt } : {}), seed: seed ?? String(Math.floor(Math.random() * 1e9)) };
   // Told where it comes from: which model, under which licence, from which words. It can be made again.
   // The mark goes in before the hash is taken. Without ffmpeg, a sound or a video gets none, and that is said.
   const layersOf = async (file, shown) => {
@@ -95,7 +107,7 @@ export const make = async (kind, prompt, { name, out, seed, lyrics } = {}) => {
     let layers;
     try { content(aside); layers = await layersOf(aside, file); copyFileSync(aside, file, constants.COPYFILE_EXCL); } finally { rmSync(aside, { force: true }); }
     writeFileSync(`${file}.json`, `${JSON.stringify({
-      ai_generated: true, ...(layers ? { marks: layers } : {}), kind, name: chosen, model: model.model, license: model.license, command: model.run, ...values, ...(lyrics ? { lyrics: readFileSync(lyrics, 'utf8') } : {}),
+      ai_generated: true, ...(layers ? { marks: layers } : {}), kind, name: chosen, model: model.model, license: model.license, command: picture && model.with_image ? model.with_image : model.run, ...values, ...(picture ? { image: { file: basename(picture), format: formatOf(shown), sha256: createHash('sha256').update(shown).digest('hex') } } : {}), ...(lyrics ? { lyrics: readFileSync(lyrics, 'utf8') } : {}),
       project: P?.name, part: P?.part, made: new Date().toISOString(), sha256: createHash('sha256').update(readFileSync(file)).digest('hex'),
     }, null, 2)}\n`);
     say(`${kind}: ${file}`);
@@ -108,7 +120,7 @@ export const make = async (kind, prompt, { name, out, seed, lyrics } = {}) => {
   mkdirSync(join(HOME, 'made'), { recursive: true });
   const folder = mkdtempSync(join(HOME, 'made', `${kind}-`));
   writeFileSync(join(folder, 'lyrics.txt'), lyrics ? readFileSync(lyrics) : '[Instrumental]\n');
-  const files = await withoutModel(() => generate(model, { ...values, lyrics: join(folder, 'lyrics.txt') }, folder, all.limits.make_minutes, chosen));
+  const files = await withoutModel(() => generate(model, { ...values, ...(picture ? { image: picture } : {}), lyrics: join(folder, 'lyrics.txt') }, folder, all.limits.make_minutes, chosen));
   for (const [i, f] of files.entries()) await keep(numbered(target, i), (to) => copyFileSync(f, to));
   rmSync(folder, { recursive: true, force: true });
 };

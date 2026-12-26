@@ -31,7 +31,7 @@ export const COMMANDS = {
   },
   Models: {
     models: ['[try <name> | test <name> | test all]', 'This machine, the models you may choose, where each is used, and what each was measured to do here. try loads a text model and downloads it the first time. test runs one small job and keeps its time and memory; all takes the models in use'],
-    make: ['<kind> "<description>" [--part <part>] [--model <name>] [--out <file>] [--seed <n>] [--lyrics <file>]', 'Make an image, video, music, sound, voice, 3d or diagram on this Mac, with the model chosen for it'],
+    make: ['<kind> "<description>" [--part <part>] [--model <name>] [--out <file>] [--seed <n>] [--lyrics <file>] [--image <file>]', 'Make an image, video, music, sound, voice, 3d or diagram on this Mac, with the model chosen for it. --image is the picture to start from'],
   },
   Studio: {
     mark: ['check <file> | test <file>...', 'check says which layers a file still holds: metadata, watermark, signature. test marks copies of your own files, compresses them once and counts how often each watermark is found again'],
@@ -168,10 +168,12 @@ const TOPICS = {
     fleet      the other machines on the same projects: writer, bench or model (docs/peer-yaml.md)
     limits     writers (tasks at the same minute, 1), open pull requests, free disk, battery, time given to the model, time and hours of the studio
     projects   the repositories; each may override agents, use, flow, pick, merge, native and assets, and have parts
+    mcp        MCP servers by name, lent to a project by projects.<name>.grants: { shell: [commands], web, mcp: [names] }
 
   <repository>/.peer/project.yaml
     how to prepare, test and try that project: zones, checks, acceptance, what is sensitive or protected
     on, needs, ci: where a check or a screen is judged (peer help places)
+    tools: { shell: [commands], web, mcp: [names] }: what its agents may use, never more than this machine lends
     ${HOME}/projects/<name>/project.yaml replaces it on this machine, to try before committing
 
   Examples

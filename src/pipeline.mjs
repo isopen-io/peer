@@ -15,7 +15,8 @@ import { isOwed, lookElsewhere, notPlayedHere } from './elsewhere.mjs';
 import { ifOnline } from './hindrance.mjs';
 import { filesNamed } from './impact.mjs';
 import { Delivered, hostFailure, machine, NeedsApproval, Offline, Stop, stop, Taken } from './config.mjs';
-import { listHash, makeAssets, mediaFor, offer, readList, sayList } from './assets.mjs';
+import { grantFacts } from './grants.mjs';
+import { badPointers, listHash, makeAssets, mediaFor, offer, readList, sayList, sendLarge, storeProblem } from './assets.mjs';
 import {
   agentNamed, APP, baseRef, callAgent, check, cloneGit, ensureWorkTree, fetchBase, freshNotes, gh, git, gitList, giveAgent, NOTES, now, onBase, onHost, P, policy,
   prepareSandbox, project, readFromAgent, reapOrphans, readTask, remoteFailure, run, say, serve, taskFolder, tryGit, usePart, writeTask,
@@ -213,6 +214,7 @@ export const ask = async (task, step, more = '', holes = {}) => {
     say(`${stage}: ${agent.name} is working with ${agent.tool}, ${agent.entry ?? agent.model}${call > 1 ? ` (call ${call})` : ''}`);
     const trace = join(taskFolder(issue.number), `${stage}.log`);
     now({ doing: `${agent.name}, with ${agent.tool}, ${agent.entry ?? agent.model}`, log: trace });
+    if (agent.granted) appendJournal(issue.number, 'grants', { step: stage, agent: agent.name, ...grantFacts(agent) });
     const r = await callAgent(agent, text, { title: `${nameOf(issue.number)} ${stage}`, minutes: step.minutes, trace });
     if (r.code === 0 && !r.cut) {
       const notes = stageNotes(r.output);
@@ -607,6 +609,7 @@ export const kinds = {
     const { list, problem } = readList(readFileSync(file, 'utf8'), media);
     if (problem) stop(`${problem}\nCorrect ${file}, then: peer retry ${number}`);
     if (list.length === 0) return { stage: after, assets: [] };
+    const unkept = storeProblem(list.map((a) => a.path)); if (unkept) stop(unkept);
     const hash = listHash(list, media); const said = sayList(list, media);
     if (policy().assets !== 'auto' && task.assetsFor !== hash) throw new NeedsApproval(`this task asks for ${list.length} file(s), made with your rights by the generators you installed:\n${said.map((l) => `  ${exact(l)}`).join('\n')}\nThen, if you accept:\n  peer run ${number} --assets ${hash}\nTo change the list: ${file}`, { assets: { hash, list: said, file } });
     const made = await makeAssets(list, media, join(taskFolder(number), 'assets'));
@@ -614,11 +617,10 @@ export const kinds = {
     restore(changes());
     made.forEach((a) => placeNew(a.path, readFileSync(a.from)));
     const paths = made.map((a) => a.path); checkShape(task.base, paths);
-    const stored = paths.filter((p) => /: filter: (?!unspecified|unset)/.test(git('check-attr', 'filter', '--', p)));
-    if (stored.length > 0) { restore(paths); stop(`${stored.join(', ')} belongs to Git LFS, which Peer does not push yet: make the file with "peer make", commit it, then ask for the rest`); }
     const ignored = paths.filter((p) => !changes().includes(p) && tryGit('cat-file', '-e', `HEAD:${p}`).code !== 0);
     if (ignored.length > 0) stop(`git ignores ${ignored.join(', ')}: choose another place in ${file}, then: peer retry ${number}`);
     if (changes().length > 0) commit(`feat(${zonesTouched(paths)[0] ?? 'media'}): media for ${nameOf(number)}\n\n${made.map((a) => `${a.path}: ${a.model ?? a.name}, seed ${a.seed}, sha256 ${a.sha256}`).join('\n')}\n\n${trailer(number)}`);
+    const bad = badPointers(made); if (bad.length > 0) stop(`${bad.join(', ')}: the commit does not hold the pointer that Git LFS needs. Look at .gitattributes, then: peer retry ${number}`);
     return { stage: after, assets: made.map(({ from, ...a }) => a) };
   },
 
@@ -651,7 +653,7 @@ export const kinds = {
       if (these('fails', MISSING).length === 0) { feedback = `These tests already pass without any code (${passing.join(', ')}): they prove nothing. Write the ones that fail today.`; continue; }
       if (passing.length > 0) { say(`put back, they already pass: ${passing.join(', ')}`); restore(passing); }
       commit(`test(${scope}): failing tests for ${nameOf(number)}\n\n${trailer(number)}`);
-      ifOnline(() => git('push', '-q', 'origin', `HEAD:refs/heads/${task.branch}`));
+      ifOnline(() => { sendLarge(task.branch, since(task.base)); git('push', '-q', 'origin', `HEAD:refs/heads/${task.branch}`); });
       const weak = kept.filter((f) => state[f] !== 'fails');
       const red = weak.length === 0 ? 'proven' : `partly proven, to read: ${weak.map((f) => `${f} (${state[f] ?? 'not played: its zone has no quick test command'})`).join(', ')}`;
       say(weak.length === 0 ? 'the tests fail for the right reason: proven' : red);
@@ -832,7 +834,7 @@ export const kinds = {
       const moves = (task.moves ?? 0) + 1;
       if (moves <= MOVES && baseMoved(task, head, paths)) { say(`${branch} moved in the same zones: joining it and judging again`); return { stage: 'merge', moves }; }
     }
-    git('push', '-q', 'origin', `HEAD:refs/heads/${task.branch}`);
+    sendLarge(task.branch, since(task.base)); git('push', '-q', 'origin', `HEAD:refs/heads/${task.branch}`);
     const checks = flow.some((s) => kindOf(s) === 'hidden') ? readHidden(number) : null;
     const played = hiddenFiles(number).map((x) => x.path);
     const models = [...new Set(flow.map((s) => agentNamed(s.agent, s.model)).map((a) => `\`${a.model}\` with ${a.tool}`))];
@@ -854,7 +856,7 @@ export const kinds = {
       `- screen: ${{ yes: 'verified on the test server', none: 'not applicable, no interface touched' }[seen] ?? 'NOT VERIFIED'}`,
       ...(task.screen ?? []).map((c) => `  - ${c.state}: ${shown(`${c.criterion} (${c.seen})`)}`), '',
       ...(isOwed(task) ? ['## Not played on this machine', 'Nobody has judged these yet: each one counts once it is green on this very commit.', '', ...notPlayedHere(task).map((l) => `- ${shown(l)}`), ''] : []),
-      ...(media.length > 0 ? ['## Made by generators', 'AI-generated. Peer checked that each file reads to its end and is neither empty nor silent; nobody has judged it.', '',
+      ...(media.length > 0 ? ['## Made by generators', `AI-generated. Peer checked that each file reads to its end and is neither empty nor silent; nobody has judged it.${media.some((a) => a.kind === '3d') ? ' Of a 3D object it only read the structure, and that file does not say that a model made it.' : ''}`, '',
         ...media.map((a) => `- \`${a.path}\`: ${a.kind}, ${shown(`${a.model ?? a.name}${a.license ? ` (${a.license})` : ''}`)}, seed ${a.seed}, from the words ${shown(a.words)}`), ''] : []),
       '## Left for a human', '- Read the change, and look at the screen when it touches an interface.', ...(media.length > 0 ? ['- Look at, or listen to, each file above.'] : []),
       ...holds.map((h) => `- Peer does not merge it by itself: ${shown(h)}`),

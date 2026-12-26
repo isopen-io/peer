@@ -2,7 +2,7 @@
 import { ACCEPT, agents, examiner, file, home, host, origin, put, RIGHT, seen, sh, VISIBLE } from './scene.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
@@ -129,6 +129,7 @@ test('a file that the project keeps in Git LFS goes there, before its branch', {
     const large = task.assets.map((a) => a.path);
     git('config', 'lfs.url', 'file:///nowhere/at/all'); git('update-ref', '-d', `refs/remotes/origin/${task.branch}`); assert.throws(() => sendLarge(task.branch, large), /Git LFS did not take/);
     sendLarge(task.branch, ['a.png']);
+    writeFileSync(join(host.P.work, '.lfsconfig'), '[lfs]\n\turl = https://elsewhere.invalid\n'); assert.throws(() => sendLarge(task.branch, large), /\.lfsconfig in the working tree/); rmSync(join(host.P.work, '.lfsconfig'));
     git('config', '--unset', 'lfs.url'); sendLarge(task.branch, large);
   } finally { names.forEach((k, i) => { if (before[i] === undefined) delete process.env[k]; else process.env[k] = before[i]; }); }
   put(from, '.gitattributes', 'public/media/** filter=secret\n'); sh(from, 'commit', '-qam', 'another filter'); git('fetch', '-q', 'origin'); git('checkout', '-q', '--detach', 'origin/main');

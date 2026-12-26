@@ -66,6 +66,8 @@ export const badPointers = (made) => made.filter((a) => a.lfs && tryGit('show', 
 // What the agent itself changed there goes too. A computer that never switched Git LFS on has nothing aside to send.
 export const sendLarge = (branch, paths) => {
   if (inLfs(paths).length === 0 || !lfsReady()) return;
+  // Git LFS reads its server's address in this file: one that the agent left, even ignored by git, sends nothing.
+  if (gitList('ls-files', '-z', '--others', '--', '.lfsconfig').length > 0 || tryGit('diff', '--quiet', 'HEAD', '--', '.lfsconfig').code !== 0) stop('.lfsconfig in the working tree is not the one of the commit: nothing is sent to Git LFS');
   const r = tryGit('lfs', 'push', 'origin', branch);
   if (r.code !== 0) (networkLoss(r.output) ? remoteFailure : stop)(`Git LFS did not take the files of this task: ${r.output.trim().slice(-600)}`);
 };

@@ -68,17 +68,25 @@ const modem = (_, { exec }) => {
   const json = (...args) => { try { return JSON.parse(mmcli(...args, '-J')); } catch (e) { if (e instanceof SyntaxError) hostFailure('mmcli gave an answer Peer cannot read'); throw e; } };
   const forget = (path) => mmcli('-m', 'any', `--messaging-delete-sms=${path}`);
   const PATH = /^\/org\/freedesktop\/ModemManager1\/SMS\/\d+$/;
+  const read = (path) => {
+    const { content = {}, properties = {} } = json('-s', path).sms ?? {};
+    // Still arriving, or one of ours.
+    if (properties.state !== 'received') return [];
+    const at = Date.parse(String(properties.timestamp).replace(/([+-]\d\d)$/, '$1:00')); const from = String(content.number); const text = String(content.text);
+    // Off the card first: what a crash loses is sent again by the person, what stays would be read twice. The modem
+    // gives the same names again, so a message is known by what it holds.
+    forget(path);
+    return [{ id: createHash('sha256').update(JSON.stringify([from, properties.timestamp, text])).digest('hex').slice(0, 32), from, text, at }];
+  };
   return {
-    poll: async () => (json('-m', 'any', '--messaging-list-sms')['modem.messaging.sms'] ?? []).filter((p) => PATH.test(p)).flatMap((path) => {
-      const { content = {}, properties = {} } = json('-s', path).sms ?? {};
-      // Still arriving, or one of ours.
-      if (properties.state !== 'received') return [];
-      const at = Date.parse(String(properties.timestamp).replace(/([+-]\d\d)$/, '$1:00')); const from = String(content.number); const text = String(content.text);
-      // Off the card first: what a crash loses is sent again by the person, what stays would be read twice. The modem
-      // gives the same names again, so a message is known by what it holds.
-      forget(path);
-      return [{ id: createHash('sha256').update(JSON.stringify([from, properties.timestamp, text])).digest('hex').slice(0, 32), from, text, at }];
-    }),
+    // One that cannot be read stays on the card for the next look, and takes away none of those that were: they are no
+    // longer on it. Alone, it says that the modem has a problem.
+    poll: async () => {
+      const found = []; let wrong;
+      for (const path of (json('-m', 'any', '--messaging-list-sms')['modem.messaging.sms'] ?? []).filter((p) => PATH.test(p))) { try { found.push(...read(path)); } catch (e) { wrong ??= e; } }
+      if (wrong && found.length === 0) throw wrong;
+      return found;
+    },
     send: async (to, text) => {
       // A list of key='value': a quote in the text could close it and name another number.
       const safe = text.replace(/['"]/g, '’').replace(/\\/g, '/');

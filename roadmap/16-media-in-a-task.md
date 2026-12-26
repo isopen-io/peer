@@ -20,9 +20,16 @@ Not yet run with real ones. Two choices differ from the design below:
 
 Point 5 (3D) is written: `trellis2`, chosen by hand, `peer make 3d --image`,
 and the kind `3d` in a task, made from a picture of the same list. Its command
-was read in the port's own page and code, and never run. Left: a 3D object from
-a picture already in the repository, a mark inside the `glb`, a look at it, and
-`peer models test` for this kind.
+was read in the port's own page and code, and never run. `peer models test`
+gives it a picture that Peer draws. The files of a task carry the layers of
+`use.mark`, and the pull request names those found in them.
+
+Not done, on purpose:
+- a 3D object from a picture already in the repository: the approval would have
+  to cover that picture too. `peer make 3d --image` does it by hand;
+- a mark inside the `glb`: no open program was found that puts one and finds it
+  again. The commit and the pull request say where the object comes from;
+- a look at it: it takes a renderer, one more program for a kind nobody uses yet.
 
 ## Before (read in the code)
 

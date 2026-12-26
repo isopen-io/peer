@@ -8,7 +8,8 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const { announced, clash, HANDS, mayStart, nameIn, portsIn, taken, WRITERS } = await import('../src/slots.mjs');
-const { footprint, lanes, records, runHere, writersNow } = await import('../src/lanes.mjs');
+const { footprint, lanes, records, reserve, runHere, Waits, writersNow } = await import('../src/lanes.mjs');
+const { platform, use } = await import('../src/platform.mjs');
 const { statusText } = await import('../src/status.mjs');
 const { checkText, MACHINE_FILE } = await import('../src/config.mjs');
 const { PORTS } = host;
@@ -89,6 +90,8 @@ test('one writer unless you ask, and never more than the machine holds', async (
   const now = (writers, gb) => writersNow({ limits: { writers } }, tiers(gb));
   assert.deepEqual(await Promise.all([now(1, 128), now(3, 24), now(3, 48), now(3, 96), now(2, 128), now(3, 128)]), [1, 1, 1, 2, 2, 3]);
   assert.equal(await writersNow({ limits: { writers: 3 } }, async () => { throw new Error('no such file'); }), 1);
+  const before = use({ sandbox: { ...platform().sandbox, closes: () => false } });
+  try { assert.equal(await now(3, 128), 1, 'nothing would keep one task away from the application of another'); } finally { use(before); }
 });
 
 // --- the programs of the other slots ----------------------------------------------------------------
@@ -182,6 +185,19 @@ test('what a slot left when it was cut is taken back by the main one, with its u
   writeFileSync(MACHINE_FILE, readFileSync(MACHINE_FILE, 'utf8').replace('writers: 2', 'writers: 1'));
   await runHere(1);
   assert.equal(host.readTask(1).stage, 'open'); assert.deepEqual(log(), [''], 'the work found is judged, not written again');
+});
+
+test('a task whose tree is in a slot that is only busy waits for it, and is not stopped', { timeout: 60_000 }, async () => {
+  world('busy', 'one'); const { work, clone } = host.P; const lock = join(home, 'busy-1.pid');
+  sh(clone, 'branch', 'peer/1-first', 'origin/main'); sh(clone, 'worktree', 'add', '-q', `${work}-1`, 'peer/1-first');
+  host.writeTask(1, { stage: 'code', branch: 'peer/1-first', base: sh(clone, 'rev-parse', 'origin/main') });
+  // Alive, and at work for another project: its record does not name this task.
+  const other = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 50_000)', '--', 'src/cli.mjs'], { detached: true }); programs.add(other); writeFileSync(lock, String(other.pid)); writeFileSync(join(home, 'slot-1.json'), JSON.stringify({ pid: other.pid, project: 'other', number: 5, models: ['default'], screen: false }));
+  try {
+    assert.match(String(reserve(1)), /waits for slot 1, which holds its tree/); assert.deepEqual(records().map((r) => r.slot), [1], 'nothing is taken meanwhile');
+    await assert.rejects(runHere(1), (e) => e instanceof Waits && /waits for slot 1/.test(e.message)); assert.equal(host.readTask(1).stopped, undefined);
+    const main = await turnIn(0); assert.notEqual(main.code, 1, main.text); assert.equal(host.readTask(1).stopped, undefined, main.text); assert.match(host.readTask(1).waits ?? main.text, /waits for slot 1/);
+  } finally { other.kill(); rmSync(lock, { force: true }); rmSync(join(home, 'slot-1.json'), { force: true }); }
 });
 
 // --- the model --------------------------------------------------------------------------------------

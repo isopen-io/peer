@@ -150,7 +150,7 @@ test('the music steps back while someone speaks, and peaks do not get crushed', 
 test('a shot is as long as its pictures, whatever its sound lasts', { skip }, () => {
   for (const type of ['mp4', 'webm']) {
     const clip = join(home, `short.${type}`);
-    assert.equal(spawnSync('ffmpeg', ['-y', '-f', 'lavfi', '-i', 'testsrc=size=64x64:rate=24:duration=1', '-f', 'lavfi', '-i', 'sine=duration=4', '-pix_fmt', 'yuv420p', clip]).status, 0);
+    assert.equal(spawnSync('ffmpeg', ['-y', '-f', 'lavfi', '-i', 'testsrc=size=64x64:rate=24:duration=1', '-f', 'lavfi', '-i', 'sine=duration=4', '-pix_fmt', 'yuv420p', ...(type === 'webm' ? ['-c:a', 'libvorbis'] : []), clip]).status, 0);
     assert.match(refusals(judge('video', measure(clip), { width: 64, height: 64, fps: 24, seconds: 4 })).join(), /length: 1\.0 s for a shot of 4\.0 s/);
     const folder = mkdtempSync(join(home, 'cut-'));
     assert.throws(() => editFilm({ clips: [clip], cuts: [{ frames: 96, start: 0, seconds: 4 }], format: { width: 64, height: 64, fps: 24 }, voices: [], sounds: [], music: null, title: 't', language: 'fr', loudness: -14 }, folder, join(folder, 'out.mp4')), /shot 1: its video gives 48 pictures of the 96/);
@@ -418,6 +418,19 @@ test('the model that sees refuses a shot that shows something else, and only tha
     assert.match(report, /\| shows where \| note \| the model that sees is unsure/); assert.match(report, /\| same face, Ana \| note \| .*says no: "blue eyes"\. Not shown to be reliable/);
     assert.match(report, /whether the model that looked at the shots saw them right/);
     const asks = asked.length; await produce(folder); assert.equal(asked.length, asks, 'nothing is looked at twice');
+    // A person compares the same faces, without knowing what the model said.
+    const { benchFaces } = await import('../src/bench-faces.mjs'); const at = join(home, 'bench-faces'); const kept = () => JSON.parse(readFileSync(join(at, 'pairs.json'), 'utf8'));
+    const said = []; const { log } = console; console.log = (...x) => said.push(x.join(' '));
+    try {
+      await benchFaces(['add', folder]); await benchFaces(['add', folder]);
+      const [pair, ...others] = kept(); assert.deepEqual([others, pair.answer, pair.by, pair.person], [[], 'no', 'words', undefined]);
+      const sheet = measure(join(at, `${pair.id}.jpg`)); assert.deepEqual([sheet.errors, sheet.video.width > 1900], ['', true], 'the character and three pictures of the shot');
+      await benchFaces([]); assert.match(said.at(-1), /^0 of 1 pairs judged\./);
+      const replies = ['perhaps', 'q', 'N']; const questions = []; const terminal = () => ({ ask: async (q) => { questions.push(q); return replies.shift(); }, close: () => {} });
+      await benchFaces(['judge'], { terminal }); assert.equal(kept()[0].person, undefined); assert.ok(!said.concat(questions).join().includes('blue eyes'));
+      await benchFaces(['judge'], { terminal }); assert.equal(kept()[0].person, 'no');
+      assert.match(said.at(-1), /^words\n  agrees with you     1 of 1.*\n  different faces     1 seen of the 1[\s\S]*Not shown to be reliable/);
+    } finally { console.log = log; }
     // Refused each time, it stops after its tries; an answer that cannot be read proves nothing and refuses nothing.
     const never = place('never-shown', { ...SHORT, characters: [], shots: [{ seconds: 0.5, image: 'x', motion: 'y' }], judge: true, limits: { tries: 2 } }); approve(never);
     answers = [sight('no', 'yes', 'yes'), sight('no', 'yes', 'yes')];

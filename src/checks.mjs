@@ -46,7 +46,8 @@ const here = () => tryGit('symbolic-ref', '-q', '--short', 'HEAD').text;
 const install = async (trace) => {
   rmSync(builtFor(), { force: true });
   const r = await prepare(trace);
-  if (r.code !== 0) return r.output.trim().slice(-3000);
+  // Never an empty text: whoever reads it takes that for a success.
+  if (r.code !== 0) return r.output.trim().slice(-3000) || `it ended with code ${r.code} and said nothing`;
   writeFileSync(builtFor(), JSON.stringify({ branch: here() }));
   return null;
 };
@@ -145,7 +146,8 @@ export const asCommitted = (commit) => {
 // "Clean" is the final judgement: the task's own tests have just run, and could have broken what judges the base.
 const playOnBase = async (base, c, trace, clean) => {
   if (c.host) { placeNative(base); return check(c.shell, { host: true, trace, cwd: c.cwd }); }
-  const branch = git('symbolic-ref', '--short', 'HEAD');
+  // The checks another machine asks for are played on no branch.
+  const branch = tryGit('symbolic-ref', '-q', '--short', 'HEAD').text || git('rev-parse', 'HEAD');
   if (clean) reapOrphans();
   const again = needsPrepare(git('diff', '--name-only', base, 'HEAD').split('\n'));
   const ready = async () => { if (clean) { const failed = await startFresh(trace); if (failed) hostFailure(`the preparation failed: ${failed.slice(-800)}`); } else if (again) await prepare(trace); };
@@ -193,6 +195,16 @@ const verdictOfBase = async (base, c, trace, clean) => {
   return played;
 };
 
+// A failure of a check asked by another machine: → { fresh } what this task adds to the base, or { refused } when nobody can say.
+export const beyondBase = async (base, c, task, trace) => {
+  const theirs = await verdictOfBase(base, c, trace, true);
+  if (theirs.code === 75 || interrupted(theirs)) return { refused: 'it fails, and the base could not be played to its end' };
+  // One that was kept reached its end.
+  if (c.accept.includes(theirs.code) && (theirs.known || reaches(c.ends, theirs.output))) return { fresh: signatures(task.output) };
+  const known = new Set(theirs.known ?? signatures(theirs.output)); const fresh = signatures(task.output).filter((s) => !known.has(s));
+  return fresh.length > 0 ? { fresh } : { refused: 'it fails on the base too, and this change adds no failure that can be read: repair the base first' };
+};
+
 // Xcode, Gradle and the simulator do not run in the sandbox: they execute the model's code with your rights.
 // So a human has read it, and that approval is worth THIS commit. Every way out of the sandbox goes through here.
 // The search for suspicious lines covers the whole change, whatever the folder: it warns, it does not prove.
@@ -226,7 +238,7 @@ export const judge = async (base, paths, trace, approved, { skipHost = false, cl
   if (list.length + away.length === 0 && !skipHost) stop('no check covers this change: describe its zone in .peer/project.yaml');
   if (!passed && needsPrepare(paths)) {
     const r = await prepare(trace);
-    if (r.code !== 0) return { failures: [{ name: 'preparation', details: r.output.slice(-6000) }], proofs: [] };
+    if (r.code !== 0) return { failures: [{ name: 'preparation', details: r.output.trim().slice(-6000) || `it ended with code ${r.code} and said nothing` }], proofs: [] };
   }
 
   const failures = []; const proofs = passed ? [...passed] : away.map((c) => ({ name: c.name, state: 'elsewhere', place: c.place, accept: c.accept }));

@@ -33,8 +33,8 @@ Programs (`/usr`, `/opt`), a few files of `/etc`, your folders of programs (`~/.
 
 Three limits to know:
 
-- **A read-only server is refused by its name, not by its address.** On a Mac, a proxy refuses it. Here, its name leads nowhere, but a program that already knows its address could reach it. Give Peer a test server, and keep no password of the real one in the repository.
-- **Work beside a task** (`peer talk` while the loop works) needs Linux 6.7, so that the ports of the acceptance test are closed to it. Before that version, it waits for the task to end.
+- **A read-only server is refused by its name, not by its address.** On a Mac, a proxy refuses it. Here, its name leads nowhere, but a program that already knows its address could reach it. A `read_only` server written as an address, or as `localhost`, cannot be refused at all: Peer runs nothing until it has a name, and `peer doctor` says so. Give Peer a test server, and keep no password of the real one in the repository.
+- **Work beside a task** (`peer talk`, `design`, `draft` and `review` while the loop works) needs Linux 6.7, so that the ports of the acceptance test are closed to it. Before that version, it waits for the task to end, `limits.writers` counts as 1, and a check asked by another machine of the fleet takes its turn like a task. `peer doctor` says so.
 - **A graphical session** on a Linux older than 6.12 may listen where the sandbox can reach. Peer looks, names what it found, and does not start until it is closed.
 
 ## Windows
@@ -50,6 +50,6 @@ A Peer started on Windows itself reads and changes its settings, and shows its h
 
 ## What was proven, and where
 
-On Ubuntu 24.04 with Linux 6.18, bubblewrap 0.9.0 and Landlock 7, on 26 December 2026, as an ordinary user and as root: writes outside refused, secrets absent, detached processes killed, libraries locked, ports and sockets closed (`test/sandbox-linux.test.mjs`), the code step from end to end, and a web acceptance test in a real Chromium.
+On Ubuntu 24.04 with Linux 6.18, bubblewrap 0.9.0 and Landlock 7, on 26 December 2026, as an ordinary user and as root: writes outside refused, secrets absent, detached processes killed, libraries locked, ports and sockets closed, MPTCP included, forged libraries removed (`test/sandbox-linux.test.mjs`), the code step from end to end, and a web acceptance test in a real Chromium.
 
 Not proven yet: the installers on a new machine, the services over days, `llama-server` with the default model, WSL2 and Windows, other distributions, aarch64.

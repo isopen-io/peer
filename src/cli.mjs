@@ -9,6 +9,8 @@ import { stringify } from 'yaml';
 import { smoke } from './acceptance.mjs';
 import { BUILT_IN } from './agents.mjs';
 import { bench } from './bench.mjs';
+import { investigate, reviewBranch } from './beside.mjs';
+import { benchFaces } from './bench-faces.mjs';
 import { benchMusic } from './bench-music.mjs';
 import { getValue, HOME, machine, MACHINE_FILE, removeValue, setValue, Stop, stop } from './config.mjs';
 import { others } from './elsewhere.mjs';
@@ -39,7 +41,7 @@ const argv = process.argv.slice(2);
 const flag = (name) => { const i = argv.indexOf(name); if (i < 0) return undefined; const [, value] = argv.splice(i, 2); return value ?? stop(`${name} needs a value`); };
 const interactive = (cmd, args, options = {}) => { const r = spawnSync(cmd, args, { stdio: 'inherit', ...options }); if (r.error) stop(r.error.message); process.exitCode = r.status ?? 1; };
 
-const ENGINE = ['setup', 'start', 'engine', 'loop', 'turn', 'run', 'talk', 'draft', 'design', 'bench', 'make', 'mark', 'new', 'produce', 'test-agent', 'smoke', 'chat', 'update', 'upgrade'];
+const ENGINE = ['setup', 'start', 'engine', 'loop', 'turn', 'run', 'talk', 'draft', 'design', 'review', 'bench', 'make', 'mark', 'new', 'produce', 'test-agent', 'smoke', 'chat', 'update', 'upgrade'];
 // Each slot knows its own sandboxes: one that was used is asked to empty them.
 const reapOthers = () => [...WRITERS.slice(1), HANDS].filter((s) => existsSync(join(HOME, nameIn('box/code', s)))).forEach((s) => { const r = run(process.execPath, [join(APP, 'src/cli.mjs'), 'reap'], { env: { ...process.env, PEER_SLOT: String(s) } }); if (r.code !== 0) say(`slot ${s}: ${r.output.trim()}`); });
 
@@ -111,10 +113,11 @@ const main = async () => {
     check: inProject(() => { const n = software(); const reasons = notReady(readIssue(n), project().issues); if (reasons.length > 0) stop(`${nameOf(n)} is not ready:\n- ${reasons.join('\n- ')}`); say(`${nameOf(n)} is ready`); }),
     run: inProject(() => alone(() => runHere(software(), approved, { between: answerAll, assets: listed }))),
     retry: inProject(() => retry(task())), remind: inProject(() => remind(task(), args[1])), close: inProject(async () => { await others; return closeTask(software()); }),
-    draft: inProject(() => alone(() => draftIssue(args.join(' ')))), open: inProject(() => openIssue(args[0], args[1])),
-    design: inProject(() => alone(() => designProject(args.join(' ')))),
-    // The bench of music needs no project.
-    bench: () => { if (args[0] !== 'music') return inProject(() => bench(args, passes))(); chooseModels(); return benchMusic(args.slice(1), { model: musicModel }); },
+    draft: inProject(() => investigate(() => draftIssue(args.join(' ')))), open: inProject(() => openIssue(args[0], args[1])),
+    design: inProject(() => investigate((again) => designProject(args.join(' '), { again }))),
+    review: inProject(() => investigate(() => reviewBranch(args[0]), { kind: 'review' })),
+    // The benches of music and of faces need no project.
+    bench: () => { if (args[0] === 'faces') return benchFaces(args.slice(1)); if (args[0] !== 'music') return inProject(() => bench(args, passes))(); chooseModels(); return benchMusic(args.slice(1), { model: musicModel }); },
     // without an issue
     talk: inProject(() => talk(args, part, pictures, kinds[0])), go: inProject(() => agree(args[0])), drop: inProject(() => drop(args[0])), api: () => console.log(apiHelp()),
     // from a phone

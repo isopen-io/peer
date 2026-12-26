@@ -11,6 +11,9 @@ const CAPS = { 24: 20, 48: 36, 96: 64 };
 export const capFor = (tier, gb) => (CAPS[tier] === undefined ? null : Math.max(4, Math.min(CAPS[tier], gb - 8)));
 // `limit` is the person's own: it lowers the number, and never raises it.
 export const writersFor = (tier, limit = 0) => { const most = { 24: 1, 48: 1, 96: 2, 128: 3 }[tier]; return limit > 0 ? Math.min(limit, most) : most; };
+// Work that only reads, beside the task (src/beside.mjs). The model server answers one request at a time: a second reader would
+// only wait behind the first, on any machine.
+export const investigatorsFor = (tier) => (tier === 24 ? 0 : 1);
 export const freeDiskFor = (tier) => (tier === 24 ? 25 : 40);
 
 // What a person did not write follows the machine: what they wrote is theirs.
@@ -54,8 +57,8 @@ export const colibriAdvice = ({ os, ram, vram }) => {
 export const largestCard = (output) => Math.round(Math.max(0, ...output.split('\n').map((l) => l.trim()).filter((l) => /^\d+$/.test(l)).map(Number)) / 1024);
 
 // Said by `peer doctor`. A model that does not fit is missing only if it is one of those in use.
-export const linesFor = (settings, { gb, os, vram }) => {
-  const tier = tierOf(gb, settings.tier); const cap = capFor(tier, gb); const writers = writersFor(tier, settings.limits.writers);
+export const linesFor = (settings, { gb, os, vram, closes = true }) => {
+  const tier = tierOf(gb, settings.tier); const cap = capFor(tier, gb); const writers = closes ? writersFor(tier, settings.limits.writers) : 1;
   const own = gigabytes(settings.engine.memory);
   const used = new Set([settings, ...Object.values(settings.projects ?? {})].flatMap((p) => [p, ...(p.parts ?? [])]).flatMap((p) => [p.use?.text, ...Object.values(p.agents ?? {}).map((a) => a?.model), ...(p.flow ?? []).map((s) => s?.model)]));
   const advice = colibriAdvice({ os, ram: gb, vram });
@@ -69,7 +72,7 @@ export const linesFor = (settings, { gb, os, vram }) => {
   ];
 };
 export const doctorLines = async () => {
-  const [{ machine }, { run }, { OS }] = await Promise.all(['./config.mjs', './host.mjs', './platform.mjs'].map((f) => import(f)));
+  const [{ machine }, { run }, { closesPorts, OS }] = await Promise.all(['./config.mjs', './host.mjs', './platform.mjs'].map((f) => import(f)));
   const card = run('nvidia-smi', ['--query-gpu=memory.total', '--format=csv,noheader,nounits'], { timeout: 10_000, killSignal: 'SIGKILL' });
-  return linesFor(machine(), { gb: memoryHere(), os: OS, vram: card.code === 0 ? largestCard(card.raw) : 0 });
+  return linesFor(machine(), { gb: memoryHere(), os: OS, closes: closesPorts(), vram: card.code === 0 ? largestCard(card.raw) : 0 });
 };

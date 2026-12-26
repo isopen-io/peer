@@ -141,7 +141,9 @@ export const judge = (message, before, { remote, medium, at }) => {
 };
 
 // --- what goes out ----------------------------------------------------------------------------------
-const TOKEN = /(?=[\w+=]*\d)(?=[\w+=]*[A-Za-z])[\w+=]{32,}/;
+// A long word with letters and digits. Each word is read once: a model may write a line of 60,000 characters, and a search
+// that starts again at each of them would hold the loop for seconds.
+const tokenIn = (line) => (line.match(/[\w+=]{32,}/g) ?? []).some((w) => /\d/.test(w) && /[A-Za-z]/.test(w));
 const PLACE = /(^|[\s"'`(=:,[])(?:~|\/(?:Users|home|root|private|tmp|var\/folders|Volumes))\/[^\s"'`,;)\]]+|\b[A-Za-z]:\\[^\s"'`]+/g;
 // Every word that leaves goes through here. What was held back is said, and nobody agrees to a text with a hole in it.
 export const outgoing = (text, { places = [] } = {}) => {
@@ -149,7 +151,7 @@ export const outgoing = (text, { places = [] } = {}) => {
   const lines = String(text).split('\n').map((line) => {
     // A secret cut by characters nobody sees is still a secret.
     const bare = cleaned(line.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, ''));
-    if (secretIn(bare) || TOKEN.test(bare)) { held = true; return '(hidden)'; }
+    if (secretIn(bare) || tokenIn(bare)) { held = true; return '(hidden)'; }
     const shown = places.reduce((l, p) => l.replaceAll(p, '~/.peer'), exact(line.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '')).replace(/[\u{e0000}-\u{e0fff}\u{fe00}-\u{fe0f}]/gu, '')).replace(PLACE, (_, before = '') => { held = true; return `${before}(a file)`; });
     return shown.trimEnd();
   });
@@ -157,27 +159,35 @@ export const outgoing = (text, { places = [] } = {}) => {
 };
 export const cut = (text, most = LONGEST) => { const all = [...text]; return all.length > most ? `${all.slice(0, most - 1).join('')}…` : text; };
 const PAGE = 480;
-export const pages = (text) => { const all = [...text]; return Array.from({ length: Math.max(1, Math.ceil(all.length / PAGE)) }, (_, i) => all.slice(i * PAGE, (i + 1) * PAGE).join('')); };
+export const pages = (text, size = PAGE) => { const all = [...text]; return Array.from({ length: Math.max(1, Math.ceil(all.length / size)) }, (_, i) => all.slice(i * size, (i + 1) * size).join('')); };
+// What is written around a page names the project three times: it leaves room for the page in one message.
+const roomFor = (project) => Math.max(100, Math.min(PAGE, LONGEST - 104 - 3 * project.length));
+// Nobody reads more than this on a phone. The rest is not sent, and counts as held back. Whole lines: a secret cut in two
+// no longer looks like one.
+export const LONGEST_TEXT = 20_000;
+const start = (text) => (text.length <= LONGEST_TEXT ? { text } : { text: `${text.slice(0, text.lastIndexOf('\n', LONGEST_TEXT) + 1)}(the rest is too long for a phone)`, rest: true });
 
-// What a person reads of a request: → { text, revision, page, of, held }.
+// What a person reads of a request: → { text, revision, page, of, held }. All of it went through `say`, whole, before it was
+// cut into pages: it is sent as it is. Read again page by page, a piece of a word could be held back without being said.
 export const conversationPage = (r, page, say) => {
   const { project, number: id, status, proposal } = r;
   if (status === 'proposed') {
-    const { text, held } = say(`# ${proposal.title}\n\n${proposal.body}`); const all = pages(text); const of = all.length;
+    const whole = start(`# ${proposal.title}\n\n${proposal.body}`); const { text, held: hole } = say(whole.text); const held = hole || Boolean(whole.rest);
+    const all = pages(text, roomFor(project)); const of = all.length;
     if (page > of) return { text: `${project} ${id} has ${of} page(s).` };
     const next = page < of ? `read ${project} ${id} ${page + 1}` : held ? 'Part of it was held back: accept it at the machine.' : `go ${project} ${id} <code>, or answer ${project} ${id} <text> <code>`;
     return { text: `${project} ${id}, proposal ${proposal.revision}, page ${page} of ${of}\n${all[page - 1]}\n--\n${next}`, revision: proposal.revision, page, of, held };
   }
   if (status === 'asks') {
-    const all = pages(say(r.asked).text);
+    const all = pages(say(start(r.asked).text).text, roomFor(project));
     return page > all.length ? { text: `${project} ${id} has ${all.length} page(s).` } : { text: `${project} ${id} asks${all.length > 1 ? `, page ${page} of ${all.length}` : ''}\n${all[page - 1]}\n--\n${page < all.length ? `read ${project} ${id} ${page + 1}` : `answer ${project} ${id} <text> <code>`}` };
   }
-  return { text: `${project} ${id}: ${{ failed: `no answer: ${r.why}`, thinking: 'Peer has not answered yet', accepted: `accepted: ${proposal?.title}`, cancelled: 'given up' }[status]}` };
+  return { text: say(`${project} ${id}: ${{ failed: `no answer: ${r.why}`, thinking: 'Peer has not answered yet', accepted: `accepted: ${proposal?.title}`, cancelled: 'given up' }[status]}`).text };
 };
 // Kept once it is sent. `go` asks for every page of this very revision.
 export const hasRead = (state, name, key, { revision, page, of, held }) => {
-  const mine = state.read[name] ?? {}; const known = mine[key]?.revision === revision ? mine[key].pages : [];
-  return { ...state, read: { ...state.read, [name]: { ...mine, [key]: { revision, of, held, pages: [...new Set([...known, page])] } } } };
+  const mine = state.read[name] ?? {}; const known = mine[key]?.revision === revision ? mine[key] : { pages: [] };
+  return { ...state, read: { ...state.read, [name]: { ...mine, [key]: { revision, of, held: Boolean(held || known.held), pages: [...new Set([...known.pages, page])] } } } };
 };
 export const unread = (state, name, key, revision) => {
   const mine = state.read[name]?.[key];

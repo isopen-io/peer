@@ -31,6 +31,8 @@ The size of this machine: `auto` (by its memory), or 24, 48, 96, 128 to say it y
 
 What you write yourself wins over these defaults. A model of the catalogue above the cap is served with a warning; above the memory of the machine it is refused, and the task waits for the setting. On 16 GB the default model (15.7 GB) is not expected to run: choose a smaller one, or one on another machine.
 
+From 48 on, `peer design`, `peer draft` and `peer review` also work beside the task under way, one at a time. They only read, in a copy of the project of their own, with the model the task put in memory. They wait while it is lent to a generator or about to change, and while the machine is hot, on a low battery or short of disk. On 24, they are refused until the task ends.
+
 ## models
 
 A catalogue, by name. `peer models` prints it, with what each project uses. Yours are added to these: `qwen4-35b`, `nemochonk-nano`, `flux2-klein`, `ltx-2.5`, `ace-step`, `stable-audio`, `qwen3-tts`, `whisper`, `demucs`, `audioseal`, `trustmark`, `c2patool`. `default` always means the `engine`'s own model.
@@ -226,7 +228,7 @@ Hooks belong to the machine only: a repository cannot grant itself one, and `hoo
 
 ## limits
 
-`open_prs`, `free_disk_gb`, `battery_percent`, `agent_minutes`, `agent_silence_minutes`, `check_minutes`, `make_minutes` (one call of a generator), `studio_minutes` (the longest turn of the [studio](studio.md#in-the-loop), 60), `studio_hours` (its hours, such as `"22-7"`; none by default), and `build_lock`, a file that other builds on this Mac can share through `lockf` (`flock` on Linux).
+`open_prs`, `free_disk_gb`, `battery_percent`, `agent_minutes`, `agent_silence_minutes`, `check_minutes`, `make_minutes` (one call of a generator), `studio_minutes` (the longest turn of the [studio](studio.md#in-the-loop), 60), `studio_hours` (its hours, such as `"22-7"`; none by default), and `build_lock`, a file that other builds on this Mac can share through `lockf` (`flock` on Linux). It is `/tmp/peer-build.lock` on a Mac, and has your account's number in its name on Linux, where one account cannot open the lock of another in `/tmp`: a lock that cannot be opened stops the work and blames no task.
 
 `writers`: how many tasks may be under way at the same minute, 1 to 3. The default is 1, on every machine: whether two finish sooner than one after the other has not been measured. Above 1, and never more than the memory of this machine allows:
 
@@ -258,7 +260,7 @@ use: { text: big }                   # a machine that serves a model is one more
 
 `peer fleet` lists them, and `peer doctor` says whether the served models answer.
 
-**A check that needs another system** goes through git: the machine that has the task pushes `refs/peer/ask/<branch>`, a writer with the right `os` looks every two minutes, and answers with `refs/peer/verdict/<branch>`. A request only names checks. The commands come from the project file of the base branch, and run in the sandbox of the machine that plays them, on the current commit of a branch of Peer. A check marked `host` is never played for another machine. A verdict counts for one commit; no answer within `check_minutes`, a refusal or a cut never counts as a pass. A check asks for it with `on` in project.yaml, when no CI job is named for it. Whoever can push to the repository can write these refs, as they can push a branch: a verdict is worth what that right is worth.
+**A check that needs another system** goes through git: the machine that has the task pushes `refs/peer/ask/<branch>`, a writer with the right `os` looks every two minutes, and answers with `refs/peer/verdict/<branch>`. A request only names checks. The commands come from the project file of the base branch, and run in the sandbox of the machine that plays them, on the current commit of a branch of Peer. A check marked `host` is never played for another machine. A verdict counts for one commit; no answer within `check_minutes`, a refusal or a cut never counts as a pass. A check that fails there is played on the base too: only what the task adds sends it back to its code, and one that was already red holds it until you repair the base. A check asks for it with `on` in project.yaml, when no CI job is named for it. Whoever can push to the repository can write these refs, as they can push a branch: a verdict is worth what that right is worth. When that machine fails for a reason of its own (its network, an installation, a taken lock), it is no answer: it plays the question again, three times at most, then says so, and is asked again an hour later, twice at most.
 
 ## notify
 
@@ -302,7 +304,9 @@ What `peer status` says, in a page. `peer dashboard` serves it until Ctrl-C and 
 
 The address holds your key after the `#`, the same as the [API](requests.md)'s: whoever has it reads your work, so do not share it. A browser never sends that part. The page keeps it until the tab is closed.
 
-**From a phone.** Peer opens nothing to the network. Bring a tunnel: `tailscale serve`, or `ssh -L 8012:127.0.0.1:8012`, and for the first one add its name to `hosts`. A request that arrives under such a name, or with the headers a relay adds, must give the 6-digit code of a person paired with `peer remote pair` for each change; a code opens once, and five wrong ones close this way for a quarter of an hour. `remote.people.<name>.may` needs `control` to pause and resume, `talk` for the requests. A tunnel that shows itself as `localhost` and adds no header, as `ssh -L` does, counts as this machine: whoever holds both it and the key needs no code. Do not use a plain port forward that others can reach.
+When Peer stops, another program of this machine may take the port. So before each request the page asks for a proof that Peer is there, and shows its key only then; whatever answers without knowing the key is told nothing, and the page forgets the key. Do not load an old page again before you see Peer run: run `peer dashboard`. A fixed `port`, and the API's, are also closed to everything in the sandbox (on Linux, from 6.7 on).
+
+**From a phone.** Peer opens nothing to the network. Bring a tunnel: `tailscale serve`, or `ssh -L 8012:127.0.0.1:8012` (the same number on both sides, or the page refuses), and for the first one add its name to `hosts`. A request that arrives under such a name, or with the headers a relay adds, must give the 6-digit code of a person paired with `peer remote pair` for each change; a code opens once, and five wrong ones close this way for a quarter of an hour. `remote.people.<name>.may` needs `control` to pause and resume, `talk` for the requests. A tunnel that shows itself as `localhost` and adds no header, as `ssh -L` does, counts as this machine: whoever holds both it and the key needs no code. Do not use a plain port forward that others can reach.
 
 The page never approves native code, media, or a finished film, and never merges.
 

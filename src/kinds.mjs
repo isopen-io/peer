@@ -5,6 +5,7 @@
 // check is said as such ("human_only", "unsupported"), and each check names the CI job that judges it on another system.
 
 import { stringify } from 'yaml';
+import { stop } from './config.mjs';
 import { quote } from './rules.mjs';
 
 const folderOf = (p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
@@ -82,9 +83,19 @@ export const detectKinds = (files, read = () => null) => {
 // Each gives { prepare?, when?, zone, target?, unsupported?, test_files? } for one folder. `has` says whether a file is
 // there, `read` its text.
 const CI = { linux: { ci: 'linux' }, macos: { on: ['macos'], ci: 'macos' }, windows: { on: ['windows'], ci: 'windows' } };
+const NO_CHECK = 'no check yet: describe one in .peer/project.yaml';
 const at = (root) => (root === '' ? {} : { cwd: root });
 const check = (root, name, run, more = {}) => ({ name, ...at(root), run, ...more });
+// The preparation is played by /bin/sh here and by cmd.exe on a Windows runner: only double quotes serve both, and in cmd.exe
+// parentheses do not bring you back to where you were.
+const folder = (root) => (/["$`\\%!\p{C}]|(^|\/)-/u.test(root) ? stop(`a folder name that not every shell can be given: ${JSON.stringify(root)}. Describe this project by hand, from templates/project.yaml`) : `"${root}"`);
+const enter = ({ root, run }) => (root === '' ? run : `cd ${folder(root)} && ${run}`);
+const together = (all) => all.map((p, i) => `${enter(p)}${p.root === '' || i === all.length - 1 ? '' : ` && cd "${p.root.split('/').map(() => '..').join('/')}"`}`).join(' && ');
 const globs = (root, ...all) => all.map((g) => under(root, g));
+
+// How each runner of tests is given files. One that is not here is a runner whose files Peer cannot name.
+const RUNNERS = [['node', /\bnode\b.*\s--test\b/], ['bun', /\bbun test\b/], ...['react-scripts', 'vitest', 'jest', 'mocha', 'ava', 'jasmine', 'tap', 'tape', 'uvu', 'qunit', 'karma', 'playwright', 'cypress'].map((n) => [n, new RegExp(`(^|[\\s/])${n}(\\s|$)`)])];
+const runnerOf = (script, deps) => RUNNERS.find(([, said]) => said.test(script ?? ''))?.[0] ?? RUNNERS.find(([n]) => Object.hasOwn(deps, n))?.[0] ?? (script === null ? 'node' : null);
 
 const nodeStarter = ({ root, kind }, { has, read }) => {
   const p = json(read(under(root, 'package.json'))); const deps = depsOf(p); const scripts = p.scripts ?? {};
@@ -95,13 +106,14 @@ const nodeStarter = ({ root, kind }, { has, read }) => {
   const needs = tool === 'npm' ? {} : { needs: [tool] };
   const install = { bun: 'bun install --frozen-lockfile --ignore-scripts', pnpm: 'pnpm install --frozen-lockfile --ignore-scripts', yarn: 'yarn install --ignore-scripts', npm: lock.at === null ? 'npm install --ignore-scripts --no-save --no-package-lock' : 'npm ci --ignore-scripts' }[tool];
   const test = typeof scripts.test === 'string' && !/no test specified/.test(scripts.test) ? scripts.test : null;
-  const quick = deps.vitest ? `${x} vitest run {files}` : deps.jest ? `${x} jest --runTestsByPath {files}` : /\bbun test\b/.test(test ?? '') ? 'bun test {dot_files}' : 'node --test {files}';
+  const runner = runnerOf(test, deps);
+  const quick = { node: 'node --test {files}', bun: 'bun test {dot_files}', vitest: `${x} vitest run {files}`, jest: `${x} jest --runTestsByPath {files}`, mocha: `${x} mocha {files}` }[runner];
+  const whole = { node: 'node --test', vitest: `${x} vitest run`, jest: `${x} jest`, mocha: `${x} mocha` }[runner];
   const lint = scripts.lint && 'lint'; const types = ['typecheck', 'type-check', 'types', 'check-types', 'tsc'].find((s) => scripts[s]);
   const checks = [
     types ? check(root, 'types', `${own} ${types}`, needs) : deps.typescript && has(under(root, 'tsconfig.json')) && check(root, 'types', `${x} tsc --noEmit`, needs),
     lint && check(root, 'lint', `${own} lint`, needs),
-    test ? check(root, 'suite', `${own} test`, needs) : !deps.vitest && !deps.jest && check(root, 'suite', 'node --test'),
-    !test && deps.vitest && check(root, 'suite', `${x} vitest run`, needs), !test && deps.jest && check(root, 'suite', `${x} jest`, needs),
+    test ? check(root, 'suite', `${own} test`, needs) : whole && check(root, 'suite', whole, runner === 'node' ? {} : needs),
     scripts.build && check(root, 'build', `${own} build`, { ...needs, slow: true }),
   ].filter(Boolean);
   const sources = globs(root, '**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue,svelte,astro,css,scss,html,json}');
@@ -112,8 +124,8 @@ const nodeStarter = ({ root, kind }, { has, read }) => {
     : kind === 'node-server' && scripts.start ? { driver: 'http', when: sources, start: go(`${own} start`), env: { PORT: '{port}' } }
       : kind === 'node-cli' && typeof bin === 'string' && /^[\w./-]+$/.test(bin) ? { driver: 'terminal', when: sources, start: `node ${quote(under(root, bin.replace(/^\.\//, '')))} --help` } : null;
   return {
-    ...(Object.keys(deps).length > 0 || lock.at !== null ? { prepare: lock.at ? `cd ${quote(lock.at)} && ${install}` : lock.at === null && root ? `cd ${quote(root)} && ${install}` : install } : {}),
-    zone: { paths: sources, tests: { ...at(root), run: quick, ...needs }, checks }, ...(target ? { target } : kind === 'web' ? { unsupported: { platform: 'browser', when: sources } } : {}),
+    ...(Object.keys(deps).length > 0 || lock.at !== null ? { prepare: { root: lock.at ?? root, run: install } } : {}),
+    zone: { paths: sources, ...(quick ? { tests: { ...at(root), run: quick, ...needs } } : {}), ...(checks.length > 0 ? { checks } : { human_only: NO_CHECK }) }, ...(target ? { target } : kind === 'web' ? { unsupported: { platform: 'browser', when: sources } } : {}),
   };
 };
 const pythonStarter = ({ root }, { files, has, read }) => {
@@ -126,7 +138,7 @@ const pythonStarter = ({ root }, { files, has, read }) => {
   const more = { on: ['linux', 'macos'], needs: [uv ? 'uv' : 'python3'], ci: 'linux' };
   const { ci, ...here } = more;
   return {
-    prepare: root === '' ? install : `cd ${quote(root)} && ${install}`,
+    prepare: { root, run: install },
     zone: {
       paths: globs(root, '**/*.py'), tests: { ...at(root), run: `${python} -m pytest -q {files}`, ...here },
       checks: [...(linted ? [check(root, 'ruff', `${python} -m ruff check .`, more)] : []), check(root, 'suite', `${python} -m pytest -q`, more)],
@@ -205,7 +217,7 @@ const jvmStarter = ({ root, marker }) => {
   const paths = globs(root, '**/*.{java,kt,scala,groovy}'); const more = { needs: [nameOf(marker) === 'pom.xml' ? 'mvn' : 'java'], ...CI.linux };
   return { zone: { paths, checks: [check(root, 'suite', nameOf(marker) === 'pom.xml' ? 'mvn -B -q test' : './gradlew test', more)] } };
 };
-const pageStarter = ({ root }) => ({ zone: { paths: globs(root, '**/*.{html,css,js,mjs}'), human_only: 'no check yet: describe one in .peer/project.yaml' } });
+const pageStarter = ({ root }) => ({ zone: { paths: globs(root, '**/*.{html,css,js,mjs}'), human_only: NO_CHECK } });
 const STARTERS = {
   web: nodeStarter, 'node-server': nodeStarter, 'node-cli': nodeStarter, node: nodeStarter, python: pythonStarter, rust: rustStarter, go: goStarter, 'c-cpp': cStarter, 'kernel-module': kernelStarter,
   dotnet: netStarter, msvc: msvcStarter, 'swift-package': swiftStarter, xcode: xcodeStarter, android: androidStarter, jvm: jvmStarter, flutter: flutterStarter,
@@ -231,13 +243,13 @@ export const starterFor = (kinds, { files = [], read = () => null } = {}) => {
     if (s.prepare) prepares.push(s.prepare); if (s.unsupported) unsupported.push(s.unsupported);
     (s.test_files ?? []).forEach((t) => tests.add(t));
   }
-  const runs = [...new Set(prepares)];
+  const runs = prepares.filter((p, i) => prepares.findIndex((q) => q.root === p.root && q.run === p.run) === i);
   // Two checks of one name would hide one another in what Peer reports.
   const all = Object.entries(zones).flatMap(([zone, z]) => (z.checks ?? []).map((c) => ({ zone, c })));
   all.filter(({ c }) => all.filter((x) => x.c.name === c.name).length > 1).map((x) => [x, `${x.zone} ${x.c.name}`]).forEach(([x, name]) => { x.c.name = name; });
   const acceptance = { ...(Object.keys(targets).length > 0 ? { targets } : {}), ...(unsupported.length > 0 ? { unsupported } : {}) };
   return `${HEAD(kinds)}${stringify({
-    ...(runs.length > 0 ? { prepare: { run: runs.length === 1 ? runs[0] : runs.map((r) => `(${r})`).join(' && ') } } : {}),
+    ...(runs.length > 0 ? { prepare: { run: together(runs) } } : {}),
     ...(tests.size > 0 ? { test_files: [...tests] } : {}), zones, ...(Object.keys(acceptance).length > 0 ? { acceptance } : {}), ci: { workflow: 'peer-ci.yml' },
   }, { lineWidth: 0, aliasDuplicateObjects: false })}`;
 };

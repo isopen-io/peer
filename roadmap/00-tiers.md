@@ -23,7 +23,14 @@ exceeds the memory of the machine. Differences from the text below, on purpose:
 - the default model stays at 28G on 48 GB and more. The caps of 36 and 64 GB are what another model may ask for;
 - NemoChonk is counted at 40 GB (34.1 of weights and its context), an estimate, not a measure;
 - `peer doctor` says there is room for 2 or 3 tasks at a time. Working on them together is `04-parallel-tasks.md`;
-- routing by difficulty is not written: a step of the flow already names its model by hand.
+- **routing by difficulty: refused.** No step is simple by its name: the tests and the code are the hardest of them, and they
+  are what the text below called simple. No bench has shown on a real machine that a faster model keeps the same rate, so any
+  rule would be a guess that lowers the quality without a word. One model is in memory at a time, and changing it costs
+  minutes at each step. You choose, where you know: `model` on a step, `use.text` on a part whose issues are simple. `peer
+  bench` compares the two. This stays closed until its figures show a gain at the same rate;
+- a hot, unplugged or full machine allows less: the other tasks (`src/lanes.mjs`) stop between two steps, and the work beside
+  the main task (`src/beside.mjs`) waits before its next call. The main task goes on. It is not a lower profile: the model and
+  its cap stay, since loading another one would only heat more.
 
 Not proven: no real machine of 24, 48 or 96 GB has run it. The tests give the sizes.
 

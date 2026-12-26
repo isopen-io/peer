@@ -14,6 +14,8 @@ but the fleet may hold several models and run several tasks at once.
 - An issue another machine took is left for six hours, without a notice.
 - Checks played by another machine, through `refs/peer/ask/*` and `refs/peer/verdict/*` (`src/handoff.mjs`). What asks
   for them, a check that names its system, is not part of this lot: `ask` and `verdictFor` are ready for it.
+  The project file is read from the base as it was just fetched. A failure of the machine that plays is not an answer:
+  three tries, then a refusal that is asked again after an hour, three times in all.
 
 Proven with real git repositories and simulated models, on one Linux machine: `test/fleet.test.mjs`,
 `test/handoff.test.mjs`.

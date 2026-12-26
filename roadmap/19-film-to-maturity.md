@@ -46,6 +46,10 @@ Both keys are off by default and only a person can write them.
   approved. The chain was tested with programs that draw patterns, and the
   model that sees was played by a script.
 - How often that model is right about a shot or a face is unknown. The 50
-  pairs judged by a person do not exist, and no command collects them yet: it
-  is worth writing once real films give the pairs.
+  pairs judged by a person do not exist. `peer bench faces` collects them from
+  the films with `judge: true`, asks the person without showing what the model
+  said, and gives its rate. Tested with drawn pictures and a scripted answer.
+- The refusal itself is not written: it waits for that rate. Peer asks more
+  than 9 answers out of 10: at least 10 different faces, more than half of them
+  seen, or a model that always says "yes" would pass.
 - No lip model was looked for.

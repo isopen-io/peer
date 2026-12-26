@@ -35,8 +35,6 @@ zones:
 ci: { workflow: ci.yml }
 
 acceptance:
-  servers: { demo: { url: "http://127.0.0.1" } }
-  server: demo
   targets:
     command:
       driver: terminal

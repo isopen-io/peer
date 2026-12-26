@@ -55,6 +55,18 @@ test('when it cannot tell which disk holds the system, no storage may go', (t) =
   }
 });
 
+test('one mount that leads to no device is enough to keep every storage, and what has no disk is not one', (t) => {
+  const root = '29 1 259:2 / / rw - ext4 /dev/nvme0n1p2 rw'; const usb = 'sys/devices/pci0000:00/0000:00:14.0/usb1/1-4/1-4:1.0/host0/block/sda';
+  const seen = (more, links = {}, files = {}) => plan(world(t, (l) => ({ ...withFiles({ 'proc/self/mountinfo': `${root}\n${more}`, ...files })({ ...l, links: { ...l.links, 'sys/class/block/sda': usb, ...links } }) })).m, pci('unbind', '0000:00:14.0')).refused?.join() ?? 'accepted';
+  for (const mount of ['40 29 0:50 / /tank rw - zfs tank rw', '40 29 0:51 / /b rw - bcachefs /dev/sda:/dev/sdb rw', '40 29 0:52 / /v rw - btrfs /dev/gone rw', '40 29 9:9 / /x rw - ext4 /dev/gone rw', '40 29 0:53 / /n rw - newfs any rw']) assert.match(seen(mount), /cannot tell which disk/, mount);
+  const volume = { 'sys/class/block/sdb': `${usb}2`, 'sys/fs/btrfs/u/devices/sda': usb };
+  assert.match(seen('40 29 0:52 / /v rw - btrfs /dev/sda rw', { 'sys/class/block/sdb': `${usb}2` }), /cannot tell which disk/); assert.doesNotMatch(seen('40 29 0:52 / /v rw - btrfs /dev/sda rw', volume), /cannot tell/);
+  // A mapped device whose disks are not told, and a pool with a part that is missing.
+  assert.match(seen('40 29 254:3 / /m rw - xfs /dev/mapper/m rw', { 'sys/dev/block/254:3': 'sys/devices/virtual/block/dm-3' }), /cannot tell which disk/);
+  assert.match(seen('', {}, { 'proc/swaps': 'Filename Type\n/dev/gone partition 1 0 -2' }), /cannot tell which disk/);
+  assert.equal(seen('30 29 0:5 / /proc rw - proc proc rw\n31 29 0:60 / /home rw - nfs4 nas:/home rw\n32 29 0:61 / /run rw,nosuid shared:3 - tmpfs tmpfs rw\n33 29 7:1 / /snap rw - squashfs /dev/loop1 ro\n34 29 0:62 / /k rw - fuse.sshfs a:/ rw', { 'sys/dev/block/7:1': 'sys/devices/virtual/block/loop1' }), 'accepted');
+});
+
 test('without a default route, or through a tunnel, every network in use is kept', (t) => {
   assert.match(plan(world(t, without('proc/net/route')).m, pci('unbind', WIFI)).refused[0], /a network in use \(wlan0\)/);
   const { m } = world(t, (l) => { const l2 = withFiles({ 'proc/net/route': 'Iface\ntun0 00000000 0 1 0 0 0 00000000 0 0 0' })(l); return { ...l2, links: { ...l2.links, 'sys/class/net/tun0': 'sys/devices/virtual/net/tun0' } }; });

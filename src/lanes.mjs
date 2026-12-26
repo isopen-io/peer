@@ -11,7 +11,7 @@ import { mayClaim } from './fleet.mjs';
 import { noted } from './hindrance.mjs';
 import { agentNamed, baseRef, cloneGit, doingIn, git, inTree, lives, localEntry, modelChanging, now, P, policy, project, readTask, replaceWorkTree, say, sleep, taskFolder, tryGit, wanted, writeTask } from './host.mjs';
 import { runTask, setAside } from './pipeline.mjs';
-import { OS } from './platform.mjs';
+import { closesPorts, OS } from './platform.mjs';
 import { flowNow } from './proven.mjs';
 import { kindOf, nameOf, partOf, stripJournalSection } from './rules.mjs';
 import { announced, crowded, exclusively, mayStart, nameIn, SLOT, take, taken, WRITERS } from './slots.mjs';
@@ -72,6 +72,12 @@ const enter = (mine) => {
   });
 };
 const partHere = (number) => { const f = join(taskFolder(number), 'issue.json'); try { return partOf(JSON.parse(readFileSync(f, 'utf8')), policy().parts); } catch { return undefined; } };
+// Slot 0 takes a task out of the tree of a slot that was cut, never of one that is at work, even for another project.
+const treeHeld = (at) => {
+  const slot = SLOT === 0 && at ? WRITERS.slice(1).find((s) => join(P.root, nameIn('work', s)) === at) : undefined;
+  let pid = 0; try { pid = slot === undefined ? 0 : Number(readFileSync(join(HOME, nameIn('busy.pid', slot)), 'utf8')); } catch { /* it is free */ }
+  return pid && lives(pid) ? `waits for slot ${slot}, which holds its tree` : null;
+};
 // Before anything is prepared for it: → true, or why this task cannot be taken by this slot now.
 export const reserve = (number, issue) => {
   const state = JSON.stringify(readTask(number));
@@ -79,6 +85,7 @@ export const reserve = (number, issue) => {
   const at = treeOf(readTask(number).branch);
   // Its work is in the tree of slot 0, which takes it up again itself.
   if (SLOT > 0 && at && at !== P.work) return 'is in the tree of another slot';
+  const held = treeHeld(at); if (held) return held;
   const may = enter(mine);
   if (may !== true && (SLOT > 0 || heldElsewhere(number))) return may;
   // Another slot may have carried it further since its state was read.
@@ -111,7 +118,7 @@ const takeBack = async (number) => {
   const slot = WRITERS.slice(1).find((s) => join(P.root, nameIn('work', s)) === at);
   if (slot === undefined) return;
   const lock = join(HOME, nameIn('busy.pid', slot));
-  if (!take(lock, (pid) => !lives(pid))) stop(`slot ${slot} still holds the branch of ${nameOf(number)}: try again when it lets go`);
+  if (!take(lock, (pid) => !lives(pid))) throw new Waits(`${nameOf(number)} waits for slot ${slot}, which holds its tree`);
   try { await inTree(nameIn('work', slot), () => leave(number)); } finally { rmSync(lock, { force: true }); }
 };
 
@@ -152,6 +159,6 @@ export const lanes = ({ start, most, names, held = () => false, busy = (slot) =>
 // The machine's profile caps what you ask for. A Peer that cannot tell the profile does one task at a time.
 export const writersNow = async (settings, load = () => import('./tiers.mjs')) => {
   const { writers } = settings.limits;
-  if (writers <= 1) return 1;
+  if (writers <= 1 || !closesPorts()) return 1;
   try { const { memoryHere, tierOf, writersFor } = await load(); return Math.min(writers, writersFor(tierOf(memoryHere(), settings.tier), writers)); } catch (e) { if (e instanceof Stop) throw e; return 1; }
 };

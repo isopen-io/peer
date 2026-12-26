@@ -32,6 +32,23 @@ test('a service starts with the code of the task, and is asked by path', { skip:
   const r = await accept(task, ['src/s.mjs'], async (more, holes) => { assert.match(more, /This is a service/); assert.match((await screen(portOf(holes), 'open', '/health')).text, /status 200[\s\S]*you asked \/v1\/health/); return verdict('false'); });
   assert.equal(r.failures.length, 1);
 });
+test('a verdict given without asking anything proves nothing', { skip: OS === 'windows' }, async () => {
+  const answered = async (number, target, plays, files = { 'src/a.txt': 'a' }) => {
+    const task = world(number, target, files); const r = await accept(task, Object.keys(files), async (_, holes) => { for (const p of plays) await screen(portOf(holes), ...p); return verdict(); });
+    return [r.seen, r.failures.length, r.findings.map((f) => f.state).join()];
+  };
+  const cli = '    cli: { driver: terminal, when: ["src/**"] }\n'; const api = '    api: { driver: http, start: "node src/s.mjs {port}", when: ["src/**"] }\n';
+  const service = { 'src/s.mjs': "import { createServer } from 'node:http';\ncreateServer((q, r) => r.end('x')).listen(Number(process.argv[2]), '127.0.0.1');\n" };
+  // Refused, or with nothing to read: not an answer of the program.
+  assert.deepEqual(await answered(305, cli, [['read'], ['run', ''], ['open', '/'], ['wait', '0']]), ['no', 0, 'proven,unverifiable']);
+  assert.deepEqual(await answered(306, api, [['read'], ['open', 'http://x.test/'], ['run', 'ls']], service), ['no', 0, 'proven,unverifiable']);
+  assert.deepEqual(await answered(307, api, [['request', 'POST', '/a', '{}']], service), ['yes', 0, 'proven']);
+});
+test('a service of the task that ends at its start is a defect of the task, with the end of its log', { skip: OS === 'windows' }, async () => {
+  const task = world(308, '    api: { driver: http, start: "node src/s.mjs {port}", when: ["src/**"] }\n', { 'src/s.mjs': "throw new Error('no such table');\n" });
+  const r = await accept(task, ['src/s.mjs'], () => assert.fail('nobody is asked'));
+  assert.equal(r.seen, 'no'); assert.equal(r.failures.length, 1); assert.match(r.failures[0].criterion, /starts on api/); assert.match(r.failures[0].seen, /no such table[\s\S]*the service ended with code 1/);
+});
 test('a screen placed elsewhere is not verified, and one that nobody can open stops', async () => {
   const task = world(303, '    app: { driver: terminal, on: [macos], ci: mac, when: ["src/**"] }\n', { 'src/a.txt': 'a' });
   if (OS !== 'macos') { const r = await accept(task, ['src/a.txt'], () => assert.fail('nobody is asked')); assert.equal(r.seen, 'no'); assert.deepEqual([r.findings[0].state, r.findings[0].place], ['unverifiable', { ci: 'mac' }]); assert.match(r.findings[0].seen, /not seen on this machine: placed on the CI job "mac"/); }

@@ -117,13 +117,20 @@ export const codeKeeper = ({ people = pairedPeople, clock = Date.now } = {}) => 
 
 // --- the server -------------------------------------------------------------------------------------
 const PAGE = join(APP, 'templates/dashboard');
-const FILES = { '/': ['index.html', 'text/html'], '/app.css': ['app.css', 'text/css'], '/app.js': ['app.js', 'text/javascript'] };
+const FILES = { '/': ['index.html', 'text/html'], '/app.css': ['app.css', 'text/css'], '/app.js': ['app.js', 'text/javascript'], '/key.js': ['key.js', 'text/javascript'] };
 const HEADERS = {
   'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin', 'cross-origin-opener-policy': 'same-origin',
   'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'",
 };
 const TALK = /^\/requests\/[^/]+(\/[^/]+(\/(messages|accept|cancel))?)?$/;
-const proof = (nonce) => createHmac('sha256', token()).update(`peer dashboard ${nonce}`).digest('hex');
+const proof = (at, nonce) => createHmac('sha256', token()).update(`peer dashboard ${JSON.stringify([at, nonce])}`).digest('hex');
+// Never for another port of this machine: who holds that one could ask here, and pass for Peer there.
+const who = (url, port) => {
+  const [at, n] = ['at', 'n'].map((k) => url.searchParams.get(k) ?? '');
+  if (at === '' || n === '') refuse(400, 'give "at", the host of the page, and "n"');
+  if (LOCAL.test(at.toLowerCase()) && Number(at.match(/:(\d+)$/)?.[1] ?? 80) !== port) refuse(409, `Peer serves this page on port ${port}: open it there, and give a tunnel the same number at both ends`);
+  return { proof: proof(at, n) };
+};
 // What a person or a model wrote, with its hidden characters shown: a proposal is accepted from what is read here.
 const shown = (v) => (typeof v === 'string' ? exact(v) : Array.isArray(v) ? v.map(shown) : v !== null && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, shown(x)])) : v);
 
@@ -150,8 +157,8 @@ export const dashboardServer = ({ settings = () => machine().dashboard, state = 
       if (from === null) refuse(403, 'this name is not in dashboard.hosts');
       const url = new URL(request.url, 'http://localhost'); const reading = request.method === 'GET';
       if (reading && Object.hasOwn(FILES, url.pathname)) { const [file, type] = FILES[url.pathname]; return send(200, type, readFileSync(join(PAGE, file))); }
-      // Proves to `peer dashboard` that the port is held by Peer, before anybody is sent there with the key.
-      if (reading && url.pathname === '/who') return json(200, { proof: proof(url.searchParams.get('n') ?? '') });
+      // Proves to the page and to `peer dashboard` that Peer holds the port, before anybody shows the key there.
+      if (reading && url.pathname === '/who') return json(200, who(url, request.socket.localPort));
       const given = /^Bearer (.+)$/.exec(request.headers.authorization ?? '')?.[1];
       if (given === undefined || !same(given, token())) refuse(401, 'show the key: "peer dashboard" prints the address that holds it');
       if (reading && url.pathname === '/state.json') return json(200, { ...await look(), write, code: write && from === 'tunnel' });
@@ -170,8 +177,8 @@ export const listen = (server, port) => new Promise((done, fail) => { server.onc
 
 // --- peer dashboard ---------------------------------------------------------------------------------
 const holdsPeer = async (port) => {
-  const n = randomBytes(16).toString('hex');
-  try { return same((await (await fetch(`http://127.0.0.1:${port}/who?n=${n}`, { signal: AbortSignal.timeout(5000) })).json()).proof, proof(n)); } catch { return false; }
+  const n = randomBytes(16).toString('hex'); const at = `127.0.0.1:${port}`;
+  try { return same((await (await fetch(`http://${at}/who?n=${n}&at=${at}`, { signal: AbortSignal.timeout(5000) })).json()).proof, proof(at, n)); } catch { return false; }
 };
 // The part after # stays in the browser: it is in no request and in no log.
 export const addresses = (port, { hosts }, key) => [`http://127.0.0.1:${port}/#${key}`, ...hosts.map((h) => `https://${h}/#${key}`)];

@@ -9,7 +9,8 @@ import { extname, join } from 'node:path';
 import { HOME, stop } from './config.mjs';
 import { gitList, now, policy, project, remoteFailure, run, say, tryGit, withoutModel } from './host.mjs';
 import { generate } from './make.mjs';
-import { mark, measure, needFfmpeg } from './media.mjs';
+import { needMarks, putMarks } from './marks.mjs';
+import { measure, needFfmpeg } from './media.mjs';
 import { ignoredSettings, languageName, networkLoss, protectedPaths, takes } from './rules.mjs';
 import { assetProblems, framesFor, judge, plain, plainLines, refusals, seedFor } from './studio-rules.mjs';
 
@@ -106,11 +107,12 @@ export const makeAssets = async (list, media, folder) => {
       // Nothing here opens a 3D object: "generate" has read its structure, and it carries no mark.
       why = kind === '3d' ? [] : refusals(judge(kind, measure(from), { ...values, told: !ignoredSettings(model, given).includes('seconds') }));
       if (why.length === 0) {
-        if (kind !== '3d') mark(from);
+        // The layers of use.mark, as `peer make` puts them; the metadata alone when none is chosen.
+        const marks = kind === '3d' ? [] : (await putMarks(from)).filter((l) => l.state === 'found').map((l) => l.name);
         const size = statSync(from).size;
         if (size > media.max_mb * MB && !large.includes(path)) stop(`${path} weighs ${(size / MB).toFixed(1)} MB, ${media.max_mb} at most (assets.max_mb in project.yaml). The file: ${from}`);
         const name = `${key}${extname(from)}`; copyFileSync(from, join(folder, name));
-        kept[key] = { file: name, sha256: hash(readFileSync(join(folder, name))), seed, ...(picture ? { picture: picture.sha256 } : {}), ignored: ignoredSettings(model, given), when: new Date().toISOString() };
+        kept[key] = { file: name, sha256: hash(readFileSync(join(folder, name))), seed, ...(marks.length > 0 ? { marks } : {}), ...(picture ? { picture: picture.sha256 } : {}), ignored: ignoredSettings(model, given), when: new Date().toISOString() };
         save(); rmSync(at, { recursive: true, force: true });
         return;
       }
@@ -120,6 +122,7 @@ export const makeAssets = async (list, media, folder) => {
     stop(`no take of ${path} passes the checks: ${why.join(' · ')}\nChange its words, or choose another model for it`);
   };
   const go = async () => { for (const j of left) if (!ready(j)) await one(j); };
+  if (left.some((j) => j.kind !== '3d')) await needMarks(policy());
   if (left.length > 0) await withoutModel(go);
-  return jobs.map(({ path, kind, words, model, key }) => ({ path, kind, words, name: model.name, model: model.model, license: model.license, seed: kept[key].seed, sha256: kept[key].sha256, from: join(folder, kept[key].file), ...(large.includes(path) ? { lfs: true, size: statSync(join(folder, kept[key].file)).size } : {}) }));
+  return jobs.map(({ path, kind, words, model, key }) => ({ path, kind, words, name: model.name, model: model.model, license: model.license, seed: kept[key].seed, ...(kept[key].marks ? { marks: kept[key].marks } : {}), sha256: kept[key].sha256, from: join(folder, kept[key].file), ...(large.includes(path) ? { lfs: true, size: statSync(join(folder, kept[key].file)).size } : {}) }));
 };

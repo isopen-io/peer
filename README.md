@@ -60,6 +60,8 @@ peer design "let customers save a cart"   # a product description and ordered is
 peer open <folder>                        # once you have read and corrected them
 ```
 
+`peer review <branch>` has a fresh session look for what is wrong in a branch that anybody pushed. `design`, `draft` and `review` only read: on a machine of 48 GB and more, they go on beside the task under way.
+
 An issue that says `Depends on: #12` waits until #12 is closed.
 
 By default Peer only takes issues that carry the `peer` label, and only opens draft pull requests.

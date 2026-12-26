@@ -3,11 +3,11 @@
 // The sandbox shows what is listed below, and nothing else: no home folder, no key, no socket of another program. Its
 // processes have a world of their own, so killing the first one kills them all, whatever they did to hide.
 
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, release, userInfo } from 'node:os';
 import { basename, dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ask, signalGroup, which } from './common.mjs';
+import { ask, libraries, signalGroup, soft, which } from './common.mjs';
 
 const APP = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const CONFINE = join(APP, 'tools/confine.py');
@@ -70,17 +70,14 @@ const under = (file, folder) => { const r = posix.relative(folder, file); return
 
 // Libraries may not change under a final judgement. What tools keep there for themselves may, as on a Mac.
 const CACHES = ['.cache', '.vite', '.vite-temp'];
-const HELD = ['.bin', '.bun', '.pnpm'];
-export const libraries = (folder) => list(folder).filter((f) => f !== '.git').map((f) => join(folder, f)).filter((f) => lstatSync(f, { throwIfNoEntry: false })?.isDirectory())
-  .flatMap((f) => (basename(f) === 'node_modules' ? [f] : libraries(f)));
 const lockedDown = (work) => libraries(work).flatMap((d) => {
   CACHES.map((c) => join(d, c)).filter((c) => !lstatSync(c, { throwIfNoEntry: false })).forEach((c) => mkdirSync(c));
-  return ['--ro-bind', d, d, ...list(d).filter((f) => f.startsWith('.') && !HELD.includes(f)).map((f) => join(d, f)).filter((f) => lstatSync(f).isDirectory()).flatMap((f) => ['--bind', f, f])];
+  return ['--ro-bind', d, d, ...soft(d).flatMap((f) => ['--bind', f, f])];
 });
 
 // Refused by its name, not by its address: `peer doctor` says so. These addresses lead nowhere, and answer at once.
 export const hostsText = (names, own) => {
-  const gone = names.map((n) => n.toLowerCase());
+  const gone = names.map((n) => n.toLowerCase().replace(/\.$/, ''));
   const kept = own.split('\n').filter((l) => !l.replace(/#.*/, '').trim().split(/\s+/).slice(1).some((n) => gone.includes(n.toLowerCase().replace(/\.$/, ''))));
   return `${gone.flatMap((n) => [`255.255.255.255 ${n} ${n}.`, `ff02::1 ${n} ${n}.`]).join('\n')}\n${kept.join('\n')}`;
 };
@@ -133,6 +130,7 @@ const problem = () => {
 };
 const sandbox = {
   kind: 'bubblewrap', denies: 'by name, not by address', problem, strays, leave,
+  closes: () => { problem(); return !works || works.abi >= 4; },
   wrap: (request) => {
     const wrong = problem(); if (wrong) throw new Error(wrong);
     if ((request.closed ?? []).length > 0 && works.abi < 4) throw new Error('this kernel cannot close the ports of an acceptance test (Linux 6.7 can): wait for the task under way to end, or "peer pause"');
@@ -210,6 +208,12 @@ const secret = {
   },
   how: (account, name) => (which('secret-tool') ? `secret-tool store --label=Peer service ${name} account ${account}` : `(umask 077; mkdir -p "${vault()}"; cat > "${secretFile(account, name)}")`),
 };
+// The way `flock` opens it: a folder may also be locked.
+const openable = (file) => {
+  try { closeSync(openSync(file, constants.O_RDONLY | constants.O_CREAT | constants.O_NONBLOCK, 0o666)); } catch (e) {
+    if (e.code !== 'EISDIR') throw new Error(`the build lock ${file} cannot be opened (${e.code}): it may belong to another account. Give limits.build_lock another path in peer.yaml`);
+  }
+};
 export default {
   name: 'this machine', plug: 'plug this machine in', refuses: null, needs: ['bwrap', 'flock', 'python3'],
   shell: {
@@ -217,8 +221,9 @@ export default {
     // The home folder cannot be written in the sandbox: these would insist on it.
     env: (box) => ({ CARGO_HOME: join(box, 'cache/cargo'), GOPATH: join(box, 'cache/go') }),
   },
+  // One that cannot be opened is said here: the code of `flock` would pass for the verdict of the check.
   // 75 is what a lock that stayed taken answers on a Mac. The lock is not handed to the command: what it leaves behind would hold it.
-  lock: (file, seconds, argv) => ['flock', '--close', '--conflict-exit-code', '75', '--timeout', String(seconds), file, ...argv],
+  lock: (file, seconds, argv) => { openable(file); return ['flock', '--close', '--conflict-exit-code', '75', '--timeout', String(seconds), file, ...argv]; },
   processes: { command: (pid) => read(`/proc/${pid}/cmdline`).replaceAll('\0', ' ').trim(), table },
   sandbox, service, secret, power: () => powerIn(),
   alert: (text) => ask('notify-send', ['--app-name=Peer', '--', 'Peer', text]),

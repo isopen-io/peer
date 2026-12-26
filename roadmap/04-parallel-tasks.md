@@ -21,7 +21,22 @@ Proven with real processes, real git and simulated models on Linux: `test/parall
 
 Not proven: any gain of time, which "Done when" asks for. Checks still take turns through `build_lock`, and the model
 server answers one request at a time by default. Neither the closed ports of macOS, nor the simulator, nor a real model
-serving two tasks were tried. Point 2, investigators beside the main task, is not written.
+serving two tasks were tried.
+
+### Investigators (point 2)
+
+- `peer design`, `peer draft` and the new `peer review <branch>` go on beside the task under way (`src/beside.mjs`). They claim
+  nothing, and work in a tree, sandboxes and notes of their own. `peer talk` already did.
+- They never have the model changed: they use the one the task put in memory, whatever their step names, even once that task
+  has ended. When the task changes it and cuts them, they start again, three times at most.
+- They give way before each call: memory lent to a generator, a model about to change, heat, battery, disk, a server that does
+  not answer. A call that has begun is not cut.
+- None on profile 24, one at a time elsewhere, which differs from "unlimited" below: the server answers one request at a time.
+- **A bench replay does not run beside a task: refused.** It writes code, plays every check for hours, and would measure the
+  model of the task and a time that the task has lengthened. It waits its turn, as before.
+- `peer review` reads the branches of the project only: the words of a fork never reach an agent.
+
+`test/beside.test.mjs` plays them with a scripted model. Not proven: how much they slow the main task on a real machine.
 
 ## Today (measured)
 

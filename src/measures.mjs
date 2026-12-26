@@ -11,8 +11,8 @@ import { join } from 'node:path';
 import { HOME, HostFailure, machine, setValue, Stop, stop } from './config.mjs';
 import { APP, run, say, serve, want, wanted, withoutModel } from './host.mjs';
 import { generate, settings, textAgent } from './make.mjs';
-import { measure, needFfmpeg } from './media.mjs';
-import { DEFAULT_MODEL, engineFor, MODEL_KINDS } from './rules.mjs';
+import { ffmpeg, measure, needFfmpeg } from './media.mjs';
+import { DEFAULT_MODEL, engineFor, MODEL_KINDS, takes } from './rules.mjs';
 import { framesFor, judge, refusals } from './studio-rules.mjs';
 
 const FILE = join(HOME, 'measures.jsonl');
@@ -69,20 +69,26 @@ const JOBS = {
   music: { job: '20 s of music', prompt: 'calm acoustic guitar and soft piano, instrumental', values: { seconds: 20, bpm: 90, key: 'D minor', language: 'en' } },
   sound: { job: '3 s of sound', prompt: 'waves breaking on rocks', values: { seconds: 3 } },
   voice: { job: 'one spoken sentence', prompt: 'The lighthouse keeper found a letter on the last step of the stairs.', values: { language: 'en', language_name: 'english' } },
+  // Made from a picture that Peer draws: it shows that the program works, not what its objects are worth.
+  '3d': { job: 'one object from a picture', prompt: 'a red box standing on a plain white floor', values: {} },
 };
+const BOX = 'color=white:size=512x512,drawbox=x=136:y=136:w=240:h=240:color=red:t=fill,drawbox=x=316:y=136:w=60:h=240:color=0x800000:t=fill';
 const makeOne = async (name, model, minutes) => {
   const { job, prompt, values } = JOBS[model.kind];
   needFfmpeg();
   mkdirSync(join(HOME, 'made'), { recursive: true });
   const folder = mkdtempSync(join(HOME, 'made', 'test-'));
   if (model.kind === 'music') writeFileSync(join(folder, 'lyrics.txt'), '[Instrumental]\n');
-  const given = { ...values, prompt, seed: '1', ...(model.kind === 'music' ? { lyrics: join(folder, 'lyrics.txt') } : {}), ...(model.voices ? { voice: Object.keys(model.voices)[0] } : {}) };
+  const picture = model.kind === '3d' && takes(model, 'image') ? join(folder, 'box.png') : undefined;
+  if (picture) ffmpeg(['-f', 'lavfi', '-i', BOX, '-frames:v', '1', picture]);
+  const given = { ...values, prompt, seed: '1', ...(picture ? { image: picture } : {}), ...(model.kind === 'music' ? { lyrics: join(folder, 'lyrics.txt') } : {}), ...(model.voices ? { voice: Object.keys(model.voices)[0] } : {}) };
   try {
     const { result: [file], seconds, memory } = await withoutModel(() => watched(() => generate(model, given, folder, minutes, name)));
     mkdirSync(SAMPLES, { recursive: true });
     const sample = join(SAMPLES, `${name}.${model.file}`);
     copyFileSync(file, sample);
-    const wrong = refusals(judge(model.kind, measure(file), { ...values, told: true }));
+    // Nothing here opens an object: "generate" has read its structure.
+    const wrong = model.kind === '3d' ? [] : refusals(judge(model.kind, measure(file), { ...values, told: true }));
     return { works: wrong.length === 0, ...(wrong.length > 0 ? { why: wrong.join(' · ') } : {}), job, seconds, memory, sample };
   } finally { rmSync(folder, { recursive: true, force: true }); }
 };

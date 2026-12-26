@@ -5,7 +5,7 @@
 //   node http.mjs '{"work","port","start","base"}'
 import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { answer, rest } from './screen.mjs';
+import { answer, ENDED, rest } from './screen.mjs';
 
 const MOST = 20_000; const HEAVY = 4_000_000;
 const METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
@@ -58,10 +58,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const stop = () => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ } };
   process.on('exit', stop);
   for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => process.exit(0));
-  child.on('exit', (code) => { console.error(`the service ended with code ${code}`); process.exit(1); });
+  child.on('exit', (code) => { console.error(`the service ended with code ${code}`); process.exit(ENDED); });
   const origin = `http://127.0.0.1:${port + 1}`;
   // Any answer will do, even a refusal: it is there.
   const there = () => fetch(origin, { redirect: 'manual', headers: { connection: 'close' }, signal: AbortSignal.timeout(5000) }).then(() => true, () => false);
-  for (const end = Date.now() + 240_000; !(await there());) { if (Date.now() > end) { console.error(`the service does not listen on port ${port + 1}`); process.exit(1); } await rest(0.3); }
+  for (const end = Date.now() + 240_000; !(await there());) { if (Date.now() > end) { console.error(`the service does not listen on port ${port + 1}`); process.exit(ENDED); } await rest(0.3); }
   answer(port, service({ origin, base }), 'SERVICE READY');
 }

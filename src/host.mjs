@@ -12,10 +12,11 @@ import { basename, delimiter, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentCommand, opencodeConfig, resolveAgent } from './agents.mjs';
 import { BadSettings, HOME, HostFailure, hostFailure, machine, MACHINE_FILE, Offline, policyFor, readProjectFile, same, stop } from './config.mjs';
-import { platform } from './platform.mjs';
+import { closesPorts, platform } from './platform.mjs';
+import { librariesNow, removeNewLibraries } from './platform/common.mjs';
 import { cannotHold, grantsFor, withGrants } from './grants.mjs';
 import { verdict } from './tiers.mjs';
-import { DEFAULT_MODEL, engineFor, fill, nameOf, networkLoss, quote, visible } from './rules.mjs';
+import { DEFAULT_MODEL, engineFor, fill, hasName, nameOf, networkLoss, quote, visible } from './rules.mjs';
 import { crowded, exclusively, nameIn, portsIn, SLOT, WRITERS } from './slots.mjs';
 
 export const APP = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -59,12 +60,13 @@ export const useProject = (name, root = join(HOME, 'projects', name), guide = jo
 // From here on, this command works beside the task under way: its own sandboxes, its own copy of the project, and it
 // leaves the model where the task put it.
 let beside = false;
-export const aside = () => { beside = true; note(BESIDE, {}); AGENT_BOX = join(HOME, 'box/ask-agent'); CODE_BOX = join(HOME, 'box/ask-code'); };
+export const aside = (name = 'ask') => { beside = true; note(besideNote(name), {}); AGENT_BOX = join(HOME, `box/${name}-agent`); CODE_BOX = join(HOME, `box/${name}-code`); };
 export const isAside = () => beside;
 // The same project in another work tree: a question is answered there while a task waits in its own.
-export const inTree = async (folder, work) => {
+// `described`: another file describes it there than the one of the clone, which may be late.
+export const inTree = async (folder, work, { described } = {}) => {
   const before = P;
-  P = { ...before, work: join(before.root, beside ? `${folder}-beside` : folder), part: undefined };
+  P = { ...before, work: join(before.root, beside ? `${folder}-beside` : folder), part: undefined, described };
   try { return await work(); } finally { P = before; }
 };
 export const policy = () => policyFor(P.name, P.part);
@@ -75,7 +77,7 @@ export const usePart = (part) => {
 };
 export const baseRef = () => `origin/${policy().base}`;
 // A file kept on this machine wins over the one in the repository: that is how a project is tried before committing it.
-export const projectFile = () => [join(P.root, 'project.yaml'), join(P.clone, '.peer/project.yaml')].find((f) => existsSync(f));
+export const projectFile = () => [join(P.root, 'project.yaml'), P.described ?? join(P.clone, '.peer/project.yaml')].find((f) => existsSync(f));
 export const project = () => readProjectFile(projectFile() ?? stop(`${P.name} has no .peer/project.yaml: run "peer init ${P.repo}"`));
 
 // --- git and GitHub ---------------------------------------------------------------------------------
@@ -183,8 +185,15 @@ const sandboxEnvironment = (box) => ({
 // A driver, the application it shows, then the door through which the model reaches the driver.
 export const PORTS = portsIn({ simulator: 8130, browser: 8140, android: 8150, terminal: 8160, http: 8170, desktop: 8180 });
 const portsOf = (slot) => Object.values(PORTS).map((p) => p + 100 * (slot - SLOT)).flatMap((p) => [p, p + 1, p + 2]);
-// Those of the tasks under way beside this one. Alone, there is none.
-const othersPorts = () => WRITERS.filter((s) => (beside ? s === 0 || crowded() : s !== SLOT && crowded())).flatMap(portsOf);
+// Those of the tasks under way beside this one. Alone, there is none. Where ports cannot be closed no other slot is
+// started: only one that is really at work counts, and the sandbox then refuses to start.
+const othersPorts = () => {
+  const there = closesPorts() ? crowded : (s) => doingIn(s) !== null;
+  return WRITERS.filter((s) => (beside ? s === 0 || there(s) : s !== SLOT && there(s))).flatMap(portsOf);
+};
+// Those a person's key is shown to: code of a project must not wait there for Peer to stop, and take the place. A kernel
+// that cannot close a port runs without: the page asks for a proof before it shows the key.
+const keyPorts = () => { const { api, dashboard } = machine(); return !closesPorts() ? [] : [api.port, dashboard.port].filter((p) => p > 0); };
 const FOLDERS = ['tmp', 'config', 'data', 'cache', 'state'];
 // The model could try to put a link in the place of a folder it may write: what this machine does there would follow it.
 export const genuine = () => {
@@ -199,7 +208,7 @@ export const markBoxes = () => [AGENT_BOX, CODE_BOX].map((d) => { mkdirSync(d, {
 // A step may name its own model: it wins over its agent's.
 export const agentNamed = (name, model, { free = false } = {}) => {
   const mine = free ? named(name, model) : withGrants(named(name, model), grants(), [`node ${join(APP, 'tools/screen.mjs')} *`]);
-  const there = beside && activity() && mine.url === `http://127.0.0.1:${machine().engine.port}` ? served()?.engine : null;
+  const there = beside && mine.url === `http://127.0.0.1:${machine().engine.port}` ? served()?.engine : null;
   return there ? { ...mine, entry: undefined, model: there.model, context: there.context, vision: there.vision ?? !/--language-only/.test(there.serve ?? '') } : mine;
 };
 // What the project's agents may do here. A project without its file yet asks for nothing.
@@ -226,7 +235,14 @@ export const prepareSandbox = (agent = agentNamed()) => {
 
 // Servers the project calls read-only are refused to agents and tests. The proxy that does it is not one every
 // program can speak to: a development server, in an acceptance test, goes without it (`direct`).
-const refused = () => { const { servers = {} } = project().acceptance ?? {}; return Object.values(servers).filter((x) => x.read_only).map((x) => new URL(x.url).hostname); };
+const refused = () => {
+  const all = Object.entries(project().acceptance?.servers ?? {}).filter(([, s]) => s.read_only);
+  const wrong = all.map(([name, s]) => cannotRefuse(name, s)).find(Boolean); if (wrong) throw new BadSettings(wrong);
+  return all.map(([, s]) => new URL(s.url).hostname);
+};
+// A sandbox that refuses by name cannot refuse an address. → null, or what to correct.
+export const cannotRefuse = (name, { url, read_only: closed }) => (closed && platform().sandbox.denies && !hasName(url)
+  ? `acceptance.servers.${name}: the sandbox of this system refuses a server by its name, and "${url}" has none of its own: give this server a name, or do not mark it read_only` : null);
 // How a system does it is in src/platform. One that cannot is nobody's failure: Peer waits for it, it never goes without.
 const sandboxed = (cmd, { box = CODE_BOX, env = {}, read = [], direct = false, locked = false } = {}) => {
   here();
@@ -236,7 +252,7 @@ const sandboxed = (cmd, { box = CODE_BOX, env = {}, read = [], direct = false, l
   markBoxes();
   if (box === CODE_BOX) FOLDERS.forEach((d) => mkdirSync(join(box, d), { recursive: true }));
   // Beside a task: the ports of its acceptance test are out of reach, where the test account's password is typed.
-  const where = { box, mark: join(box, MARK), work: P.work, state: P.state, home: HOME, read: [P.common, join(APP, 'tools'), ...read], deny: direct ? [] : refused(), closed: othersPorts(), locked };
+  const where = { box, mark: join(box, MARK), work: P.work, state: P.state, home: HOME, read: [P.common, join(APP, 'tools'), ...read], deny: direct ? [] : refused(), closed: [...othersPorts(), ...keyPorts()], locked };
   try { return sandbox.wrap({ cmd: ['/usr/bin/env', ...Object.entries({ ...sandboxEnvironment(box), ...env }).map(([k, v]) => `${k}=${v}`), ...cmd], ...where }); } catch (e) { return hostFailure(e.message); }
 };
 
@@ -272,12 +288,12 @@ export const open = (cmd, args, { host = false, trace, env = {} }) => {
   const [c, a] = host ? [cmd, args] : sandboxed([cmd, ...args], { env, direct: true });
   writeFileSync(trace, '');
   const p = adopt(spawn(c, a, { cwd: host ? P.native : P.work, env: host ? { ...hostEnvironment(), ...env } : environment(), stdio: ['ignore', 'pipe', 'pipe'], detached: true }));
-  let alive = true; let written = 0;
+  let alive = true; let code = null; let written = 0;
   const hear = (b) => { written += b.length; if (written < LONG) appendFileSync(trace, b); };
   p.stdout.on('data', hear); p.stderr.on('data', hear);
   p.on('error', () => { alive = false; });
-  p.on('exit', () => { alive = false; });
-  return { alive: () => alive, close: () => { platform().sandbox.leave(p.pid); setTimeout(() => signalGroup(p.pid, 'SIGKILL'), 10_000).unref(); } };
+  p.on('exit', (c) => { alive = false; code = c; });
+  return { alive: () => alive, code: () => code, close: () => { platform().sandbox.leave(p.pid); setTimeout(() => signalGroup(p.pid, 'SIGKILL'), 10_000).unref(); } };
 };
 
 // Time is read from the clock, not from a timer: a Mac that slept wakes with a dead call, and it is cut at once.
@@ -320,13 +336,25 @@ export const callAgent = (agent, prompt, { title, minutes, trace }) => {
   return inSandbox(cmd, { env, read, box: AGENT_BOX, minutes: minutes ?? limits.agent_minutes, silence: limits.agent_silence_minutes, trace });
 };
 
+// The next check would load the libraries that this one has made, and git does not see them.
+const withoutNewLibraries = (known) => {
+  let made; try { made = removeNewLibraries(P.work, known); } catch (e) { hostFailure(`what a check left in the work tree cannot be removed: ${e.message}`); }
+  if (made.length > 0) say(`  · removed what this check made in place of libraries: ${made.slice(0, 3).map((f) => relative(P.work, f)).join(', ')}${made.length > 3 ? ` and ${made.length - 3} more` : ''}`);
+};
 // A heavy check waits its turn behind the other builds of this machine, never next to them.
 export const check = async (shell, { host = false, trace, cwd = '', locked = false, silence } = {}) => {
   here();
   const { limits } = machine();
   const cmd = ['/bin/sh', '-c', cwd ? `cd ${quote(cwd)} && ${shell}` : shell];
-  const [first, ...rest] = platform().lock(limits.build_lock, 5400, host ? cmd : sandboxed(cmd, { locked }).flat());
-  return follow(first, rest, { cwd: host ? P.native : P.work, env: host ? hostEnvironment() : environment(), minutes: limits.check_minutes, silence, trace }).then((r) => (host ? r : andNothingLeft(r)));
+  const known = locked && !host ? librariesNow(P.work) : null;
+  const inner = host ? cmd : sandboxed(cmd, { locked }).flat();
+  let first; let rest; try { [first, ...rest] = platform().lock(limits.build_lock, 5400, inner); } catch (e) { hostFailure(e.message); }
+  return follow(first, rest, { cwd: host ? P.native : P.work, env: host ? hostEnvironment() : environment(), minutes: limits.check_minutes, silence, trace }).then((r) => {
+    if (host) return r;
+    andNothingLeft(r);
+    if (known) withoutNewLibraries(known);
+    return r;
+  });
 };
 // A program the user installed and described in peer.yaml, started by the user: never on behalf of a model.
 export const onHost = async (shell, { cwd, minutes, trace }) => here() ?? follow('/bin/sh', ['-c', shell], { cwd, env: environment(), minutes, trace });
@@ -341,8 +369,9 @@ const running = (pid) => { try { process.kill(pid, 0); return true; } catch (e) 
 const readNote = (file) => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; } };
 const note = (file, value) => { writeFileSync(`${file}.${process.pid}`, JSON.stringify({ pid: process.pid, ...value })); renameSync(`${file}.${process.pid}`, file); };
 // Work beside a task does not show in `activity`: whoever restarts the model asks here too.
-const BESIDE = join(HOME, 'beside.json');
-export const besideWork = () => { const b = readNote(BESIDE); return Boolean(b && running(b.pid)); };
+// A conversation and an investigator (src/beside.mjs) each have their note.
+const besideNote = (name) => join(HOME, `beside-${name}.json`);
+export const besideWork = () => ['ask', 'look'].some((name) => { const b = readNote(besideNote(name)); return Boolean(b && running(b.pid)); });
 export const want = (name) => note(WANTED, { name });
 export const wanted = () => { const w = readNote(WANTED); return w?.name === null && running(w.pid) ? null : w?.name ?? DEFAULT_MODEL; };
 export const serving = (engine, code) => (engine === undefined ? rmSync(SERVED, { force: true }) : note(SERVED, { engine, code, since: Date.now() }));
@@ -364,8 +393,9 @@ const aloneWithModel = async (work) => {
 };
 const entryOf = (agent, m) => (agent.entry && Object.hasOwn(m.models, agent.entry) ? agent.entry : DEFAULT_MODEL);
 export const localEntry = (agent, m = machine()) => (agent.url === `http://127.0.0.1:${m.engine.port}` ? entryOf(agent, m) : null);
+// Work beside a task takes the model it finds, even once that task has ended: the loop alone chooses the next one.
 export const serve = async (agent, options) => {
-  const entry = crowded() && !(beside && activity()) ? localEntry(agent) : null;
+  const entry = crowded() && !beside ? localEntry(agent) : null;
   if (entry === null || (SLOT === 0 && wanted() === entry)) return bringIn(agent, options);
   return SLOT === 0 ? aloneWithModel(() => bringIn(agent, options)) : answersAsItIs(agent, entry, options);
 };
@@ -380,7 +410,7 @@ const answersAsItIs = async (agent, entry, { minutes = 30 } = {}) => {
 const bringIn = async (agent, { minutes = 30 } = {}) => {
   const m = machine();
   const mine = entryOf(agent, m);
-  if (agent.url !== `http://127.0.0.1:${m.engine.port}` || (beside && activity())) return engineReady({ agent });
+  if (agent.url !== `http://127.0.0.1:${m.engine.port}` || beside) return engineReady({ agent });
   const goal = engineFor(m, mine);
   const there = () => same(served()?.engine, goal);
   // Chosen by hand, a heavy model is served with a warning, and refused only when this machine cannot hold it.

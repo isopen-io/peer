@@ -5,7 +5,15 @@
 Measure what a model actually delivers on this machine, then spend the
 fast model where it is enough and the strong model where it is not.
 
-## Today (measured)
+## Where it stands (26 December 2026)
+
+- The speed is measured by `peer models test` (lot 15), with its memory and its tool calls. `peer bench speed` would be a
+  second name for it. `peer bench` prints it below what each setup delivered.
+- **Routing by difficulty (points 2 and 4) is refused** until these figures exist: `00-tiers.md` says why. The text below
+  stays as the first design.
+- Not proven: no reference rate and no speed was measured on a real machine.
+
+## Today (measured, before this lot)
 
 - `src/bench.mjs` replays closed issues in a single-commit world and
   judges them by the tests people wrote; `benchReport` in `rules.mjs`.

@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { ensureAccount, simulatorNames } from './acceptance.mjs';
 import { BUILT_IN } from './agents.mjs';
 import { starterIn, workflowFor } from './ci.mjs';
-import { HOME, machine, MACHINE_FILE, machineTemplate, setValue, stop } from './config.mjs';
-import { agentNamed, APP, callAgent, engineReady, ensureWorkTree, fetchBase, freshNotes, gh, LOGS, must, P, policy, prepareSandbox, project, projectFile, readFromAgent, run, say, serve, sleep, taskFolder, useProject } from './host.mjs';
+import { HOME, machine, MACHINE_FILE, machineTemplate, setValue, Stop, stop } from './config.mjs';
+import { agentNamed, APP, callAgent, cannotRefuse, engineReady, ensureWorkTree, fetchBase, freshNotes, gh, LOGS, must, P, policy, prepareSandbox, project, projectFile, readFromAgent, run, say, serve, sleep, taskFolder, useProject } from './host.mjs';
 import { OS, platform } from './platform.mjs';
 import { which } from './platform/common.mjs';
 import { plainPicture } from './rules.mjs';
@@ -31,7 +31,8 @@ const setupProject = async (name) => {
   const { repo, base } = policy();
   if (!existsSync(P.clone)) { say(`${name}: cloning ${repo}`); must('git', ['clone', '-q', '--no-tags', '--branch', base, `https://github.com/${repo}.git`, P.clone], { timeout: 3_600_000 }); }
   if (!projectFile()) {
-    const { found, text } = starterIn(P.clone);
+    let found; let text = null;
+    try { ({ found, text } = starterIn(P.clone)); } catch (e) { if (!(e instanceof Stop)) throw e; say(`${name}: ${e.message}`); }
     writeFileSync(join(P.root, 'project.yaml'), text ?? readFileSync(join(APP, 'templates/project.yaml')));
     say(`${name}: no .peer/project.yaml in the repository, a starter was written: ${join(P.root, 'project.yaml')}${text ? ` (${found.map((k) => k.kind).join(', ')})` : ''}`);
     if (text) { writeFileSync(join(P.root, 'peer-ci.yml'), workflowFor(base)); say(`${name}: its checks for GitHub's machines, to commit as .github/workflows/peer-ci.yml: ${join(P.root, 'peer-ci.yml')}`); }
@@ -112,6 +113,7 @@ export const doctor = async () => {
       line(Object.keys(p.zones).length > 0, `zones: ${Object.keys(p.zones).join(', ')}`, 'no zone described: Peer would check nothing, so it refuses to work');
       line(gh('api', `repos/${P.repo}`, '-q', '.permissions.push') === 'true', 'GitHub: read and write', 'GitHub: no right to push ("gh auth login")');
       for (const [server, s] of Object.entries(p.acceptance?.servers ?? {})) {
+        const wrong = cannotRefuse(server, s); if (wrong) { line(false, '', wrong); continue; }
         const code = await fetch(s.health ?? s.url, { signal: AbortSignal.timeout(15_000) }).then((r) => r.status, (e) => e.message);
         line(code >= 200 && code < 400, `${server} server${s.read_only ? ` (read only${platform().sandbox.denies ? `; the sandbox refuses it ${platform().sandbox.denies}` : ''})` : ''}`, `${server} server: ${code}`);
       }

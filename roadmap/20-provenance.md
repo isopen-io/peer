@@ -53,6 +53,6 @@ on Linux: seven formats signed, read again, and one changed byte seen.
   says it works on a Mac. Only its sound has one, and a silent film none.
 - `track.flac` is not signed: c2patool would make it unreadable for some
   players.
-- What a task makes (`src/assets.mjs`) carries the metadata only.
+- What a task makes (`src/assets.mjs`) carries the chosen layers too, except a 3D object, which has none.
 - The key is known by no authority: the signature says that the file did not
   change, not who made it.

@@ -22,6 +22,7 @@ export const COMMANDS = {
     close: ['<issue>', 'Close an issue whose pull request is merged and green, or that the base already delivered, with the evidence. With "merge: auto", look now whether it can merge'],
     draft: ['"<request>"', 'The model writes an issue from your words, for you to read'],
     design: ['"<idea>"', 'The model turns an idea into a product description and ordered issues, for you to read'],
+    review: ['<branch>', 'A fresh session tries to prove a pushed branch wrong, whoever wrote it. It plays no check and publishes nothing'],
     open: ['<file or folder> ["<milestone>"]', 'Open on GitHub the issue, or the set of issues, you have read'],
   },
   'Without an issue': {
@@ -44,7 +45,7 @@ export const COMMANDS = {
     produce: ['<folder | request id>', 'Make everything the approved plan asks for, check it and assemble it. Run it again after an interruption: what is made stays'],
   },
   Measure: {
-    bench: ['[report | list | fill [<n>] | add <issue> [commit] | remove <issue> | run [--passes <n>] | music [report | run [--model <name>] | listen]]', 'Do closed issues again without their answer, and have the tests people wrote judge the result. fill finds the issues by itself. music makes twenty fixed tracks, and you judge them on a page that does not say which model made them'],
+    bench: ['[report | list | fill [<n>] | add <issue> [commit] | remove <issue> | run [--passes <n>] | music [report | run [--model <name>] | listen] | faces [report | add <folder> | judge]]', 'Do closed issues again without their answer, and have the tests people wrote judge the result. fill finds the issues by itself. music makes twenty fixed tracks, and you judge them on a page that does not say which model made them. faces takes from a film with "judge: true" the faces its model compared, and you compare them too, without its answer'],
   },
   Products: {
     kinds: ['[folder]', 'What a repository holds (web, server, command line, C, kernel module, .NET, iOS, Android…) and a first .peer/project.yaml for it. Changes nothing'],
@@ -149,6 +150,8 @@ const TOPICS = {
                another system is played there: git carries the question and the verdict. No verdict is never a pass.
     slots      with limits.writers above 1, this machine carries several tasks whose plans touch different zones.
                peer status says where each works, and what the others wait for.
+    beside     peer talk, design, draft and review work beside the task under way, on a machine of 48 GB and more. They only
+               read, never change the model, and wait while the machine is hot, unplugged, full, or lent to a generator.
 
   You, in your own clone
     peer sync          before you start, after each commit, and before you stop

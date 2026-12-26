@@ -29,6 +29,9 @@ and with how much memory. Every later lot rests on these figures.
 4. `peer bench fill 10`, then `peer bench run --passes 3`: 30 runs, the first
    reference rate. Then 30 issues.
 
+The 3D kind has its small job since 26 December 2026: one object from a picture that Peer draws. Stems, transcripts and marks
+have none: `peer mark test` measures the marks, on files of yours.
+
 ## Proof
 
 - `test/measures.test.mjs`: a generator that works, one that lies and one that

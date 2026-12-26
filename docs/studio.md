@@ -98,7 +98,7 @@ A refused asset is made again with another seed, `limits.tries` times in all. Th
 | loudness, true peak | the volume of the finished file, by EBU R128 | that the mix is pleasant |
 | tempo, key | nothing: a note says what Peer estimates from the sound beside what was asked | the tempo and the key. Twice or half the tempo, or a neighbour key, are usual mistakes, and the estimate was only tried on sounds drawn by ffmpeg. It refuses nothing |
 | shows who, where, doing what | with `judge: true`: what the model that sees answers about three pictures of each shot. "No" makes the shot again, "unsure" is a note, an answer that cannot be read is "not verified" | that the answer is right: it was never compared with a person's |
-| same face | with `judge: true`: a note, each character beside their reference picture | that the face is the same. It will refuse nothing until 50 pairs judged by a person show how often it is right |
+| same face | with `judge: true`: a note, each character beside their reference picture | that the face is the same. It refuses nothing until 50 pairs judged by a person show how often it is right: [`peer bench faces`](bench.md#faces) collects them |
 | words | with a transcriber: the share of words that differ from the script | the accent, the emotion; a transcriber also makes mistakes |
 
 `word_errors` is a first guess, not calibrated: no real song has been measured yet. [`peer bench music`](bench.md#music) draws a limit for songs from what you understand. Numbers written as digits count as differences. Songs are transcribed with their music, which adds errors. Without a transcriber the report says "words not verified".

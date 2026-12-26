@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  assertsFailure, branchName, escapingLines, filesFor, fill, flowProblems, hooksFor, isTest, journalEntry, journalProblems, lostNetwork, matches, missingReview, newFailures, reaches, nextStep, notReady, overBudget, placeholdersIn, protectedPaths,
+  assertsFailure, branchName, escapingLines, filesFor, fill, flowProblems, hasName, hooksFor, isTest, journalEntry, journalProblems, lostNetwork, matches, missingReview, newFailures, reaches, nextStep, notReady, overBudget, placeholdersIn, protectedPaths,
   compactPlan, decidedIn, journalSection, readAcceptance, readProposal, readReview, resumeBrief, sensitiveReasons, sequence, signatures, stageNotes, stripJournalSection, taskOrder, taskToResume, unannounced, zonesOf,
 } from '../src/rules.mjs';
 import { MACHINE_DEFAULTS, PROJECT_DEFAULTS } from '../src/config.mjs';
@@ -12,6 +12,14 @@ const issue = (over = {}) => ({
   labels: [], body: '## Context\nIt jumps.\n\n## Done when\n- [ ] It keeps its place.\n', ...over,
 });
 
+test('what can switch a check off is closed to the model, for each kind of product', () => {
+  const closed = ['.cargo/config.toml', 'crates/a/.cargo/config', 'clippy.toml', '.clippy.toml', 'rust-toolchain', 'rust-toolchain.toml', 'rustfmt.toml', '.config/nextest.toml', 'deny.toml', 'go.work', 'go.work.sum', '.golangci.yml', 'ruff.toml', 'pkg/.ruff.toml', 'mypy.ini', '.mypy.ini', '.flake8', '.pylintrc', '.coveragerc',
+    'pyrightconfig.json', 'uv.toml', 'uv.lock', 'pytest.toml', 'usercustomize.py', 'pytest.ini', 'conftest.py', 'tox.ini', 'setup.cfg', 'analysis_options.yaml', 'dart_test.yaml', 'test/flutter_test_config.dart', 'pubspec_overrides.yaml', 'Directory.Build.rsp', 'MSBuild.rsp', '.config/dotnet-tools.json', '.editorconfig', '.globalconfig', 'a.runsettings', 'a.ruleset',
+    'xunit.runner.json', 'stylecop.json', '.checkpatch.conf', 'rules.mk', '.clang-tidy', 'CTestCustom.cmake', 'src/test/resources/junit-platform.properties', 'gradle/libs.versions.toml', 'gradle.properties', 'lint.xml', 'detekt.yml', '.swiftlint.yml', '.swift-version', 'App.xctestplan', 'App.xcodeproj/xcshareddata/xcschemes/App.xcscheme',
+    '.mocharc.json', '.taprc', 'spec/support/jasmine.json', 'jest.preset.js', 'ava.config.mjs', 'biome.json', '.oxlintrc.json', 'deno.json', 'jsconfig.json', 'angular.json', 'cypress.config.ts', 'nuxt.config.ts', 'svelte.config.js', 'astro.config.mjs'];
+  assert.deepEqual(closed.filter((p) => protectedPaths([p]).length === 0), []);
+  const free = ['src/config.rs', 'cargo/config.toml', 'src/clippy.rs', 'lib/analysis_options.dart', 'src/deno.ts', 'src/biome.ts', 'docs/lint.md', 'src/svelte.ts', 'src/tap.mjs', 'src/jest.ts', 'src/mk.c']; assert.deepEqual(protectedPaths(free), []);
+});
 test('globs and regular expressions match paths', () => {
   assert.equal(matches('src/a/b.ts', ['src/**/*.{ts,tsx}']), true);
   assert.equal(matches('src/b.ts', ['src/**/*.{ts,tsx}']), true);
@@ -43,6 +51,7 @@ test('access, cryptography and migrations are sensitive, a screen is not', () =>
   for (const p of ['shared/encryption/a.ts', 'src/routes/auth/login.ts', 'prisma/schema.prisma', 'ios/Auth/LoginView.swift', 'src/routes/admin-stats.ts', 'src/payments/a.ts']) assert.notDeepEqual(sensitiveReasons([p]), [], p);
   assert.deepEqual(sensitiveReasons(['web/src/components/avatar.tsx', 'web/src/lib/author.ts', 'web/src/lib/accessibility.ts']), []);
   for (const p of ['CMakeLists.txt', 'lib/meson.build', 'app/App.csproj', 'All.sln', 'Directory.Build.props', 'drivers/Kbuild']) assert.deepEqual(sensitiveReasons([p]), ['what builds and tests it'], p);
+  for (const p of ['App.xcodeproj/project.pbxproj', 'src/Makefile.am', 'configure.ac', 'pubspec.lock']) { assert.deepEqual(sensitiveReasons([p]), ['what builds and tests it'], p); assert.deepEqual(protectedPaths([p]), [], p); }
   assert.deepEqual(sensitiveReasons(['src/presence.ts'], [{ reason: 'presence', match: ['/presence/'] }]), ['presence']);
 });
 
@@ -270,4 +279,8 @@ test('the title of a request ends at a word', () => {
   assert.equal(title('Say why it is too short'), 'Say why it is too short');
   assert.equal(title(`${'word '.repeat(23)}, another`), `${'word '.repeat(23).trim()}…`);
   assert.equal(title('x'.repeat(300)).length, 120);
+});
+test('a server is refused by its name only when it has one of its own', () => {
+  for (const url of ['https://prod.example', 'https://prod.example.:8443/x', 'http://db', 'https://3.example', 'postgres://db.example/x']) assert.equal(hasName(url), true, url);
+  for (const url of ['https://10.0.0.5', 'http://127.1', 'http://0x7f.1', 'http://2130706433', 'http://10.0.0.5.', 'postgres://127.1/x', 'http://[::1]', 'http://localhost:3000', 'http://LOCALHOST.', 'http://app.localhost', 'prod.example:443', 'prod.example', '']) assert.equal(hasName(url), false, url);
 });

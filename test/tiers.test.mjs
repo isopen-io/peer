@@ -18,6 +18,8 @@ test('four profiles by memory, unless the person says which', () => {
 test('each profile has its cap, and 8 GB stay free', () => {
   assert.deepEqual([[24, 16], [24, 32], [48, 48], [96, 64], [96, 96], [128, 256]].map(([t, gb]) => capFor(t, gb)), [8, 20, 36, 56, 64, null]);
   assert.deepEqual([24, 48, 96, 128].map((t) => writersFor(t)), [1, 1, 2, 3]);
+  const room = (closes) => linesFor({ ...MACHINE_DEFAULTS, limits: { ...MACHINE_DEFAULTS.limits, writers: 2 } }, { gb: 128, os: 'linux', vram: 0, closes })[0].good;
+  assert.match(room(true), /2 tasks/); assert.match(room(false), /one task/, 'where no port can be closed');
   assert.deepEqual([writersFor(128, 2), writersFor(48, 3)], [2, 1], 'a person lowers the number, and never raises it');
   assert.deepEqual([24, 48].map(freeDiskFor), [25, 40]);
 });

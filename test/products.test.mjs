@@ -25,6 +25,10 @@ test('a task never works with what was built for another one, and keeps its unco
   put(work, 'src/double.mjs', '// under way\n'); put(work, 'src/new.mjs', '');
   await ownProducts(log); assert.equal(built(), '// under way\n'); assert.ok(existsSync(join(work, 'src/new.mjs')));
 });
+test('a preparation that fails without a word is a failure, and says its code', async () => {
+  world(29); const log = join(host.P.root, 'prepare.log'); put(host.P.guide, '.peer/project.yaml', `prepare: { run: "exit 9" }\n${readFileSync(join(host.P.guide, '.peer/project.yaml'), 'utf8')}`);
+  assert.match(await startFresh(log), /code 9/); assert.match(await ownProducts(log), /code 9/, 'nor is it kept as built');
+});
 test('a model is reminded of what earlier attempts failed on', async () => {
   const wrong = (n) => file('src/double.mjs', `export const double = () => ${n};`);
   agents({ code: wrong(5), fix: `if grep -q '=> 5' src/double.mjs; then ${wrong(6)}else ${wrong(7)}fi` }, { tries: 3 });

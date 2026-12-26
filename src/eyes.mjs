@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { hostFailure } from './config.mjs';
 import { giveAgent, NOTES, P } from './host.mjs';
 import { forModel, mark, readPicture, writePicture } from './visual.mjs';
-import { END, send } from '../tools/screen.mjs';
+import { END, isAnswer, send } from '../tools/screen.mjs';
 
 const MOST = 20;
 
@@ -32,6 +32,8 @@ export const openEyes = async ({ session, port, folder, name }) => {
     if (!existsSync(kept)) return 'absent: the screen gives no picture';
     return `ok: open ${hand(`screen-${taken}.png`, readPicture(readFileSync(kept)))}`;
   };
+  let answers = 0;
+  const pass = async (line) => { const text = await send(session.port, line); if (isAnswer(line, text)) answers += 1; return text; };
   let queue = Promise.resolve();
   const server = createServer((c) => {
     c.setEncoding('utf8');
@@ -39,12 +41,12 @@ export const openEyes = async ({ session, port, folder, name }) => {
     c.once('data', (d) => {
       const line = d.trim();
       // One command at a time, whoever asks. A name of a file given with "shot" is not used.
-      queue = queue.then(async () => c.end(`${await (/^shot\b/.test(line) ? shoot() : send(session.port, line)).catch((e) => `absent: ${String(e.message).split('\n')[0]}`)}${END}`));
+      queue = queue.then(async () => c.end(`${await (/^shot\b/.test(line) ? shoot() : pass(line)).catch((e) => `absent: ${String(e.message).split('\n')[0]}`)}${END}`));
     });
   });
   await new Promise((ok, ko) => { server.once('error', ko); server.listen(port, '127.0.0.1', ok); }).catch((e) => hostFailure(`port ${port}: ${e.message}`));
   return {
-    port, pictures, close: () => server.close(),
+    port, pictures, answers: () => answers, close: () => server.close(),
     // Said beside the prompt and not in it: a project's own prompt gets it too.
     instructions: (command, sees, shots) => {
       if (!sees) return '## What only a picture shows\nYou cannot see pictures here. A colour, an overlap or a cut text is `unverifiable` for you: never deduce it from the names on screen.';

@@ -47,6 +47,8 @@ the bench (lot 11): a set of changes with a planted hole, and a set without.
 
 - A zone reached only through `affects` is not read: mark the shared zone too.
 - The list of secrets is short on purpose. An unknown shape passes it.
+- No set of changes with a planted hole was written: holes invented beside the questions would only show that the two agree,
+  and no model is here to answer. Real security fixes of a real project make a better set: `peer bench add` takes them.
 - A secret pushed before this step, in a test for example, is only reported: revoke it.
 
 ## Proof

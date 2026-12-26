@@ -86,11 +86,11 @@ What was not judged here is never shown as passed. The pull request lists it und
 `peer ci` plays the checks of this file on a runner, without a model, a sandbox or GitHub:
 
 ```sh
-peer ci --job windows     # those named for this job, and those without a name that this system can play
+peer ci --job windows     # those named for this job; those without a name or a system go with Linux
 peer ci --jobs            # the jobs this file needs, as JSON; with --base origin/main, those a change needs
 ```
 
-It fails when a check refuses, when one named for this job cannot be played there, and when it played nothing: a job that judged nothing is not green. `peer init` writes a workflow, `peer-ci.yml`, beside the starter: commit it as `.github/workflows/peer-ci.yml`, with `ci: { workflow: peer-ci.yml }`. It reads no secret, and starts only the jobs a change needs. It names its jobs like your checks do: `linux`, `windows` and `macos` run on GitHub's machines of that system, any other name on Linux. A simulator, a device or a licence needs a job of your own: give it a name, and name it in `ci`.
+It fails when a check refuses, when one named for this job cannot be played there, and when it played nothing: a job that judged nothing is not green. `peer init` writes a workflow, `peer-ci.yml`, beside the starter: commit it as `.github/workflows/peer-ci.yml`, with `ci: { workflow: peer-ci.yml }`. It installs pnpm, Yarn, Bun, uv, Flutter, Meson and MSBuild where the repository holds their files; add a step for anything else a check needs. It reads no secret, and starts only the jobs a change needs. It names its jobs like your checks do: `linux`, `windows` and `macos` run on GitHub's machines of that system, any other name on Linux. A simulator, a device or a licence needs a job of your own: give it a name, and name it in `ci`.
 
 A command runs in `/bin/sh`, and in `cmd.exe` on Windows. In a check for several systems, use what both understand.
 
@@ -122,7 +122,7 @@ assets:
 
 Without this section, a task never asks for media. With it, the plan may hold a list: a place, a kind, words, a size or a length. The agent names no program and no model. Peer refuses a list that leaves these paths or touches a protected file, and asks the model again.
 
-You then approve the list (`assets: ask` in [peer.yaml](peer-yaml.md), the default): `peer status` shows each file, its model and its words, with the command that accepts exactly that list. You may correct its file by hand first. Peer frees the memory, makes each file with the model of the [part](peer-yaml.md#use), checks it like the [studio](studio.md#what-is-checked), marks it as AI-generated and commits it before the tests are written. The code may use these files and cannot change them.
+You then approve the list (`assets: ask` in [peer.yaml](peer-yaml.md), the default): `peer status` shows each file, its model and its words, with the command that accepts exactly that list. You may correct its file by hand first. Peer frees the memory, makes each file with the model of the [part](peer-yaml.md#use), checks it like the [studio](studio.md#what-is-checked), marks it as AI-generated, with the layers of [`use.mark`](studio.md#the-mark) if you chose some, and commits it before the tests are written. The code may use these files and cannot change them.
 
 - The pull request names each file, its model, licence, seed and words. It never merges by itself: nobody has looked at the files yet.
 - A file refused by the checks is made again, 3 times in all, then the task stops.
@@ -139,7 +139,7 @@ You then approve the list (`assets: ask` in [peer.yaml](peer-yaml.md), the defau
 - `max_file_lines`, `test_files`, `language`.
 - `affected_tests`: how many existing tests, the nearest to the change by their imports, are played before the other checks (40; 0 turns it off). The model is also told their names. Nothing is left out: the other checks still run.
 
-Access, cryptography, payments and migrations are always sensitive. So are the project files that a new source has to be named in (CMake, Meson, Kbuild, .NET and Visual C++ projects, Maven, Flutter): a task may change them, and never merges by itself then. Build files, CI, scripts, lockfiles and tool settings are always protected, whatever the case of their letters. You can add to these lists, not remove from them.
+Access, cryptography, payments and migrations are always sensitive. So are the project files that a new source has to be named in (CMake, Meson, Automake, Kbuild, Xcode, .NET and Visual C++ projects, Maven, Flutter): a task may change them, and never merges by itself then. Build files, CI, scripts, lockfiles and the settings of what tests, reads or formats the code (Cargo, Clippy, Ruff, Dart analysis, `.editorconfig`, Xcode schemes…) are always protected, whatever the case of their letters. You can add to these lists, not remove from them.
 
 ## What agents may use
 
@@ -256,10 +256,12 @@ acceptance:
 - `http`: `start` must listen on `{port}`. The model asks for paths, sends JSON and headers, and reads the status, the type and the body. Cookies are kept. A redirection is shown, never followed, and no other host can be asked. `base` goes before each path.
 - `desktop`: on Linux, a window program on a screen of its own (`Xvfb`, `xdotool` and `xwd`, from your system's packages). Peer can read the names of the windows, not what they hold: the model has to look at the picture. One that cannot see leaves the screen "not verified".
 
+For a terminal and a service, a verdict counts only if the model asked the program something that got an answer. A program that ends before it can be tried is a defect of the task: it goes back to the code with the end of its log.
+
 `servers`, `server` and `account` can be left out when nothing uses them. `peer smoke` then takes only the name of a target.
 
 A target takes `on`, `needs` and `ci` like a check. One that is not opened here is "not verified" in the pull request, whatever its job says, because a job looks at nothing: the task does not merge by itself. No other machine is asked to look.
 
-`smoke` opens the base branch's application without the model: `peer smoke staging web`. On a `read_only` server Peer erases the simulator first, never signs in and creates nothing. Agents and tests cannot reach it by its name; a development server started for an acceptance test still could. `signed_in` lists the texts that would betray an open session.
+`smoke` opens the base branch's application without the model: `peer smoke staging web`. On a `read_only` server Peer erases the simulator first, never signs in and creates nothing. Agents and tests cannot reach it by its name, so on Linux it needs one: an address or `localhost` is refused; a development server started for an acceptance test still could. `signed_in` lists the texts that would betray an open session.
 
 `unsupported` lists the platforms you know this machine cannot test: `[{ platform: Android, when: ["android/**"] }]`. Their screens are reported as not verified.

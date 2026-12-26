@@ -63,8 +63,8 @@ const request = (act) => { const project = placed(act); return isRequest(act.id)
 const readable = (project, id) => { const r = requestOf(project, id); return { ...r, asked: listed(r.questions ?? []) }; };
 // `after` is kept once the answer has left: what was not sent was not read.
 const read = (project, id, page, name) => {
-  const p = conversationPage(readable(project, id), page, safe);
-  return { reply: p.text, ...(p.page ? { after: (s) => hasRead(s, name, `${project} ${id}`, p) } : {}) };
+  const p = conversationPage(readable(project, id), page, safe); const text = cut(p.text);
+  return { reply: text, ready: true, ...(p.page ? { after: (s) => hasRead(s, name, `${project} ${id}`, { ...p, held: p.held || text !== p.text }) } : {}) };
 };
 // Counted now, not once the message has left: Peer may have answered meanwhile.
 const follows = (project, id, name, channel) => { const told = requestOf(project, id).events.length; return (s) => ({ ...s, talks: { ...s.talks, [`${project} ${id}`]: { project, id, name, channel, told } } }); };
@@ -107,7 +107,8 @@ const VERBS = {
 
 // --- one message, one look --------------------------------------------------------------------------
 const theLoop = async () => { const [l, h] = await Promise.all([import('./loop.mjs'), import('./hindrance.mjs')]); return { picture: l.picture, pause: l.pause, resume: l.resume, remind: l.remind, held: h.noted, isPaused: h.paused }; };
-const send = (doors, { channel, to }, text) => doors(channel).send(to, cut(safe(text).text));
+// `ready`: a page of a conversation, already searched as a whole.
+const send = (doors, { channel, to }, text, { ready = false } = {}) => doors(channel).send(to, ready ? text : cut(safe(text).text));
 
 export const handle = async (message, { channel, remote, doors, at, loop }) => {
   const medium = mediumOf(remote.channels[channel]);
@@ -124,35 +125,60 @@ export const handle = async (message, { channel, remote, doors, at, loop }) => {
   }
   if (done.offer) await update((s) => ({ state: { ...s, offers: { ...s.offers, [name]: done.offer } } }));
   if (!done.reply) return;
-  try { await send(doors, { channel, to: remote.people[name][medium] }, done.reply); } catch (e) { say(`no answer could be sent to ${name}: ${e.message}`); if (act?.verb === 'read') return; }
+  try { await send(doors, { channel, to: remote.people[name][medium] }, done.reply, done); } catch (e) { say(`no answer could be sent to ${name}: ${e.message}`); if (act?.verb === 'read') return; }
   if (done.after) await update((s) => ({ state: done.after(s) }));
 };
 
+// What could not be sent is tried again, later and later. Each try is written down before it is made: a message costs
+// money, and a disk that is full must not repeat it for ever.
+const WAITS = [1, 5, 15, 30].map((m) => m * 60_000);
+const tried = (before, at) => { const n = (before?.n ?? 0) + 1; return { n, next: at + (WAITS[n - 1] ?? HOUR) }; };
+
 // What Peer answered to a conversation held from a phone goes back to that phone.
+const TRIES = 3;
 const answers = async ({ remote, doors, at }) => {
+  const change = (key, how) => update((s) => ({ state: { ...s, talks: Object.fromEntries(Object.entries(s.talks).flatMap(([k, v]) => { const next = k === key ? how(v) : v; return next ? [[k, next]] : []; })) } }));
   for (const [key, t] of Object.entries(stateNow().talks)) {
     let r; try { r = requestOf(t.project, t.id); } catch { /* its project is gone */ }
-    const over = !r || ['accepted', 'cancelled'].includes(r.status);
-    if (!over && (r.status === 'thinking' || r.events.length <= t.told)) continue;
-    const route = over ? undefined : routeTo(t.name, { remote, state: stateNow(), at, prefer: t.channel });
-    const page = route && read(t.project, t.id, 1, t.name);
-    // Told once, whether it arrives or not: `read` asks for it again.
-    await update((s) => ({ state: { ...s, talks: Object.fromEntries(Object.entries(s.talks).flatMap(([k, v]) => (k !== key ? [[k, v]] : over ? [] : [[k, { ...v, told: r.events.length }]]))) } }));
-    if (!page) continue;
-    try { await send(doors, route, page.reply); if (page.after) await update((s) => ({ state: page.after(s) })); } catch (e) { say(`${key}: its answer could not be sent to ${t.name}: ${e.message}`); }
+    if (!r || ['accepted', 'cancelled'].includes(r.status)) { await change(key, () => null); continue; }
+    const count = r.events.length;
+    if (r.status === 'thinking' || count <= t.told) continue;
+    // Its tries are those of this very answer.
+    const past = t.trying?.count === count ? t.trying : undefined;
+    if (past && at < past.next) continue;
+    const route = routeTo(t.name, { remote, state: stateNow(), at, prefer: t.channel }); const trying = { count, ...tried(past, at) }; const last = trying.n >= TRIES;
+    // Without a way to reach the phone, or after the last try, `read` still asks for it.
+    const over = ({ trying: gone, ...v }) => ({ ...v, told: count });
+    await change(key, (v) => (!route || last ? over(v) : { ...v, trying }));
+    if (!route) continue;
+    const page = read(t.project, t.id, 1, t.name);
+    try { await send(doors, route, page.reply, page); } catch (e) { say(`${key}: its answer could not be sent to ${t.name}${last ? '' : ', it is tried again'}: ${e.message}`); continue; }
+    await change(key, over); if (page.after) await update((s) => ({ state: page.after(s) }));
   }
 };
-// The notices of the screen, for the people named in remote.notify.
+// The notices of the screen, for the people named in remote.notify: one line of LEFT for each person still to tell.
+const LEFT = join(ROOT, 'notices.json'); const MOST = 20;
+const left = () => { try { const v = JSON.parse(readFileSync(LEFT, 'utf8')); return Array.isArray(v) ? v : []; } catch { return []; } };
+const keepLeft = (all) => { if (all.length === 0) return rmSync(LEFT, { force: true }); writeFileSync(`${LEFT}.new`, JSON.stringify(all), { mode: 0o600 }); return renameSync(`${LEFT}.new`, LEFT); };
 const notices = async ({ remote, doors, at }) => {
-  if (!existsSync(OUTBOX)) return;
-  const taken = `${OUTBOX}.taken`; renameSync(OUTBOX, taken);
-  const texts = readFileSync(taken, 'utf8').split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }).filter((n) => at - n.at < HOUR);
-  rmSync(taken);
-  for (const { text } of texts.slice(-5)) for (const name of remote.notify) {
-    const route = routeTo(name, { remote, state: stateNow(), at });
-    if (!route) { say(`${name} is not told: not paired, or no channel reaches them now`); continue; }
-    try { await send(doors, route, text); } catch (e) { say(`${name} could not be told: ${e.message}`); }
+  const taken = `${OUTBOX}.taken`; let waiting = left();
+  // One that is still there was left by a crash.
+  if (existsSync(OUTBOX) && !existsSync(taken)) renameSync(OUTBOX, taken);
+  if (existsSync(taken)) {
+    const fresh = readFileSync(taken, 'utf8').split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }).filter((n) => at - n.at < HOUR);
+    waiting = [...waiting, ...fresh.slice(-5).flatMap(({ at: when, text }) => remote.notify.map((name) => ({ at: when, text, name })))].slice(-MOST);
+    keepLeft(waiting); rmSync(taken);
   }
+  waiting = waiting.filter((n) => at - n.at < HOUR && remote.notify.includes(n.name));
+  for (const notice of [...waiting]) {
+    if (at < (notice.next ?? 0)) continue;
+    const gone = () => { waiting = waiting.filter((n) => n !== notice); keepLeft(waiting); };
+    const route = routeTo(notice.name, { remote, state: stateNow(), at });
+    if (!route) { say(`${notice.name} is not told: not paired, or no channel reaches them now`); gone(); continue; }
+    Object.assign(notice, tried(notice, at)); keepLeft(waiting);
+    try { await send(doors, route, notice.text); gone(); } catch (e) { say(`${notice.name} could not be told: ${e.message}`); }
+  }
+  if (left().length !== waiting.length) keepLeft(waiting);
 };
 
 const MISSES = 3; const LONGEST_WAIT = 5 * 60_000;

@@ -17,6 +17,7 @@ test('the templates are valid, and the machine one says the real defaults', () =
 });
 test('a mistake names its key', () => {
   assert.throws(() => checkText('machine', 'merge: always'), /merge: "always" is not one of draft, auto/);
+  assert.throws(() => checkText('machine', 'notify: { remind_after: soon }'), /notify\.remind_after: expected a number/);
   assert.throws(() => checkText('machine', 'mergee: auto'), /mergee: unknown setting/);
   assert.throws(() => checkText('machine', 'agents: { builder: { tool: nope } }'), /agents\.builder\.tool: "nope"/);
   assert.throws(() => checkText('machine', 'agents: { builder: { mcp: { docs: {} } } }'), /mcp\.docs: give either/);

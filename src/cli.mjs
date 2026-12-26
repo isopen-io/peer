@@ -12,7 +12,7 @@ import { bench } from './bench.mjs';
 import { getValue, HOME, machine, MACHINE_FILE, removeValue, setValue, Stop, stop } from './config.mjs';
 import { help } from './help.mjs';
 import { alone, APP, engineReady, gh, LOGS, P, project, readTask, reapOrphans, run, say, taskFolder, usePart, useProject } from './host.mjs';
-import { candidates, loop, pause, resume, retry, status, turn } from './loop.mjs';
+import { candidates, loop, pause, remind, resume, retry, status, turn } from './loop.mjs';
 import { make, tryModel } from './make.mjs';
 import { listModels, testModels } from './measures.mjs';
 import { closeTask, designProject, draftIssue, openIssue, readIssue, runTask } from './pipeline.mjs';
@@ -95,7 +95,7 @@ const main = async () => {
     add: inProject(() => label('add', 'goes first')), remove: inProject(() => label('remove', 'is no longer first')),
     check: inProject(() => { const n = software(); const reasons = notReady(readIssue(n), project().issues); if (reasons.length > 0) stop(`${nameOf(n)} is not ready:\n- ${reasons.join('\n- ')}`); say(`${nameOf(n)} is ready`); }),
     run: inProject(() => alone(() => runTask(software(), approved, { between: answerAll, assets: listed }))),
-    retry: inProject(() => retry(task())), close: inProject(() => closeTask(software())),
+    retry: inProject(() => retry(task())), remind: inProject(() => remind(task(), args[1])), close: inProject(() => closeTask(software())),
     draft: inProject(() => alone(() => draftIssue(args.join(' ')))), open: inProject(() => openIssue(args[0], args[1])),
     design: inProject(() => alone(() => designProject(args.join(' ')))),
     bench: inProject(() => bench(args, passes)),

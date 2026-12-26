@@ -23,6 +23,8 @@ export const stop = (reason) => { throw new Stop(reason); };
 export class NeedsApproval extends Stop { constructor(reason, { native, assets } = {}) { super(reason); this.native = native; this.assets = assets; } }
 // A failure of this machine (network, disk, simulator, model), not of the task: the loop tries again.
 export class HostFailure extends Stop {}
+// GitHub cannot be reached: what needs it waits, and no task pays for it.
+export class Offline extends HostFailure {}
 // A setting that cannot be read is nobody's failure: Peer waits for it, and no task pays for it.
 export class BadSettings extends HostFailure {}
 const unreadable = (reason) => { throw new BadSettings(reason); };
@@ -65,6 +67,7 @@ const machineShape = shape({
   models: mapOf(shape({ kind: one(...MODEL_KINDS), model: text, url: text, context: number, vision: flag, memory: text, serve: text, run: text, with_image: text, options: words, voices: mapOf(text), config: text, file: text, install: text, license: text }, ['kind'])),
   engine: shape({ model: text, port: number, context: number, vision: flag, memory: text, serve: text }),
   api: shape({ port: number }),
+  notify: shape({ done: flag, remind_after: number }),
   limits: shape({
     open_prs: number, free_disk_gb: number, battery_percent: number,
     agent_minutes: number, agent_silence_minutes: number, check_minutes: number, make_minutes: number, studio_minutes: number, studio_hours: hours, build_lock: text,
@@ -173,6 +176,8 @@ export const MACHINE_DEFAULTS = {
   },
   // 0: nothing listens.
   api: { port: 0 },
+  // remind_after, in hours; 0: never a second time.
+  notify: { done: false, remind_after: 12 },
   limits: {
     open_prs: 8, free_disk_gb: 40, battery_percent: 40,
     agent_minutes: 90, agent_silence_minutes: 25, check_minutes: 150, make_minutes: 240, studio_minutes: 60, build_lock: '/tmp/peer-build.lock',

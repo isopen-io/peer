@@ -72,6 +72,10 @@ merge: draft                  # draft: you merge · auto: it merges what is prov
 questions: ask                # ask: a product choice waits for you · decide: Peer takes the safest one and leaves you the merge
 native: ask                   # ask: you approve each native build · auto: they run outside the sandbox without asking
 
+notify:
+  remind_after: 12            # hours before a second and last notice; 0: never
+  done: false                 # true: also told of what is delivered
+
 limits:
   open_prs: 8                 # beyond that, it waits for you
   free_disk_gb: 40

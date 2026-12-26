@@ -121,6 +121,15 @@ test('the studio leaves when somebody asks something, and a failure waits for th
   assert.equal(made().length, 7, 'six shots, and the call that failed');
 });
 
+test('without the network, software waits and the studio goes on', { skip, timeout: 60_000 }, async () => {
+  scene('unplugged');
+  const track = await agreed('music', TRACK);
+  put(home, 'fake/bin/gh', '#!/bin/sh\necho "error connecting to api.github.com" >&2\nexit 1\n');
+  // Software goes first this time.
+  writeFileSync(join(host.P.root, 'last-turn'), 'studio');
+  assert.equal(await turn(), 0); assert.equal(step(track), 'finished');
+});
+
 test('the studio keeps to its hours', async () => {
   assert.deepEqual([[23, true], [6, true], [7, false], [12, false]].map(([h]) => withinHours('22-7', h)), [true, true, false, false]);
   assert.deepEqual([8, 9, 17].map((h) => withinHours('9-17', h)), [false, true, false]);

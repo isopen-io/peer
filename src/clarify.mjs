@@ -5,6 +5,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { HostFailure, Stop } from './config.mjs';
 import { baseRef, ensureWorkTree, fetchBase, freshNotes, git, inTree, isAside, lives, now, P, policy, project, readFromAgent, say, sleep, taskFolder, usePart } from './host.mjs';
+import { ifOnline } from './hindrance.mjs';
 import { ask } from './pipeline.mjs';
 import { KIND_WORDS, QUESTIONS, readProposal, readQuestions, transcript } from './rules.mjs';
 import { answerForStudio } from './productions.mjs';
@@ -56,7 +57,7 @@ const orFailed = async (work) => {
 const fromRepository = (request) => inTree('ask', () => orFailed(async () => {
   rmSync(join(P.common, 'worktrees', basename(P.work), 'index.lock'), { force: true });
   // Beside a task, both may refresh at once: the last known state is good enough to talk.
-  try { fetchBase(); } catch (e) { if (!isAside()) throw e; }
+  try { ifOnline(fetchBase); } catch (e) { if (!isAside()) throw e; }
   ensureWorkTree();
   git('checkout', '-q', '-f', '--detach', baseRef()); git('clean', '-ffdxq');
   return reply(request);

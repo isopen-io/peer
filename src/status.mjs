@@ -37,7 +37,7 @@ const why = (task) => {
 };
 
 // A film or a track, from its folder: who has the next move, and how.
-const yours = (p) => Boolean(p.stopped) || ['changed', 'finished'].includes(p.step);
+export const yours = (p) => Boolean(p.stopped) || ['changed', 'finished'].includes(p.step);
 export const productionText = ({ number, kind }, p, project) => {
   if (p.stopped) return `${KIND_WORDS[kind]} stopped: ${plain(p.stopped.split('\n')[0])}; correct ${p.folder}/production.yaml and peer approve ${number} -p ${project}, or peer retry ${number} -p ${project}`;
   return exact({
@@ -48,7 +48,7 @@ export const productionText = ({ number, kind }, p, project) => {
   }[p.step]());
 };
 
-export const statusText = ({ engine, loop, paused, now, projects }, { at = Date.now(), width = 160 } = {}) => {
+export const statusText = ({ engine, loop, paused, hindrances = [], now, projects }, { at = Date.now(), width = 160 } = {}) => {
   const all = projects.flatMap((p) => p.tasks.map((t) => ({ ...t, project: p.name, clone: p.clone })));
   const mine = (t) => now?.number === t.number && now?.project === t.project;
   const waiting = all.filter((t) => t.stopped || t.stage === 'open');
@@ -63,8 +63,13 @@ export const statusText = ({ engine, loop, paused, now, projects }, { at = Date.
   const productions = (test) => made.filter((r) => test(r.production)).map((r) => line(r, `${plain(r.proposal.title)}  ${productionText(r, r.production, r.project)}`));
   const line = (t, text) => `  ${t.project} ${nameOf(t.number)}  ${text}`;
   const group = (title, list) => (list.length > 0 ? ['', title, ...list] : []);
+  // Why it waits, since when, and what ends it. A loop that is off has seen nothing lately.
+  const held = [
+    ...(typeof paused === 'string' ? [`  paused: ${plain(paused)}; "peer resume" to go on`] : []),
+    ...(loop === 'off' ? [] : hindrances.map((h) => `  ${plain(h.text)}, for ${spent(at - h.since)}: ${plain(h.remedy)}`)),
+  ];
   return [
-    `engine ${engine} · loop ${loop}${paused ? ' (paused)' : ''}`, '',
+    `engine ${engine} · loop ${loop}${paused ? ' (paused)' : ''}`, ...held, '',
     ...working(now, at),
     ...group('WAITING FOR YOU', [...those(answers), ...productions(yours), ...waiting.map((t) => line(t, t.stopped ? why(t) : `pull request to read: ${t.url}`))]),
     ...group('UNDER WAY, WAITING FOR ITS TURN', [...those(later), ...productions((p) => !yours(p) && p.step === 'studio'), ...queue.map((t) => line(t, `at ${t.stage}  ${t.branch ?? ''}`))]),

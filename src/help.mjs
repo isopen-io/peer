@@ -3,7 +3,7 @@ import { HOME, MACHINE_FILE } from './config.mjs';
 
 export const COMMANDS = {
   Daily: {
-    status: ['[--watch]', 'What is being done right now and for how long, what waits for you, and the other tasks. --watch stays up to date'],
+    status: ['[--watch]', 'What is being done right now and for how long, what holds Peer back, what waits for you, and the other tasks. --watch stays up to date'],
     logs: ['[engine|loop|<issue>]', 'Follow a log; an issue number shows that task\'s last stage'],
     start: ['[tool]', 'Work day and night, and come back with the Mac. With a tool (opencode, claude, codex or yours), every agent uses it'],
     stop: ['', 'Stop everything and free the model\'s memory; the current task resumes where it was'],
@@ -17,6 +17,7 @@ export const COMMANDS = {
     check: ['<issue>', 'Say whether an issue is ready, and what it lacks'],
     run: ['<issue> [--native <commit>] [--assets <list>]', 'Carry one task now, or resume it. --native approves running that exact commit outside the sandbox, --assets making that exact list of media'],
     retry: ['<issue>', 'Forget why a task stopped: the loop will take it again at the same stage'],
+    remind: ['<issue | request id> [hours]', 'Be told once more, later, if that task or request still waits for you'],
     close: ['<issue>', 'Close an issue whose pull request is merged and green'],
     draft: ['"<request>"', 'The model writes an issue from your words, for you to read'],
     design: ['"<idea>"', 'The model turns an idea into a product description and ordered issues, for you to read'],
@@ -131,6 +132,7 @@ const TOPICS = {
     native     ask: you approve each native build · auto: they run without asking, outside the sandbox
     assets     ask: you approve the media a task asks for · auto: Peer makes them, and the pull request waits for you
     api        port: the conversation for your own programs, on this machine only (0, the default: closed)
+    notify     remind_after: hours before a second and last notice (12, 0 for none) · done: also told of what is delivered (false)
     limits     open pull requests, free disk, battery, time given to the model, time and hours of the studio
     projects   the repositories; each may override agents, use, flow, pick, merge, native and assets, and have parts
 

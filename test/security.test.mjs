@@ -122,3 +122,11 @@ test('a secret that was already pushed is said, since nothing can take it back',
   const r = await go(5, t, ['merge']);
   assert.match(r.findings.security[0].text, /already pushed.*revoke/);
 });
+test('agreements given again on a base that moved do not use up the tries of a review', async () => {
+  agents({ code: file('src/double.mjs', RIGHT), examiner, review: REFUSE('once'), security: ACCEPT });
+  const { kinds } = await import('../src/pipeline.mjs');
+  const known = { ...task(6), stage: 'review', issue: { number: 6, title: 'x', labels: [] }, accepted: {}, rounds: { review: 3 } };
+  const r = await kinds.review(known, { step: 'review', agent: 'reviewer' });
+  assert.equal(r.stage, 'code'); assert.match(r.feedback, /once/);
+  await assert.rejects(kinds.review({ ...known, rounds: { review: 5 }, refusals: { review: 2 } }, { step: 'review', agent: 'reviewer' }), /refuses after 3 refusals/);
+});

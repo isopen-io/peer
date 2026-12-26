@@ -515,7 +515,7 @@ const startOver = (task, why) => {
   git('commit', '-q', '--allow-empty', '-m', `chore(peer): start ${nameOf(number)} again from its tests\n\n${trailer(number)}`);
   say(`starting again from the tests, another way (${restarts} of ${step.restarts})`);
   const lesson = `A first version of this code was abandoned. Do not write it again: take another way. What it could not solve:\n${why.slice(0, 4000)}`;
-  return { stage: codeStep(), restarts, lesson, corrected: task.corrected, disputes: task.disputes, feedback: '', accepted: {}, rounds: {}, findings: {}, hiddenRounds: 0, vetted: [], acceptances: 0, seen: undefined, screen: [], judged: undefined, proofs: [], passed: undefined };
+  return { stage: codeStep(), restarts, lesson, corrected: task.corrected, disputes: task.disputes, feedback: '', accepted: {}, rounds: {}, refusals: {}, findings: {}, hiddenRounds: 0, vetted: [], acceptances: 0, seen: undefined, screen: [], judged: undefined, proofs: [], passed: undefined };
 };
 
 // A fresh session judges the change, in a clean tree, and its word is kept with the text it has read.
@@ -531,8 +531,10 @@ const examined = async (task, step, read) => {
   restore(changes());
   if (verdict.accepted) return { stage: next(task, since(task.base)), findings: { ...task.findings, [step.step]: verdict.findings }, accepted: { ...task.accepted, [step.step]: true }, reviewed: { ...task.reviewed, [step.step]: changeOf(task.base) }, rounds };
   say(`${step.step} asks for ${verdict.findings.length} correction(s)`);
-  if (round >= tries) return startOver(task, JSON.stringify(verdict.findings, null, 2)) ?? stop(`${step.step} still refuses after ${round} rounds:\n${JSON.stringify(verdict.findings, null, 2).slice(0, 1500)}`);
-  return { stage: codeStep(), rounds, feedback: `## Reviewer findings\n${JSON.stringify(verdict.findings, null, 2)}` };
+  // Only what it refused counts: a base that moves has it agree several times to the same work.
+  const refused = (task.refusals?.[step.step] ?? 0) + 1;
+  if (refused >= tries) return startOver(task, JSON.stringify(verdict.findings, null, 2)) ?? stop(`${step.step} still refuses after ${refused} refusals:\n${JSON.stringify(verdict.findings, null, 2).slice(0, 1500)}`);
+  return { stage: codeStep(), rounds, refusals: { ...task.refusals, [step.step]: refused }, feedback: `## Reviewer findings\n${JSON.stringify(verdict.findings, null, 2)}` };
 };
 
 export const kinds = {

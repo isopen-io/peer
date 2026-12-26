@@ -150,7 +150,7 @@ test('the music steps back while someone speaks, and peaks do not get crushed', 
 test('a shot is as long as its pictures, whatever its sound lasts', { skip }, () => {
   for (const type of ['mp4', 'webm']) {
     const clip = join(home, `short.${type}`);
-    assert.equal(spawnSync('ffmpeg', ['-y', '-f', 'lavfi', '-i', 'testsrc=size=64x64:rate=24:duration=1', '-f', 'lavfi', '-i', 'sine=duration=4', '-pix_fmt', 'yuv420p', clip]).status, 0);
+    assert.equal(spawnSync('ffmpeg', ['-y', '-f', 'lavfi', '-i', 'testsrc=size=64x64:rate=24:duration=1', '-f', 'lavfi', '-i', 'sine=duration=4', '-pix_fmt', 'yuv420p', ...(type === 'webm' ? ['-c:a', 'libvorbis'] : []), clip]).status, 0);
     assert.match(refusals(judge('video', measure(clip), { width: 64, height: 64, fps: 24, seconds: 4 })).join(), /length: 1\.0 s for a shot of 4\.0 s/);
     const folder = mkdtempSync(join(home, 'cut-'));
     assert.throws(() => editFilm({ clips: [clip], cuts: [{ frames: 96, start: 0, seconds: 4 }], format: { width: 64, height: 64, fps: 24 }, voices: [], sounds: [], music: null, title: 't', language: 'fr', loudness: -14 }, folder, join(folder, 'out.mp4')), /shot 1: its video gives 48 pictures of the 96/);

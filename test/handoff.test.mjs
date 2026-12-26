@@ -150,7 +150,7 @@ test('a broken question does not keep the others from being answered', { timeout
 const onBase = (path, text) => { put(clone, path, text); sh(clone, 'add', '-A'); sh(clone, 'commit', '-qm', 'base'); sh(clone, 'push', '-q', 'origin', 'HEAD:main'); };
 test('a check is played as the base describes it today, whatever the clone over there still holds', { timeout: 120_000 }, async () => {
   world('late'); const { name, head } = branch(10, (d) => put(d, 'src/new.mjs', '1'));
-  onBase('.peer/project.yaml', readFileSync(join(clone, '.peer/project.yaml'), 'utf8').replace('grep -q 1 src/new.mjs', "echo 'FAIL new.test.ts'; exit 1").replace('name: short', 'name: other'));
+  onBase('.peer/project.yaml', readFileSync(join(clone, '.peer/project.yaml'), 'utf8').replace('grep -q 1 src/new.mjs', "[ ! -e src/new.mjs ] || { echo 'FAIL new.test.ts'; exit 1; }").replace('name: short', 'name: other'));
   ask(head, ['good', 'short'], { os: OS, branch: name }); const { text } = await serve();
   const v = verdictFor(head, { branch: name }); assert.equal(v.results?.find((r) => r.name === 'good').passes, false, text); assert.match(v.why, /no check of that name/);
   assert.match(readFileSync(join(second, 'projects/demo/repo/.peer/project.yaml'), 'utf8'), /grep -q 1/, 'the clone has not moved');

@@ -9,11 +9,13 @@ import { stringify } from 'yaml';
 import { smoke } from './acceptance.mjs';
 import { BUILT_IN } from './agents.mjs';
 import { bench } from './bench.mjs';
+import { benchMusic } from './bench-music.mjs';
 import { getValue, HOME, machine, MACHINE_FILE, removeValue, setValue, Stop, stop } from './config.mjs';
 import { help } from './help.mjs';
 import { alone, APP, engineReady, gh, LOGS, P, project, readTask, reapOrphans, run, say, taskFolder, usePart, useProject } from './host.mjs';
 import { candidates, loop, pause, remind, resume, retry, status, turn } from './loop.mjs';
 import { make, tryModel } from './make.mjs';
+import { checkMarks, testMarks } from './marks.mjs';
 import { listModels, testModels } from './measures.mjs';
 import { closeTask, designProject, draftIssue, openIssue, readIssue, runTask } from './pipeline.mjs';
 import { apiHelp } from './api.mjs';
@@ -48,6 +50,7 @@ const main = async () => {
   const listed = flag('--assets');
   const part = flag('--part');
   const passes = argv[0] === 'bench' ? flag('--passes') : undefined;
+  const musicModel = argv[0] === 'bench' && argv[1] === 'music' ? flag('--model') : undefined;
   // Only `make` knows these: anywhere else, they belong to the request.
   const choices = argv[0] === 'make' ? { name: flag('--model'), out: flag('--out'), seed: flag('--seed'), lyrics: flag('--lyrics') } : {};
   const pictures = [];
@@ -98,7 +101,8 @@ const main = async () => {
     retry: inProject(() => retry(task())), remind: inProject(() => remind(task(), args[1])), close: inProject(() => closeTask(software())),
     draft: inProject(() => alone(() => draftIssue(args.join(' ')))), open: inProject(() => openIssue(args[0], args[1])),
     design: inProject(() => alone(() => designProject(args.join(' ')))),
-    bench: inProject(() => bench(args, passes)),
+    // The bench of music needs no project.
+    bench: () => { if (args[0] !== 'music') return inProject(() => bench(args, passes))(); chooseModels(); return benchMusic(args.slice(1), { model: musicModel }); },
     // without an issue
     talk: inProject(() => talk(args, part, pictures, kinds[0])), go: inProject(() => agree(args[0])), drop: inProject(() => drop(args[0])), api: () => console.log(apiHelp()),
     // models
@@ -106,6 +110,12 @@ const main = async () => {
     make: () => {
       chooseModels();
       return alone(() => make(args[0], args.slice(1).join(' '), choices), { wait: true });
+    },
+    mark: () => {
+      chooseModels();
+      if (args[0] === 'check' && args.length === 2) return checkMarks(args[1]);
+      if (args[0] === 'test') return alone(() => testMarks(args.slice(1)), { wait: true });
+      return stop(`usage: ${help('mark').split('\n')[0]}`);
     },
     // music and films
     new: () => { chooseModels(); if (args.length > 3) stop(`the idea goes between quotes: ${help('new').split('\n')[0]}`); return alone(() => newProduction(args[0], args[1], args[2]), { wait: true }); },

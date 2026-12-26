@@ -17,6 +17,7 @@ Answer with one JSON object and nothing else, in this shape (keys marked ? may b
 - 6 to 12 shots of 3 to 8 seconds. Their seconds add up to 30 at least and 60 at most.
 - One action a shot. A cut is a new shot.
 - Few characters. Only one speaks in a shot; use a narrator, a character without "look", when nobody has to be seen speaking.
+- Lips do not follow the voices. Give the words to a voice off screen, to somebody seen from behind, or to a wide shot where the mouth is too small to read; never to a face in close-up.
 - At most 2 spoken words for each second of the shot.
 - "language" is the language of the dialogue, from the idea. Write "image", "motion", "sound", "style" and "brief" in English: the generators read it best.
 - No written text in the pictures. No real person, no brand, no existing work.

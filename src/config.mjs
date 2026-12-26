@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse, parseDocument } from 'yaml';
 import { BUILT_IN } from './agents.mjs';
-import { chooseAgents, DEFAULT_MODEL, flowProblems, KINDS, MODEL_KINDS, PLACEHOLDERS, placeholdersIn, SETTINGS, toRegExp } from './rules.mjs';
+import { chooseAgents, DEFAULT_MODEL, flowProblems, KINDS, MARK_PLACEHOLDERS, MODEL_KINDS, PLACEHOLDERS, placeholdersIn, SETTINGS, toRegExp } from './rules.mjs';
 
 export const HOME = process.env.PEER_HOME ?? join(homedir(), '.peer');
 export const MACHINE_FILE = join(HOME, 'peer.yaml');
@@ -54,7 +54,8 @@ export const schema = { shape, list };
 const server = shape({ command: words, env: mapOf(text), url: text, headers: mapOf(text) });
 const agents = mapOf(shape({ tool: text, model: text, url: text, context: number, vision: flag, edit: flag, web: flag, search: text, deny_commands: words, mcp: mapOf(server), instructions: text, env: mapOf(text) }));
 const flow = list(shape({ step: text, kind: text, agent: text, model: text, prompt: text, when: patterns, tries: number, restarts: number, minutes: number }, ['step']));
-const use = shape(Object.fromEntries(MODEL_KINDS.map((k) => [k, text])));
+// Several marks may go into one file, each surviving what removes another; the rest is one model for each kind.
+const use = shape(Object.fromEntries(MODEL_KINDS.map((k) => [k, k === 'mark' ? (v, at) => (typeof v === 'string' ? [] : words(v, at)) : text])));
 const parts = list(shape({ part: text, titles: patterns, labels: patterns, agents, use }, ['part']));
 const POLICY = { agents, use, flow, pick: one('auto', 'label'), merge: one('draft', 'auto'), native: one('ask', 'auto'), assets: one('ask', 'auto'), questions: one('ask', 'decide') };
 // A command of the machine, run on the host around a flow step. A repository cannot grant itself one: it is not in POLICY.
@@ -64,7 +65,8 @@ const machineShape = shape({
   ...POLICY,
   hooks,
   tools: mapOf(shape({ run: text, env: mapOf(text), read: words }, ['run'])),
-  models: mapOf(shape({ kind: one(...MODEL_KINDS), model: text, url: text, context: number, vision: flag, memory: text, serve: text, run: text, with_image: text, options: words, voices: mapOf(text), config: text, file: text, install: text, license: text }, ['kind'])),
+  models: mapOf(shape({ kind: one(...MODEL_KINDS), model: text, url: text, context: number, vision: flag, memory: text, serve: text, run: text, with_image: text, options: words, voices: mapOf(text), config: text, file: text, install: text, license: text,
+    layer: one('signature', 'watermark'), find: text, takes: words, answers: shape({ found: pattern, absent: pattern, other: pattern, broken: pattern }, ['found', 'absent']) }, ['kind'])),
   engine: shape({ model: text, port: number, context: number, vision: flag, memory: text, serve: text }),
   api: shape({ port: number }),
   notify: shape({ done: flag, remind_after: number }),
@@ -168,6 +170,31 @@ export const MACHINE_DEFAULTS = {
       kind: 'transcript', model: 'mlx-community/whisper-large-v3-turbo', file: 'txt', install: 'uv tool install --force mlx-audio --prerelease=allow',
       run: 'mlx_audio.stt.generate --model {model} --audio {audio} --output-path {folder}/transcript --format txt', options: ['--language {language}'],
     },
+    // Marks: not used until you ask, peer config set use.mark '[audioseal, trustmark, c2patool]'. docs/studio.md says what was
+    // checked, where and when. The version of torch is held: audioseal 0.2.1 does not start with torch 2.16.
+    audioseal: {
+      kind: 'mark', layer: 'watermark', takes: ['wav'], license: 'MIT', install: 'brew install uv',
+      run: "uv run --no-project --python 3.12 --with audioseal==0.2.1 --with 'torch>=2.6,<2.10' python {programs}/audioseal_mark.py put {file} {out}",
+      find: "uv run --no-project --python 3.12 --with audioseal==0.2.1 --with 'torch>=2.6,<2.10' python {programs}/audioseal_mark.py find {file}",
+      answers: { found: '/^peer-mark: found$/m', absent: '/^peer-mark: absent$/m', other: '/^peer-mark: other$/m' },
+    },
+    trustmark: {
+      kind: 'mark', layer: 'watermark', takes: ['png'], license: 'MIT', install: 'brew install uv',
+      run: "uv run --no-project --python 3.12 --with trustmark==0.9.2 --with 'torch>=2.6,<2.10' python {programs}/trustmark_mark.py put {file} {out}",
+      find: "uv run --no-project --python 3.12 --with trustmark==0.9.2 --with 'torch>=2.6,<2.10' python {programs}/trustmark_mark.py find {file}",
+      answers: { found: '/^peer-mark: found$/m', absent: '/^peer-mark: absent$/m', other: '/^peer-mark: other$/m' },
+    },
+    c2patool: {
+      kind: 'mark', layer: 'signature',
+      // Not flac: it would put its manifest before the start of the file, where some players no longer know it.
+      takes: ['png', 'jpg', 'webp', 'mp4', 'm4a', 'wav', 'mp3'], license: 'Apache 2.0 or MIT', install: 'brew install c2patool',
+      run: 'c2patool {file} --manifest {config} --output {out} --force', find: 'c2patool {file}',
+      config: '{"alg": "es256", "private_key": {signing_key}, "sign_cert": {signing_certificate}, "claim_generator_info": [{"name": "Peer"}], "assertions": [{"label": "c2pa.actions", "data": {"actions": [{"action": "c2pa.created", "digitalSourceType": "http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"}]}}]}\n',
+      answers: {
+        found: '/^(?=[\\s\\S]*"validation_state": "(Valid|Trusted)")(?=[\\s\\S]*"digitalSourceType": "[^"]*\\/trainedAlgorithmicMedia")/',
+        broken: '/"validation_state": "Invalid"/', other: '/"validation_state": "(Valid|Trusted)"/', absent: '/No claim found/',
+      },
+    },
     demucs: { kind: 'stems', file: 'wav', license: 'MIT', install: 'brew install uv', run: 'uvx demucs --out {folder} {audio}' },
   },
   use: { text: 'default', image: 'flux2-klein', video: 'ltx-2.5', music: 'ace-step', sound: 'stable-audio', voice: 'qwen3-tts', diagram: 'default' },
@@ -213,6 +240,7 @@ const load = (file, check, defaults, source = readFileSync(file, 'utf8')) => {
   return isMap(read.assets) ? { ...read, assets: { kinds: ASSETS, max_mb: 10, ...read.assets } } : read;
 };
 
+const placesFor = (model) => (model?.kind === 'mark' ? MARK_PLACEHOLDERS : [...PLACEHOLDERS, ...SETTINGS]);
 const checkMachine = (raw, at) => {
   const names = isMap(raw?.projects) ? Object.keys(raw.projects) : [];
   const tools = [...BUILT_IN, ...Object.keys(isMap(raw?.tools) ? raw.tools : {})];
@@ -222,7 +250,7 @@ const checkMachine = (raw, at) => {
   const named = (name, kinds, at) => (name === undefined || (name === DEFAULT_MODEL && kinds.includes('text')) || (Object.hasOwn(catalogue, name) && kinds.includes(catalogue[name]?.kind)) ? []
     : [`${at}: "${name}" is not a ${kinds[0]} model (known: ${[...(kinds.includes('text') ? [DEFAULT_MODEL] : []), ...Object.keys(catalogue).filter((n) => kinds.includes(catalogue[n]?.kind))].join(', ') || 'none'})`]);
   const chosen = (own, where) => [
-    ...Object.entries(isMap(own?.use) ? own.use : {}).flatMap(([kind, name]) => named(name, kind === 'diagram' ? ['diagram', 'text'] : [kind], `${where}use.${kind}`)),
+    ...Object.entries(isMap(own?.use) ? own.use : {}).flatMap(([kind, names]) => (kind === 'mark' ? [names].flat() : [names]).flatMap((name) => named(name, kind === 'diagram' ? ['diagram', 'text'] : [kind], `${where}use.${kind}`))),
     ...Object.entries(isMap(own?.agents) ? own.agents : {}).filter(([, a]) => typeof a?.model === 'string').flatMap(([n, a]) => {
       const listed = a.model === DEFAULT_MODEL || Object.hasOwn(catalogue, a.model);
       if (listed && a.url !== undefined) return [`${where}agents.${n}.url: "${a.model}" comes from the catalogue, give its url in models.${a.model}`];
@@ -257,9 +285,10 @@ const checkMachine = (raw, at) => {
     ...Object.entries(catalogue).flatMap(([n, m]) => [
       ...(n === DEFAULT_MODEL || !/^[a-z0-9][a-z0-9.-]*$/.test(n) ? [`models.${n}: choose another name (lower-case letters, digits, dots, dashes; not "${DEFAULT_MODEL}")`] : []),
       ...(m?.kind === 'text' && !m.model ? [`models.${n}.model: missing`] : []),
-      ...(MODEL_KINDS.includes(m?.kind) && m.kind !== 'text' ? ['run', 'file'].filter((k) => !m[k]).map((k) => `models.${n}.${k}: missing, a ${m.kind} model is a command that writes a file`) : []),
-      ...(m?.kind === 'text' ? [] : [['run', m?.run], ['with_image', m?.with_image], ['config', m?.config], ...(Array.isArray(m?.options) ? m.options : []).map((o, i) => [`options[${i}]`, o])]
-        .flatMap(([k, t]) => (typeof t === 'string' ? placeholdersIn(t) : []).filter((p) => ![...PLACEHOLDERS, ...SETTINGS].includes(p)).map((p) => `models.${n}.${k}: unknown placeholder {${p}} (known: ${[...PLACEHOLDERS, ...SETTINGS].join(', ')})`))),
+      ...(m?.kind === 'mark' ? ['layer', 'run', 'find', 'takes', 'answers'].filter((k) => !m[k]).map((k) => `models.${n}.${k}: missing, a mark is a command that writes a marked file, and another that finds the mark again`) : []),
+      ...(MODEL_KINDS.includes(m?.kind) && !['text', 'mark'].includes(m.kind) ? ['run', 'file'].filter((k) => !m[k]).map((k) => `models.${n}.${k}: missing, a ${m.kind} model is a command that writes a file`) : []),
+      ...(m?.kind === 'text' ? [] : [['run', m?.run], ['find', m?.find], ['with_image', m?.with_image], ['config', m?.config], ...(Array.isArray(m?.options) ? m.options : []).map((o, i) => [`options[${i}]`, o])]
+        .flatMap(([k, t]) => (typeof t === 'string' ? placeholdersIn(t) : []).filter((p) => !placesFor(m).includes(p)).map((p) => `models.${n}.${k}: unknown placeholder {${p}} (known: ${placesFor(m).join(', ')})`))),
       ...(typeof m?.file === 'string' && !/^[a-z0-9]+$/.test(m.file) ? [`models.${n}.file: expected an extension, such as png`] : []),
     ]),
     ...(raw?.api?.port ? [raw.api.port].filter((p) => !Number.isInteger(p) || p < 1024 || p > 65535 || p === engine.port).map((p) => `api.port: ${p} is not a free port between 1024 and 65535 (the model has ${engine.port})`) : []),

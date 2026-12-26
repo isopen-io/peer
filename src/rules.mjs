@@ -289,12 +289,14 @@ export const decidedIn = (plan) => {
 export const fromTeam = (issue) => TEAM.has(issue.authorAssociation);
 
 // --- the choice of models ---------------------------------------------------------------------------
-export const MODEL_KINDS = ['text', 'image', 'video', 'music', 'sound', 'voice', '3d', 'diagram', 'stems', 'transcript'];
-// Tools of `peer produce`: they start from a sound, not from a description.
-export const FROM_SOUND = ['stems', 'transcript'];
+export const MODEL_KINDS = ['text', 'image', 'video', 'music', 'sound', 'voice', '3d', 'diagram', 'stems', 'transcript', 'mark'];
+// Tools of `peer produce` and `peer mark`: they start from a file, not from a description.
+export const FROM_FILE = ['stems', 'transcript', 'mark'];
 // What a generator's command may name. The second list is only filled when the work asks for it.
 export const PLACEHOLDERS = ['prompt', 'seed', 'model', 'lyrics', 'out', 'folder', 'config'];
 export const SETTINGS = ['image', 'audio', 'width', 'height', 'seconds', 'frames', 'fps', 'voice', 'voice_notes', 'language', 'language_name', 'bpm', 'key'];
+// What the commands of a mark may name: the file to read, the one to write, Peer's own small programs, and the key of this machine.
+export const MARK_PLACEHOLDERS = ['file', 'out', 'config', 'model', 'programs', 'signing_key', 'signing_certificate'];
 export const placeholdersIn = (template = '') => [...template.matchAll(/(?<!\$)\{([a-z_]+)\}/g)].map((m) => m[1]);
 // The command for this work: with a picture when there is one, then each option whose every value is known.
 export const templateFor = (model, values) => ({

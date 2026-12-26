@@ -31,6 +31,7 @@ One software turn carries a task to its pull request, which may take hours: a fi
 |---|---|
 | `production.yaml` | the plan: read it, change it |
 | `film.mp4` and `film.srt`, or `track.flac` | the result |
+| `storyboard.jpg` | with `storyboard: approve`: the key picture of each shot, on one sheet |
 | `report.md` | each check, each measure, and what nobody verified |
 | `film.mp4.json`, `track.flac.json` | where it comes from: models, licences, words, seeds, hashes |
 | `assets/` | every picture, voice, sound and clip Peer made, with a `.json` beside each, and an exact copy of each picture of yours, `own-…` |
@@ -43,6 +44,8 @@ An asset is known by what made it: model, command, words, seed, settings and inp
 ## Approvals
 
 `peer approve` approves `production.yaml` as it is now, to the byte, with the pictures of yours it names. Any later change asks for your approval again. When the file is finished, the same command approves that exact file, and for music the take it comes from. There is no other question. The generators receive the copy of your pictures, so a file changed during the work changes nothing in it.
+
+With `storyboard: approve` in the plan of a film, the first approval covers the pictures too: `peer produce` first makes only the reference and key pictures, writes `storyboard.jpg` and stops. Look at it, then `peer approve` approves the plan and that sheet together, and `peer produce` makes the rest. A wrong picture costs seconds, a wrong shot costs minutes. For a film asked for in the chat, write the key in its `production.yaml` after `peer go`; the loop then leaves it to you: `peer produce r3` makes the pictures, `peer approve r3` approves them, and the loop goes on.
 
 ## production.yaml, for a film
 
@@ -57,11 +60,15 @@ An asset is known by what made it: model, command, words, seed, settings and inp
 | `music` | `brief`, `bpm`, `key`, `seed` |
 | `seed` | changes everything; the `seed` of a shot changes that shot |
 | `use` | another model of the catalogue for this film: `{ video: my-model }` |
+| `storyboard` | `approve`: you approve the key pictures with the plan. Off by default |
+| `judge` | `true`: the model that sees looks at each shot. Off by default |
 | `limits` | `tries` (3), `word_errors` (0.3), `loudness` (-14 LUFS) |
+
+Only you write `storyboard`, `judge`, `use` and `limits`: a plan written by the model never holds them.
 
 Peer makes the voices first, since a line longer than its shot stops the work. Then the effects, the music, a reference picture of each character, a key picture for each shot, and each video from its key picture. ffmpeg assembles them: the music steps back under the voices, the volume is set, and the dialogue becomes a subtitle track.
 
-The lips do not follow the voices, and the sound a video model makes with its pictures is not used.
+The lips do not follow the voices: the model that writes the plan is told to put a voice off screen, on a face seen from behind, or in a wide shot. The sound a video model makes with its pictures is not used.
 
 ## production.yaml, for music
 
@@ -73,7 +80,7 @@ The lips do not follow the voices, and the sound a video model makes with its pi
 | `lyrics` | each section under its `[Verse]`; without them, an instrumental |
 | `bpm`, `key`, `seconds` | such as 96, `D minor`, 120 |
 | `seeds` | one take for each, 1 to 8 |
-| `use`, `limits` | as above; `word_errors` is 0.5 |
+| `use`, `limits` | as above; `word_errors` is 0.5, and 1 measures the words without refusing any |
 
 The track comes from the take with the fewest measured defects. This is not a judgement of the music: listen to the others in `assets/`, then `peer approve <folder> --take 2` to choose, `peer produce` to make the track from it, and `peer approve`. The take you chose or approved stays until you choose another or approve another plan. If it stops passing its checks, Peer says so rather than taking another.
 
@@ -89,9 +96,12 @@ A refused asset is made again with another seed, `limits.tries` times in all. Th
 | sound, no hole | it is not silent; music has no silence of 5 s. Below 0.4 s there is no loudness to measure: the highest sample must pass -50 dBFS | that the sound is the right one |
 | clipping | no run of flattened samples at full scale. Lower than -0.1 dBFS it is a note for you, since a clean low tone and a square wave look the same | that nothing was clipped before its volume was lowered, or that there is no other distortion |
 | loudness, true peak | the volume of the finished file, by EBU R128 | that the mix is pleasant |
+| tempo, key | nothing: a note says what Peer estimates from the sound beside what was asked | the tempo and the key. Twice or half the tempo, or a neighbour key, are usual mistakes, and the estimate was only tried on sounds drawn by ffmpeg. It refuses nothing |
+| shows who, where, doing what | with `judge: true`: what the model that sees answers about three pictures of each shot. "No" makes the shot again, "unsure" is a note, an answer that cannot be read is "not verified" | that the answer is right: it was never compared with a person's |
+| same face | with `judge: true`: a note, each character beside their reference picture | that the face is the same. It will refuse nothing until 50 pairs judged by a person show how often it is right |
 | words | with a transcriber: the share of words that differ from the script | the accent, the emotion; a transcriber also makes mistakes |
 
-`word_errors` is a first guess, not calibrated, and numbers written as digits count as differences. Songs are transcribed with their music, which adds errors. Without a transcriber the report says "words not verified".
+`word_errors` is a first guess, not calibrated: no real song has been measured yet. [`peer bench music`](bench.md#music) draws a limit for songs from what you understand. Numbers written as digits count as differences. Songs are transcribed with their music, which adds errors. Without a transcriber the report says "words not verified".
 
 ```bash
 peer config set use.transcript whisper     # listens to voices and songs
@@ -100,11 +110,43 @@ peer config set use.stems demucs           # separates a track into stems
 
 Chosen later, they work on what exists: nothing is made again unless its words fail.
 
-Nobody but you judges whether it is good, whether a character keeps the same face, or whether it resembles an existing work.
+Nobody but you judges whether it is good, or whether it resembles an existing work.
 
 ## The mark
 
-Each file says in its metadata that it is AI-generated, with the IPTC term `trainedAlgorithmicMedia`. The report names a file that could not take it, such as a webp picture. Metadata is easily removed, and many sites remove it: this is not a watermark, not a C2PA signature, and may not be enough for the law that applies to you. This is not legal advice.
+A file can say in three layers that a model made it. `peer make` and `peer produce` put them on what they give you, and look for each one again before they claim it.
+
+| Layer | What it is | What removes it |
+|---|---|---|
+| metadata | the IPTC term `trainedAlgorithmicMedia`, always, written by Peer itself | almost any site or tool that writes the file again |
+| watermark | a signal hidden in the sound or the picture, by a program you choose | meant to survive a compression; **not measured here yet** |
+| signature | a C2PA manifest, by a program you choose | any change: that is its use |
+
+```bash
+peer config set use.mark '[audioseal, trustmark, c2patool]'   # none by default; one name alone also works
+peer mark check film.mp4                                      # which layers this file still holds
+peer mark test mine/*.wav                                     # marks copies of files of yours, compresses them once, counts
+```
+
+`peer mark check` answers for each layer: found, absent, other (a mark that is not Peer's), broken, or not checked, with the reason. A file without any layer may still come from a model. A chosen program that is missing stops `peer make` and `peer produce` before they start; a layer that was put and is not found again is a note in the report.
+
+- **The key.** Peer makes it with `openssl`, once, in `~/.peer/signing`. No authority knows it, so other tools will call the signer unknown. It proves that the file did not change since it was signed, not who made it. All the files signed on one Mac carry the same certificate: whoever holds two of them can tell. Remove that folder to have a new one. c2patool's own documentation calls a key given this way fit for development and tests only: for a signer that others recognise, describe your own entry with your certificate.
+- **`track.flac` is not signed.** c2patool puts its data before the start of a FLAC file, where some players no longer recognise it. The report says so.
+- **The pictures of a film carry no watermark.** No program for video was found that states it works on a Mac. The film carries the one in its sound; a silent film has none.
+- What a [task](project.md#media) makes, and the files in `assets/`, carry the metadata only.
+
+What was checked, on 26 December 2026:
+
+| Program | Licence | Verified | Not verified |
+|---|---|---|---|
+| [c2patool](https://docs.rs/crate/c2patool/latest) 0.29.1, signature | Apache 2.0 or MIT | [Homebrew](https://formulae.brew.sh/formula/c2patool) has it for Apple Silicon. Run on Linux with the command and the key above: png, jpg, webp, mp4, m4a, wav and mp3 are signed, still readable, found again, and one changed byte is reported | a run on a Mac |
+| [AudioSeal](https://github.com/facebookresearch/audioseal) [0.2.1](https://pypi.org/project/audioseal/), sound | MIT, code and weights | the program starts, reads and writes, on Linux, with a model that had learned nothing | that it finds its watermark: its weights could not be downloaded here. Its project does not mention the Mac |
+| [TrustMark](https://github.com/adobe/trustmark) [0.9.2](https://pypi.org/project/trustmark/), pictures | MIT, code and models | its code knows the Mac's graphics processor; its coding of the message was run, not its networks | the same: that it finds its watermark. [It does not read video](https://opensource.contentauthenticity.org/docs/durable-cr/tm-faq) |
+| [VideoSeal](https://github.com/facebookresearch/videoseal), video | MIT | left out: its documentation asks for an NVIDIA card | |
+
+Before you rely on a watermark, run `peer mark test` on twenty files that Peer did not make. Any other program can take the place of these: see [`mark` in the catalogue](peer-yaml.md#programs-that-mark).
+
+None of this may be enough for the law that applies to you, and it is not legal advice.
 
 ## Safety and limits
 
@@ -112,4 +154,4 @@ Each file says in its metadata that it is AI-generated, with the IPTC term `trai
 - The text model writes the plan. It cannot choose a program, a file or a limit, and its words reach a program only as quoted values or in a file, never as a command, an option or an ffmpeg filter.
 - Peer follows no link inside the folder, and itself writes only there and in `~/.peer`. A generator is not held to that.
 - One heavy model at a time. Work is grouped by model, but a generator that is a command loads its model at each call.
-- Tempo and key are asked for, not verified.
+- Tempo and key are asked for, and only estimated.

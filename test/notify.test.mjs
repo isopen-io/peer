@@ -2,13 +2,14 @@
 import { home, host, origin, put } from './scene.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
 const { decide, together, waitingFor } = await import('../src/notify.mjs');
 const { notify, pause, remind, resume, retry } = await import('../src/loop.mjs');
 const { MACHINE_FILE } = await import('../src/config.mjs');
+const { use } = await import('../src/platform.mjs');
 
 const HOUR = 3_600_000; const START = 1e12;
 // Plays the same loop over time, and returns what a person heard.
@@ -49,8 +50,7 @@ test('what needs a person is read from the state of the work; progress and a pul
 test('from a stop to the screen, through the loop\'s own files', () => {
   origin('notify');
   const HEARD = join(home, 'heard'); writeFileSync(HEARD, '');
-  put(home, 'fake/bin/osascript', `#!/bin/sh\nfor last; do :; done\nprintf '%s\\n' "$last" >> ${HEARD}\n`); chmodSync(join(home, 'fake/bin/osascript'), 0o755);
-  process.env.PATH = `${home}/fake/bin:${process.env.PATH}`;
+  use({ alert: (text) => { appendFileSync(HEARD, `${text}\n`); return { code: 0 }; } });
   const heard = () => { const t = readFileSync(HEARD, 'utf8').split('\n').filter(Boolean); writeFileSync(HEARD, ''); return t; };
   host.writeTask(5, { stage: 'code', branch: 'peer/5', stopped: { reason: 'no way', when: 'one' } });
   notify(); notify(); assert.deepEqual(heard(), ['demo #5 stopped: no way']);
@@ -68,9 +68,10 @@ test('a task that stops is told before the next project takes its turn', { timeo
   const at = join(home, 'apart'); const HEARD = join(at, 'heard'); const LATER = join(at, 'later');
   put(at, 'peer.yaml', 'limits: { free_disk_gb: 0, battery_percent: 0 }\nprojects: { a: { repo: me/a, base: main }, b: { repo: me/b, base: main } }\n');
   // Each turn asks GitHub first. During the first one, a task of "a" stops; the second one notes what was heard so far.
-  put(at, 'bin/osascript', `#!/bin/sh\nfor last; do :; done\necho "$last" >> ${HEARD}\n`);
+  const alerts = ['osascript', 'notify-send'];
+  alerts.forEach((f) => put(at, `bin/${f}`, `#!/bin/sh\nfor last; do :; done\necho "$last" >> ${HEARD}\n`));
   put(at, 'bin/gh', `#!/bin/sh\nif [ -f ${at}/projects/a/state/5/task.json ]; then cat ${HEARD} /dev/null > ${LATER} 2>/dev/null; else mkdir -p ${at}/projects/a/state/5; echo '{"stage":"code","branch":"x","stopped":{"reason":"no way","when":"1"}}' > ${at}/projects/a/state/5/task.json; fi\nexit 1\n`);
-  ['osascript', 'gh'].forEach((f) => chmodSync(join(at, 'bin', f), 0o755));
+  [...alerts, 'gh'].forEach((f) => chmodSync(join(at, 'bin', f), 0o755));
   const child = spawn(process.execPath, ['src/cli.mjs', 'loop'], { env: { ...process.env, PEER_HOME: at, PATH: `${join(at, 'bin')}:${process.env.PATH}` }, stdio: 'ignore' });
   try { for (let i = 0; i < 200 && !existsSync(LATER); i += 1) await host.sleep(200); } finally { child.kill('SIGKILL'); }
   assert.match(readFileSync(LATER, 'utf8'), /a #5 stopped: no way/);

@@ -1,12 +1,90 @@
 name: CI
+# No model anywhere: agents are scripts, generators and devices are small programs written by the tests.
 on:
   push: { branches: [main] }
   pull_request:
+  schedule: [{ cron: '17 3 * * 1' }]
 permissions: { contents: read }
-# Mac runners are few: a run that has not started yet leaves its place to the next one of the same branch.
-concurrency: { group: "ci-${{ github.ref }}" }
+# A newer push of a pull request replaces the run of the one before. On main each run ends: it is the only judge of that commit.
+concurrency:
+  group: ci-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  test:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # A sandbox that is missing here is a failure, not a skipped test.
+    env: { PEER_REAL_SANDBOX: 1 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: sudo apt-get update -q && sudo apt-get install -y -q bubblewrap ffmpeg
+      # The remedy that "peer doctor" prints where only named programs may make a sandbox.
+      - name: allow bubblewrap to make a sandbox
+        run: |
+          if ! bwrap --unshare-user --ro-bind / / true; then
+            printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile bwrap /usr/bin/bwrap flags=(unconfined) {\n  userns,\n}\n' | sudo tee /etc/apparmor.d/bwrap
+            sudo apparmor_parser -r /etc/apparmor.d/bwrap
+          fi
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: bash -n installer-peer.sh bin/peer
+      # The example product, tested by itself, then through "peer ci" as in anyone's repository.
+      - if: hashFiles('examples/sonde/package.json') != ''
+        run: node --test "examples/sonde/test/*.test.mjs"
+      - if: hashFiles('src/ci.mjs') != '' && hashFiles('examples/sonde/.peer/project.yaml') != ''
+        run: node src/cli.mjs ci --job linux --file examples/sonde/.peer/project.yaml
+
+  # The kernel module of the example, built against the headers of this runner, and never loaded.
+  module:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: test -d "/lib/modules/$(uname -r)/build" || { sudo apt-get update -q && sudo apt-get install -y -q "linux-headers-$(uname -r)"; }
+      - run: npm ci --ignore-scripts
+      - run: node src/cli.mjs ci --job module --file examples/sonde/.peer/project.yaml
+
+  # Native Windows reads, controls and refuses. The other tests play shell scripts: they are those of Linux, as in WSL2.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts
+      - run: node --test test/platform.test.mjs test/config.test.mjs test/rules.test.mjs test/seams.test.mjs test/studio-rules.test.mjs
+      - shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/installer-peer.ps1", [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors; exit 1 }
+
+  # Mac runners are few and slow to come: a pull request asks for one only when it touches what a Mac does by itself.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs: { mac: "${{ steps.look.outputs.mac }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - id: look
+        env: { BASE: "${{ github.event.pull_request.base.sha }}" }
+        run: |
+          mac=true
+          # Without a base to compare with, or if the comparison fails, the Mac is asked.
+          if [ -n "$BASE" ] && files="$(git diff --name-only "$BASE...HEAD")"; then
+            grep -qE '^(src/platform/(darwin|common)\.mjs|src/(platform|host|services|acceptance)\.mjs|src/sandboxed\.py|templates/sandbox\.json|installer-peer\.sh|bin/|tools/|test/(host|dispute|real-sandbox)|\.github/workflows/ci\.yml)' <<<"$files" || mac=false
+          fi
+          echo "mac=$mac" >> "$GITHUB_OUTPUT"
+
+  macos:
+    needs: changes
+    if: needs.changes.outputs.mac == 'true'
     runs-on: macos-latest
     timeout-minutes: 15
     steps:

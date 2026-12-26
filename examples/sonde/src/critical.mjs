@@ -1,0 +1,67 @@
+// WHAT KEEPS THE MACHINE UP: the disks in use, the way to the network, the display it started on.
+//
+// A device is kept when one of these hangs below it, so the bridge or the hub on the way is kept too. When Sonde cannot
+// tell which device it is, it keeps all of that kind: a doubt never lets a disk go.
+
+const fields = (m, path) => m.lines(path).map((l) => l.split(/\s+/));
+const unquote = (s) => s.replace(/\\([0-7]{3})/g, (_, n) => String.fromCharCode(parseInt(n, 8)));
+
+// A disk made of others leads to them: LVM, LUKS, RAID; and an NVMe drive seen through several paths.
+const below = (m, path, depth = 0) => {
+  if (!path || depth > 8) return [];
+  const under = m.list(`${path}/slaves`);
+  const whole = m.list(path).includes('partition') ? path.split('/').slice(0, -1).join('/') : null;
+  const next = under.length > 0 ? under.map((s) => m.real(`${path}/slaves/${s}`)) : whole ? [whole] : [];
+  if (under.length > 0 || (whole && m.list(`${whole}/slaves`).length > 0)) return next.flatMap((p) => below(m, p, depth + 1));
+  const subsystem = path.match(/^sys\/devices\/virtual\/nvme-subsystem\/[^/]+/)?.[0];
+  return subsystem ? m.list(subsystem).filter((n) => /^nvme\d+$/.test(n)).map((n) => m.real(`${subsystem}/${n}`)).filter(Boolean) : [path];
+};
+const blockNamed = (m, source) => {
+  if (!source.startsWith('/dev/') || source.includes('..')) return null;
+  const mapped = source.startsWith('/dev/mapper/') && m.list('sys/block').find((b) => m.text(`sys/block/${b}/dm/name`) === source.slice(12));
+  return m.real(`sys/class/block/${mapped || source.slice(5).replaceAll('/', '!')}`) ?? m.real(`sys/block/${mapped || source.slice(5)}`);
+};
+const isReal = (path) => path && !path.startsWith('sys/devices/virtual/');
+
+const disks = (m) => {
+  // id, parent, major:minor, root, place, options… - type, source, …
+  const infos = fields(m, 'proc/self/mountinfo').map((f) => { const dash = f.indexOf('-', 6); return { number: f[2], place: unquote(f[4] ?? ''), type: f[dash + 1], source: unquote(f[dash + 2] ?? '') }; });
+  const mounts = infos.length > 0 ? infos : fields(m, 'proc/mounts').map(([source, place, type]) => ({ source: unquote(source), place: unquote(place ?? ''), type }));
+  const pathOf = ({ number, source }) => (number && !number.startsWith('0:') ? m.real(`sys/dev/block/${number}`) : null) ?? blockNamed(m, source);
+  const used = [
+    ...mounts.map((x) => ({ why: x.place === '/' ? 'the disk of the system' : `the disk mounted on ${x.place}`, root: x.place === '/', path: pathOf(x) })),
+    ...fields(m, 'proc/swaps').slice(1).filter(([, type]) => type === 'partition').map(([source]) => ({ why: 'a disk used as memory (swap)', path: blockNamed(m, source) })),
+    ...m.list('sys/fs/btrfs').flatMap((v) => m.list(`sys/fs/btrfs/${v}/devices`).map((d) => ({ why: 'a disk of a btrfs volume', path: m.real(`sys/fs/btrfs/${v}/devices/${d}`) }))),
+  ];
+  const kept = used.flatMap(({ why, path, root }) => below(m, path).filter(isReal).map((p) => ({ why, path: p, root })));
+  return { kept, sure: kept.some((k) => k.root) };
+};
+
+const ways = (m) => {
+  const names = m.list('sys/class/net');
+  const named = [
+    ...fields(m, 'proc/net/route').slice(1).filter((f) => f[1] === '00000000' && f[7] === '00000000').map((f) => f[0]),
+    ...fields(m, 'proc/net/ipv6_route').filter((f) => /^0{32}$/.test(f[0]) && f[1] === '00').map((f) => f.at(-1)),
+  ].filter((n) => n !== 'lo' && names.includes(n));
+  // A bridge, a bond or a VLAN stands on other interfaces.
+  const down = (n, depth = 0) => { const under = m.list(`sys/class/net/${n}`).filter((f) => f.startsWith('lower_')).map((f) => f.slice(6)); return depth < 8 && under.length > 0 ? under.flatMap((u) => down(u, depth + 1)) : [n]; };
+  const paths = (list, why) => [...new Set(list.flatMap((n) => down(n)))].map((n) => ({ why: `${why} (${n})`, path: m.real(`sys/class/net/${n}`) })).filter((k) => isReal(k.path));
+  const known = paths(named, 'the way to the network');
+  // A tunnel, or no default route at all: every interface that is up may be the one a person came through.
+  return known.length > 0 ? known : paths(names.filter((n) => m.text(`sys/class/net/${n}/operstate`) === 'up'), 'a network in use');
+};
+const displays = (m) => [
+  ...m.list('sys/bus/pci/devices').filter((d) => m.text(`sys/bus/pci/devices/${d}/boot_vga`) === '1').map((d) => m.real(`sys/bus/pci/devices/${d}`)),
+  ...m.list('sys/class/graphics').filter((f) => /^fb\d+$/.test(f)).map((f) => m.real(`sys/class/graphics/${f}`)),
+].filter(isReal).map((path) => ({ why: 'the display the machine started on', path }));
+
+// → ({ path, kind }) => the reasons to leave this device alone.
+export const keepers = (m) => {
+  const { kept: held, sure } = disks(m); const kept = [...held, ...ways(m), ...displays(m)];
+  const blocks = sure ? [] : m.list('sys/class/block').map((b) => m.real(`sys/class/block/${b}`)).filter(isReal);
+  const holds = (path, other) => other === path || other.startsWith(`${path}/`);
+  return ({ path, kind }) => (path === null ? ['its place in the machine cannot be read'] : [...new Set([
+    ...kept.filter((k) => holds(path, k.path)).map((k) => k.why),
+    ...(!sure && (kind === 'storage' || blocks.some((b) => holds(path, b))) ? ['storage, and Sonde cannot tell which disk holds the system'] : []),
+  ])]);
+};

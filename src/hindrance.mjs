@@ -8,7 +8,9 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { HOME, Offline } from './config.mjs';
 import { PAUSE_FILE, run, say } from './host.mjs';
+import { platform } from './platform.mjs';
 import { networkLoss } from './rules.mjs';
+import { exclusively } from './slots.mjs';
 
 // A question asked to this machine never holds the loop: ten seconds, then the program is killed.
 const probe = (cmd, args) => run(cmd, args, { cwd: HOME, timeout: 10_000, killSignal: 'SIGKILL' });
@@ -21,15 +23,15 @@ const read = () => { try { const all = JSON.parse(readFileSync(FILE, 'utf8')); r
 const write = (all) => { try { writeFileSync(`${FILE}.${process.pid}`, JSON.stringify(all)); renameSync(`${FILE}.${process.pid}`, FILE); } catch { /* the next one will say it */ } };
 // What nobody has seen for a day belongs to a project or a server that is gone.
 export const noted = () => Object.fromEntries(Object.entries(read()).filter(([, h]) => Date.now() - h.last < DAY));
-export const hindered = (cause, found) => { const all = noted(); const at = Date.now(); write({ ...all, [cause]: { since: at, ...all[cause], ...found, last: at } }); };
-export const freed = (cause) => { const { [cause]: gone, ...rest } = noted(); if (gone) write(rest); };
+export const hindered = (cause, found) => exclusively('hindrances', () => { const all = noted(); const at = Date.now(); write({ ...all, [cause]: { since: at, ...all[cause], ...found, last: at } }); });
+export const freed = (cause) => { if (noted()[cause]) exclusively('hindrances', () => { const { [cause]: gone, ...rest } = noted(); if (gone) write(rest); }); };
 
 // --- this machine -----------------------------------------------------------------------------------
 const LOOKED = ['disk', 'battery', 'thermal'];
 export const paused = () => (existsSync(PAUSE_FILE) ? readFileSync(PAUSE_FILE, 'utf8').trim() || true : false);
 const freeBytes = () => { const { bavail, bsize } = statfsSync(homedir()); return bavail * bsize; };
 // The first cause that blocks, or the ones that only slow this machine down.
-export const hindrances = (limits, { ask = probe, free = freeBytes, purge = () => {}, isPaused = paused } = {}) => {
+export const hindrances = (limits, { power = platform().power, free = freeBytes, purge = () => {}, isPaused = paused } = {}) => {
   const why = isPaused();
   if (why) return [{ cause: 'paused', blocks: true, text: why === true ? 'paused' : `paused: ${why}`, remedy: '"peer resume" to go on' }];
   const short = () => free() < limits.free_disk_gb * 1e9;
@@ -37,12 +39,10 @@ export const hindrances = (limits, { ask = probe, free = freeBytes, purge = () =
     purge();
     if (short()) return [{ cause: 'disk', blocks: true, text: `less than ${limits.free_disk_gb} GB free`, remedy: 'free some disk space, or lower limits.free_disk_gb' }];
   }
-  const power = ask('pmset', ['-g', 'batt']).output;
-  if (/Battery Power/.test(power) && Number(power.match(/(\d+)%/)?.[1] ?? 100) < limits.battery_percent) return [{ cause: 'battery', blocks: true, text: `battery below ${limits.battery_percent}%, unplugged`, remedy: 'plug this Mac in' }];
-  // Intel Macs give a speed, the others a warning level. Said, never waited for.
-  const heat = ask('pmset', ['-g', 'therm']).output;
-  const hot = Number(heat.match(/CPU_Speed_Limit\s*=\s*(\d+)/)?.[1] ?? 100) < 100 || /thermal warning level[^\n\d]*[1-9]/i.test(heat);
-  return hot ? [{ cause: 'thermal', blocks: false, text: 'this Mac is hot and slows down', remedy: 'the work goes on, more slowly' }] : [];
+  const { battery, hot } = power();
+  if (battery && !battery.plugged && battery.percent < limits.battery_percent) return [{ cause: 'battery', blocks: true, text: `battery below ${limits.battery_percent}%, unplugged`, remedy: platform().plug }];
+  // Said, never waited for.
+  return hot ? [{ cause: 'thermal', blocks: false, text: `${platform().name} is hot and slows down`, remedy: 'the work goes on, more slowly' }] : [];
 };
 // While something blocks the loop, nobody looks at the rest: an old word about it would mislead.
 export const observed = (found) => {
@@ -79,5 +79,5 @@ export const modelRemedy = ({ since, restarted, misses = 0 }, at = Date.now()) =
   return misses >= 5 && at - restarted >= 30 * MINUTE ? 'stop' : 'wait';
 };
 // Counted: what goes away by itself needs nobody.
-export const missed = (cause, found) => hindered(cause, { ...found, misses: (noted()[cause]?.misses ?? 0) + 1 });
+export const missed = (cause, found) => exclusively('hindrances', () => hindered(cause, { ...found, misses: (noted()[cause]?.misses ?? 0) + 1 }));
 export const modelRestarted = () => hindered('model', { restarted: Date.now(), misses: 0, text: 'the model server does not answer, and was started again', remedy: '"peer logs engine" says why; after half an hour without an answer, Peer pauses' });

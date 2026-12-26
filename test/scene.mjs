@@ -48,19 +48,19 @@ projects: { demo: { repo: me/demo, base: main } }
 ${extra}`);
 };
 export const seen = (ending) => readdirSync(join(home, 'fake/seen')).filter((f) => f.endsWith(ending)).sort((a, b) => parseInt(a, 10) - parseInt(b, 10)).map((f) => readFileSync(join(home, 'fake/seen', f), 'utf8'));
-const PROJECT = `zones:
+export const PROJECT = `zones:
   code:
     paths: ["src/**", "test/**"]
     tests: { run: "node --test {files}", files: ["test/**"] }
     checks:
       - { name: suite, run: "node --test test/*.test.mjs" }
 `;
-export const origin = (number) => {
+export const origin = (number, project = PROJECT) => {
   useProject('demo');
   rmSync(host.P.root, { recursive: true, force: true });
   const from = join(home, `origin-${number}`);
   mkdirSync(from); sh(from, 'init', '-q', '-b', 'main');
-  put(from, 'src/double.mjs', 'export const double = () => 0;\n'); put(from, '.peer/project.yaml', PROJECT);
+  put(from, 'src/double.mjs', 'export const double = () => 0;\n'); put(from, '.peer/project.yaml', project);
   put(from, 'test/user.test.mjs', "import { test } from 'node:test';\nimport '../src/double.mjs';\ntest('loads', () => {});\n");
   sh(from, 'add', '-A'); sh(from, 'commit', '-qm', 'base');
   mkdirSync(join(host.P.root, 'state'), { recursive: true }); sh(home, 'clone', '-q', from, host.P.clone);
@@ -69,8 +69,8 @@ export const origin = (number) => {
 };
 export const issueOf = (number) => ({ number, title: 'Double', body: 'double(x) is twice x', labels: [], state: 'OPEN' });
 // A task whose test is proven, about to be coded.
-export const world = (number) => {
-  origin(number); ensureWorkTree();
+export const world = (number, project) => {
+  origin(number, project); ensureWorkTree();
   const base = git('rev-parse', 'HEAD');
   git('switch', '-q', '-c', `peer/${number}`);
   put(host.P.work, 'test/double.test.mjs', VISIBLE); git('add', '-A'); git('commit', '-qm', 'failing test');

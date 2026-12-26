@@ -7,7 +7,7 @@ engine:
   model: unsloth/Muse-Glimmer-1.5-30B-GGUF:UD-IQ4_XS
   port: 8010
   context: 131072
-  memory: 28G
+  # memory: 28G              # without it, by the size of this machine: 28G from 41 GB up, 20G or less below
   serve: >-
     splash serve --model {model} --port {port} --max-context {context} --max-concurrent-requests 1
     --max-memory {memory} --persistent-cache --no-webui
@@ -26,6 +26,9 @@ models: {}
 tools: {}
 #  aider:
 #    run: aider --yes-always --no-git --model openai/{model} --openai-api-base {url}/v1 --openai-api-key local --read {rules} --message {prompt}
+
+# MCP servers by name. A project uses the ones that its "grants" name: grants: { shell: [npm test *], web: false, mcp: [docs] }
+mcp: {}
 
 # Who works.
 agents:
@@ -73,19 +76,33 @@ merge: draft                  # draft: you merge · auto: it merges what is prov
 questions: ask                # ask: a product choice waits for you · decide: Peer takes the safest one and leaves you the merge
 native: ask                   # ask: you approve each native build · auto: they run outside the sandbox without asking
 
+# The same as "peer status", in a page of this machine only: "peer dashboard" prints its address.
+dashboard:
+  port: 0                     # a number such as 8012: there while the loop runs
+  write: false                # true: also pause, talk and accept from the page
+  hosts: []                   # the names of your own tunnel, such as [mac.example.ts.net]; from there each change asks for a code
+
 notify:
   remind_after: 12            # hours before a second and last notice; 0: never
   done: false                 # true: also told of what is delivered
 
 limits:
+  writers: 1                  # tasks at the same minute, 3 at most: docs/peer-yaml.md says what it costs
   open_prs: 8                 # beyond that, it waits for you
-  free_disk_gb: 40
+  # free_disk_gb: 40          # without it, by the size of this machine: 25 up to 40 GB of memory, 40 above
   battery_percent: 40
   agent_minutes: 90           # one call to the model
   agent_silence_minutes: 25   # a silent call is cut and started again
   check_minutes: 150
   make_minutes: 240           # one call of "peer make"
   build_lock: /tmp/peer-build.lock
+
+# Several machines on the same projects. Each machine has its own file: "name" says which one this is.
+# fleet:
+#   name: desk
+#   machines:
+#     desk: { role: writer, os: macos }
+#     big: { role: model, model: owner/large-model, url: "http://192.168.1.20:8010" }   # then: use: { text: big }
 
 # "peer init owner/name" adds one. Each may override agents, use, flow, pick, merge and native, and have parts:
 #   parts: [{ part: web, labels: [web], use: { text: qwen4-35b } }]

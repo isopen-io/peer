@@ -1,6 +1,15 @@
 # 21 — Large models: colibri offered where it helps
 
-## Today (read in the code)
+## Written on 26 December 2026
+
+`peer doctor` offers colibri on a machine with an NVIDIA card of 24 GB and 60 GB of memory, where its authors measured 55
+tokens/s, or on a Mac of 128 GB for rare, slow work; elsewhere it gives the reason. `peer models add <name> <url>` checks
+the server, measures it, and writes the entry; under 1 token/s it writes nothing, under 10 it warns.
+
+Not proven: no real colibri server and no NVIDIA card has been tried. The bench below has not run, so nothing says yet that
+a large reviewer helps: it is offered, never chosen by Peer.
+
+## Today (read in the code, before this lot)
 
 `docs/platform.md` describes colibri; nothing in Peer offers it. A `url` in the
 catalogue already reaches such a server.

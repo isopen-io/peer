@@ -8,7 +8,7 @@ Peer is developed on a real product, [Meeshy](https://github.com/isopen-io/meesh
 
 ## Install
 
-You need an Apple Silicon Mac with 48 GB of memory, 60 GB of free disk and [Homebrew](https://brew.sh). Testing an iOS app also needs Xcode.
+You need an Apple Silicon Mac with 48 GB of memory, 60 GB of free disk and [Homebrew](https://brew.sh). Testing an iOS app also needs Xcode. On Linux, or on Windows with WSL2: [what differs](docs/linux-and-windows.md).
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/isopen-io/peer/main/installer-peer.sh | bash
@@ -39,10 +39,11 @@ peer config edit         # choose what Peer may do alone
 peer doctor              # check every part
 peer start               # work day and night, and come back with the Mac
 peer status              # see where each task stands
+peer dashboard           # the same in a web page, on this machine only
 peer help                # everything else
 ```
 
-`peer init` writes a starter `project.yaml` that says how to install, test and try your project. Correct it, check it with `peer doctor`, then commit it to your repository as `.peer/project.yaml`.
+`peer init` writes a starter `project.yaml` that says how to install, test and try your project. Correct it, check it with `peer doctor`, then commit it to your repository as `.peer/project.yaml`. `peer kinds` shows what it recognised. Beside it, `peer-ci.yml` plays the same checks on GitHub's machines: that is how Peer develops for a system it does not run on ([places](docs/project.md#where-a-check-is-judged)).
 
 Without an issue, ask in your own words. Peer asks what it must know, says what it will do, and starts once you accept:
 
@@ -136,7 +137,7 @@ peer approve keeper                                         # you have watched t
 
 `peer new music` does the same for a track. In a project, `peer talk --film "…"` or `--music "…"` asks for one as you ask for a feature, and the loop makes it between two software tasks. [The studio](docs/studio.md) says what is checked and what is not. It needs `brew install ffmpeg`.
 
-Reference: [requests](docs/requests.md), [peer.yaml](docs/peer-yaml.md) and [project.yaml](docs/project.md). A complete example is [Meeshy's](https://github.com/isopen-io/meeshy/blob/dev/.peer/project.yaml).
+Reference: [requests](docs/requests.md), [from a phone](docs/remote.md), [peer.yaml](docs/peer-yaml.md) and [project.yaml](docs/project.md). A complete example is [Meeshy's](https://github.com/isopen-io/meeshy/blob/dev/.peer/project.yaml).
 
 ## What keeps it honest
 
@@ -174,7 +175,7 @@ People, Claude Code sessions and several Peers can push to the same repository. 
 
 ## Safety
 
-The model writes and runs code in a [nono](https://nono.sh) sandbox. It cannot read your GitHub token, SSH keys, keychain or other folders. It can reach the network, because it must install dependencies and call your test server.
+The model writes and runs code in a sandbox: [nono](https://nono.sh) on a Mac, bubblewrap on Linux. Without a sandbox that works, Peer runs nothing. It cannot read your GitHub token, SSH keys, keychain or other folders. It can reach the network, because it must install dependencies and call your test server.
 
 iOS and Android suites cannot run in that sandbox. Once every other check has passed, Peer shows you the change and asks, commit by commit, unless you set `native: auto`.
 
@@ -182,7 +183,7 @@ The sandbox limits mistakes and ordinary prompt injection. It is not a guarantee
 
 ## Limits today
 
-- macOS on Apple Silicon only.
+- Proven on macOS with Apple Silicon. Linux runs the same checks in its own sandbox, and has not worked for days yet; Windows goes through WSL2, not tried yet.
 - In a web or Android acceptance test the default model looks at pictures of the screen; on the iOS simulator it only reads the names and positions of its elements.
 - The Android acceptance test has not been run on a real device yet.
 - One task at a time, and one heavy model in memory at a time.
@@ -200,4 +201,4 @@ npm ci && npm test
 
 [CLAUDE.md](CLAUDE.md) says how sessions work on `main` together.
 
-`src/rules.mjs` holds the decisions, without input or output. `src/pipeline.mjs` holds the steps, `src/loop.mjs` the loop, and `src/host.mjs` the sandbox.
+`src/rules.mjs` holds the decisions, without input or output. `src/pipeline.mjs` holds the steps, `src/loop.mjs` the loop, `src/host.mjs` the sandbox, and `src/platform/` what each system does its own way.

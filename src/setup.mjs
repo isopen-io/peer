@@ -4,14 +4,18 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ensureAccount, simulatorNames } from './acceptance.mjs';
 import { BUILT_IN } from './agents.mjs';
-import { HOME, machine, MACHINE_FILE, setValue, stop } from './config.mjs';
+import { starterIn, workflowFor } from './ci.mjs';
+import { HOME, machine, MACHINE_FILE, machineTemplate, setValue, stop } from './config.mjs';
 import { agentNamed, APP, callAgent, engineReady, ensureWorkTree, fetchBase, freshNotes, gh, LOGS, must, P, policy, prepareSandbox, project, projectFile, readFromAgent, run, say, serve, sleep, taskFolder, useProject } from './host.mjs';
+import { OS, platform } from './platform.mjs';
+import { which } from './platform/common.mjs';
 import { plainPicture } from './rules.mjs';
+import { allDoctorLines } from './seams.mjs';
 import { installServices, serviceState, startService } from './services.mjs';
 
 export const ensureMachineFile = () => {
   mkdirSync(HOME, { recursive: true, mode: 0o700 });
-  if (!existsSync(MACHINE_FILE)) writeFileSync(MACHINE_FILE, readFileSync(join(APP, 'templates/peer.yaml')), { mode: 0o600 });
+  if (!existsSync(MACHINE_FILE)) writeFileSync(MACHINE_FILE, machineTemplate(readFileSync(join(APP, 'templates/peer.yaml'), 'utf8')), { mode: 0o600 });
 };
 
 const hasSimulator = (name) => run('xcrun', ['simctl', 'list', 'devices', 'available']).text.includes(`${name} (`);
@@ -27,12 +31,15 @@ const setupProject = async (name) => {
   const { repo, base } = policy();
   if (!existsSync(P.clone)) { say(`${name}: cloning ${repo}`); must('git', ['clone', '-q', '--no-tags', '--branch', base, `https://github.com/${repo}.git`, P.clone], { timeout: 3_600_000 }); }
   if (!projectFile()) {
-    writeFileSync(join(P.root, 'project.yaml'), readFileSync(join(APP, 'templates/project.yaml')));
-    say(`${name}: no .peer/project.yaml in the repository, a starter was written: ${join(P.root, 'project.yaml')}`);
+    const { found, text } = starterIn(P.clone);
+    writeFileSync(join(P.root, 'project.yaml'), text ?? readFileSync(join(APP, 'templates/project.yaml')));
+    say(`${name}: no .peer/project.yaml in the repository, a starter was written: ${join(P.root, 'project.yaml')}${text ? ` (${found.map((k) => k.kind).join(', ')})` : ''}`);
+    if (text) { writeFileSync(join(P.root, 'peer-ci.yml'), workflowFor(base)); say(`${name}: its checks for GitHub's machines, to commit as .github/workflows/peer-ci.yml: ${join(P.root, 'peer-ci.yml')}`); }
   }
   const { issues } = project();
   run('gh', ['label', 'create', issues.priority_label, '-R', repo, '--color', '5319E7', '--description', 'Peer takes it first']);
   for (const sim of simulatorNames()) {
+    if (OS !== 'macos') { say(`${name}: ${sim} is an iOS simulator, only a Mac has them`); continue; }
     if (hasSimulator(sim)) continue;
     if (!createSimulator(sim)) stop(`no iOS runtime accepts an iPhone for "${sim}": xcodebuild -downloadPlatform iOS`);
     say(`${name}: simulator ${sim} created`);
@@ -42,6 +49,7 @@ const setupProject = async (name) => {
 };
 
 export const setup = async () => {
+  if (platform().refuses) stop(platform().refuses);
   ensureMachineFile();
   machine();
   for (const name of Object.keys(machine().projects)) await setupProject(name);
@@ -77,7 +85,7 @@ const seesPictures = async (agent) => {
 export const doctor = async () => {
   let missing = 0;
   const line = (ok, good, bad = good) => { console.log(`  ${ok ? '✓' : '✗'} ${ok ? good : bad}`); if (!ok) missing += 1; };
-  const present = (tool) => run('/usr/bin/which', [tool]).code === 0;
+  const present = (tool) => which(tool) !== null;
   console.log('Machine');
   const m = machine();
   line(true, `${MACHINE_FILE} is valid`);
@@ -87,12 +95,13 @@ export const doctor = async () => {
   // An older Peer works: it is said, not counted as missing.
   console.log(`  ${asked && behind === 0 ? '✓' : '·'} ${!asked ? 'the latest version of Peer could not be read' : behind === 0 ? 'Peer is the latest' : `Peer is ${behind} change(s) behind: "peer update"`}`);
   const tools = [...new Set(Object.keys(m.projects).flatMap((n) => { useProject(n); const p = policy(); return p.flow.map((s) => agentNamed(s.agent).tool); }))].filter((t) => BUILT_IN.includes(t));
-  ['git', 'gh', 'nono', ...tools, m.engine.serve.split(' ')[0]].forEach((t) => line(present(t), t, `${t} is missing`));
+  ['git', 'gh', ...platform().needs, ...tools, m.engine.serve.split(' ')[0]].forEach((t) => line(present(t), t, `${t} is missing`));
   line(await engineReady({ seconds: 60 }), 'the model generates', 'the model generates nothing: "peer logs engine"');
   const eyes = Object.keys(m.projects).length > 0 && agentNamed();
   if (eyes?.vision) line(await seesPictures(eyes), 'the model sees pictures', 'the model does not see pictures: "peer logs engine", or remove --language-only from engine.serve');
   else if (eyes) console.log('  – the model does not see pictures: remove --language-only from engine.serve');
   line(serviceState('engine') === 'running', 'engine service', 'engine service is off: "peer start"');
+  (await allDoctorLines()).forEach((l) => line(l.ok, l.good, l.bad));
   for (const name of Object.keys(m.projects)) {
     console.log(name);
     useProject(name);
@@ -104,7 +113,7 @@ export const doctor = async () => {
       line(gh('api', `repos/${P.repo}`, '-q', '.permissions.push') === 'true', 'GitHub: read and write', 'GitHub: no right to push ("gh auth login")');
       for (const [server, s] of Object.entries(p.acceptance?.servers ?? {})) {
         const code = await fetch(s.health ?? s.url, { signal: AbortSignal.timeout(15_000) }).then((r) => r.status, (e) => e.message);
-        line(code >= 200 && code < 400, `${server} server${s.read_only ? ' (read only)' : ''}`, `${server} server: ${code}`);
+        line(code >= 200 && code < 400, `${server} server${s.read_only ? ` (read only${platform().sandbox.denies ? `; the sandbox refuses it ${platform().sandbox.denies}` : ''})` : ''}`, `${server} server: ${code}`);
       }
       simulatorNames().forEach((s) => line(hasSimulator(s), `simulator ${s}`, `simulator ${s} is missing: "peer setup"`));
     } catch (e) { line(false, '', e.message); }
@@ -118,7 +127,9 @@ export const testAgents = async (only) => {
   fetchBase(); ensureWorkTree();
   if (only && !Object.hasOwn(policy().agents, only)) stop(`agent: ${Object.keys(policy().agents).join(' or ')}`);
   // The same agent counts twice when a step gives it another model.
-  const all = only ? [agentNamed(only)] : policy().flow.map((s) => agentNamed(s.agent, s.model));
+  // The trial is a command that no project lists: it is played without the lists.
+  const free = { free: true };
+  const all = only ? [agentNamed(only, undefined, free)] : policy().flow.map((s) => agentNamed(s.agent, s.model, free));
   for (const agent of all.filter((a, i) => all.findIndex((b) => b.name === a.name && b.model === a.model) === i)) {
     const { name } = agent;
     if (!(await serve(agent))) stop('the model generates nothing');

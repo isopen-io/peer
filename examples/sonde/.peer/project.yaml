@@ -1,0 +1,55 @@
+# How Peer prepares, checks and tries Sonde. Every path is seen from the folder that holds .peer.
+# A check says where it can be played: `on` names the systems, `needs` the programs, `ci` the job that plays it otherwise.
+
+language: English
+max_file_lines: 400
+
+issues: { priority_label: peer }
+
+zones:
+  core:
+    paths: ["bin/**", "src/**", "test/**"]
+    affects: [web]
+    tests: { run: "node --test {files}", files: ["test/**/*.test.mjs"] }
+    checks:
+      # Its made-up machines hold links and names with colons, as /sys does: Windows cannot store them.
+      - { name: suite, run: 'node --test "test/*.test.mjs"', on: [linux, macos], ci: linux }
+      - { name: command line answers, run: node bin/sonde.mjs scan --demo, on: [linux, macos], ci: linux }
+  # What decides that a write is allowed gets a second pair of eyes.
+  control:
+    paths: ["src/control.mjs", "src/critical.mjs", "src/serve.mjs"]
+    affects: [core]
+    security: true
+  web:
+    paths: ["web/**"]
+    checks:
+      - { name: page, run: node --check web/app.js }
+      - { name: server and page, run: node --test test/serve.test.mjs, on: [linux, macos], ci: linux }
+  # Built, never loaded: loading a module is a person's decision, on a person's machine.
+  module:
+    paths: ["module/**"]
+    security: true
+    checks:
+      - { name: kernel module, run: "make -C /lib/modules/$(uname -r)/build M=$PWD/module modules", on: [linux], needs: [make, gcc], ci: module }
+
+ci: { workflow: ci.yml }
+
+acceptance:
+  servers: { demo: { url: "http://127.0.0.1" } }
+  server: demo
+  targets:
+    command:
+      driver: terminal
+      when: ["bin/**", "src/**"]
+      start: node bin/sonde.mjs scan --demo
+    api:
+      driver: http
+      when: ["src/**"]
+      start: exec node bin/sonde.mjs serve --demo --port {port}
+      base: /api/devices
+    dashboard:
+      driver: browser
+      when: ["web/**", "src/**"]
+      start: exec node bin/sonde.mjs serve --demo --port {port}
+      viewport: [1280, 800]
+      ready: [To look at]

@@ -12,6 +12,11 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse, parseDocument } from 'yaml';
 import { BUILT_IN } from './agents.mjs';
+import { OS } from './platform.mjs';
+import { fleetProblems, modelsFrom, ROLES } from './fleet.mjs';
+import { SYSTEMS } from './places.mjs';
+import { commandProblem, HOLDS } from './grants.mjs';
+import { sized, TIERS } from './tiers.mjs';
 import { chooseAgents, DEFAULT_MODEL, flowProblems, KINDS, MARK_PLACEHOLDERS, MODEL_KINDS, PLACEHOLDERS, placeholdersIn, SETTINGS, toRegExp } from './rules.mjs';
 
 export const HOME = process.env.PEER_HOME ?? join(homedir(), '.peer');
@@ -21,6 +26,8 @@ export class Stop extends Error {}
 export const stop = (reason) => { throw new Stop(reason); };
 // The native gate and the list of media ask for an approval: it is a fact kept with the task, never read back from a text.
 export class NeedsApproval extends Stop { constructor(reason, { native, assets } = {}) { super(reason); this.native = native; this.assets = assets; } }
+// Another machine or another person has this task: nothing is wrong with it.
+export class Taken extends Stop {}
 // The base already does what the issue asks, and Peer has checked the proof: a person closes the issue.
 export class Delivered extends Stop { constructor(reason, delivered) { super(reason); this.delivered = delivered; } }
 // A failure of this machine (network, disk, simulator, model), not of the task: the loop tries again.
@@ -54,8 +61,34 @@ const hours = (v, at) => (typeof v === 'string' && /^([01]?\d|2[0-3])-([01]?\d|2
 export const schema = { shape, list };
 
 const server = shape({ command: words, env: mapOf(text), url: text, headers: mapOf(text) });
+const commands = list((v, at) => { const why = commandProblem(v); return why ? [`${at}: ${why}`] : []; });
+// What the agents of one project may use: this machine lends it, and the project file may ask for less.
+const grants = shape({ shell: commands, web: flag, mcp: words });
 const agents = mapOf(shape({ tool: text, model: text, url: text, context: number, vision: flag, edit: flag, web: flag, search: text, deny_commands: words, mcp: mapOf(server), instructions: text, env: mapOf(text) }));
 const flow = list(shape({ step: text, kind: text, agent: text, model: text, prompt: text, when: patterns, tries: number, restarts: number, minutes: number }, ['step']));
+// The numbers and the people of the remote control. A repository has no such section: only this machine names who commands it.
+const phone = (v, at) => (typeof v === 'string' && /^\+[1-9]\d{6,14}$/.test(v) ? [] : [`${at}: expected a number such as "+33600000000", between quotes`]);
+const remote = shape({
+  poll_seconds: (v, at) => (Number.isFinite(v) && v >= 10 && v <= 3600 ? [] : [`${at}: expected 10 to 3600 seconds`]), approve: one('never', 'totp'),
+  channels: mapOf(shape({ kind: one('twilio', 'modem'), number: phone, account: text, whatsapp: flag, secret_env: text }, ['kind', 'number'])),
+  people: mapOf(shape({ sms: phone, whatsapp: phone, may: list(one('read', 'control', 'talk', 'approve')) })), notify: words,
+});
+const remoteProblems = (raw) => {
+  const [channels, people] = ['channels', 'people'].map((k) => Object.entries(isMap(raw?.[k]) ? raw[k] : {}).filter(([, v]) => isMap(v)));
+  const numbers = (m) => people.map(([, p]) => p[m]).filter(Boolean);
+  return [
+    ...[['channels', channels], ['people', people]].flatMap(([k, all]) => all.filter(([n]) => !/^[a-z0-9][a-z0-9-]*$/.test(n)).map(([n]) => `remote.${k}.${n}: use lower-case letters, digits and dashes`)),
+    ...channels.flatMap(([n, c]) => [
+      ...(c.kind === 'twilio' && !/^AC[0-9a-f]{32}$/i.test(c.account ?? '') ? [`remote.channels.${n}.account: expected Twilio's account, AC and 32 letters or digits`] : []),
+      ...(c.kind === 'modem' && c.whatsapp ? [`remote.channels.${n}.whatsapp: a modem sends SMS only`] : []),
+      ...(c.secret_env !== undefined && !/^[A-Z][A-Z0-9_]*$/.test(c.secret_env) ? [`remote.channels.${n}.secret_env: give the name of an environment variable, never the secret itself`] : []),
+      // It would answer itself for ever.
+      ...(people.some(([, p]) => [p.sms, p.whatsapp].includes(c.number)) ? [`remote.channels.${n}.number: this is a person's number too`] : []),
+    ]),
+    ...['sms', 'whatsapp'].filter((m) => new Set(numbers(m)).size !== numbers(m).length).map((m) => `remote.people: two people have the same ${m} number`),
+    ...(Array.isArray(raw?.notify) ? raw.notify : []).filter((n) => !people.some(([p]) => p === n)).map((n) => `remote.notify: "${n}" is not one of remote.people`),
+  ];
+};
 // Several marks may go into one file, each surviving what removes another; the rest is one model for each kind.
 const use = shape(Object.fromEntries(MODEL_KINDS.map((k) => [k, k === 'mark' ? (v, at) => (typeof v === 'string' ? [] : words(v, at)) : text])));
 const parts = list(shape({ part: text, titles: patterns, labels: patterns, agents, use }, ['part']));
@@ -66,20 +99,32 @@ const hooks = shape({ before: list(hook), after: list(hook) });
 const machineShape = shape({
   ...POLICY,
   hooks,
+  tier: one('auto', ...TIERS),
   tools: mapOf(shape({ run: text, env: mapOf(text), read: words }, ['run'])),
   models: mapOf(shape({ kind: one(...MODEL_KINDS), model: text, url: text, context: number, vision: flag, memory: text, serve: text, run: text, with_image: text, options: words, voices: mapOf(text), config: text, file: text, install: text, license: text,
     layer: one('signature', 'watermark'), find: text, takes: words, answers: shape({ found: pattern, absent: pattern, other: pattern, broken: pattern }, ['found', 'absent']) }, ['kind'])),
+  mcp: mapOf(server),
   engine: shape({ model: text, port: number, context: number, vision: flag, memory: text, serve: text }),
   api: shape({ port: number }),
+  dashboard: shape({ port: number, write: flag, hosts: words }),
   notify: shape({ done: flag, remind_after: number }),
+  fleet: shape({ name: text, machines: mapOf(shape({ role: one(...ROLES), os: one('linux', 'macos', 'windows'), url: text, model: text, context: number, vision: flag }, ['role'])) }, ['name', 'machines']),
+  remote,
   limits: shape({
+    writers: number,
     open_prs: number, free_disk_gb: number, battery_percent: number,
     agent_minutes: number, agent_silence_minutes: number, check_minutes: number, make_minutes: number, studio_minutes: number, studio_hours: hours, build_lock: text,
   }),
-  projects: mapOf(shape({ ...POLICY, parts, repo: text, base: text, enabled: flag }, ['repo'])),
+  projects: mapOf(shape({ ...POLICY, parts, grants, repo: text, base: text, enabled: flag }, ['repo'])),
 });
+// A 3D object starts from a picture: a project asks for that kind by its name.
 const ASSETS = ['image', 'video', 'music', 'sound', 'voice'];
-const command = { name: text, run: text, cwd: text, files: patterns, accept: list(number), ends: text, host: flag, slow: flag };
+// Where it may be judged. Absent: everywhere, as before.
+const systems = (v, at) => (Array.isArray(v) && v.length === 0 ? [`${at}: name at least one of ${SYSTEMS.join(', ')}`] : list(one(...SYSTEMS))(v, at));
+const programs = list((v, at) => (typeof v === 'string' && /^[A-Za-z0-9][\w.+-]*$/.test(v) ? [] : [`${at}: expected the name of a program`]));
+const job = (v, at) => (typeof v === 'string' && v.trim() === v && v !== '' ? [] : [`${at}: expected the name of a CI job, as GitHub shows it`]);
+const where = { on: systems, needs: programs, ci: job };
+const command = { name: text, run: text, cwd: text, files: patterns, accept: list(number), ends: text, host: flag, slow: flag, ...where };
 const step = shape({ if: words, wait: words, gone: words, for: number, because: text, tap: text, type: text, password: flag, secure_field: flag, key: text, open: text, xy: list(number), pause: number, done: flag });
 const projectShape = shape({
   instructions: text, language: text, max_file_lines: number, affected_tests: number, test_files: patterns, protected: patterns,
@@ -92,13 +137,14 @@ const projectShape = shape({
   checks: list(shape(command, ['name', 'run'])),
   regenerate: list(shape({ name: text, when: patterns, run: text }, ['when', 'run'])),
   host_env: mapOf(text),
+  tools: grants,
   ci: shape({ workflow: text }),
-  assets: shape({ paths: patterns, kinds: list(one(...ASSETS)), max_mb: number }, ['paths']),
+  assets: shape({ paths: patterns, kinds: list(one(...ASSETS, '3d')), max_mb: number }, ['paths']),
   acceptance: shape({
     servers: mapOf(shape({ url: text, health: text, read_only: flag }, ['url'])), server: text,
     account: shape({ username: text, keychain: text, register: shape({ url: text, body: mapOf(text) }, ['url', 'body']) }, ['username', 'keychain']),
     targets: mapOf(shape({
-      driver: one('browser', 'simulator', 'android'), platform: text, devices: mapOf(text), package: text, activity: text, adb: text, when: patterns, start: text, env: mapOf(text), build: text, bundle_id: text,
+      driver: one('browser', 'simulator', 'android', 'terminal', 'http', 'desktop'), ...where, screen: flag, base: text, platform: text, devices: mapOf(text), package: text, activity: text, adb: text, when: patterns, start: text, env: mapOf(text), build: text, bundle_id: text,
       simulators: mapOf(text), before: text, locale: text, viewport: list(number), ready: words, signed_in: words, sign_in: list(step),
       visual: list(shape({ name: text, steps: list(step), tolerance: number }, ['name'])),
     }, ['driver', 'when'])),
@@ -106,10 +152,18 @@ const projectShape = shape({
   }),
 });
 
+// Splash is for Apple Silicon. Elsewhere llama.cpp serves the same model, pictures included, on a card or without one.
+const SERVE = OS === 'macos' ? 'splash serve --model {model} --port {port} --max-context {context} --max-concurrent-requests 1 --max-memory {memory} --persistent-cache --no-webui'
+  : 'llama-server -hf {model} --alias {model} --host 127.0.0.1 --port {port} --ctx-size {context} --parallel 1';
+// The starter file says this machine's own line.
+export const machineTemplate = (text) => (OS === 'macos' ? text : text.replace(/^# It sees pictures\..*\r?\n/m, '# It sees pictures. With --no-mmproj in "serve" it no longer does: then add "vision: false".\n').replace(/^( {2}serve: >-\r?\n)(?: {4}.*\r?\n)+/m, `$1    ${SERVE}\n`));
+
 // --- defaults ---------------------------------------------------------------------------------------
 export const MACHINE_DEFAULTS = {
   pick: 'label', merge: 'draft', native: 'ask', assets: 'ask', questions: 'ask',
-  tools: {},
+  tools: {}, mcp: {},
+  // By the memory of the machine: src/tiers.mjs.
+  tier: 'auto',
   agents: {
     builder: { tool: 'opencode', edit: true },
     reviewer: { tool: 'opencode', edit: false },
@@ -158,6 +212,12 @@ export const MACHINE_DEFAULTS = {
       run: 'cd ~/stable-audio-3/optimized/mlx && ./sa3 --dit sm-sfx --decoder same-s --seed {seed} --prompt {prompt} --out {out}',
       options: ['--seconds {seconds}'],
     },
+    // Chosen by hand: it starts from a picture, and one of its weights asks for an account and the acceptance of its licence.
+    trellis2: {
+      kind: '3d', file: 'glb', license: 'MIT, and the DINOv3 licence for one of its weights',
+      install: 'git clone https://github.com/lyonsno/trellis2mlx ~/trellis2mlx && cd ~/trellis2mlx && uv venv .venv --python python3.11 && uv pip install -e .  # then its weights: docs/platform.md',
+      run: 'cd ~/trellis2mlx && PYTHONPATH=. .venv/bin/python generate.py --image {image} --seed {seed} --output {out}',
+    },
     'qwen3-tts': {
       kind: 'voice', model: 'mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit', file: 'wav', license: 'Apache 2.0', install: 'uv tool install --force mlx-audio --prerelease=allow',
       run: 'mlx_audio.tts.generate --model {model} --voice Vivian --join_audio --output_path {folder} --file_prefix voice --text {prompt}',
@@ -202,13 +262,18 @@ export const MACHINE_DEFAULTS = {
   use: { text: 'default', image: 'flux2-klein', video: 'ltx-2.5', music: 'ace-step', sound: 'stable-audio', voice: 'qwen3-tts', diagram: 'default' },
   engine: {
     model: 'unsloth/Muse-Glimmer-1.5-30B-GGUF:UD-IQ4_XS', port: 8010, context: 131072, memory: '28G',
-    serve: 'splash serve --model {model} --port {port} --max-context {context} --max-concurrent-requests 1 --max-memory {memory} --persistent-cache --no-webui',
+    serve: SERVE,
   },
   // 0: nothing listens.
   api: { port: 0 },
+  dashboard: { port: 0, write: false, hosts: [] },
   // remind_after, in hours; 0: never a second time.
   notify: { done: false, remind_after: 12 },
+  // Without a channel, nothing is asked and nothing leaves.
+  remote: { poll_seconds: 20, approve: 'never', channels: {}, people: {}, notify: [] },
   limits: {
+    // Tasks under way at the same minute. One, whatever the machine, until two are measured to be worth it (roadmap/04).
+    writers: 1,
     open_prs: 8, free_disk_gb: 40, battery_percent: 40,
     agent_minutes: 90, agent_silence_minutes: 25, check_minutes: 150, make_minutes: 240, studio_minutes: 60, build_lock: '/tmp/peer-build.lock',
   },
@@ -237,17 +302,27 @@ const load = (file, check, defaults, source = readFileSync(file, 'utf8')) => {
   try { raw = parse(source) ?? {}; } catch (e) { return unreadable(`${file} is not valid YAML: ${e.message.split('\n')[0]}`); }
   const problems = check(raw, '');
   if (problems.length > 0) unreadable(`${file} has ${problems.length} problem(s):\n${problems.map((p) => `  - ${p}`).join('\n')}`);
-  const read = merge(defaults, raw);
+  const read = merge(typeof defaults === 'function' ? defaults(raw) : defaults, raw);
+  // A machine that serves a model is one more name of the catalogue.
+  if (isMap(read.fleet)) read.models = { ...read.models, ...modelsFrom(read.fleet) };
   // Without the section, a task may ask for no media.
   return isMap(read.assets) ? { ...read, assets: { kinds: ASSETS, max_mb: 10, ...read.assets } } : read;
 };
 
 const placesFor = (model) => (model?.kind === 'mark' ? MARK_PLACEHOLDERS : [...PLACEHOLDERS, ...SETTINGS]);
+// A list of commands that a tool of the flow cannot hold would be a promise nobody keeps.
+const unheld = (raw, n) => {
+  const own = raw.projects[n]; const all = [MACHINE_DEFAULTS.agents, raw.agents, own.agents].filter(isMap).reduce((a, b) => merge(a, b)); const steps = own.flow ?? raw.flow ?? MACHINE_DEFAULTS.flow;
+  const toolOf = (a) => all[a]?.tool ?? (['researcher', 'examiner'].includes(a) ? all.builder?.tool : undefined) ?? 'opencode';
+  return [...new Set((Array.isArray(steps) ? steps : []).map((s) => s?.agent ?? 'builder'))].filter((a) => !HOLDS.includes(toolOf(a)))
+    .map((a) => `projects.${n}.grants.shell: the agent "${a}" works with ${toolOf(a)}, which cannot be held to a list of commands (${HOLDS.join(', ')} can)`);
+};
 const checkMachine = (raw, at) => {
   const names = isMap(raw?.projects) ? Object.keys(raw.projects) : [];
   const tools = [...BUILT_IN, ...Object.keys(isMap(raw?.tools) ? raw.tools : {})];
   const engine = { ...MACHINE_DEFAULTS.engine, ...(isMap(raw?.engine) ? raw.engine : {}) };
-  const catalogue = merge(MACHINE_DEFAULTS.models, isMap(raw?.models) ? raw.models : {});
+  const own = merge(MACHINE_DEFAULTS.models, isMap(raw?.models) ? raw.models : {});
+  const catalogue = { ...own, ...modelsFrom(raw?.fleet) };
   // A name that is not in the catalogue is refused: sent as it is, the model already in memory could answer in its place.
   const named = (name, kinds, at) => (name === undefined || (name === DEFAULT_MODEL && kinds.includes('text')) || (Object.hasOwn(catalogue, name) && kinds.includes(catalogue[name]?.kind)) ? []
     : [`${at}: "${name}" is not a ${kinds[0]} model (known: ${[...(kinds.includes('text') ? [DEFAULT_MODEL] : []), ...Object.keys(catalogue).filter((n) => kinds.includes(catalogue[n]?.kind))].join(', ') || 'none'})`]);
@@ -270,7 +345,12 @@ const checkMachine = (raw, at) => {
       ...(Array.isArray(steps) ? flowProblems(steps, Object.keys(all)).map((p) => `${where}flow: ${p}`) : []),
     ];
   };
+  const servers = isMap(raw?.mcp) ? raw.mcp : {};
   return [
+    ...Object.entries(servers).filter(([, s]) => Boolean(s?.url) === Boolean(s?.command?.length)).map(([s]) => `mcp.${s}: give either "command" or "url"`),
+    ...Object.keys(servers).filter((n) => !/^[A-Za-z0-9][\w-]*$/.test(n)).map((n) => `mcp.${n}: use letters, digits, dashes and underscores`),
+    ...names.flatMap((n) => (Array.isArray(raw.projects[n]?.grants?.mcp) ? raw.projects[n].grants.mcp : []).filter((s) => !Object.hasOwn(servers, s)).map((s) => `projects.${n}.grants.mcp: "${s}" is not in mcp (known: ${Object.keys(servers).join(', ') || 'none'})`)),
+    ...names.filter((n) => raw.projects[n]?.grants?.shell).flatMap((n) => unheld(raw, n)),
     ...machineShape(raw, at), ...team(raw, ''), ...names.flatMap((n) => (raw.projects[n]?.flow || raw.projects[n]?.agents || raw.projects[n]?.use ? team(raw.projects[n], `projects.${n}.`) : [])),
     ...names.flatMap((n) => {
       const all = Array.isArray(raw.projects[n]?.parts) ? raw.projects[n].parts.filter(isMap) : [];
@@ -293,7 +373,12 @@ const checkMachine = (raw, at) => {
         .flatMap(([k, t]) => (typeof t === 'string' ? placeholdersIn(t) : []).filter((p) => !placesFor(m).includes(p)).map((p) => `models.${n}.${k}: unknown placeholder {${p}} (known: ${placesFor(m).join(', ')})`))),
       ...(typeof m?.file === 'string' && !/^[a-z0-9]+$/.test(m.file) ? [`models.${n}.file: expected an extension, such as png`] : []),
     ]),
+    ...fleetProblems(raw?.fleet, Object.keys(own)),
+    ...[raw?.limits?.writers].filter((n) => n !== undefined && ![1, 2, 3].includes(n)).map((n) => `limits.writers: ${n} is not 1, 2 or 3`),
+    ...remoteProblems(raw?.remote),
     ...(raw?.api?.port ? [raw.api.port].filter((p) => !Number.isInteger(p) || p < 1024 || p > 65535 || p === engine.port).map((p) => `api.port: ${p} is not a free port between 1024 and 65535 (the model has ${engine.port})`) : []),
+    ...(raw?.dashboard?.port ? [raw.dashboard.port].filter((p) => !Number.isInteger(p) || p < 1024 || p > 65535 || p === engine.port || p === raw?.api?.port).map((p) => `dashboard.port: ${p} is not a free port between 1024 and 65535 (the model has ${engine.port}${raw?.api?.port ? `, the API ${raw.api.port}` : ''})`) : []),
+    ...(Array.isArray(raw?.dashboard?.hosts) ? raw.dashboard.hosts : []).filter((h) => typeof h === 'string' && !/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(h)).map((h) => `dashboard.hosts: "${h}" is not a name such as mac.example.ts.net, in lower case, without a scheme or a port`),
     ...names.filter((n) => !/^[a-z0-9][a-z0-9-]*$/.test(n)).map((n) => `projects.${n}: use lower-case letters, digits and dashes`),
     ...names.filter((n) => !/^[\w.-]+\/[\w.-]+$/.test(raw.projects[n]?.repo ?? '')).map((n) => `projects.${n}.repo: expected owner/name`),
     ...names.filter((n) => raw.projects[n]?.base !== undefined && !/^[\w][\w./-]*$/.test(raw.projects[n].base)).map((n) => `projects.${n}.base: not a branch name`),
@@ -310,15 +395,27 @@ const checkMachine = (raw, at) => {
     })),
   ];
 };
+const PICTURED = ['browser', 'simulator', 'android', 'desktop'];
+const standsAlone = ({ servers, server, account, targets }) => servers === undefined && server === undefined && account === undefined
+  && isMap(targets) && Object.values(targets).every((t) => t?.driver !== 'simulator' && !JSON.stringify(t ?? '').match(/\{(url|host)\}/));
+const targetProblems = (targets) => Object.entries(targets).filter(([, t]) => isMap(t)).flatMap(([n, t]) => [
+  t.visual !== undefined && !PICTURED.includes(t.driver) && `visual: a ${t.driver} target has no picture to compare`,
+  t.screen !== undefined && t.driver !== 'terminal' && 'screen: only for a terminal target',
+  t.base !== undefined && t.driver !== 'http' && 'base: only for an http target',
+  typeof t.base === 'string' && !t.base.startsWith('/') && 'base: a path that starts with "/"',
+].filter(Boolean).map((p) => `acceptance.targets.${n}.${p}`));
 const checkProject = (raw, at) => {
   const zones = isMap(raw?.zones) ? raw.zones : {};
   const servers = raw?.acceptance?.servers ?? {}; const server = raw?.acceptance?.server;
   return [
     ...projectShape(raw, at),
     ...Object.entries(zones).flatMap(([z, v]) => (Array.isArray(v?.affects) ? v.affects : []).filter((a) => !Object.hasOwn(zones, a)).map((a) => `zones.${z}.affects: "${a}" is not a zone`)),
-    ...(raw?.acceptance?.targets && !Object.hasOwn(servers, server ?? '') ? ['acceptance.server: name one of acceptance.servers'] : []),
-    // Android can open an installed application by its name; the others need a command.
-    ...Object.entries(isMap(raw?.acceptance?.targets) ? raw.acceptance.targets : {}).filter(([, t]) => isMap(t) && !t.start && !(t.driver === 'android' && t.package))
+    ...Object.entries(zones).filter(([, v]) => v?.tests?.ci !== undefined).map(([z]) => `zones.${z}.tests.ci: a test is proven to fail on this machine, or not at all; give "ci" to a check`),
+    ...targetProblems(isMap(raw?.acceptance?.targets) ? raw.acceptance.targets : {}),
+    // A program that needs no server of yours names none.
+    ...(raw?.acceptance?.targets && !Object.hasOwn(servers, server ?? '') && !standsAlone(raw.acceptance) ? ['acceptance.server: name one of acceptance.servers'] : []),
+    // Android can open an installed application by its name, a terminal waits for commands; the others need one.
+    ...Object.entries(isMap(raw?.acceptance?.targets) ? raw.acceptance.targets : {}).filter(([, t]) => isMap(t) && !t.start && !(t.driver === 'android' && t.package) && !(t.driver === 'terminal' && !t.screen))
       .map(([n, t]) => `acceptance.targets.${n}.start: missing${t.driver === 'android' ? ', or give "package"' : ''}`),
     // The name becomes the name of a file.
     ...Object.entries(isMap(raw?.acceptance?.targets) ? raw.acceptance.targets : {}).flatMap(([n, t]) => (Array.isArray(t?.visual) ? t.visual : []).flatMap((v, i, all) => [
@@ -330,9 +427,10 @@ const checkProject = (raw, at) => {
   ];
 };
 
-export const machine = () => (existsSync(MACHINE_FILE) ? load(MACHINE_FILE, checkMachine, MACHINE_DEFAULTS) : MACHINE_DEFAULTS);
+const forHere = (raw) => sized(MACHINE_DEFAULTS, raw);
+export const machine = () => (existsSync(MACHINE_FILE) ? load(MACHINE_FILE, checkMachine, forHere) : forHere({}));
 export const readProjectFile = (file) => load(file, checkProject, PROJECT_DEFAULTS);
-export const checkText = (kind, source) => load(kind, kind === 'project' ? checkProject : checkMachine, kind === 'project' ? PROJECT_DEFAULTS : MACHINE_DEFAULTS, source);
+export const checkText = (kind, source) => load(kind, kind === 'project' ? checkProject : checkMachine, kind === 'project' ? PROJECT_DEFAULTS : forHere, source);
 
 const withTools = (all) => Object.fromEntries(Object.entries(all).map(([n, a]) => [n, { tool: 'opencode', ...a }]));
 // What this machine allows for one project: the general choice, unless that project has its own.
@@ -353,7 +451,7 @@ export const policyFor = (name, part) => {
   });
   return {
     ...m, ...choices, parts: own.parts ?? [], part: piece.part, use: { ...m.use, ...own.use, ...piece.use },
-    agents: withTools(team), repo: own.repo, base: own.base ?? 'main', enabled: own.enabled !== false,
+    agents: withTools(team), grants: own.grants, repo: own.repo, base: own.base ?? 'main', enabled: own.enabled !== false,
   };
 };
 
@@ -363,7 +461,7 @@ const edit = (change) => {
   if (doc.errors.length > 0) stop(`${MACHINE_FILE} is not valid YAML: ${doc.errors[0].message.split('\n')[0]}`);
   change(doc);
   const next = String(doc);
-  load(MACHINE_FILE, checkMachine, MACHINE_DEFAULTS, next);
+  load(MACHINE_FILE, checkMachine, forHere, next);
   writeFileSync(`${MACHINE_FILE}.new`, next, { mode: 0o600 });
   renameSync(`${MACHINE_FILE}.new`, MACHINE_FILE);
 };

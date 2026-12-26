@@ -6,7 +6,10 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, wr
 import { dirname, join } from 'node:path';
 import { hostFailure, NeedsApproval, stop } from './config.mjs';
 import { check, CODE_BOX, genuine, git, gitList, inSandbox, NOTES, noteTime, now, P, placeNative, policy, project, reapOrphans, say, sleep, tryGit, usualTime } from './host.mjs';
+import { others, placeHere, thisHost } from './elsewhere.mjs';
 import { affectedTests, READABLE } from './impact.mjs';
+import { nameIn } from './slots.mjs';
+import { inPlace, noPlace, sayPlace } from './places.mjs';
 import { escapingLines, filesFor, fill, interrupted, isTest, lostNetwork, matches, newFailures, reaches, overBudget, protectedPaths, signatures, zonesOf } from './rules.mjs';
 
 const isFile = (p) => lstatSync(join(P.work, p), { throwIfNoEntry: false })?.isFile() ?? false;
@@ -38,7 +41,7 @@ export const startFresh = async (trace) => {
   return install(trace);
 };
 // What is built belongs to the branch it was built from: another task's would judge this one by rules it does not have.
-const builtFor = () => join(P.root, 'built-for.json');
+const builtFor = () => join(P.root, nameIn('built-for.json'));
 const here = () => tryGit('symbolic-ref', '-q', '--short', 'HEAD').text;
 const install = async (trace) => {
   rmSync(builtFor(), { force: true });
@@ -55,28 +58,32 @@ export const ownProducts = async (trace) => {
 };
 
 // The shell command of a check, or null when nothing it looks at has changed.
-const commandOf = (c, paths) => {
+export const commandOf = (c, paths) => {
   const files = c.files ? filesFor(paths.filter(isFile), c) : [];
   if (c.files && files.length === 0) return null;
   return fill(c.run, { files, dot_files: files.map((f) => (f.startsWith('..') ? f : `./${f}`)) });
 };
-const named = (c, shell) => ({ name: c.name, shell, cwd: c.cwd ?? '', accept: c.accept ?? [0], ends: c.ends, host: c.host ?? false, slow: c.slow ?? false });
+export const named = (c, shell) => ({ name: c.name, place: c.place, shell, cwd: c.cwd ?? '', accept: c.accept ?? [0], ends: c.ends, host: c.host ?? false, slow: c.slow ?? false });
 
 export const testChecks = (tests) => {
-  const { zones } = project();
+  const { zones } = project(); const host = thisHost();
   return Object.entries(zones).flatMap(([name, z]) => {
     const own = tests.filter((t) => matches(t, z.paths));
-    if (own.length === 0 || !z.tests) return [];
+    // Tests that this system cannot play prove nothing here, as if the zone had no command for them.
+    if (own.length === 0 || !z.tests || !inPlace(z.tests, host)) return [];
     const shell = commandOf({ ...z.tests, files: z.tests.files ?? z.paths }, own);
     return shell ? [named({ name: `${name} tests`, cwd: z.tests.cwd }, shell)] : [];
   });
 };
 
+// The zones of these files whose tests can be played here.
+export const testableHere = (paths) => { const host = thisHost(); return Object.values(project().zones).some((z) => z.tests && inPlace(z.tests, host) && paths.some((p) => matches(p, z.paths))); };
+
 // The existing tests that reach these files, as many as the project wants played first.
 export const testsReaching = (paths) => {
   const { affected_tests: limit, test_files: extra, zones } = project();
   if (limit === 0 || paths.length === 0) return [];
-  const quick = Object.values(zones).filter((z) => z.tests);
+  const host = thisHost(); const quick = Object.values(zones).filter((z) => z.tests && inPlace(z.tests, host));
   if (quick.length === 0) return [];
   const tracked = gitList('ls-files', '-z');
   const read = (p) => { const s = lstatSync(join(P.work, p), { throwIfNoEntry: false }); return s?.isFile() && s.size < 500_000 ? readFileSync(join(P.work, p), 'utf8') : null; };
@@ -171,7 +178,7 @@ export const withoutCode = async (base, paths, put, trace, play) => {
 // The base does not change from one attempt to the next: its verdict is kept for as long as the commit is the same.
 // One obtained while the code was being written only serves there: the final judgement accepts a clean one alone.
 const verdictOfBase = async (base, c, trace, clean) => {
-  const folder = join(P.state, 'base');
+  const folder = join(P.state, nameIn('base'));
   const id = `${base.slice(0, 12)}-${createHash('sha256').update(`${c.cwd}\0${c.shell}${c.ends ? `\0${c.ends}` : ''}`).digest('hex').slice(0, 16)}`;
   const trusted = join(folder, `${id}.clean.json`); const kept = clean || c.host ? trusted : join(folder, `${id}.json`);
   const found = [trusted, kept].find((f) => existsSync(f));
@@ -209,15 +216,21 @@ export const judge = async (base, paths, trace, approved, { skipHost = false, cl
   const long = checkShape(base, paths);
   if (long.length > 0) return { failures: [{ name: 'file size', details: long.join('\n') }], proofs: [] };
 
-  const list = [...touched.flatMap((z) => zones[z].checks ?? []), ...checks]
-    .map((c) => ({ c, shell: commandOf(c, paths) })).filter(({ shell }) => shell).map(({ c, shell }) => named(c, shell)).filter((c) => !(skipHost && c.host));
-  if (list.length === 0 && !skipHost) stop('no check covers this change: describe its zone in .peer/project.yaml');
+  await others;
+  const all = [...touched.flatMap((z) => zones[z].checks ?? []), ...checks]
+    .map((c) => ({ c, shell: commandOf(c, paths) })).filter(({ shell }) => shell).map(({ c, shell }) => named({ ...c, place: placeHere(c) }, shell));
+  const lost = all.filter((c) => c.place.nowhere);
+  if (lost.length > 0) stop(lost.map((c) => noPlace(`"${c.name}"`, c.place.nowhere)).join('\n'));
+  // Judged by others, so never played nor passed here: the pull request says who, and waits for them.
+  const away = all.filter((c) => !c.place.here); const list = all.filter((c) => c.place.here && !(skipHost && c.host));
+  if (list.length + away.length === 0 && !skipHost) stop('no check covers this change: describe its zone in .peer/project.yaml');
   if (!passed && needsPrepare(paths)) {
     const r = await prepare(trace);
     if (r.code !== 0) return { failures: [{ name: 'preparation', details: r.output.slice(-6000) }], proofs: [] };
   }
 
-  const failures = []; const proofs = [...(passed ?? [])];
+  const failures = []; const proofs = passed ? [...passed] : away.map((c) => ({ name: c.name, state: 'elsewhere', place: c.place, accept: c.accept }));
+  if (!passed) away.forEach((c) => say(`  · ${c.name}: not played here, judged by ${sayPlace(c.place)}`));
   const play = async (c) => {
     const start = Date.now();
     now({ doing: c.name, usual: usualTime(c.name), log: trace });

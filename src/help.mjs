@@ -4,6 +4,7 @@ import { HOME, MACHINE_FILE } from './config.mjs';
 export const COMMANDS = {
   Daily: {
     status: ['[--watch]', 'What is being done right now and for how long, what holds Peer back, what waits for you, and the other tasks. --watch stays up to date'],
+    dashboard: ['', 'The same in a web page, on this machine only, until Ctrl-C. It prints the address, which holds your key: keep it to yourself. peer help config: port, write, hosts'],
     logs: ['[engine|loop|<issue>]', 'Follow a log; an issue number shows that task\'s last stage'],
     start: ['[tool]', 'Work day and night, and come back with the Mac. With a tool (opencode, claude, codex or yours), every agent uses it'],
     stop: ['', 'Stop everything and free the model\'s memory; the current task resumes where it was'],
@@ -29,9 +30,12 @@ export const COMMANDS = {
     drop: ['<request id>', 'Give up a request whose work has not started, or a film or a track at any time'],
     api: ['', 'The same conversation for your own programs, over HTTP on this machine: how to turn it on and use it'],
   },
+  'From a phone': {
+    remote: ['[pair <person> | unpair <person> | test <person>]', 'Command Peer by SMS or WhatsApp. Alone: the channels, who is paired, what leaves. pair shows, in this terminal, what a phone needs once. unpair closes it at once. test sends one line'],
+  },
   Models: {
-    models: ['[try <name> | test <name> | test all]', 'This machine, the models you may choose, where each is used, and what each was measured to do here. try loads a text model and downloads it the first time. test runs one small job and keeps its time and memory; all takes the models in use'],
-    make: ['<kind> "<description>" [--part <part>] [--model <name>] [--out <file>] [--seed <n>] [--lyrics <file>]', 'Make an image, video, music, sound, voice, 3d or diagram on this Mac, with the model chosen for it'],
+    models: ['[try <name> | test <name> | test all | add <name> <url> [<model>]]', 'This machine, the models you may choose, where each is used, and what each was measured to do here. try loads a text model and downloads it the first time. test runs one small job and keeps its time and memory; all takes the models in use. add measures a server that already runs, here or elsewhere, and writes it in the catalogue'],
+    make: ['<kind> "<description>" [--part <part>] [--model <name>] [--out <file>] [--seed <n>] [--lyrics <file>] [--image <file>]', 'Make an image, video, music, sound, voice, 3d or diagram on this Mac, with the model chosen for it. --image is the picture to start from'],
   },
   Studio: {
     mark: ['check <file> | test <file>...', 'check says which layers a file still holds: metadata, watermark, signature. test marks copies of your own files, compresses them once and counts how often each watermark is found again'],
@@ -42,7 +46,12 @@ export const COMMANDS = {
   Measure: {
     bench: ['[report | list | fill [<n>] | add <issue> [commit] | remove <issue> | run [--passes <n>] | music [report | run [--model <name>] | listen]]', 'Do closed issues again without their answer, and have the tests people wrote judge the result. fill finds the issues by itself. music makes twenty fixed tracks, and you judge them on a page that does not say which model made them'],
   },
+  Products: {
+    kinds: ['[folder]', 'What a repository holds (web, server, command line, C, kernel module, .NET, iOS, Android…) and a first .peer/project.yaml for it. Changes nothing'],
+    ci: ['[--job <name>] [--file <project.yaml>] [--jobs [--base <ref>]]', 'On a CI runner: play the checks of .peer/project.yaml that belong to this system, without a model. It fails when it played nothing. --jobs only lists the jobs a change needs'],
+  },
   Setup: {
+    fleet: ['', 'The machines that work on the same projects, what each does, and which one serves each model'],
     init: ['<owner/name> [branch]', 'Add a project: clone it, write a starter description, create its label'],
     setup: ['', 'Install or repair the services and what each project needs'],
     doctor: ['', 'Check every part, change nothing'],
@@ -58,6 +67,23 @@ export const COMMANDS = {
 };
 
 const TOPICS = {
+  places: `Peer can develop for a system it does not run on. Each check, and each screen, has a place where it is judged.
+
+  In .peer/project.yaml, on a check or a target:
+    on: [windows]            the systems that can play it: linux, macos, windows (absent: all)
+    needs: [cmake, ctest]    the programs it takes
+    ci: windows              the CI job that judges it where the two above do not hold
+
+  here         it is played by Peer, as always
+  a CI job     Peer opens the draft pull request, then waits for that very job on that very commit. Missing, skipped or red,
+               it holds: a failure goes back to the code with the end of its log, unless the base fails there too
+  a machine    another writer of your fleet, when there is one
+  nowhere      the task stops and says what is missing. "peer doctor" says it before
+
+  What was not judged here is never shown as passed: the pull request lists it under "Not played on this machine".
+
+    peer kinds               a first description of the repository you are in
+    peer init                writes it, with a workflow that plays the same checks on GitHub's machines (peer ci)`,
   models: `A catalogue of models, and a choice for each kind of work: text, image, video, music, sound, voice, 3d, diagram.
 
   models     the catalogue, by name; "default" is the engine's own model
@@ -119,10 +145,33 @@ const TOPICS = {
     follow     before writing tests or code, a task takes what others have delivered since.
     conflict   the agent joins both changes; checks and reviews then judge the result. If it cannot, a human does.
     merge      what others changed in other zones does not have its checks played again.
+    fleet      with "fleet" in peer.yaml, an issue taken by another machine is simply left to it, and a check that needs
+               another system is played there: git carries the question and the verdict. No verdict is never a pass.
+    slots      with limits.writers above 1, this machine carries several tasks whose plans touch different zones.
+               peer status says where each works, and what the others wait for.
 
   You, in your own clone
     peer sync          before you start, after each commit, and before you stop
     peer sync --pull   only take, for example in a folder shared by several sessions`,
+  remote: `Peer reads its messages at Twilio or on a USB modem. Nobody calls this machine, and nothing listens. Off by default.
+
+    peer config set remote.people.ana '{ sms: "+33600000000", may: [read, control, talk] }'
+    peer config set remote.channels.sms '{ kind: twilio, number: "+15550000000", account: AC… }'
+    (put its secret in the keychain: docs/remote.md)
+    peer remote pair ana
+
+  channels   kind: twilio or modem · whatsapp: true for a WhatsApp number · secret_env: the variable that holds the secret
+  people     sms, whatsapp: their numbers · may: read (the default), control, talk, approve
+  notify     the people who also receive the notices of this screen
+  approve    never: a native build is approved at the machine · totp: also from a phone, with two codes
+  poll_seconds  20, 10 at least
+
+  Words      status · waiting · read r3 [page] · help
+             with a code: pause [why] · resume · talk <project> <text> · answer r3 <text> · go r3 · drop r3 · remind r3
+             · approve 42, then yes 42 <word>
+  Code       the 6 digits of an authenticator app, at the end: pause 492817. Each serves once.
+  Never      merging, changing a setting, running a command. go needs every page of the proposal to have been sent to you.
+  Trust      the operator, and Meta for WhatsApp, can read every message. docs/remote.md says what that costs.`,
   config: `Two YAML files. Both are read again at every step: save, and it applies.
 
   ${MACHINE_FILE}
@@ -138,12 +187,20 @@ const TOPICS = {
     native     ask: you approve each native build · auto: they run without asking, outside the sandbox
     assets     ask: you approve the media a task asks for · auto: Peer makes them, and the pull request waits for you
     api        port: the conversation for your own programs, on this machine only (0, the default: closed)
+    dashboard  port: the page is there while the loop runs (0, the default: only with "peer dashboard") · write: pause, talk and
+               accept from the page (false) · hosts: the names of your own tunnel; from there, each change asks for a code
+    tier       the size of this machine: auto, or 24, 48, 96, 128. It bounds the memory of the model and the free disk
     notify     remind_after: hours before a second and last notice (12, 0 for none) · done: also told of what is delivered (false)
-    limits     open pull requests, free disk, battery, time given to the model, time and hours of the studio
+    fleet      the other machines on the same projects: writer, bench or model (docs/peer-yaml.md)
+    remote     who may command Peer by SMS or WhatsApp (nobody by default): peer help remote
+    limits     writers (tasks at the same minute, 1), open pull requests, free disk, battery, time given to the model, time and hours of the studio
     projects   the repositories; each may override agents, use, flow, pick, merge, native and assets, and have parts
+    mcp        MCP servers by name, lent to a project by projects.<name>.grants: { shell: [commands], web, mcp: [names] }
 
   <repository>/.peer/project.yaml
     how to prepare, test and try that project: zones, checks, acceptance, what is sensitive or protected
+    on, needs, ci: where a check or a screen is judged (peer help places)
+    tools: { shell: [commands], web, mcp: [names] }: what its agents may use, never more than this machine lends
     ${HOME}/projects/<name>/project.yaml replaces it on this machine, to try before committing
 
   Examples
@@ -209,6 +266,7 @@ const TOPICS = {
 
   Sandbox     everything it writes runs inside: no GitHub token, SSH key, keychain or other folder of yours.
               The agent and the task's code each have their own. The network stays open, to install dependencies.
+              nono on a Mac, bubblewrap on Linux. Without one that works, Peer runs nothing: "peer doctor" says why.
   Repository  read-only for it. Peer commits and pushes, only on branches named peer/<issue>-…
   Protected   build files, CI, scripts, lockfiles, tool settings and .peer/ stop the task. A human changes them.
   Sensitive   access, cryptography, payments and migrations never merge by themselves.
@@ -217,6 +275,7 @@ const TOPICS = {
   Media       an agent never starts a generator. It asks with a list: places allowed by the project, words you approve.
   Issues      only those written by the repository's team reach an agent.
   Production  mark a server "read_only": Peer never signs in there; agents and tests cannot reach it by its name.
+              On Linux its address stays reachable for a program that knows it.
   Limits      a sandbox contains mistakes and ordinary attacks, not every attack. Use a test account without rights.`,
   files: `Where things are.
 
@@ -224,6 +283,7 @@ const TOPICS = {
   ${HOME}/app                       Peer itself
   ${HOME}/logs                      engine.log, loop.log
   ${HOME}/api-token                 what a program must show to use the API; delete it to change it
+  ${HOME}/remote                    the paired phones and what they did; readable by you alone
   ${HOME}/projects/<name>/repo      its clone, always on the base branch
   ${HOME}/projects/<name>/work      where the model works
   ${HOME}/projects/<name>/native    where native suites run, out of the model's reach
@@ -250,7 +310,9 @@ Topics
   peer help models              Choose a model for each project, part and kind of work
   peer help studio              Films and music: from an idea to an approved file
   peer help requests            Ask for work without an issue
+  peer help remote              Command Peer from a phone
   peer help flow                What happens to an issue, step by step
+  peer help places              Develop for Windows, macOS or a device from this machine
   peer help safety              What the model can and cannot do
   peer help together            How several sessions and machines work at once
   peer help files               Where everything is

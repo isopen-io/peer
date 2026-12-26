@@ -18,12 +18,12 @@ export const token = () => {
   const read = readFileSync(TOKEN, 'utf8').trim();
   return read.length >= 32 ? read : stop(`${TOKEN} is too short: delete it, Peer writes another`);
 };
-const same = (given, wanted) => { const [a, b] = [given, wanted].map((x) => Buffer.from(x)); return a.length === b.length && timingSafeEqual(a, b); };
+export const same = (given, wanted) => { const [a, b] = [given, wanted].map((x) => Buffer.from(x)); return a.length === b.length && timingSafeEqual(a, b); };
 
-class Refused extends Error { constructor(code, message) { super(message); this.code = code; } }
-const refuse = (code, message) => { throw new Refused(code, message); };
+export class Refused extends Error { constructor(code, message) { super(message); this.code = code; } }
+export const refuse = (code, message) => { throw new Refused(code, message); };
 const BODY = 100_000;
-const bodyOf = async (request) => {
+export const bodyOf = async (request) => {
   if (!/^application\/json\b/.test(request.headers['content-type'] ?? '')) refuse(415, 'send JSON, with content-type: application/json');
   const parts = []; let size = 0;
   for await (const b of request) { size += b.length; if (size > BODY) refuse(413, 'the message is too long'); parts.push(b); }
@@ -38,7 +38,8 @@ const told = ({ number, project, status, questions, proposal, why, events, kind,
 const brief = (r) => { const { events, ...rest } = told(r); return rest; };
 
 const known = (project) => (Object.hasOwn(machine().projects, project) ? project : refuse(404, `unknown project "${project}"`));
-const route = async (request, url, gone) => {
+// The dashboard answers these addresses too, behind its own checks.
+export const route = async (request, url, gone) => {
   const [head, project, id, action, ...rest] = url.pathname.split('/').slice(1).map((s) => { try { return decodeURIComponent(s); } catch { return refuse(400, 'unreadable address'); } });
   const { method } = request;
   if (head === 'projects' && project === undefined && method === 'GET') return [200, { paused: existsSync(PAUSE_FILE), projects: Object.entries(machine().projects).map(([name, p]) => ({ name, parts: (p.parts ?? []).map((x) => x.part), enabled: p.enabled !== false })) }];

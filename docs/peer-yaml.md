@@ -18,6 +18,19 @@ The server that runs the model.
 
 Any server with an OpenAI-compatible API works with OpenCode. Codex also needs the Responses API, and Claude Code the Anthropic Messages API. A change here restarts the model.
 
+## tier
+
+The size of this machine: `auto` (by its memory), or 24, 48, 96, 128 to say it yourself. It changes speed, never what is checked. `peer doctor` prints it, with a verdict for each text model.
+
+| Profile | Memory of the machine | Default `engine.memory` | Default `limits.free_disk_gb` |
+|---|---|---|---|
+| 24 | up to 40 GB | 20G at most, and 8 GB left free | 25 |
+| 48 | 41 to 56 GB | 28G (a model may ask for 36) | 40 |
+| 96 | 57 to 112 GB | 28G (64) | 40 |
+| 128 | more | 28G (no cap) | 40 |
+
+What you write yourself wins over these defaults. A model of the catalogue above the cap is served with a warning; above the memory of the machine it is refused, and the task waits for the setting. On 16 GB the default model (15.7 GB) is not expected to run: choose a smaller one, or one on another machine.
+
 ## models
 
 A catalogue, by name. `peer models` prints it, with what each project uses. Yours are added to these: `qwen4-35b`, `nemochonk-nano`, `flux2-klein`, `ltx-2.5`, `ace-step`, `stable-audio`, `qwen3-tts`, `whisper`, `demucs`, `audioseal`, `trustmark`, `c2patool`. `default` always means the `engine`'s own model.
@@ -63,6 +76,10 @@ A model of kind `mark` puts a [mark](studio.md#the-mark) in a file and finds it 
 
 `{config}`, `{model}` and `{programs}` (the folder of Peer's own small programs, `marks/`) also work, and in `run` and `config`, `{signing_key}` and `{signing_certificate}`, the key of this machine.
 
+### A server that already runs
+
+`peer models add <name> <url> [<model>]` asks that server which model it holds, measures its speed, and writes the entry. Under 1 token a second nothing is written. The server must count its tokens (`stream_options.include_usage`). The address is used as you give it: over `http`, what the model reads crosses your network unencrypted.
+
 ### Measures
 
 `peer models test <name>` runs one small job, always the same, with a text model or an image, video, music, sound or voice generator. `all` takes every model in use. The result, a failure included, stays in `~/.peer/measures.jsonl`, and the file made in `~/.peer/measures/`. `peer models` shows the last one made on this machine with today's description of the model, or "never run here".
@@ -83,7 +100,7 @@ The choice closest to the work wins: machine, project, part, then the `model` of
 
 ### peer make
 
-`peer make <kind> "<description>"` makes one file with the model chosen for that kind: `-p` and `--part` say for which project and part, `--model`, `--out`, `--seed` and `--lyrics <file>` do the rest. The text model leaves the memory meanwhile. Peer checks that the file is what its kind says, never replaces an existing one, and writes a `.json` beside it with the model, its licence, the words and the seed. Pictures, sounds and videos say in their metadata that a model made them, and carry the layers of `use.mark`.
+`peer make <kind> "<description>"` makes one file with the model chosen for that kind: `-p` and `--part` say for which project and part, `--model`, `--out`, `--seed`, `--lyrics <file>` and `--image <file>`, the picture to start from, do the rest. A 3D model that only reads a picture needs no description. The text model leaves the memory meanwhile. Peer checks that the file is what its kind says, never replaces an existing one, and writes a `.json` beside it with the model, its licence, the words and the seed. Pictures, sounds and videos say in their metadata that a model made them, and carry the layers of `use.mark`.
 
 The command is a program you installed and it runs with your rights, outside the sandbox. No agent can start it. A task may ask for files with a [list](project.md#media) that you approve.
 
@@ -209,7 +226,39 @@ Hooks belong to the machine only: a repository cannot grant itself one, and `hoo
 
 ## limits
 
-`open_prs`, `free_disk_gb`, `battery_percent`, `agent_minutes`, `agent_silence_minutes`, `check_minutes`, `make_minutes` (one call of a generator), `studio_minutes` (the longest turn of the [studio](studio.md#in-the-loop), 60), `studio_hours` (its hours, such as `"22-7"`; none by default), and `build_lock`, a file that other builds on this Mac can share through `lockf`.
+`open_prs`, `free_disk_gb`, `battery_percent`, `agent_minutes`, `agent_silence_minutes`, `check_minutes`, `make_minutes` (one call of a generator), `studio_minutes` (the longest turn of the [studio](studio.md#in-the-loop), 60), `studio_hours` (its hours, such as `"22-7"`; none by default), and `build_lock`, a file that other builds on this Mac can share through `lockf` (`flock` on Linux).
+
+`writers`: how many tasks may be under way at the same minute, 1 to 3. The default is 1, on every machine: whether two finish sooner than one after the other has not been measured. Above 1, and never more than the memory of this machine allows:
+
+- Two tasks go together only when their plans touch different zones, name their files, and use the same local model. The others wait, and `peer status` says for what.
+- One task at a time uses the simulator, the emulator or a check marked `host`. On Linux and Windows, a project with acceptance targets runs alone: nothing there would keep one task away from the application another one is testing.
+- The first slot is the main one: it alone changes the model, makes media, runs the studio and follows the pull requests. The others let go first, between two steps, when this machine is hot or short of battery or disk.
+- Checks still take turns through `build_lock`, and the model server answers one request at a time unless `engine.serve` says otherwise. A model that waits for its turn writes nothing, and `agent_silence_minutes` counts that silence.
+- Each slot has its own work tree, sandboxes and build products, so it needs their disk space.
+
+## fleet
+
+Several machines may work on the same projects. Each has its own `peer.yaml`, with the same machines and its own `name`. They share git and GitHub, nothing else: a task belongs to whoever pushed its branch first, and the others take the next one. Without this section, a machine works alone.
+
+```yaml
+fleet:
+  name: desk                         # this machine
+  machines:
+    desk: { role: writer, os: macos }
+    tower: { role: writer, os: linux }
+    big: { role: model, model: owner/large-model, url: "http://192.168.1.20:8010" }
+use: { text: big }                   # a machine that serves a model is one more name of the catalogue
+```
+
+| Role | Does |
+|---|---|
+| `writer` | takes tasks, and plays the checks another machine cannot |
+| `bench` | takes no task; `peer bench` runs there when you ask |
+| `model` | takes no task, serves `model` at `url`; `context` and `vision` as in [models](#models). Peer does not protect that address: keep it on a network you trust |
+
+`peer fleet` lists them, and `peer doctor` says whether the served models answer.
+
+**A check that needs another system** goes through git: the machine that has the task pushes `refs/peer/ask/<branch>`, a writer with the right `os` looks every two minutes, and answers with `refs/peer/verdict/<branch>`. A request only names checks. The commands come from the project file of the base branch, and run in the sandbox of the machine that plays them, on the current commit of a branch of Peer. A check marked `host` is never played for another machine. A verdict counts for one commit; no answer within `check_minutes`, a refusal or a cut never counts as a pass. A check asks for it with `on` in project.yaml, when no CI job is named for it. Whoever can push to the repository can write these refs, as they can push a branch: a verdict is worth what that right is worth.
 
 ## notify
 
@@ -220,7 +269,11 @@ You are told of what needs you: a task that stopped, a question, a proposal, a f
 | `remind_after` | hours before a second and last notice about what still waits (12). `0`: never a second one |
 | `done` | `true`: also be told when an issue is delivered, merged and green (`false`) |
 
-`peer remind <issue> [hours]` tells you once more, later, if it still waits. Nothing leaves this machine.
+`peer remind <issue> [hours]` tells you once more, later, if it still waits. Nothing leaves this machine, unless you name people in `remote.notify`.
+
+## remote
+
+Who may command Peer by SMS or WhatsApp: `channels`, `people` and what each `may` do, `notify`, `approve` (`never`) and `poll_seconds` (20). Nobody by default. [Peer from a phone](remote.md) explains each, how to set it up, and what it costs in trust.
 
 ## When something is missing
 
@@ -231,11 +284,27 @@ You are told of what needs you: a task that stopped, a question, a proposal, a f
 | paused, disk below `free_disk_gb`, battery below `battery_percent` and unplugged | nothing new starts |
 | network or GitHub down | the task under way goes on up to its merge, requests made here and the studio go on; taking an issue, joining the base and the pull request wait. No task pays for it |
 | the model server does not answer | started again once; after half an hour without an answer Peer pauses and tells you. As long as the studio has work, it goes on |
-| this Mac is hot | said, nothing else |
+| this machine is hot | said, nothing else |
 
 ## api
 
 `port`: where `peer talk`'s conversation is offered to your own programs, on this machine only. `0`, the default, keeps it closed. [Requests](requests.md) says how to use it.
+
+## dashboard
+
+What `peer status` says, in a page. `peer dashboard` serves it until Ctrl-C and prints its address.
+
+| Key | Says |
+|---|---|
+| `port` | the loop serves it there while it runs, on 127.0.0.1 only. `0`, the default: only with `peer dashboard` |
+| `write` | `true`: also pause, resume, ask, answer and accept from the page (`false`) |
+| `hosts` | the names under which your own tunnel shows it, such as `[mac.example.ts.net]` |
+
+The address holds your key after the `#`, the same as the [API](requests.md)'s: whoever has it reads your work, so do not share it. A browser never sends that part. The page keeps it until the tab is closed.
+
+**From a phone.** Peer opens nothing to the network. Bring a tunnel: `tailscale serve`, or `ssh -L 8012:127.0.0.1:8012`, and for the first one add its name to `hosts`. A request that arrives under such a name, or with the headers a relay adds, must give the 6-digit code of a person paired with `peer remote pair` for each change; a code opens once, and five wrong ones close this way for a quarter of an hour. `remote.people.<name>.may` needs `control` to pause and resume, `talk` for the requests. A tunnel that shows itself as `localhost` and adds no header, as `ssh -L` does, counts as this machine: whoever holds both it and the key needs no code. Do not use a plain port forward that others can reach.
+
+The page never approves native code, media, or a finished film, and never merges.
 
 ## projects
 
@@ -256,3 +325,22 @@ projects:
 `parts` gives each part of a project its own models. An issue belongs to the first part with a matching label or title; `labels` and `titles` are patterns, as in project.yaml. A part may set `use` and `agents`. The pull request names the models that worked.
 
 Projects take turns, one task each.
+
+### What the agents of a project may use
+
+```yaml
+mcp:                                 # servers this machine knows, by name
+  docs: { command: [npx, -y, some-docs-server] }
+projects:
+  shop:
+    repo: me/shop
+    grants: { shell: [npm test *, git diff *], web: false, mcp: [docs] }
+```
+
+`grants` is this machine's word; [`tools`](project.md#what-agents-may-use) in the project file is the project's. Without both, nothing changes: an agent runs any command inside the sandbox, and has the web and the servers its own settings give it.
+
+- `shell`: the only commands an agent may run. Each is written in plain words, and ` *` at its end allows what follows. When both files have a list, a command must be allowed by both.
+- `web: false`: no agent of this project has the web. `true` gives it to nobody: that is said agent by agent.
+- `mcp`: the servers of `mcp` lent to this project. The project file may keep some of them; it can never describe one, nor name one that is not lent.
+
+OpenCode and Claude Code are held to the list. Codex and a tool of your own cannot be: `peer.yaml` refuses such an agent in the flow of a project with `grants.shell`, and a list that comes from the project file stops the task with the same reason. Claude Code always runs a few commands that only read, such as `ls`. The sandbox is what protects; the list spares the model useless attempts and says what it had. The journal of a task keeps the grants of each call, not the commands that ran, which are in the log of the step. `peer doctor` shows them for each project.

@@ -5,9 +5,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 process.env.PEER_HOME = mkdtempSync(join(tmpdir(), 'peer-'));
-const { checkText, getValue, machine, MACHINE_FILE, policyFor, removeValue, setValue, Stop } = await import('../src/config.mjs');
+const { checkText, getValue, machine, MACHINE_FILE, machineTemplate, policyFor, removeValue, setValue, Stop } = await import('../src/config.mjs');
 const { agentCommand, opencodeConfig, resolveAgent } = await import('../src/agents.mjs');
-const template = readFileSync(new URL('../templates/peer.yaml', import.meta.url), 'utf8');
+const template = machineTemplate(readFileSync(new URL('../templates/peer.yaml', import.meta.url), 'utf8'));
 
 test('the templates are valid, and the machine one says the real defaults', () => {
   const { agents, ...rest } = checkText('machine', template); const { agents: a2, ...defaults } = checkText('machine', '');
@@ -34,7 +34,7 @@ test('a screen to compare has a name that can be a file, once, and a tolerance i
   assert.throws(at('[{ steps: [] }]'), /name: missing/);
 });
 test('a repository cannot grant itself the right to merge, to run outside the sandbox, or to choose the tools', () => {
-  for (const key of ['merge: auto', 'native: auto', 'agents: {}', 'tools: {}', 'flow: []', 'hooks: {}']) assert.throws(() => checkText('project', key), /unknown setting/, key);
+  for (const key of ['merge: auto', 'native: auto', 'agents: {}', 'tools: { mine: { run: x } }', 'flow: []', 'hooks: {}', 'mcp: {}', 'grants: {}']) assert.throws(() => checkText('project', key), /unknown setting/, key);
 });
 test('hooks are commands of the machine, narrowed by step, kind or agent, with known placeholders only', () => {
   const ok = checkText('machine', 'hooks:\n  before:\n    - run: "echo {issue} {branch} {step} {kind} {agent}"\n      step: code\n      minutes: 5\n  after:\n    - run: "make lint"\n      kind: review');

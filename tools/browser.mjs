@@ -17,10 +17,10 @@ const server = spawn('/bin/sh', ['-c', start], { cwd: work, stdio: 'inherit' });
 process.on('exit', () => server.kill());
 for (let i = 0; i < 120; i += 1) { if (await fetch(address).then((r) => r.ok, () => false)) break; await new Promise((r) => setTimeout(r, 1000)); }
 
-const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const chrome = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/opt/google/chrome/chrome'].find(existsSync);
 // The profile is kept from one test to the next: servers refuse repeated sign-ins.
 const browser = await chromium.launchPersistentContext(profile, {
-  ...(existsSync(chrome) ? { executablePath: chrome } : {}), args: ['--no-sandbox', '--disable-gpu', '--disable-crash-reporter'],
+  ...(chrome ? { executablePath: chrome } : {}), args: ['--no-sandbox', '--disable-gpu', '--disable-crash-reporter'],
   viewport: { width, height }, locale, hasTouch: width < 700, handleSIGTERM: false,
 });
 // Asked to leave, it closes its Chrome and goes at once: the next test needs the profile and the ports.

@@ -21,6 +21,7 @@ Peer is one engine of proven production with three branches: software, music and
 - Media in a task: the plan asks for pictures, sounds, voices, music or videos with a list, you approve it, and the model of that part makes them ([project.yaml](project.md#media)). Tested with programs that draw test patterns.
 - `peer new`, `peer approve` and `peer produce`: a film or a track from one idea, with two approvals by a person, measured checks, and a report of what was not verified ([studio.md](studio.md)). **No real generator has run through this chain on a Mac yet**: it was tested with programs that draw test patterns and hum.
 - The three branches in one loop: `peer talk --film` and `--music` ask for a production as for a feature, and it takes turns with the software ([studio.md](studio.md#in-the-loop)). Tested with fake generators and scripted agents.
+- Linux, and Windows through WSL2 ([what differs](linux-and-windows.md)). The sandbox and the code step were proven on one Linux machine; the services, the installers and WSL2 have not run yet.
 
 ## Why it is built this way
 
@@ -57,10 +58,11 @@ Speeds come from [an independent test with Splash](https://halfpennymac.com/muse
 | sound | [Stable Audio 3](https://github.com/Stability-AI/stable-audio-3) | about 5 GB | [community](https://stability.ai/license), free under $1M of yearly revenue |
 | voice | [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) with [mlx-audio](https://github.com/Blaizzy/mlx-audio) | about 6 GB | Apache 2.0 |
 | diagram | the text model, as Mermaid | none more | that model's |
-| 3d | none yet: describe yours | | |
+| 3d | none; [TRELLIS.2](https://github.com/microsoft/TRELLIS.2) with [trellis2mlx](https://github.com/lyonsno/trellis2mlx), chosen by hand | see below | MIT, and the DINOv3 licence |
 
 Read before choosing another one:
 
+- **TRELLIS.2** (`trellis2`), not yet run by Peer: the entry follows the page of trellis2mlx, read on 26 December 2026. It makes a textured `glb` from one picture and takes no words: `peer make 3d --image lamp.png --model trellis2`. It needs Apple Silicon and Python 3.11. Its authors measured 6.75 GB for a shoe on a 16 GB Mac, and 63.8 GB for a complex object: start small. Microsoft's own program wants Linux and an NVIDIA GPU with 24 GB; there, describe your own command. Before the first object, in `~/trellis2mlx` with its `.venv` active: `hf auth login`, then `hf download` of `microsoft/TRELLIS.2-4B`, `microsoft/TRELLIS-image-large` and `facebook/dinov3-vitl16-pretrain-lvd1689m`. That last one is gated: you share your Hugging Face account information with its authors and accept the DINOv3 licence. This is why it is no default.
 - **LTX-2.5**: making films is allowed; selling a platform that competes with Lightricks needs their written agreement. The video generator must stay replaceable.
 - **ACE Music v1 Flash**: its [weights licence](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE) asks a written agreement for a service whose main purpose is generating music. Peer does not ship it; you may add it yourself.
 - **HunyuanVideo 1.5**: its [licence](https://github.com/Tencent-Hunyuan/HunyuanVideo-1.5/blob/main/LICENSE) excludes the European Union.

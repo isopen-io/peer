@@ -13,7 +13,21 @@ proven first on 48 and on 96; profile 24 is the correctness floor
 (everything must stay correct there) and 128+ is the fleet/scale tier.
 A lot that only works on 128+ is not done.
 
-## Today (measured)
+## Written on 26 December 2026
+
+`src/tiers.mjs` holds the profiles. The defaults of `engine.memory` and `limits.free_disk_gb` follow them, `peer doctor`
+prints the profile, the model it serves and a verdict for each text model, and `host.serve` refuses a chosen model that
+exceeds the memory of the machine. Differences from the text below, on purpose:
+
+- the cap bounds a **default**, not a value written by hand: that one is served, and `peer doctor` says it is above;
+- the default model stays at 28G on 48 GB and more. The caps of 36 and 64 GB are what another model may ask for;
+- NemoChonk is counted at 40 GB (34.1 of weights and its context), an estimate, not a measure;
+- `peer doctor` says there is room for 2 or 3 tasks at a time. Working on them together is `04-parallel-tasks.md`;
+- routing by difficulty is not written: a step of the flow already names its model by hand.
+
+Not proven: no real machine of 24, 48 or 96 GB has run it. The tests give the sizes.
+
+## Today (measured, before this lot)
 
 - `src/config.mjs` defaults: engine `memory: '28G'`, context 131072,
   `--max-concurrent-requests 1`. On a 32 GB machine 28 GB leaves nothing

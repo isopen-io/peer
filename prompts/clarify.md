@@ -6,7 +6,7 @@ Then do ONE of these two things.
 
 **Ask**, when an answer only the person has would change what gets built: write `.peer-task/questions.json`, a list of `{"question":"…","options":["…","…"]}`. One decision per question, in words a user of the product understands, the most important first. `options` holds the choices you see, the one you recommend first; leave it out when the question is open. Do not ask about technique, and do not ask again what they have already said.
 
-**Or propose**, when you know enough: write `.peer-task/request.md`. First line: `# ` followed by the expected result, as the user sees it. Then:
+**Or propose**, when you know enough: write `.peer-task/request.md`. First line: `# ` followed by the expected result, as the user sees it, in 100 characters at most. Then:
 - the context: what they asked for, their answers, and what the repository does today, with `path:line` you have read; what each picture shows; the address of each web page you relied on;
 - the criteria: `- [ ]` boxes that can be verified, one per behaviour, errors and edge cases included;
 - `## Assumptions`: what you decided without being told, or "None";

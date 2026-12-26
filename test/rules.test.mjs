@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   assertsFailure, branchName, escapingLines, filesFor, fill, flowProblems, hooksFor, isTest, journalEntry, journalProblems, lostNetwork, matches, missingReview, newFailures, reaches, nextStep, notReady, overBudget, placeholdersIn, protectedPaths,
-  compactPlan, decidedIn, journalSection, readAcceptance, readReview, resumeBrief, sensitiveReasons, sequence, signatures, stageNotes, stripJournalSection, taskOrder, taskToResume, unannounced, zonesOf,
+  compactPlan, decidedIn, journalSection, readAcceptance, readProposal, readReview, resumeBrief, sensitiveReasons, sequence, signatures, stageNotes, stripJournalSection, taskOrder, taskToResume, unannounced, zonesOf,
 } from '../src/rules.mjs';
 import { MACHINE_DEFAULTS, PROJECT_DEFAULTS } from '../src/config.mjs';
 
@@ -262,4 +262,11 @@ test('the journal section lives inside the plan, is rebuilt in place, and gates 
 test('a failure seen on screen is kept when the model renames its keys', () => {
   const read = readAcceptance('VERDICT: {"criteria":[{"id":1,"status":"false","seen":"nothing opened"},{"name":"the menu","state":false,"seen":"empty"},{"seen":"x"}]}');
   assert.deepEqual(read.map((c) => [c.criterion, c.state]), [['criterion 1', 'false'], ['the menu', 'false'], ['criterion 3', 'unverifiable']]);
+});
+test('the title of a request ends at a word', () => {
+  const rules = { ...PROJECT_DEFAULTS.issues, required_sections: [], require_milestone: false };
+  const title = (t) => readProposal(`# ${t}\n\nbody`, rules).title;
+  assert.equal(title('Say why it is too short'), 'Say why it is too short');
+  assert.equal(title(`${'word '.repeat(23)}, another`), `${'word '.repeat(23).trim()}…`);
+  assert.equal(title('x'.repeat(300)).length, 120);
 });

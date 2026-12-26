@@ -20,11 +20,11 @@ Any server with an OpenAI-compatible API works with OpenCode. Codex also needs t
 
 ## models
 
-A catalogue, by name. `peer models` prints it, with what each project uses. Yours are added to these: `qwen4-35b`, `nemochonk-nano`, `flux2-klein`, `ltx-2.5`, `ace-step`, `stable-audio`, `qwen3-tts`, `whisper`, `demucs`. `default` always means the `engine`'s own model.
+A catalogue, by name. `peer models` prints it, with what each project uses. Yours are added to these: `qwen4-35b`, `nemochonk-nano`, `flux2-klein`, `ltx-2.5`, `ace-step`, `stable-audio`, `qwen3-tts`, `whisper`, `demucs`, `audioseal`, `trustmark`, `c2patool`. `default` always means the `engine`'s own model.
 
 | Key | Meaning |
 |---|---|
-| `kind` | `text`, `image`, `video`, `music`, `sound`, `voice`, `3d`, `diagram`, `stems` or `transcript` |
+| `kind` | `text`, `image`, `video`, `music`, `sound`, `voice`, `3d`, `diagram`, `stems`, `transcript` or `mark` |
 | `model` | its identifier |
 | `context`, `memory`, `serve` | text: replaces the same key of `engine` while this model is served |
 | `url` | text: it already runs elsewhere, for example on another machine; Peer then starts nothing |
@@ -49,6 +49,20 @@ models:
 
 One text model is in memory at a time. When a step needs another one, Peer stops the first and starts the second; `peer models try <name>` downloads it beforehand. An issue that alternates between two models pays that change at each step, so prefer one model for a whole part. After updating from a version without this catalogue, run `peer stop` then `peer start` once.
 
+### Programs that mark
+
+A model of kind `mark` puts a [mark](studio.md#the-mark) in a file and finds it again. It has its own keys:
+
+| Key | Meaning |
+|---|---|
+| `layer` | `watermark` or `signature` |
+| `run` | the command that reads `{file}` and writes `{out}` |
+| `find` | the command that looks for the mark in `{file}` |
+| `takes` | the formats it reads. For a watermark, `png`, `wav` or `mp4` (pictures only): Peer gives it that stream alone, then puts it back |
+| `answers` | what `find` prints, as patterns: `found` and `absent`, and if it can tell, `other` and `broken`. An answer that fits none is "not checked" |
+
+`{config}`, `{model}` and `{programs}` (the folder of Peer's own small programs, `marks/`) also work, and in `run` and `config`, `{signing_key}` and `{signing_certificate}`, the key of this machine.
+
 ### Measures
 
 `peer models test <name>` runs one small job, always the same, with a text model or an image, video, music, sound or voice generator. `all` takes every model in use. The result, a failure included, stays in `~/.peer/measures.jsonl`, and the file made in `~/.peer/measures/`. `peer models` shows the last one made on this machine with today's description of the model, or "never run here".
@@ -65,11 +79,11 @@ Which model serves each kind of work. It may be written for the machine, for a p
 use: { text: default, image: flux2-klein, video: ltx-2.5, music: ace-step, sound: stable-audio, voice: qwen3-tts, diagram: default }
 ```
 
-The choice closest to the work wins: machine, project, part, then the `model` of a step in the flow. `use.text` applies to every agent; an agent that names its own `model` at the same level keeps it. `diagram` accepts a text model, which then writes Mermaid. `stems` and `transcript` have no default: `peer config set use.transcript whisper`, `peer config set use.stems demucs`.
+The choice closest to the work wins: machine, project, part, then the `model` of a step in the flow. `use.text` applies to every agent; an agent that names its own `model` at the same level keeps it. `diagram` accepts a text model, which then writes Mermaid. `stems` and `transcript` have no default: `peer config set use.transcript whisper`, `peer config set use.stems demucs`. `mark` has none either, and accepts a list, so that several programs each add their layer: `peer config set use.mark '[audioseal, c2patool]'`.
 
 ### peer make
 
-`peer make <kind> "<description>"` makes one file with the model chosen for that kind: `-p` and `--part` say for which project and part, `--model`, `--out`, `--seed` and `--lyrics <file>` do the rest. The text model leaves the memory meanwhile. Peer checks that the file is what its kind says, never replaces an existing one, and writes a `.json` beside it with the model, its licence, the words and the seed.
+`peer make <kind> "<description>"` makes one file with the model chosen for that kind: `-p` and `--part` say for which project and part, `--model`, `--out`, `--seed` and `--lyrics <file>` do the rest. The text model leaves the memory meanwhile. Peer checks that the file is what its kind says, never replaces an existing one, and writes a `.json` beside it with the model, its licence, the words and the seed. Pictures, sounds and videos say in their metadata that a model made them, and carry the layers of `use.mark`.
 
 The command is a program you installed and it runs with your rights, outside the sandbox. No agent can start it. A task may ask for files with a [list](project.md#media) that you approve.
 
@@ -107,7 +121,7 @@ tools:
 
 The words of a search go to that search engine, outside this machine. The rules tell the model to use public technical words only, but nothing can check it: set `web: false` for a project where that is not acceptable.
 
-**Pictures.** The default model reads them. Peer fetches those that an issue shows (hosted by GitHub, 8 at most, 20 MB each) and hands them to every step; in a web acceptance test the model also looks at the screen. `--language-only` in `engine.serve` turns this off and saves about 4 GB of memory. `peer doctor` shows the model a picture to be sure.
+**Pictures.** The default model reads them. Peer fetches those that an issue shows (hosted by GitHub, 8 at most, 20 MB each) and hands them to every step; in an acceptance test the model also [looks at the screen](project.md#acceptance-test), and one that cannot is recorded in the pull request. `--language-only` in `engine.serve` turns this off and saves about 4 GB of memory. `peer doctor` shows the model a picture to be sure.
 
 An MCP server started by `command` runs inside the sandbox too. Do not put a secret in `headers` or `env`: the model could read it.
 
@@ -118,10 +132,10 @@ A list of steps, in order.
 | Key | Meaning |
 |---|---|
 | `step` | its name |
-| `kind` | `plan`, `test`, `code`, `hidden`, `review` or `acceptance`; not needed when the name says it |
+| `kind` | `plan`, `test`, `code`, `hidden`, `review`, `security` or `acceptance`; not needed when the name says it |
 | `agent` | who plays it |
 | `model` | a text model of the catalogue for this step only |
-| `prompt` | your own prompt: an absolute path, or a path in the project's base branch |
+| `prompt` | your own prompt: an absolute path, or a path in the project's base branch; for `security`, it adds to Peer's own |
 | `tries` | attempts before the task stops |
 | `restarts` | for the code: how many times the task starts again from its proven tests, another way, when its tries, the hidden checks or a review have all failed (1 in the default flow) |
 | `minutes` | longest call to the model |
@@ -132,6 +146,39 @@ There is exactly one `code` step. `plan` and `test` come before it, hidden check
 A `hidden` step has another session list the requirements of the issue and write a test for each, once the code exists. Peer keeps the files that depend on the task, out of the sandbox, and plays them; the builder only learns which requirement fails. When one fails, a session first says whether it asks more than the issue does, and an unfair one is set aside. They are played again on the merged tree. The pull request lists each requirement, proven or not. Without any usable hidden check, the task goes on and the pull request says so, but it never merges by itself. Its agent must be allowed to edit: use `examiner`, not `reviewer`. **If your `peer.yaml` already lists a `flow`, add this step yourself.**
 
  Peer always adds the claim at the start, the final checks on the merged tree, and the pull request. A task is merged automatically only if each of its test files failed on what it expects before the code, and if every review accepted that code. A test corrected on the way leaves the pull request to you. If you change the flow while a task is under way, it goes back to its code, or to the review you added.
+
+### The security review
+
+A project marks the zones it guards with [`security: true`](project.md#zones-and-checks). When a changed file is in one of them, Peer adds a `security` step after the reviews, even if your flow has none: no pull request opens without its agreement. The mark is read from the base branch, never from the task's. Name the step in your flow to choose who plays it:
+
+```yaml
+  - { step: security, agent: reviewer, model: qwen4-35b }
+```
+
+- By default the agent and the model of your last review play it. Give it another model than the one that writes the code: otherwise the pull request says that they are the same.
+- Peer first looks, without a model, for the secrets it recognises (private keys, tokens of well-known services, long values given to names such as `password`). A secret that was committed on the way and not pushed is taken out of the branch's history.
+- The session receives the list of the guarded files that changed, and fixed questions: access, input, secrets, cryptography, failure. It is told to leave the rest alone; nothing prevents it from reading more.
+- A finding sends the task back to its code, like any review. An answer that cannot be read is asked once more, then stops the task.
+- If the change is no longer the one it has read, for example because the base changed the lines around it, it reads it again.
+
+It is a model's opinion and a list of patterns, not an audit.
+
+### The automatic merge
+
+With `merge: auto`, a pull request merges by itself only if all of this is true of its last commit:
+
+- every check passes on the merged tree; one that fails there as it does on the base is not green;
+- its tests failed before the code, its hidden checks pass and none was doubtful;
+- every review of the flow has accepted this very change, and the security review left no finding, even minor;
+- a screen it touches was verified, and nothing stayed unverifiable;
+- it is not sensitive, brings no media, corrects no proven test, changes no existing one, made no choice in your place, adds nothing that looks like a secret;
+- nothing in it needed your approval to run outside the sandbox;
+- neither the title nor a label of its issue is one the project [leaves to people](project.md#issues), and the issue is still open and ready;
+- the project's CI workflow (`ci.workflow`) ended with success on that commit, from a `pull_request` or `push` event, and no other check of the pull request is red or still running. A run that is missing, skipped or cancelled is not a pass: a project without CI never merges by itself.
+
+Peer does not wait in front of the CI: it goes on with other tasks and looks again at each turn. When the first conditions hold, it marks the pull request ready, since some projects only then start their CI. If others changed the same zones meanwhile, the base is joined and everything is judged again, three times at most. GitHub is given the proven commit and refuses the merge if the branch has moved. Turning the pull request back into a draft, or asking for changes, holds it.
+
+`peer status` gives each reason that holds a merge. `peer close <issue>` looks at once. The task's journal records the merge, with its commit and its CI run. If the CI of the base is red after it, you are told, until a later run is green. Between Peer's last look at the base and GitHub's merge a few seconds remain, during which someone else may push to the base.
 
 ## hooks
 
@@ -156,13 +203,35 @@ Hooks belong to the machine only: a repository cannot grant itself one, and `hoo
 |---|---|
 | `pick` | `label`: only labelled issues · `auto`: any ready issue it can check by itself |
 | `questions` | `ask`: a product choice stops the task until you answer, for example with `peer talk <issue>` · `decide`: Peer takes the option that is easiest to undo, says so in the pull request, and leaves you the merge. It still stops for security, personal data, money, or what cannot be undone |
-| `merge` | `draft`: you merge · `auto`: it merges what is proven, not sensitive, and changes no existing test |
+| `merge` | `draft`: you merge · `auto`: it merges what is proven here and green on your CI, under [these conditions](#the-automatic-merge) |
 | `native` | `ask`: you approve each native build, once everything else passes · `auto`: they run outside the sandbox without asking |
 | `assets` | `ask`: you approve the [media](project.md#media) a task asks for, before anything is made · `auto`: Peer makes them; the pull request still waits for you |
 
 ## limits
 
 `open_prs`, `free_disk_gb`, `battery_percent`, `agent_minutes`, `agent_silence_minutes`, `check_minutes`, `make_minutes` (one call of a generator), `studio_minutes` (the longest turn of the [studio](studio.md#in-the-loop), 60), `studio_hours` (its hours, such as `"22-7"`; none by default), and `build_lock`, a file that other builds on this Mac can share through `lockf`.
+
+## notify
+
+You are told of what needs you: a task that stopped, a question, a proposal, a finished film or track, a machine that blocks Peer. Once each, one notice an hour at most for the same task or cause, and several at once make one. An open pull request does not ring: `peer status` lists it.
+
+| Key | Says |
+|---|---|
+| `remind_after` | hours before a second and last notice about what still waits (12). `0`: never a second one |
+| `done` | `true`: also be told when an issue is delivered, merged and green (`false`) |
+
+`peer remind <issue> [hours]` tells you once more, later, if it still waits. Nothing leaves this machine.
+
+## When something is missing
+
+`peer status` names what holds Peer back, for how long, and what ends it.
+
+| Cause | What happens |
+|---|---|
+| paused, disk below `free_disk_gb`, battery below `battery_percent` and unplugged | nothing new starts |
+| network or GitHub down | the task under way goes on up to its merge, requests made here and the studio go on; taking an issue, joining the base and the pull request wait. No task pays for it |
+| the model server does not answer | started again once; after half an hour without an answer Peer pauses and tells you. As long as the studio has work, it goes on |
+| this Mac is hot | said, nothing else |
 
 ## api
 

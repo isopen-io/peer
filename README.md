@@ -72,7 +72,7 @@ Everything is YAML, and everything applies at the next step without a restart.
 | `~/.peer/peer.yaml` | the model, the tools, the agents, the flow, the projects, and what Peer may do alone |
 | `.peer/project.yaml` in each repository | how to prepare, check and try that project |
 
-This gives reviews to Codex, adds a security review for one folder, and lets Peer merge what it has proven:
+This gives reviews to Codex, has another model play the security review of the zones a project marks `security: true`, and lets Peer merge what it has proven and your CI has passed:
 
 ```yaml
 agents:
@@ -85,7 +85,7 @@ flow:
   - { step: code, agent: builder, tries: 4, restarts: 1 }
   - { step: hidden, agent: examiner }
   - { step: review, agent: reviewer, tries: 3 }
-  - { step: security, kind: review, agent: reviewer, prompt: .peer/prompts/security.md, when: ["src/api/**"] }
+  - { step: security, agent: reviewer, model: qwen4-35b }
   - { step: acceptance, agent: reviewer }
 
 merge: auto
@@ -150,6 +150,8 @@ The model is not trusted; it is checked.
 - A failing check is played again on the base branch. Only new failures blame the task.
 - The base branch is merged in, dependencies are reinstalled, and every check runs again before the pull request.
 - A task that touches access, cryptography, payments or migrations never merges by itself.
+- A change in a zone marked `security: true` opens no pull request before a security review has accepted it.
+- An automatic merge waits for your CI on the exact commit that was proven. `peer status` says what holds it.
 - A review starts from a clean tree, and nothing of the previous session reaches it but the plan.
 - An interface nobody has seen on screen is reported as not verified, and its issue stays open.
 
@@ -162,6 +164,13 @@ People, Claude Code sessions and several Peers can push to the same repository. 
 - In a conflict, the agent joins both changes. The checks and the reviews then judge the result.
 - What others changed in unrelated zones does not have the checks played again.
 - `peer sync` does the same for you, in any clone: it takes, joins and pushes, and starts again if someone was faster.
+
+## When something is missing
+
+- Peer says what holds it back, since when, and what ends it: `peer status`.
+- Without the network, the task under way goes on up to its merge, and so do your requests and the studio. Only GitHub's part waits.
+- A model server that no longer answers is started again once. Then Peer pauses and tells you.
+- You are told once of what needs you, and once more after twelve hours. Progress is silent. `peer remind 42` asks for one more.
 
 ## Safety
 

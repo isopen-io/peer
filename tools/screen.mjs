@@ -9,11 +9,11 @@ export const VERBS = {
   read: ['tree', 'what the screen shows: role, text, identifier, centre'],
   tap: ['tap', '<text or identifier>'], tapc: ['tapc', '<part of a text>'], xy: ['xy', '<x> <y>'],
   press: ['press', '<x> <y> <seconds>'], drag: ['drag', '<x1> <y1> <x2> <y2>'], type: ['type', '<text>'], key: ['key', '<key name>'],
-  open: ['url', '<address>'], wait: ['sleep', '<seconds>'], shot: ['shot', '<file>'],
+  open: ['url', '<address>'], wait: ['sleep', '<seconds>'], shot: ['shot', 'takes a picture, and says which file to open'],
 };
-const END = '\n<<END>>\n';
+export const END = '\n<<END>>\n';
 
-const send = (port, line) => new Promise((ok, ko) => {
+export const send = (port, line) => new Promise((ok, ko) => {
   let read = '';
   const c = net.connect(Number(port), '127.0.0.1', () => c.write(`${line}\n`));
   c.setTimeout(120_000, () => c.destroy(new Error('the screen does not answer')));

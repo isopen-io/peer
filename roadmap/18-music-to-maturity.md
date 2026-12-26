@@ -25,3 +25,25 @@ never verified. No real track has been made.
   leave the prototype stage, not to claim a quality rate.
 - The threshold of words comes from the measures and its table is in
   `docs/studio.md`.
+
+## Written, 26 December 2026
+
+- `peer bench music`: the 20 briefs, the page that hides model and settings,
+  the three answers, the limit of words drawn from what was understood, two
+  models on the same briefs. See `docs/bench.md`.
+- Tempo and key estimated on every take, as notes.
+
+## Not proven
+
+- Nothing was heard: no music model has run, on a Mac or elsewhere. The chain
+  was tested with programs that hum, so no rate and no table exist yet.
+- `word_errors` is still the guess of 0.5, and ten songs will only give a
+  rough limit.
+- The tempo and the key were only estimated on sounds drawn by ffmpeg. The
+  bench counts how often they agree with what was asked, which mixes the
+  mistakes of the model with those of the estimate.
+- The catalogue holds one music model: the second is yours to describe, and
+  none was chosen here because none could be tried.
+
+Left to do, on a Mac: run the bench, listen, then set the limit and copy its
+table in `docs/studio.md`.

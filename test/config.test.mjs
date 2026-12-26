@@ -17,12 +17,21 @@ test('the templates are valid, and the machine one says the real defaults', () =
 });
 test('a mistake names its key', () => {
   assert.throws(() => checkText('machine', 'merge: always'), /merge: "always" is not one of draft, auto/);
+  assert.throws(() => checkText('machine', 'notify: { remind_after: soon }'), /notify\.remind_after: expected a number/);
   assert.throws(() => checkText('machine', 'mergee: auto'), /mergee: unknown setting/);
   assert.throws(() => checkText('machine', 'agents: { builder: { tool: nope } }'), /agents\.builder\.tool: "nope"/);
   assert.throws(() => checkText('machine', 'agents: { builder: { mcp: { docs: {} } } }'), /mcp\.docs: give either/);
   assert.throws(() => checkText('machine', 'projects: { shop: { repo: shop } }'), /expected owner\/name/);
   assert.throws(() => checkText('machine', 'a: [b'), Stop);
   assert.throws(() => checkText('project', 'zones: { api: { paths: [x], affects: [web] } }'), /"web" is not a zone/);
+});
+test('a screen to compare has a name that can be a file, once, and a tolerance in percent', () => {
+  const at = (visual) => () => checkText('project', `acceptance: { servers: { a: { url: "http://a" } }, server: a, targets: { web: { driver: browser, start: x, when: [x], visual: ${visual} } } }`);
+  assert.equal(at('[{ name: home, tolerance: 1, steps: [{ open: / }] }]')().acceptance.targets.web.visual.length, 1);
+  assert.throws(at('[{ name: ../home }]'), /visual\[0\]\.name: use lower-case/);
+  assert.throws(at('[{ name: home }, { name: home }]'), /visual\[1\]\.name: "home" appears twice/);
+  assert.throws(at('[{ name: home, tolerance: 101 }]'), /a percentage/);
+  assert.throws(at('[{ steps: [] }]'), /name: missing/);
 });
 test('a repository cannot grant itself the right to merge, to run outside the sandbox, or to choose the tools', () => {
   for (const key of ['merge: auto', 'native: auto', 'agents: {}', 'tools: {}', 'flow: []', 'hooks: {}']) assert.throws(() => checkText('project', key), /unknown setting/, key);

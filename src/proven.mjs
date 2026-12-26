@@ -1,0 +1,109 @@
+// PROVEN OR NOT: the facts behind an automatic merge, read again each time it is considered, and the merge itself.
+//
+// Nothing here waits: each call looks once, says what is missing, and leaves. The loop looks again at its next turn.
+// Everything is asked about one commit, by its name: the work tree may already hold another task.
+
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { touchesScreen } from './acceptance.mjs';
+import { bringsDependencies, separate, zonesTouched } from './checks.mjs';
+import { hostFailure } from './config.mjs';
+import { baseRef, fetchBase, gh, git, gitList, P, policy, project, readTask, say, taskFolder, tryGit, writeTask } from './host.mjs';
+import { decidedIn, kindOf, sensitiveReasons, stripJournalSection, trailer } from './rules.mjs';
+import { changeId, ciVerdict, leftToPeople, mergeHolds, pullHolds, reviewOwed, secretsAdded, withSecurity } from './trust.mjs';
+
+export const flowNow = () => withSecurity(policy().flow, project().zones);
+const PLAIN = ['--no-color', '--no-ext-diff', '--no-textconv', '--no-renames'];
+export const changeOf = (base, head = 'HEAD') => changeId(git('diff', ...PLAIN, '--binary', '--full-index', `${base}...${head}`));
+export const secretsOf = (base, head = 'HEAD') => secretsAdded(git('diff', ...PLAIN, '--text', '-U0', `${base}...${head}`), project().test_files);
+export const owedReview = (task, paths, head = 'HEAD') => {
+  const { merge } = policy(); const flow = flowNow();
+  return reviewOwed(flow, task, paths, paths.length === 0 ? '' : changeOf(task.base, head), { strict: merge === 'auto' });
+};
+
+const played = (number, ending) => { const f = join(taskFolder(number), 'hidden', ending); return existsSync(f) ? readFileSync(f, 'utf8') : null; };
+// What the pull request says of a task, and what is held against merging it alone.
+export const factsOf = (task, number, head) => {
+  const { flow, questions, native } = { ...policy(), flow: flowNow() }; const p = project();
+  const paths = gitList('diff', '--name-only', '-z', '--no-renames', `${task.base}...${head}`);
+  const planFile = join(taskFolder(number), 'plan.md');
+  const plan = existsSync(planFile) ? stripJournalSection(readFileSync(planFile, 'utf8')) : '';
+  const kinds = (kind) => flow.filter((s) => kindOf(s) === kind).map((s) => s.step);
+  return {
+    head, judged: task.judged, paths, plan, questions, decided: decidedIn(plan), proofs: task.proofs, red: task.red,
+    sensitive: sensitiveReasons(paths, p.sensitive),
+    // Without an acceptance step, an interface that changed has been seen by nobody.
+    seen: task.seen ?? (touchesScreen(paths) ? 'no' : 'none'), screen: task.screen,
+    // An existing test that changed may have been weakened: a human looks at it. So may a proven test that the model rewrote.
+    touched: separate(paths).tests.filter((x) => tryGit('cat-file', '-e', `${task.base}:${x}`).code === 0), corrected: Object.keys(task.corrected ?? {}),
+    // Nobody has looked at what the generators made: only their words were approved.
+    media: (task.assets ?? []).map((a) => a.path),
+    hidden: { wanted: kinds('hidden').length > 0, played: task.hidden, doubt: Boolean(JSON.parse(played(number, 'checks.json') ?? '{}')?.doubt) },
+    owed: owedReview(task, paths, head), reviews: kinds('review').some((s) => task.accepted?.[s]),
+    security: kinds('security').flatMap((s) => task.findings?.[s] ?? []), secrets: secretsOf(task.base, head).map((f) => f.where),
+    // You read it before it ran, not before it is delivered.
+    native: task.approved === head || (native === 'ask' && (task.proofs ?? []).some((x) => x.host)),
+  };
+};
+export const holdsOf = (facts, issue, waiting = []) => mergeHolds({ ...facts, people: [...waiting.map((r) => `the issue changed: ${r}`), ...leftToPeople(issue, project().selection)] });
+
+// Others keep delivering while this task is judged. What they changed elsewhere does not question its proofs:
+// only a change in the same zones, in what they feed, or in the dependencies has the checks played again.
+export const baseMoved = (task, head, paths) => {
+  const theirs = gitList('diff', '--name-only', '-z', '--no-renames', task.base, baseRef());
+  const mine = zonesTouched(paths);
+  return theirs.length > 0 && (bringsDependencies(theirs) || zonesTouched(theirs).some((z) => mine.includes(z)) || theirs.some((p) => paths.includes(p)) || tryGit('merge-tree', '--write-tree', head, baseRef()).code !== 0);
+};
+export const MOVES = 3;
+const STARTS = 2 * 60_000;
+
+// One look at a pull request that may merge by itself: `holds` says why it does not, `waits` what it waits for.
+// `check` is the last word of the caller before the merge, such as its journal.
+export const settle = (task, number, { issue, waiting, pr, check = () => {} }) => {
+  const { base } = policy(); const { head, url } = task;
+  const hold = (...holds) => ({ holds });
+  const facts = factsOf(task, number, head);
+  const holds = [...holdsOf(facts, issue, waiting), ...pullHolds(pr, { head, base, ready: task.readied })];
+  if (holds.length > 0) return { holds };
+  // Some projects only play their CI on a pull request that is ready.
+  let { readied } = task;
+  if (pr.isDraft) { gh('pr', 'ready', url); readied = Date.now(); writeTask(number, { ...readTask(number), readied }); say(`${url}: everything is proven here, the CI has the last word`); }
+  const { workflow } = project().ci;
+  let runs;
+  try { runs = JSON.parse(gh('run', 'list', '-R', P.repo, '--workflow', workflow, '--commit', head, '--limit', '50', '--json', 'databaseId,headSha,event,status,conclusion,url')); } catch (e) { return hold(`the CI cannot be read (${workflow}): ${e.message.split('\n').at(-1).slice(0, 200)}`); }
+  const ci = ciVerdict({ runs, checks: pr.statusCheckRollup ?? [] }, { head, workflow, waited: Date.now() - (task.publishedAt ?? 0) });
+  if (ci.red) return hold(ci.red);
+  if (!ci.green) return { waits: ci.waits };
+  // What is green may be the short run of a draft: the one that being ready starts is not listed at once.
+  if (Date.now() - (readied ?? 0) < STARTS) return { waits: 'the CI runs that start once a pull request is ready' };
+  fetchBase();
+  if (baseMoved(task, head, facts.paths)) {
+    const moves = (task.moves ?? 0) + 1;
+    if (moves > MOVES) return hold(`${base} moved in the same zones ${MOVES} times while it was judged`);
+    say(`${url}: ${base} moved in the same zones, joining it and judging again`);
+    return { stage: 'merge', moves };
+  }
+  check();
+  // GitHub refuses if the branch has moved since: what was proven is what is merged.
+  try { gh('pr', 'merge', url, '--merge', '--match-head-commit', head); } catch (e) { return hold(`GitHub refused the merge: ${e.message.split('\n').filter(Boolean).at(-1).slice(0, 200)}`); }
+  say(`${url}: merged into ${base}`);
+  return { merged: { head, base, ci: ci.green } };
+};
+
+// A secret that was committed, then removed, would still be published with the branch. The commits that nobody has
+// received are replaced by one that holds the same files. What was already pushed cannot be taken back: it is returned.
+export const forgetSecrets = (task, number) => {
+  const inHistory = (...range) => secretsAdded(git('log', '-p', '--remerge-diff', ...PLAIN, '--text', '-U0', '--format=', ...range), project().test_files).map((f) => f.where);
+  if (inHistory(`${task.base}..HEAD`).length === 0) return [];
+  const remote = tryGit('ls-remote', '--heads', 'origin', `refs/heads/${task.branch}`);
+  if (remote.code !== 0) hostFailure(`the remote branch cannot be read: ${remote.output.trim().slice(-300)}`);
+  const sent = remote.text.split('\t')[0];
+  if (sent && tryGit('merge-base', '--is-ancestor', sent, 'HEAD').code !== 0) hostFailure(`${task.branch} holds commits that are not on this machine`);
+  if (inHistory(...(sent ? [`${sent}..HEAD`, `^${task.base}`] : [`${task.base}..HEAD`])).length > 0) {
+    const parents = [sent, task.base].filter(Boolean).filter((c, i, all) => !(i === 1 && tryGit('merge-base', '--is-ancestor', c, all[0]).code === 0));
+    const commit = git('commit-tree', 'HEAD^{tree}', ...parents.flatMap((c) => ['-p', c]), '-m', `chore(peer): the work so far, in one commit\n\n${trailer(number)}`);
+    git('reset', '-q', '--soft', commit);
+    say('a secret was committed on the way: the commits that hold it are replaced, they were never pushed');
+  }
+  return sent ? inHistory(`${task.base}..${sent}`) : [];
+};

@@ -92,7 +92,8 @@ const PROTECTED = [
 // This Mac's disk ignores case, and folds some letters into others: `Package.JSON` is `package.json` for a tool.
 const folded = (p) => p.normalize('NFKC').toLowerCase().replaceAll('ß', 'ss').normalize('NFC');
 const anyCase = (p, patterns) => patterns.some((x) => { const r = toRegExp(x); return r.test(p) || new RegExp(r.source, r.flags.includes('i') ? r.flags : `${r.flags}i`).test(folded(p)); });
-export const protectedPaths = (paths, extra = []) => paths.filter((p) => anyCase(p, [...PROTECTED, ...extra]));
+export const inAnyCase = (paths, patterns) => paths.filter((p) => anyCase(p, patterns));
+export const protectedPaths = (paths, extra = []) => inAnyCase(paths, [...PROTECTED, ...extra]);
 
 export const overBudget = (measures, limit) => measures.filter(({ before, after }) => after > limit && after > before);
 
@@ -144,11 +145,11 @@ export const newFailures = (task, base) => {
 };
 
 // Only the end of the answer counts: a verdict printed earlier may come from a file or a test the agent has read.
-const lastVerdict = (output) => output.replace(/\u001b\[[0-9;]*[A-Za-z]/g, '').split('\n').filter((l) => l.trim() !== '').slice(-12)
+export const lastVerdict = (output) => output.replace(/\u001b\[[0-9;]*[A-Za-z]/g, '').split('\n').filter((l) => l.trim() !== '').slice(-12)
   .map((l) => l.match(/^\s*VERDICT:\s*(\{.*\})\s*$/)?.[1]).findLast(Boolean);
 
 export const readReview = (output) => {
-  const refuse = (text) => ({ accepted: false, findings: [{ severity: 'blocking', text }] });
+  const refuse = (text) => ({ accepted: false, unread: true, findings: [{ severity: 'blocking', text }] });
   const raw = lastVerdict(output);
   if (raw === undefined) return refuse('the review gave no readable verdict');
   try {
@@ -263,8 +264,10 @@ export const filesFor = (paths, { cwd = '', files = [] }) => {
 // --- the flow ---------------------------------------------------------------------------------------
 // The project owner orders the steps. Three things are not theirs to remove: the claim at the start, the checks
 // played again on the merged tree, and the pull request at the end.
-export const KINDS = ['plan', 'test', 'code', 'hidden', 'review', 'acceptance'];
+export const KINDS = ['plan', 'test', 'code', 'hidden', 'review', 'security', 'acceptance'];
 // After an interruption the work tree still holds the work of one task: that one goes on, not the first in the list.
+// The words git and gh use when nobody answered, or when GitHub itself is down: not when it answered no.
+export const networkLoss = (said) => /could not resolve (host|proxy)|error connecting to|failed to connect to|couldn'?t connect to server|dial tcp|no such host|temporary failure in name resolution|network is (down|unreachable)|no route to host|connection (timed out|refused|reset)|operation (timed out|too slow)|i\/o timeout|handshake timeout|context deadline exceeded|\bETIMEDOUT\b|empty reply from server|unexpected disconnect|(HTTP|returned error:?) 5\d\d\b/i.test(said);
 export const taskToResume = (tasks, branch) => {
   const active = tasks.filter((t) => !['open', 'closed'].includes(t.stage) && !t.stopped);
   return active.find((t) => branch && t.branch === branch) ?? active[0];
@@ -299,12 +302,14 @@ export const decidedIn = (plan) => {
 export const fromTeam = (issue) => TEAM.has(issue.authorAssociation);
 
 // --- the choice of models ---------------------------------------------------------------------------
-export const MODEL_KINDS = ['text', 'image', 'video', 'music', 'sound', 'voice', '3d', 'diagram', 'stems', 'transcript'];
-// Tools of `peer produce`: they start from a sound, not from a description.
-export const FROM_SOUND = ['stems', 'transcript'];
+export const MODEL_KINDS = ['text', 'image', 'video', 'music', 'sound', 'voice', '3d', 'diagram', 'stems', 'transcript', 'mark'];
+// Tools of `peer produce` and `peer mark`: they start from a file, not from a description.
+export const FROM_FILE = ['stems', 'transcript', 'mark'];
 // What a generator's command may name. The second list is only filled when the work asks for it.
 export const PLACEHOLDERS = ['prompt', 'seed', 'model', 'lyrics', 'out', 'folder', 'config'];
 export const SETTINGS = ['image', 'audio', 'width', 'height', 'seconds', 'frames', 'fps', 'voice', 'voice_notes', 'language', 'language_name', 'bpm', 'key'];
+// What the commands of a mark may name: the file to read, the one to write, Peer's own small programs, and the key of this machine.
+export const MARK_PLACEHOLDERS = ['file', 'out', 'config', 'model', 'programs', 'signing_key', 'signing_certificate'];
 export const placeholdersIn = (template = '') => [...template.matchAll(/(?<!\$)\{([a-z_]+)\}/g)].map((m) => m[1]);
 // The command for this work: with a picture when there is one, then each option whose every value is known.
 export const templateFor = (model, values) => ({
@@ -373,7 +378,9 @@ export const flowProblems = (flow, agents) => {
     at('hidden').some((i) => i < code) && '"hidden" comes after "code"',
     ...['plan', 'test'].flatMap((k) => (at(k).length > 1 ? [`it can have only one step of kind "${k}"`] : at(k).some((i) => i > code) ? [`"${k}" comes before "code"`] : [])),
     at('review').some((i) => i < code) && '"review" comes after "code"',
-    at('acceptance').some((i) => i < Math.max(code, ...at('hidden'), ...at('review'))) && '"acceptance" comes after the reviews',
+    at('security').some((i) => i < code) && '"security" comes after "code"',
+    ...flow.filter((s) => kindOf(s) === 'security' && s.when !== undefined).map((s) => `step "${s.step}": the project says which zones need it ("security: true"), not "when"`),
+    at('acceptance').some((i) => i < Math.max(code, ...at('hidden'), ...at('review'), ...at('security'))) && '"acceptance" comes after the reviews',
   ].filter(Boolean);
 };
 export const sequence = (flow) => [
@@ -455,15 +462,17 @@ export const compactPlan = ({ number, stage, branch, goal = '', entries = [], di
 
 // `when` skips a step that no changed file concerns. Before the code exists, nothing is skipped.
 // The first review of the flow that has not accepted this code. Without its word, there is no pull request.
+// A guarded path is one whatever the case of its letters.
+const concerns = (s, paths) => !s.when || (kindOf(s) === 'security' ? inAnyCase(paths, s.when).length > 0 : paths.some((p) => matches(p, s.when)));
 export const missingReview = (flow, accepted = {}, paths = []) =>
-  flow.find((s) => kindOf(s) === 'review' && !accepted[s.step] && (!s.when || paths.some((p) => matches(p, s.when))))?.step;
+  flow.find((s) => ['review', 'security'].includes(kindOf(s)) && !accepted[s.step] && concerns(s, paths))?.step;
 export const nextStep = (flow, current, paths = []) => {
   const order = sequence(flow);
   // The flow changed under the task: its code is judged again, then follows the new one.
   if (!order.includes(current)) return flow.find((s) => kindOf(s) === 'code').step;
   return order.slice(order.indexOf(current) + 1).find((name) => {
     const s = flow.find((x) => x.step === name);
-    return !s?.when || !['hidden', 'review', 'acceptance'].includes(kindOf(s)) || paths.some((p) => matches(p, s.when));
+    return !s || !['hidden', 'review', 'security', 'acceptance'].includes(kindOf(s)) || concerns(s, paths);
   });
 };
 

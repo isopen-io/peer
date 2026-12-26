@@ -44,6 +44,12 @@ test('a request that waits for you says how to answer it', () => {
   assert.match(text, /WAITING FOR YOU\n {2}shop r1 {2}asks you 2 question\(s\): peer talk r1 -p shop\n {2}shop r2 {2}proposes "Export"/);
   assert.match(text, /ITS TURN\n {2}shop r3 {2}accepted, goes next: Print/);
 });
+test('what holds Peer back is named, with its remedy, unless the loop is off', () => {
+  const hindrances = [{ since: at - 720_000, text: 'network down — GitHub steps deferred', remedy: 'Peer tries again by itself' }];
+  assert.match(statusText({ ...base, hindrances, projects: [] }, { at }), /loop running\n {2}network down — GitHub steps deferred, for 12 min: Peer tries again by itself\n/);
+  assert.doesNotMatch(statusText({ ...base, loop: 'off', hindrances, projects: [] }, { at }), /network/);
+  assert.match(statusText({ ...base, paused: 'two failures', projects: [] }, { at }), /\(paused\)\n {2}paused: two failures; "peer resume" to go on/);
+});
 test('what is already delivered is told apart from what is stuck, with its proof and the command that closes it', () => {
   const delivered = { reason: 'the filter exists', commits: ['a'.repeat(40)], named: false, witnesses: ['test/a.test.mjs'], left: ['the frame rate'] };
   const text = statusText({ ...base, projects: [project([{ number: 8, stage: 'plan', stopped: { reason: 'x', delivered } }])] }, { at });

@@ -37,7 +37,7 @@ const LIST = [{ path: 'public/media/cart.png', kind: 'image', words: "a red cart
 const REQUEST = file('.peer-task/request.md', '# Any number is doubled\n\n## Context\nx\n\n## Done when\n- [ ] double(x) is twice x');
 const world = async (name, { assets = 'assets: { paths: ["public/media/**"], kinds: [image, sound] }', plan, code = file('src/double.mjs', RIGHT) } = {}) => {
   const from = origin(name); writeFileSync(CALLS, '');
-  put(home, 'fake/bin/gh', `#!/bin/sh\ncase "$1 $2" in "pr list") echo '[]';; "pr create") echo https://x/pull/1; while [ $# -gt 0 ]; do [ "$1" = --body-file ] && cp "$2" ${home}/fake/pr.md; shift; done;; "pr ready"|"pr merge") echo "$2" >> ${home}/fake/merged;; "api --paginate") echo '[[]]';; *) exit 1;; esac\n`); put(home, 'fake/merged', '');
+  put(home, 'fake/bin/gh', `#!/bin/sh\ncase "$1 $2" in "pr list") echo '[]';; "pr create") echo https://x/pull/1; while [ $# -gt 0 ]; do [ "$1" = --body-file ] && cp "$2" ${home}/fake/pr.md; shift; done;; "pr ready"|"pr merge") echo "$2" >> ${home}/fake/merged;; "api repos/me/demo/issues?state=open"*) echo '[]';; *) exit 1;; esac\n`); put(home, 'fake/merged', '');
   chmodSync(join(home, 'fake/bin/gh'), 0o755);
   if (!process.env.PATH.startsWith(home)) process.env.PATH = `${home}/fake/bin:${process.env.PATH}`;
   put(home, 'draw.sh', `echo "$1 $3" >> ${CALLS}\ncase $1 in *silent) f="anullsrc=d=1";; *bell) f="sine=frequency=600:duration=1";; *) f="testsrc=size=$4";; esac\n[ "\${1#draw}" = "$1" ] || set -- "$1" "$2" "$3" "$4" -frames:v 1\nout=$2; shift 4\nexec ffmpeg -v error -y -f lavfi -i "$f" "$@" "$out"\n`);
@@ -88,7 +88,7 @@ test('a list that breaks the rules goes back to the model, and a project that ac
   const none = await world('none', { assets: '' });
   await runTask(none);
   assert.equal(readTask(none).stage, 'open'); assert.deepEqual(calls(), []);
-  assert.equal(merged(), 'ready\nmerge\n', 'without media, "merge: auto" applies');
+  assert.deepEqual(readTask(none).merging, { holds: [], waits: 'its CI' }, 'without media, "merge: auto" applies, once the CI has answered');
   assert.ok(seen('.prompt').every((p) => !p.includes('assets.json')));
 });
 
@@ -102,4 +102,5 @@ test('with "assets: auto" nobody is asked, and a file that fails its checks stop
   assert.equal(readTask(n).stage, 'open'); assert.equal(calls().length, 4);
   assert.match(readFileSync(join(home, 'fake/pr.md'), 'utf8'), /done\.wav/);
   assert.equal(merged(), '', 'nobody has listened to it: it does not merge alone');
+  assert.match(readTask(n).merging.holds.join(), /nobody has looked at the media it brings: public\/media\/done\.wav/);
 });

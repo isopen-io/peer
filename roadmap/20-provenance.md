@@ -29,3 +29,30 @@ One layer: the IPTC term in the metadata (`MARK` in `src/media.mjs`) and a
 After one recompression (H.264 for the film, MP3 at 128 kbit/s for the track),
 `peer mark check` still finds the watermark in 19 files of 20, and finds none
 in 20 files that Peer did not make.
+
+## Written, 26 December 2026
+
+- `peer make` marks its files like `peer produce`.
+- The kind `mark` in the catalogue, with `c2patool` (signature), `audioseal`
+  (sound) and `trustmark` (pictures). None is used until
+  `peer config set use.mark '[audioseal, trustmark, c2patool]'`.
+- `peer mark check <file>`, and `peer mark test <file>...`, which compresses
+  marked copies of your files once and counts what is found again, and what is
+  found in the originals.
+
+`docs/studio.md` gives sources, licences and dates. c2patool was really run,
+on Linux: seven formats signed, read again, and one changed byte seen.
+
+## Not proven, or missing
+
+- **The 19 files of 20 were not measured.** The weights of both watermark
+  models could not be downloaded here, so nobody has seen them find their
+  watermark. On a Mac: `peer mark test` on 20 files Peer did not make.
+- None of the three programs was run on a Mac.
+- The pictures of a film have no watermark: no open program was found that
+  says it works on a Mac. Only its sound has one, and a silent film none.
+- `track.flac` is not signed: c2patool would make it unreadable for some
+  players.
+- What a task makes (`src/assets.mjs`) carries the metadata only.
+- The key is known by no authority: the signature says that the file did not
+  change, not who made it.

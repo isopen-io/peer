@@ -15,7 +15,8 @@ const { cloneGit, ensureWorkTree, git, markBoxes, taskFolder, useProject, writeT
 const { MACHINE_FILE } = await import('../src/config.mjs');
 const { advance } = await import('../src/pipeline.mjs');
 
-const engine = createServer((_, r) => { r.setHeader('content-type', 'application/json'); r.end('{"choices":[]}'); });
+// One answer per connection: a test that blocks for longer than a kept one lives would find it closed.
+const engine = createServer((_, r) => { r.setHeader('connection', 'close'); r.setHeader('content-type', 'application/json'); r.end('{"choices":[]}'); });
 export const put = (root, path, text) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), text); };
 export const sh = (cwd, ...args) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
 export const spec = (name, body) => `import assert from 'node:assert/strict';\nimport { test } from 'node:test';\nimport * as m from '../src/double.mjs';\ntest('${name}', () => { ${body} });\n`;
@@ -31,7 +32,7 @@ export const ACCEPT = `echo 'VERDICT: {"accepted":true,"findings":[]}'`;
 // Each stage has its script. What every session could read is kept: the hidden checks must never be in it.
 let port;
 export const agents = (scripts, { restarts = 0, tries = 2, extra = '' } = {}) => {
-  const cases = { 'Step: THE PLAN': 'plan', 'THE EXAMINER': 'examiner', 'IS THE CHECK FAIR': 'fair', 'THE FIX': 'fix', 'THE CODE.': 'code', 'THE FAILING TEST': 'test', 'THE REVIEW': 'review', 'FROM AN IDEA': 'design', 'CLARIFY THE REQUEST': 'clarify' };
+  const cases = { 'Step: THE PLAN': 'plan', 'THE EXAMINER': 'examiner', 'IS THE CHECK FAIR': 'fair', 'THE FIX': 'fix', 'THE CODE.': 'code', 'THE FAILING TEST': 'test', 'THE REVIEW': 'review', 'THE SECURITY REVIEW': 'security', 'FROM AN IDEA': 'design', 'CLARIFY THE REQUEST': 'clarify', 'THE ACCEPTANCE TEST': 'acceptance' };
   put(home, 'fake/agent.sh', `n=$(ls ${home}/fake/seen | wc -l | tr -d ' ')\nprintf '%s' "$1" > ${home}/fake/seen/$n.prompt\ncase "$1" in\n${Object.entries(cases).filter(([, k]) => scripts[k]).map(([words, k]) => `*"${words}"*) if [ ${k} = code ] || [ ${k} = fix ]; then grep -rl SECRET . ${home}/box > ${home}/fake/seen/$n.leak 2>/dev/null; fi\n${scripts[k]}\n;;`).join('\n')}\n*) echo "no script for this step"; exit 3;;\nesac\n`);
   rmSync(join(home, 'fake/seen'), { recursive: true, force: true }); mkdirSync(join(home, 'fake/seen'), { recursive: true });
   writeFileSync(MACHINE_FILE, `engine: { port: ${port} }

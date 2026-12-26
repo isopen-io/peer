@@ -21,9 +21,17 @@ const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 // The profile is kept from one test to the next: servers refuse repeated sign-ins.
 const browser = await chromium.launchPersistentContext(profile, {
   ...(existsSync(chrome) ? { executablePath: chrome } : {}), args: ['--no-sandbox', '--disable-gpu', '--disable-crash-reporter'],
-  viewport: { width, height }, locale, hasTouch: width < 700,
+  viewport: { width, height }, locale, hasTouch: width < 700, handleSIGTERM: false,
 });
+// Asked to leave, it closes its Chrome and goes at once: the next test needs the profile and the ports.
+process.on('SIGTERM', () => browser.close().catch(() => {}).finally(() => process.exit(0)));
 const page = browser.pages()[0] ?? await browser.newPage();
+// The session is kept, never what another version of the application left behind: a service worker or a cached file
+// would show that version instead of this one.
+const memory = await browser.newCDPSession(page);
+await memory.send('Network.clearBrowserCache');
+await memory.send('Storage.clearDataForOrigin', { origin: address, storageTypes: 'service_workers,cache_storage' });
+await memory.detach();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message.slice(0, 200)));
 await page.goto(address);

@@ -148,5 +148,5 @@ test('pictures carry the mark, and the sound graph holds numbers only', () => {
 test('the report never says verified for what was not', () => {
   const text = reportOf({ title: 'A | <b>', kind: 'music', file: 'track.flac', sha: 's', digest: 'd', checks: [], notes: ['No stems: no separator configured (use.stems).'],
     items: [{ label: 'take 1', file: 'f', name: 'x', seed: 1, n: 0, ignored: ['bpm'], marked: false, checks: wordCheck({ written: 'un', language: 'fr', limit: 0.5 }) }] }, null);
-  assert.match(text, /# A \\\| &lt;b&gt;/); assert.match(text, /words not verified/); assert.match(text, /Tempo and key: not verified/); assert.match(text, /Not approved yet/); assert.match(text, /no setting for it: bpm/); assert.match(text, /No AI mark/);
+  assert.match(text, /# A \\\| &lt;b&gt;/); assert.match(text, /words not verified/); assert.match(text, /Tempo and key: only estimated/); assert.match(text, /Not approved yet/); assert.match(text, /no setting for it: bpm/); assert.match(text, /No AI mark/);
 });

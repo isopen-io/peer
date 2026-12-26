@@ -11,7 +11,7 @@ process.env.PEER_HOME = home;
 const { MACHINE_FILE, Stop, setValue, removeValue } = await import('../src/config.mjs');
 const { commandFor } = await import('../src/make.mjs');
 const { editFilm, mark, masterTrack, measure, mixGraph } = await import('../src/media.mjs');
-const { approve, newProduction, produce } = await import('../src/studio.mjs');
+const { approve, newProduction, produce, progress } = await import('../src/studio.mjs');
 const { judge, refusals } = await import('../src/studio-rules.mjs');
 const skip = ['ffmpeg', 'ffprobe'].every((p) => spawnSync(p, ['-version']).status === 0) ? false : 'ffmpeg is not installed here: brew install ffmpeg';
 
@@ -27,8 +27,8 @@ if (prompt.includes('CRASH') && existsSync(${JSON.stringify(join(home, 'crash'))
 if (prompt.includes('SLOW') && existsSync(${JSON.stringify(join(home, 'slow'))})) await new Promise((r) => setTimeout(r, 60_000));
 const ff = (...a) => { const r = spawnSync('ffmpeg', ['-v', 'error', '-y', ...a, out]); if (r.status !== 0) { console.error(String(r.stderr)); process.exit(1); } };
 const s = Number(o.seconds ?? 1); const hum = 200 + (Number(seed) % 7) * 60; const silent = prompt.includes('ALWAYS') || (prompt.includes('SILENT') && Number(seed) < 1000) || existsSync(${JSON.stringify(join(home, 'mute'))});
-if (kind === 'image') ff('-f', 'lavfi', '-i', 'testsrc=size=' + o.size, '-frames:v', '1');
-if (kind === 'video') ff('-f', 'lavfi', '-i', (prompt.includes('STILL') ? 'color=red' : 'testsrc') + ':size='.replace(':', prompt.includes('STILL') ? ':' : '=') + o.size + ':rate=' + o.fps, '-frames:v', o.frames, '-pix_fmt', 'yuv420p');
+if (kind === 'image') ff('-f', 'lavfi', '-i', 'testsrc=size=' + o.size + (existsSync(${JSON.stringify(join(home, 'invert'))}) ? ',negate' : ''), '-frames:v', '1');
+if (kind === 'video') ff('-f', 'lavfi', '-i', (prompt.includes('STILL') ? 'color=red' : 'testsrc') + ':size='.replace(':', prompt.includes('STILL') ? ':' : '=') + o.size + ':rate=' + o.fps + ',hue=h=' + (Number(seed) % 7) * 20, '-frames:v', o.frames, '-pix_fmt', 'yuv420p');
 if (kind === 'voice') ff('-f', 'lavfi', '-i', 'sine=frequency=' + (hum + 400) + ':duration=' + (prompt.includes('BRIEF') ? 0.2 : 0.9) + (silent ? ',volume=0' : ''));
 if (kind === 'sound') ff('-f', 'lavfi', '-i', 'anoisesrc=color=pink:amplitude=0.2:duration=' + s);
 if (kind === 'music') ff('-f', 'lavfi', '-i', 'sine=frequency=' + hum + ':duration=' + s + (silent ? ',volume=0' : ',tremolo=f=2:d=0.4'));
@@ -189,8 +189,9 @@ test('music: takes, checks, a choice, stems and the words', { skip, timeout: 60_
   await assert.rejects(produce(wrong), /words: 100 % of words differ/);
   removeValue('use.transcript'); removeValue('use.stems');
 
-  const two = place('two', { ...plan, brief: 'piano', lyrics: undefined, seeds: [1, 2] }); approve(two);
+  const two = place('two', { ...plan, brief: 'piano', lyrics: undefined, seeds: [1, 2], bpm: 120, key: 'C major' }); approve(two);
   await produce(two);
+  assert.match(readFileSync(join(two, 'report.md'), 'utf8'), /\| tempo \| note \| .* for 120 asked.*\|\n\| key \| note \| .* for C major asked/);
   const track = join(two, 'track.flac'); const before = readFileSync(track); const m = measure(track);
   assert.ok(Math.abs(m.loudness + 14) < 1 && m.peak <= -0.5 && m.marked && Math.abs(m.seconds - 10) < 0.1, JSON.stringify(m));
   const state = JSON.parse(readFileSync(join(two, 'state.json'), 'utf8')).finished;
@@ -367,4 +368,63 @@ test('a killed run goes on where it was', { skip, timeout: 60_000 }, async () =>
   child.kill('SIGTERM'); await new Promise((r) => child.on('exit', r));
   rmSync(join(home, 'slow'));
   assert.deepEqual((await during(() => produce(folder))).map((c) => c.seed), ['2']);
+});
+
+// --- the storyboard and the model that sees ----------------------------------------------------------
+const see = (vision, work) => { setValue('models.words.vision', String(vision)); return Promise.resolve(work()).finally(() => removeValue('models.words.vision')); };
+const sight = (who, where, doing) => JSON.stringify(Object.fromEntries(Object.entries({ who, where, doing }).map(([k, v]) => [k, { answer: v, seen: `seen for ${k}` }])));
+const SHORT = { ...FILM, music: undefined, characters: [{ name: 'Ana', look: 'red coat' }], shots: [{ seconds: 0.5, image: 'a quay', motion: 'waves', characters: ['Ana'] }, { seconds: 0.5, image: 'a boat', motion: 'it leaves' }] };
+const picturesOnly = (made) => assert.deepEqual([...new Set(made.map((c) => c.kind))], ['image']);
+
+test('the key pictures are approved with the plan, before any video', { skip, timeout: 60_000 }, async () => {
+  const plan = { ...SHORT, storyboard: 'approve' }; const folder = place('board', plan); const sheet = join(folder, 'storyboard.jpg');
+  assert.throws(() => approve(folder), /asks to approve its key pictures with it: "peer produce/);
+  assert.match(progress(folder).why, /not made yet/);
+  picturesOnly(await during(async () => assert.equal(await produce(folder), 'storyboard')));
+  const m = measure(sheet); assert.deepEqual([m.errors, m.marked, m.video.width > 960], ['', true, true]);
+  assert.match(progress(folder).why, /look at the key pictures in/);
+  assert.deepEqual(await during(() => produce(folder)), [], 'asked again, it only shows the same pictures');
+  // Another sheet under that name is not what Peer made.
+  const kept = readFileSync(sheet); writeFileSync(sheet, 'x'); assert.throws(() => approve(folder), /asks to approve its key pictures/); writeFileSync(sheet, kept);
+  approve(folder);
+  assert.deepEqual((await during(() => produce(folder))).map((c) => c.kind), ['video', 'video']);
+  assert.equal(progress(folder).step, 'finished');
+  // A new word means new pictures, seen again before a video is made.
+  place('board', { ...plan, shots: [plan.shots[0], { ...plan.shots[1], image: 'a red boat' }] });
+  assert.throws(() => approve(folder), /asks to approve its key pictures/);
+  picturesOnly(await during(() => produce(folder)));
+  approve(folder);
+  // A picture lost after the approval and drawn otherwise is another picture.
+  const state = JSON.parse(readFileSync(join(folder, 'state.json'), 'utf8'));
+  Object.values(state.takes).flat().flatMap((t) => t.files).filter((f) => f.file.startsWith('image')).forEach((f) => rmSync(join(folder, 'assets', f.file), { force: true }));
+  writeFileSync(join(home, 'invert'), '');
+  picturesOnly(await during(() => assert.rejects(produce(folder), /the key pictures are not the ones you approved/)));
+  rmSync(join(home, 'invert'));
+  assert.throws(() => approve(place('board-music', { kind: 'music', title: 't', language: 'fr', brief: 'b', seconds: 10, storyboard: 'approve' })), /storyboard: unknown setting/);
+});
+
+test('the model that sees refuses a shot that shows something else, and only that one', { skip, timeout: 60_000 }, async () => {
+  const folder = place('judged', { ...SHORT, judge: true, limits: { tries: 2 } }); approve(folder);
+  await see(false, () => assert.rejects(produce(folder), /judge: words does not see pictures/));
+  await see(true, async () => {
+    // Shot 1, then the face of Ana, then shot 2; then the second take of shot 2.
+    answers = [sight('yes', 'unsure', 'yes'), JSON.stringify({ answer: 'no', seen: 'blue eyes' }), sight('yes', 'no', 'yes'), sight('yes', 'yes', 'yes')];
+    const before = asked.length; const made = await during(() => produce(folder));
+    assert.deepEqual(made.filter((c) => c.kind === 'video').map((c) => c.seed), ['1', '1', '1010']);
+    const [first, face] = asked.slice(before);
+    assert.match(first[1].content[0].text, /who, .*Ana \(red coat\)\nwhere, .*a quay\ndoing, .*waves/); assert.equal(first[1].content.filter((c) => c.type === 'image_url').length, 3);
+    assert.equal(face[1].content.filter((c) => c.type === 'image_url').length, 4, 'the reference picture, then three of the shot');
+    const report = readFileSync(join(folder, 'report.md'), 'utf8');
+    assert.match(report, /\| shows where \| note \| the model that sees is unsure/); assert.match(report, /\| same face, Ana \| note \| .*says no: "blue eyes"\. Not shown to be reliable/);
+    assert.match(report, /whether the model that looked at the shots saw them right/);
+    const asks = asked.length; await produce(folder); assert.equal(asked.length, asks, 'nothing is looked at twice');
+    // Refused each time, it stops after its tries; an answer that cannot be read proves nothing and refuses nothing.
+    const never = place('never-shown', { ...SHORT, characters: [], shots: [{ seconds: 0.5, image: 'x', motion: 'y' }], judge: true, limits: { tries: 2 } }); approve(never);
+    answers = [sight('no', 'yes', 'yes'), sight('no', 'yes', 'yes')];
+    const twice = await during(() => assert.rejects(produce(never), /2 takes\. The last one: shows who: the model that sees says no: "seen for who"/));
+    assert.equal(twice.filter((c) => c.kind === 'video').length, 2);
+    const mute = place('mute-eyes', { ...SHORT, characters: [], shots: [{ seconds: 0.5, image: 'x2', motion: 'y' }], judge: true }); approve(mute);
+    answers = ['I like it']; await produce(mute);
+    assert.match(readFileSync(join(mute, 'report.md'), 'utf8'), /\| shows who \| not verified \|/);
+  });
 });

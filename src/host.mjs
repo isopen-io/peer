@@ -11,8 +11,8 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentCommand, opencodeConfig, resolveAgent } from './agents.mjs';
-import { HOME, HostFailure, hostFailure, machine, MACHINE_FILE, policyFor, readProjectFile, same, stop } from './config.mjs';
-import { DEFAULT_MODEL, engineFor, fill, quote, visible, nameOf } from './rules.mjs';
+import { HOME, HostFailure, hostFailure, machine, MACHINE_FILE, Offline, policyFor, readProjectFile, same, stop } from './config.mjs';
+import { DEFAULT_MODEL, engineFor, fill, nameOf, networkLoss, quote, visible } from './rules.mjs';
 
 export const APP = dirname(dirname(fileURLToPath(import.meta.url)));
 export let AGENT_BOX = join(HOME, 'box/agent');
@@ -25,14 +25,20 @@ const LOCK = join(HOME, 'busy.pid');
 export const say = (text) => console.log(`${new Date().toTimeString().slice(0, 8)}  ${visible(text)}`);
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export const run = (cmd, args, { cwd, env, input, timeout = 600_000 } = {}) => {
-  const r = spawnSync(cmd, args, { cwd, env, input, encoding: 'utf8', timeout, maxBuffer: 256 * 1024 * 1024 });
+export const run = (cmd, args, { cwd, env, input, timeout = 600_000, killSignal } = {}) => {
+  const r = spawnSync(cmd, args, { cwd, env, input, encoding: 'utf8', timeout, killSignal, maxBuffer: 256 * 1024 * 1024 });
   return { code: r.status ?? 1, output: `${r.stdout ?? ''}${r.stderr ?? ''}${r.error ? `\n${r.error.message}` : ''}`, raw: r.stdout ?? '', text: (r.stdout ?? '').trim() };
 };
-export const must = (cmd, args, options) => {
+// GitHub refused, or nobody answered: only the second is waited for.
+const remoteError = (reason) => (networkLoss(reason) ? new Offline(reason) : new HostFailure(reason));
+export const remoteFailure = (reason) => { throw remoteError(reason); };
+export const must = (cmd, args, { remote = false, ...options } = {}) => {
   const r = run(cmd, args, options);
-  return r.code === 0 ? r.text : hostFailure(`${cmd} ${args.slice(0, 4).join(' ')}: ${r.output.trim().slice(-600)}`);
+  return r.code === 0 ? r.text : (remote ? remoteFailure : hostFailure)(`${cmd} ${args.slice(0, 4).join(' ')}: ${r.output.trim().slice(-600)}`);
 };
+const REMOTE = ['fetch', 'push', 'ls-remote'];
+// A connection that carries nothing any more is given up, instead of holding the turn.
+process.env.GIT_HTTP_LOW_SPEED_LIMIT ??= '1'; process.env.GIT_HTTP_LOW_SPEED_TIME ??= '120';
 
 // --- the current project ----------------------------------------------------------------------------
 export let P = null;
@@ -73,9 +79,9 @@ export const project = () => readProjectFile(projectFile() ?? stop(`${P.name} ha
 // named from the clone, which the sandbox can only read.
 const safe = () => ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'diff.ignoreSubmodules=all',
   `--git-dir=${join(P.common, 'worktrees', basename(P.work))}`, `--work-tree=${P.work}`];
-export const git = (...args) => { genuine(); return must('git', [...safe(), ...args], { cwd: P.work }); };
+export const git = (...args) => { genuine(); return must('git', [...safe(), ...args], { cwd: P.work, remote: REMOTE.includes(args[0]) }); };
 export const tryGit = (...args) => { genuine(); return run('git', [...safe(), ...args], { cwd: P.work }); };
-export const cloneGit = (...args) => must('git', ['-c', 'core.hooksPath=/dev/null', '-C', P.clone, ...args]);
+export const cloneGit = (...args) => must('git', ['-c', 'core.hooksPath=/dev/null', '-C', P.clone, ...args], { remote: REMOTE.includes(args[0]) });
 export const fetchBase = () => { const { base } = policy(); cloneGit('fetch', '-q', '--no-tags', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`); };
 
 // NUL-separated: git quotes a name holding a newline or a tab, and that name would escape every path rule.
@@ -85,10 +91,10 @@ export const gitList = (...args) => {
   if (r.code !== 0) hostFailure(`git ${args[0]}: ${r.output.trim().slice(-600)}`);
   return r.raw.split('\0').filter(Boolean);
 };
-export const gh = (...args) => must('gh', args, { cwd: HOME });
+export const gh = (...args) => must('gh', args, { cwd: HOME, remote: true });
 // The same, without holding the others up.
 export const ghBeside = (...args) => new Promise((done, fail) => {
-  execFile('gh', args, { cwd: HOME, encoding: 'utf8', timeout: 120_000, maxBuffer: 256 * 1024 * 1024 }, (e, out, err) => (e ? fail(new HostFailure(`gh ${args.join(' ')}: ${(err || e.message).trim().slice(-600)}`)) : done(out)));
+  execFile('gh', args, { cwd: HOME, encoding: 'utf8', timeout: 120_000, maxBuffer: 256 * 1024 * 1024 }, (e, out, err) => (e ? fail(remoteError(`gh ${args.join(' ')}: ${(err || e.message).trim().slice(-600)}`)) : done(out)));
 });
 
 export const ensureWorkTree = () => {
@@ -159,9 +165,9 @@ const sandboxEnvironment = (box) => ({
 // --- the sandboxes ----------------------------------------------------------------------------------
 // Two of them, which cannot read or write each other: one for the agent, emptied before every call, and one for
 // what the task's code does (dependencies, tests, development server). So code never reaches an agent's settings.
-// A driver, then the application it shows.
+// A driver, the application it shows, then the door through which the model reaches the driver.
 export const PORTS = { simulator: 8130, browser: 8140, android: 8150 };
-const ACCEPTANCE_PORTS = Object.values(PORTS).flatMap((p) => [p, p + 1]);
+const ACCEPTANCE_PORTS = Object.values(PORTS).flatMap((p) => [p, p + 1, p + 2]);
 const FOLDERS = ['tmp', 'config', 'data', 'cache', 'state'];
 // The model could try to put a link in the place of a folder it may write: what this Mac does there would follow it.
 export const genuine = () => {
@@ -391,7 +397,9 @@ export const engineReady = async ({ seconds = 120, agent, again = true } = {}) =
   const url = agent?.url ?? `http://127.0.0.1:${engine.port}`;
   try {
     const r = await fetch(`${url}/v1/chat/completions`, {
-      method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer local' }, signal: AbortSignal.timeout(seconds * 1000),
+      // A connection of its own: one kept since the last question may have been closed at the other end, and a server that
+      // is well would pass for dead.
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer local', connection: 'close' }, signal: AbortSignal.timeout(seconds * 1000),
       body: JSON.stringify({ model: agent?.model ?? served()?.engine?.model ?? engine.model, max_tokens: 4, messages: [{ role: 'user', content: 'ok' }] }),
     });
     return r.ok && Array.isArray((await r.json()).choices);

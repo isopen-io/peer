@@ -4,12 +4,14 @@
 // one, because it runs outside the sandbox: a task asks for media with a list that Peer reads (assets.mjs). A diagram is text, so the text model may write it.
 
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { resolveAgent } from './agents.mjs';
 import { HOME, hostFailure, machine, stop } from './config.mjs';
-import { now, onHost, P, policy, say, serve, withoutModel } from './host.mjs';
-import { DEFAULT_MODEL, fill, FROM_SOUND, isMedia, mermaidIn, MODEL_KINDS, placeholdersIn, templateFor } from './rules.mjs';
+import { marksOf, needMarks, putMarks } from './marks.mjs';
+import { isMarked } from './media.mjs';
+import { now, onHost, P, run, policy, say, serve, withoutModel } from './host.mjs';
+import { DEFAULT_MODEL, fill, FROM_FILE, isMedia, mermaidIn, MODEL_KINDS, placeholdersIn, templateFor } from './rules.mjs';
 
 export const settings = () => (P ? policy() : machine());
 export const textAgent = (all, name) => resolveAgent('make', { ...all, agents: { make: { model: name } } });
@@ -62,7 +64,7 @@ export const generate = async (model, values, folder, minutes, name) => {
 
 export const make = async (kind, prompt, { name, out, seed, lyrics } = {}) => {
   const all = settings();
-  if (['text', ...FROM_SOUND].includes(kind) || !MODEL_KINDS.includes(kind)) stop(`kind: ${MODEL_KINDS.filter((k) => !['text', ...FROM_SOUND].includes(k)).join(', ')}`);
+  if (['text', ...FROM_FILE].includes(kind) || !MODEL_KINDS.includes(kind)) stop(`kind: ${MODEL_KINDS.filter((k) => !['text', ...FROM_FILE].includes(k)).join(', ')}`);
   if (!prompt) stop('describe what you want between quotes');
   if (seed !== undefined && !/^\d{1,9}$/.test(seed)) stop('--seed: a number of at most nine digits');
   if (lyrics && !existsSync(lyrics)) stop(`no lyrics at ${lyrics}`);
@@ -75,11 +77,25 @@ export const make = async (kind, prompt, { name, out, seed, lyrics } = {}) => {
   if (extname(target) !== `.${extension}`) stop(`--out: ${chosen} writes .${extension} files`);
   const values = { prompt, seed: seed ?? String(Math.floor(Math.random() * 1e9)) };
   // Told where it comes from: which model, under which licence, from which words. It can be made again.
-  const keep = (file, content) => {
+  // The mark goes in before the hash is taken. Without ffmpeg, a sound or a video gets none, and that is said.
+  const layersOf = async (file, shown) => {
+    if (!['image', 'video', 'music', 'sound', 'voice'].includes(kind)) return undefined;
+    // Peer writes the metadata of a picture by itself: only the other layers, and the other kinds, take ffmpeg.
+    if ((kind !== 'image' || marksOf(all).length > 0) && run('ffprobe', ['-version']).code !== 0) { say(`${shown} says nowhere that it is AI-generated: ffmpeg is missing, brew install ffmpeg`); return []; }
+    const layers = await putMarks(file, { all });
+    const metadata = isMarked(file);
+    if (!metadata) say(`${shown}: no AI mark in its metadata, its format or its content did not allow it`);
+    layers.forEach((l) => say(`${l.layer}, ${l.name}: ${l.detail}`));
+    return [...(metadata ? [{ layer: 'metadata', state: 'found' }] : []), ...layers.map(({ layer, name: by, state }) => ({ layer, name: by, state }))];
+  };
+  const keep = async (file, content) => {
     if (existsSync(file)) stop(`${file} already exists`);
-    content(file);
+    // Marked aside: a mark that fails leaves no unmarked file under the name asked.
+    const aside = join(dirname(file), `.${process.pid}-${basename(file)}`);
+    let layers;
+    try { content(aside); layers = await layersOf(aside, file); copyFileSync(aside, file, constants.COPYFILE_EXCL); } finally { rmSync(aside, { force: true }); }
     writeFileSync(`${file}.json`, `${JSON.stringify({
-      kind, name: chosen, model: model.model, license: model.license, command: model.run, ...values, ...(lyrics ? { lyrics: readFileSync(lyrics, 'utf8') } : {}),
+      ai_generated: true, ...(layers ? { marks: layers } : {}), kind, name: chosen, model: model.model, license: model.license, command: model.run, ...values, ...(lyrics ? { lyrics: readFileSync(lyrics, 'utf8') } : {}),
       project: P?.name, part: P?.part, made: new Date().toISOString(), sha256: createHash('sha256').update(readFileSync(file)).digest('hex'),
     }, null, 2)}\n`);
     say(`${kind}: ${file}`);
@@ -87,12 +103,13 @@ export const make = async (kind, prompt, { name, out, seed, lyrics } = {}) => {
   if (existsSync(target)) stop(`${target} already exists`);
   if (!existsSync(dirname(target))) stop(`no folder ${dirname(target)}`);
   say(`${kind} with ${chosen}${model.license ? ` (${model.license})` : ''}`);
-  if (written) { const text = await diagram(all, chosen, prompt); keep(target, (f) => writeFileSync(f, text)); return; }
+  if (written) { const text = await diagram(all, chosen, prompt); await keep(target, (f) => writeFileSync(f, text)); return; }
+  if (kind !== 'diagram' && kind !== '3d') await needMarks(all);
   mkdirSync(join(HOME, 'made'), { recursive: true });
   const folder = mkdtempSync(join(HOME, 'made', `${kind}-`));
   writeFileSync(join(folder, 'lyrics.txt'), lyrics ? readFileSync(lyrics) : '[Instrumental]\n');
   const files = await withoutModel(() => generate(model, { ...values, lyrics: join(folder, 'lyrics.txt') }, folder, all.limits.make_minutes, chosen));
-  files.forEach((f, i) => keep(numbered(target, i), (to) => copyFileSync(f, to)));
+  for (const [i, f] of files.entries()) await keep(numbered(target, i), (to) => copyFileSync(f, to));
   rmSync(folder, { recursive: true, force: true });
 };
 

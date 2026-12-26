@@ -1,14 +1,13 @@
 #!/usr/bin/env node
 // THE ANDROID of an acceptance test: the same language as a browser or a simulator's remote control.
 // Started ON THE HOST, beside the app it shows: adb, the emulator and Gradle do not run in the sandbox.
-// The screen is read with uiautomator, driven with `input`, and captured with screencap.
+// The screen is read with uiautomator, and driven with `input`; Peer takes its pictures.
 //
 //   node android.mjs '{"device","port","adb"}'
 import { execFile } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import net from 'node:net';
 import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
@@ -93,7 +92,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     key: async (r) => { const code = keyCode(r); if (code === null) return `absent: unknown key ${r}`; await shell('input', 'keyevent', String(code)); return 'ok'; },
     url: async (r) => { if (!r.includes('://')) return 'address: a deep link, for example meeshy://home'; await shell('am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', r); return 'ok'; },
     sleep: async (r) => { await new Promise((ok) => setTimeout(ok, Math.min(Number(r) || 1, 30) * 1000)); return 'ok'; },
-    shot: async (r) => { await mkdir(dirname(r), { recursive: true }); await shell('screencap', '-p', '/sdcard/peer-screen.png'); await adb('pull', '/sdcard/peer-screen.png', r); return 'ok'; },
+    // This program runs outside the sandbox, and the model can speak to it: it writes no file whose name comes from the wire.
+    shot: async () => 'absent: Peer takes the pictures',
   };
   try { await run(adbPath, ['-s', device, 'get-state']); }
   catch { console.error(`adb cannot reach device ${device}: start the emulator or attach a phone, then run "peer setup"`); process.exit(1); }

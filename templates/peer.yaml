@@ -45,7 +45,8 @@ agents:
   examiner:                   # writes the hidden checks; without a tool, it works as the builder does
     edit: true
 
-# In what order. kind: plan, test, code, hidden, review or acceptance (the step's name says it when they are the same).
+# In what order. kind: plan, test, code, hidden, review, security or acceptance (the step's name says it when they are the same).
+# A zone marked "security: true" in the project gets its security step even if you do not list one.
 flow:
   - { step: plan, agent: researcher }
   - { step: test, agent: builder, tries: 4 }
@@ -68,9 +69,13 @@ flow:
 
 # What Peer may do alone.
 pick: label                   # label: only issues you labelled · auto: any ready issue it can check
-merge: draft                  # draft: you merge · auto: it merges what is proven and not sensitive
+merge: draft                  # draft: you merge · auto: it merges what is proven, not sensitive and green on your CI
 questions: ask                # ask: a product choice waits for you · decide: Peer takes the safest one and leaves you the merge
 native: ask                   # ask: you approve each native build · auto: they run outside the sandbox without asking
+
+notify:
+  remind_after: 12            # hours before a second and last notice; 0: never
+  done: false                 # true: also told of what is delivered
 
 limits:
   open_prs: 8                 # beyond that, it waits for you

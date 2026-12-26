@@ -18,12 +18,12 @@ export const needFfmpeg = () => ['ffmpeg', 'ffprobe'].forEach((p) => { if (run(p
 // A program somebody stopped says nothing of the file it was reading. ffmpeg catches SIGINT and SIGTERM and ends with 255, or 123 when they insist;
 // a shell adds the number of the signal to 128.
 const STOPPED = [123, 129, 130, 137, 143, 255];
-const child = (cmd, args, { cwd } = {}) => {
-  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', timeout: HOUR, maxBuffer: 256 * 1024 * 1024 });
+const child = (cmd, args, { cwd, encoding = 'utf8' } = {}) => {
+  const r = spawnSync(cmd, args, { cwd, encoding, timeout: HOUR, maxBuffer: 256 * 1024 * 1024 });
   if (r.error || r.signal || STOPPED.includes(r.status)) hostFailure(`${cmd} was stopped before its end (${r.error?.message ?? r.signal ?? `code ${r.status}`}): nothing is concluded from it. Run the same command again`);
-  return { code: r.status, output: `${r.stdout}${r.stderr}`, raw: r.stdout };
+  return { code: r.status, output: encoding === 'buffer' ? String(r.stderr) : `${r.stdout}${r.stderr}`, raw: r.stdout };
 };
-const ffmpeg = (args, { cwd } = {}) => {
+export const ffmpeg = (args, { cwd } = {}) => {
   const r = child('ffmpeg', ['-hide_banner', '-nostdin', '-v', 'error', '-y', ...args], { cwd });
   if (r.code !== 0) hostFailure(`ffmpeg: ${r.output.trim().slice(-800)}`);
 };
@@ -65,8 +65,9 @@ export const readLevels = (text) => {
 export const MEASURED = 2;
 // A picture is opened by what it holds. By its name, ffmpeg would read %d as a series of pictures, and a jpg called .png as a broken png.
 const PICTURES = { png: 'png_pipe', jpg: 'jpeg_pipe', webp: 'webp_pipe' };
+export const opening = (format) => (PICTURES[format] ? ['-f', PICTURES[format]] : []);
 export const measure = (file) => {
-  const bytes = readFileSync(file); const picture = PICTURES[formatOf(bytes)]; const opened = picture ? ['-f', picture] : [];
+  const bytes = readFileSync(file); const picture = PICTURES[formatOf(bytes)]; const opened = opening(formatOf(bytes));
   const info = child('ffprobe', ['-v', 'error', '-count_frames', '-show_streams', '-show_format', '-of', 'json', ...opened, file]);
   const nothing = { by: MEASURED, errors: '', seconds: 0, video: null, audio: null, subtitles: 0, marked: false, black: [], frozen: [], silence: [], loudness: null, peak: null, top: null, flat: 0, peaks: 0 };
   let probe;
@@ -78,7 +79,7 @@ export const measure = (file) => {
   const said = read.output.split('\n').filter((l) => l.trim() && !/^\[null @/.test(l)).join('\n');
   const errors = read.code !== 0 || said !== '' ? said.slice(-300) || `ffmpeg ended with code ${read.code}` : '';
   if (errors) return { ...nothing, ...probe, errors };
-  if (picture) return { ...nothing, ...probe, seconds: 0, marked: bytes.includes('trainedAlgorithmicMedia') };
+  if (picture) return { ...nothing, ...probe, seconds: 0, marked: pictureMarked(bytes) };
   const seen = child('ffmpeg', ['-hide_banner', '-nostdin', '-nostats', '-v', 'info', '-i', file,
     ...(probe.video ? ['-map', '0:v:0', '-vf', 'blackdetect=d=0.4:pix_th=0.10,freezedetect=n=-60dB:d=0.5'] : []),
     ...(probe.audio ? ['-map', '0:a:0', '-af', 'silencedetect=n=-50dB:d=0.4,ebur128=peak=true:framelog=verbose,astats=measure_perchannel=none'] : []),
@@ -88,7 +89,33 @@ export const measure = (file) => {
   return { ...nothing, ...probe, black: readBlack(text), frozen: readFrozen(text, probe.video?.seconds ?? 0), silence: readSilence(text, probe.seconds), ...(probe.audio ? readLevels(text) : {}) };
 };
 
+// The samples of a sound, in one channel at a low rate: what the estimates of tempo and key read.
+export const samplesOf = (file, rate) => {
+  const r = child('ffmpeg', ['-hide_banner', '-nostdin', '-v', 'error', '-i', file, '-map', '0:a:0', '-ac', '1', '-ar', String(rate), '-f', 'f32le', '-'], { encoding: 'buffer' });
+  if (r.code !== 0) hostFailure(`ffmpeg cannot read the sound of ${file}: ${r.output.trim().slice(-600)}`);
+  // Copied: the buffer of a process may start anywhere in the memory, and four bytes make a sample.
+  return new Float32Array(Uint8Array.from(r.raw).buffer, 0, Math.floor(r.raw.length / 4));
+};
+
 // --- the mark ---------------------------------------------------------------------------------------
+// The pieces a picture is made of, without its points and without its C2PA manifest, which holds the same term: a
+// signature is another layer, and must not pass for this one.
+const TERM = 'trainedAlgorithmicMedia';
+const piecesOf = (b) => {
+  const format = formatOf(b); const found = [];
+  if (format === 'png') for (let at = 8; at + 12 <= b.length;) { const size = b.readUInt32BE(at); found.push([b.toString('latin1', at + 4, at + 8), b.subarray(at + 8, at + 8 + size)]); at += 12 + size; }
+  if (format === 'webp') for (let at = 12; at + 8 <= b.length;) { const size = b.readUInt32LE(at + 4); found.push([b.toString('latin1', at, at + 4), b.subarray(at + 8, at + 8 + size)]); at += 8 + size + (size % 2); }
+  if (format === 'jpg') for (let at = 2; at + 4 <= b.length && b[at] === 0xff && b[at + 1] !== 0xda;) { const size = b.readUInt16BE(at + 2); found.push([b[at + 1] === 0xeb ? 'C2PA' : 'jpg', b.subarray(at + 4, at + 2 + size)]); at += 2 + Math.max(2, size); }
+  return found.filter(([type]) => !['IDAT', 'caBX', 'C2PA', 'VP8 ', 'VP8L'].includes(type));
+};
+export const pictureMarked = (bytes) => piecesOf(bytes).some(([, data]) => data.includes(TERM));
+export const isMarked = (file) => {
+  const bytes = readFileSync(file);
+  if (PICTURES[formatOf(bytes)]) return pictureMarked(bytes);
+  try { return readProbe(child('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', file]).raw).marked; } catch (e) { if (e instanceof SyntaxError) return false; throw e; }
+};
+// What a file is made of, without decoding it.
+export const streamsOf = (file) => { const { video, audio } = readProbe(child('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', ...opening(formatOf(readFileSync(file))), file]).raw); return { video: Boolean(video), audio: Boolean(audio) }; };
 // Pictures get it by hand: ffmpeg would encode them again.
 export const markPicture = (bytes, text = MARK) => {
   const words = Buffer.from(text, 'latin1');
@@ -110,6 +137,20 @@ export const mark = (file) => {
     const r = child('ffmpeg', ['-hide_banner', '-nostdin', '-v', 'error', '-y', '-i', file, '-map', '0', '-c', 'copy', '-metadata', `comment=${MARK}`, next]);
     if (r.code === 0) renameSync(next, file);
   } finally { rmSync(next, { force: true }); }
+};
+
+// Three pictures of a shot, near its start, in its middle and near its end, small enough for a model to read them fast.
+export const threePictures = (clip, length, folder) => [0.1, 0.5, 0.9].map((part, i) => {
+  const out = join(folder, `seen-${i}.jpg`);
+  ffmpeg(['-ss', (length * part).toFixed(3), '-i', clip, '-map', '0:v:0', '-vf', "scale='min(768,iw)':-2", '-frames:v', '1', '-c:v', 'mjpeg', '-q:v', '3', out]);
+  return readFileSync(out);
+});
+// The key pictures of a film on one sheet, in the order of the shots: from left to right, then down.
+export const contactSheet = (files, { width, height }, out) => {
+  const [w, h] = [480, Math.max(2, Math.round((480 * height) / width / 2) * 2)]; const columns = Math.min(4, files.length);
+  ffmpeg([...files.flatMap((f) => [...opening(formatOf(readFileSync(f))), '-i', f]), '-filter_complex',
+    `${files.map((_, i) => `[${i}:v:0]trim=end_frame=1,scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:-1:-1,setsar=1,fps=25,format=yuvj420p[p${i}]`).join(';')};${files.map((_, i) => `[p${i}]`).join('')}concat=n=${files.length}:v=1:a=0,tile=${columns}x${Math.ceil(files.length / columns)}:margin=8:padding=8[sheet]`,
+    '-map', '[sheet]', '-frames:v', '1', '-c:v', 'mjpeg', '-q:v', '3', out]);
 };
 
 // --- the edit ---------------------------------------------------------------------------------------

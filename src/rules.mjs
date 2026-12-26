@@ -538,8 +538,11 @@ export const readQuestions = (text) => {
   if (!Array.isArray(read) || read.length === 0 || read.length > QUESTIONS || read.some((q) => typeof q?.question !== 'string' || q.question.trim() === '')) return { problem: `\`.peer-task/questions.json\` must be a list of 1 to ${QUESTIONS} {"question","options"}.` };
   return { questions: read.map((q) => ({ question: oneLine(q.question, 400), options: (Array.isArray(q.options) ? q.options : []).slice(0, 4).map((o) => oneLine(o, 200)).filter(Boolean) })) };
 };
+// It becomes the title of a pull request: a sentence that runs on ends at a word, and says it was cut.
+const TITLE = 120;
+const shortTitle = (text) => { const line = oneLine(text, 1000); if (line.length <= TITLE) return line; const cut = line.slice(0, TITLE - 1); return `${cut.slice(0, cut.lastIndexOf(' ') > 40 ? cut.lastIndexOf(' ') : cut.length).replace(/[\s,;:.«(–-]+$/, '')}…`; };
 export const readProposal = (text, rules) => {
-  const [first, ...rest] = text.trim().split('\n'); const body = rest.join('\n').trim(); const title = first.startsWith('# ') ? oneLine(first.slice(2), 200) : '';
+  const [first, ...rest] = text.trim().split('\n'); const body = rest.join('\n').trim(); const title = first.startsWith('# ') ? shortTitle(first.slice(2)) : '';
   const problems = [...(title === '' ? ['its first line must be "# " followed by the title'] : []), ...notReady({ state: 'OPEN', authorAssociation: 'OWNER', milestone: {}, labels: [], body }, rules)];
   return problems.length > 0 ? { problem: `\`.peer-task/request.md\` is refused:\n- ${problems.join('\n- ')}` } : { title, body };
 };

@@ -118,10 +118,10 @@ A list of steps, in order.
 | Key | Meaning |
 |---|---|
 | `step` | its name |
-| `kind` | `plan`, `test`, `code`, `hidden`, `review` or `acceptance`; not needed when the name says it |
+| `kind` | `plan`, `test`, `code`, `hidden`, `review`, `security` or `acceptance`; not needed when the name says it |
 | `agent` | who plays it |
 | `model` | a text model of the catalogue for this step only |
-| `prompt` | your own prompt: an absolute path, or a path in the project's base branch |
+| `prompt` | your own prompt: an absolute path, or a path in the project's base branch; for `security`, it adds to Peer's own |
 | `tries` | attempts before the task stops |
 | `restarts` | for the code: how many times the task starts again from its proven tests, another way, when its tries, the hidden checks or a review have all failed (1 in the default flow) |
 | `minutes` | longest call to the model |
@@ -132,6 +132,39 @@ There is exactly one `code` step. `plan` and `test` come before it, hidden check
 A `hidden` step has another session list the requirements of the issue and write a test for each, once the code exists. Peer keeps the files that depend on the task, out of the sandbox, and plays them; the builder only learns which requirement fails. When one fails, a session first says whether it asks more than the issue does, and an unfair one is set aside. They are played again on the merged tree. The pull request lists each requirement, proven or not. Without any usable hidden check, the task goes on and the pull request says so, but it never merges by itself. Its agent must be allowed to edit: use `examiner`, not `reviewer`. **If your `peer.yaml` already lists a `flow`, add this step yourself.**
 
  Peer always adds the claim at the start, the final checks on the merged tree, and the pull request. A task is merged automatically only if each of its test files failed on what it expects before the code, and if every review accepted that code. A test corrected on the way leaves the pull request to you. If you change the flow while a task is under way, it goes back to its code, or to the review you added.
+
+### The security review
+
+A project marks the zones it guards with [`security: true`](project.md#zones-and-checks). When a changed file is in one of them, Peer adds a `security` step after the reviews, even if your flow has none: no pull request opens without its agreement. The mark is read from the base branch, never from the task's. Name the step in your flow to choose who plays it:
+
+```yaml
+  - { step: security, agent: reviewer, model: qwen4-35b }
+```
+
+- By default the agent and the model of your last review play it. Give it another model than the one that writes the code: otherwise the pull request says that they are the same.
+- Peer first looks, without a model, for the secrets it recognises (private keys, tokens of well-known services, long values given to names such as `password`). A secret that was committed on the way and not pushed is taken out of the branch's history.
+- The session receives the list of the guarded files that changed, and fixed questions: access, input, secrets, cryptography, failure. It is told to leave the rest alone; nothing prevents it from reading more.
+- A finding sends the task back to its code, like any review. An answer that cannot be read is asked once more, then stops the task.
+- If the change is no longer the one it has read, for example because the base changed the lines around it, it reads it again.
+
+It is a model's opinion and a list of patterns, not an audit.
+
+### The automatic merge
+
+With `merge: auto`, a pull request merges by itself only if all of this is true of its last commit:
+
+- every check passes on the merged tree; one that fails there as it does on the base is not green;
+- its tests failed before the code, its hidden checks pass and none was doubtful;
+- every review of the flow has accepted this very change, and the security review left no finding, even minor;
+- a screen it touches was verified, and nothing stayed unverifiable;
+- it is not sensitive, brings no media, corrects no proven test, changes no existing one, made no choice in your place, adds nothing that looks like a secret;
+- nothing in it needed your approval to run outside the sandbox;
+- neither the title nor a label of its issue is one the project [leaves to people](project.md#issues), and the issue is still open and ready;
+- the project's CI workflow (`ci.workflow`) ended with success on that commit, from a `pull_request` or `push` event, and no other check of the pull request is red or still running. A run that is missing, skipped or cancelled is not a pass: a project without CI never merges by itself.
+
+Peer does not wait in front of the CI: it goes on with other tasks and looks again at each turn. When the first conditions hold, it marks the pull request ready, since some projects only then start their CI. If others changed the same zones meanwhile, the base is joined and everything is judged again, three times at most. GitHub is given the proven commit and refuses the merge if the branch has moved. Turning the pull request back into a draft, or asking for changes, holds it.
+
+`peer status` gives each reason that holds a merge. `peer close <issue>` looks at once. The task's journal records the merge, with its commit and its CI run. Between Peer's last look at the base and GitHub's merge a few seconds remain, during which someone else may push to the base.
 
 ## hooks
 
@@ -156,7 +189,7 @@ Hooks belong to the machine only: a repository cannot grant itself one, and `hoo
 |---|---|
 | `pick` | `label`: only labelled issues · `auto`: any ready issue it can check by itself |
 | `questions` | `ask`: a product choice stops the task until you answer, for example with `peer talk <issue>` · `decide`: Peer takes the option that is easiest to undo, says so in the pull request, and leaves you the merge. It still stops for security, personal data, money, or what cannot be undone |
-| `merge` | `draft`: you merge · `auto`: it merges what is proven, not sensitive, and changes no existing test |
+| `merge` | `draft`: you merge · `auto`: it merges what is proven here and green on your CI, under [these conditions](#the-automatic-merge) |
 | `native` | `ask`: you approve each native build, once everything else passes · `auto`: they run outside the sandbox without asking |
 | `assets` | `ask`: you approve the [media](project.md#media) a task asks for, before anything is made · `auto`: Peer makes them; the pull request still waits for you |
 

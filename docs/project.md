@@ -23,6 +23,7 @@ zones:
   api:
     paths: ["services/api/**"]
     affects: [web]                   # a change here also plays web's checks
+    security: true                   # a change here needs a security review before a pull request
     tests: { cwd: services/api, run: "npx jest --runTestsByPath {files}" }
     checks:
       - { name: api types, cwd: services/api, run: npx tsc --noEmit }
@@ -45,6 +46,7 @@ checks:                              # always played
 - `accept` lists the exit codes that mean success.
 - `ends` is a text the check prints when it has played everything. Without it in the output, the check judged nothing: Peer corrects the task if the base reaches it, and otherwise stops the task and says that the base is broken.
 - `slow: true` keeps a check for the end, on the merged tree. If it refuses the task there, the code step plays it too from then on. It is also played before you are asked to approve a native suite, and nothing slow is played while something quicker fails.
+- `security: true` on a zone asks for a security review whenever a changed file is in its `paths`, whatever the case of its letters: see [the flow](peer-yaml.md#the-security-review). Only the zone's own `paths` count: a shared folder that feeds it through `affects` needs its own mark.
 - `host: true` runs outside the sandbox, from a clean copy of the judged commit. Peer asks you first.
 - A change that no check covers is refused.
 
@@ -103,7 +105,7 @@ claim:
 regenerate:
   - { name: Xcode project, when: ["ios/**/*.swift"], run: cd ios && xcodegen generate }
 host_env: { ANDROID_HOME: "{home}/android-sdk", DEVICE: "{udid}" }
-ci: { workflow: ci.yml }             # its success on the base branch closes the issue
+ci: { workflow: ci.yml }             # its success on the pull request lets "merge: auto" merge; on the base branch, it closes the issue
 ```
 
 Peer already claims an issue by pushing its branch, and skips one that has a live branch or an open pull request. `claim.check` adds your own rule.

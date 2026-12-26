@@ -84,7 +84,7 @@ const projectShape = shape({
   sensitive: list(shape({ reason: text, match: patterns }, ['reason', 'match'])),
   prepare: shape({ run: text, when: patterns }, ['run']),
   claim: shape({ check: text, started: text }),
-  zones: mapOf(shape({ paths: patterns, affects: words, human_only: text, tests: shape(command, ['run']), checks: list(shape(command, ['name', 'run'])) }, ['paths'])),
+  zones: mapOf(shape({ paths: patterns, affects: words, security: flag, human_only: text, tests: shape(command, ['run']), checks: list(shape(command, ['name', 'run'])) }, ['paths'])),
   checks: list(shape(command, ['name', 'run'])),
   regenerate: list(shape({ name: text, when: patterns, run: text }, ['when', 'run'])),
   host_env: mapOf(text),

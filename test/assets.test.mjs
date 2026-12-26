@@ -88,7 +88,7 @@ test('a list that breaks the rules goes back to the model, and a project that ac
   const none = await world('none', { assets: '' });
   await runTask(none);
   assert.equal(readTask(none).stage, 'open'); assert.deepEqual(calls(), []);
-  assert.equal(merged(), 'ready\nmerge\n', 'without media, "merge: auto" applies');
+  assert.deepEqual(readTask(none).merging, { holds: [], waits: 'its CI' }, 'without media, "merge: auto" applies, once the CI has answered');
   assert.ok(seen('.prompt').every((p) => !p.includes('assets.json')));
 });
 
@@ -102,4 +102,5 @@ test('with "assets: auto" nobody is asked, and a file that fails its checks stop
   assert.equal(readTask(n).stage, 'open'); assert.equal(calls().length, 4);
   assert.match(readFileSync(join(home, 'fake/pr.md'), 'utf8'), /done\.wav/);
   assert.equal(merged(), '', 'nobody has listened to it: it does not merge alone');
+  assert.match(readTask(n).merging.holds.join(), /nobody has looked at the media it brings: public\/media\/done\.wav/);
 });

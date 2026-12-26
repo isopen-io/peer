@@ -9,25 +9,30 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
-import { accept, testSimulator, touchesScreen } from './acceptance.mjs';
+import { accept, testSimulator } from './acceptance.mjs';
 import { asCommitted, bringsDependencies, checkShape, judge, ownProducts, regenerate, separate, startFresh, testChecks, testsReaching, withoutCode, zonesTouched } from './checks.mjs';
 import { ifOnline } from './hindrance.mjs';
 import { filesNamed } from './impact.mjs';
-import { hostFailure, machine, NeedsApproval, stop } from './config.mjs';
+import { hostFailure, machine, NeedsApproval, Stop, stop } from './config.mjs';
 import { listHash, makeAssets, mediaFor, offer, readList, sayList } from './assets.mjs';
 import {
   agentNamed, APP, baseRef, callAgent, check, cloneGit, ensureWorkTree, fetchBase, freshNotes, gh, git, gitList, giveAgent, NOTES, now, onBase, onHost, P, policy,
   prepareSandbox, project, readFromAgent, reapOrphans, readTask, remoteFailure, run, say, serve, taskFolder, tryGit, usePart, writeTask,
 } from './host.mjs';
+import { baseMoved, changeOf, factsOf, flowNow, forgetSecrets, holdsOf, MOVES, owedReview, secretsOf, settle } from './proven.mjs';
 import { requestIssue } from './requests.mjs';
 import {
-  assertsFailure, branchName, compactPlan, decidedIn, dependsOn, draftDependencies, draftProblems, exact, fill, formatOf, hooksFor, imagesIn, interrupted, isMedia, isRequest, journalEntry, journalProblems, journalSection, linkDependencies, placeholdersIn, readRequirements, kindOf, matches, missingReview, nameOf, networkLoss, nextStep, notReady, partOf, protectedPaths, readReview, reasonFor, resumeBrief, sensitiveReasons, sequence, signatures, stageNotes, stripJournalSection, trailer, unannounced,
+  assertsFailure, branchName, compactPlan, dependsOn, draftDependencies, draftProblems, exact, fill, formatOf, hooksFor, imagesIn, interrupted, isMedia, isRequest, journalEntry, journalProblems, journalSection, linkDependencies, placeholdersIn, readRequirements, kindOf, matches, nameOf, networkLoss, nextStep, notReady, partOf, protectedPaths, readReview, reasonFor, resumeBrief, sequence, signatures, stageNotes, stripJournalSection, trailer, unannounced,
 } from './rules.mjs';
+import { foldersOf, guardedPaths, readSecurity } from './trust.mjs';
 
 // A step's own prompt comes from this machine (absolute path) or from the project's base branch.
 const promptOf = (step) => {
-  const file = step.prompt ? resolve(P.guide, step.prompt.replace(/^~(?=\/)/, homedir())) : join(APP, 'prompts', `${kindOf(step)}.md`);
+  const own = step.prompt && resolve(P.guide, step.prompt.replace(/^~(?=\/)/, homedir())); const ours = join(APP, 'prompts', `${kindOf(step)}.md`);
+  const file = own || ours;
   if (!existsSync(file)) stop(`step "${step.step}": no prompt at ${file}`);
+  // The points that every security review goes through stay: your own prompt adds to them.
+  if (own && kindOf(step) === 'security') return `${readFileSync(ours, 'utf8')}\n\n## Also, for this project\n${readFileSync(own, 'utf8')}`;
   return `${readFileSync(file, 'utf8')}${step.prompt && VERDICTS[kindOf(step)] ? `\n\n${VERDICTS[kindOf(step)]}` : ''}`;
 };
 const VERDICTS = {
@@ -286,7 +291,7 @@ const joinBase = async (task, base) => {
   if (files.length === 0) abandon(`the base cannot be merged: ${m.output.trim().slice(-600)}`);
   const closed = protectedPaths(files, project().protected);
   if (closed.length > 0) abandon(`the base and the task contradict each other in files that only a human changes: ${closed.join(', ')}`);
-  const code = policy().flow.find((s) => kindOf(s) === 'code');
+  const code = flowNow().find((s) => kindOf(s) === 'code');
   const marked = () => files.filter((f) => { const t = lstatSync(join(P.work, f), { throwIfNoEntry: false })?.isFile() ? readFileSync(join(P.work, f), 'utf8') : ''; return /^(<{7}|>{7}|={7})( |$)/m.test(t); });
   const list = () => `Files: ${files.map((f) => `\`${f}\``).join(', ')}`;
   try {
@@ -319,8 +324,8 @@ const follow = async (task) => {
   return { base, ...(resolved ? { accepted: {} } : {}) };
 };
 
-const next = (task, paths) => nextStep(policy().flow, task.stage, paths);
-const codeStep = () => policy().flow.find((s) => kindOf(s) === 'code').step;
+const next = (task, paths) => nextStep(flowNow(), task.stage, paths);
+const codeStep = () => flowNow().find((s) => kindOf(s) === 'code').step;
 // Each kind of step, played by the agent that the flow gives it.
 // A proven test may itself be wrong. The agent that writes the code may then propose a correction, never impose it:
 // the new version must pass with the code, fail without it, and be accepted by a session that has only read the two
@@ -347,7 +352,7 @@ const correctTests = async (task, texts, why) => {
   const without = await withoutCode(task.base, since(task.base), put, log, async (tests) => wrong(await playEach(files, log, [...tests, ...files]), (f, s) => s === 'fails' || (s === MISSING && task.red?.includes(f))));
   if (without) return refuse(`without the code, ${without}`);
   put();
-  const reader = policy().flow.find((s) => kindOf(s) === 'review') ?? policy().flow.find((s) => kindOf(s) === 'code');
+  const reader = flowNow().find((s) => kindOf(s) === 'review') ?? flowNow().find((s) => kindOf(s) === 'code');
   handOver(number);
   const verdict = readReview(await ask(task, { step: 'test-review', kind: 'dispute', agent: reader.agent, model: reader.model, minutes: reader.minutes }, `Files: ${files.map((f) => `\`${f}\``).join(', ')}`));
   restore(changes());
@@ -401,7 +406,7 @@ const hiddenStill = async (task) => {
   const mergeRounds = (task.mergeRounds ?? 0) + 1;
   if (mergeRounds > 3) stop(`hidden checks still fail on the merged tree:\n${requirements.map((x) => `- ${x}`).join('\n')}\nThey are in ${hiddenFolder(number)}.`);
   // The code is only blamed for what a check saw. One that no longer loads is for the examiner to write again.
-  const step = policy().flow.find((s) => kindOf(s) === 'hidden');
+  const step = flowNow().find((s) => kindOf(s) === 'hidden');
   if (step && broken.some((p) => state[p] !== 'fails')) return { stage: step.step, mergeRounds };
   return { stage: codeStep(), mergeRounds, accepted: {}, feedback: hiddenDigest(requirements) };
 };
@@ -455,7 +460,7 @@ const examine = async (task, step) => {
 // Before the code is blamed, a session that wrote neither says whether the check asks only what the issue asks.
 const unfair = async (task, step, files) => {
   const { number } = task.issue;
-  const reader = policy().flow.find((s) => kindOf(s) === 'review') ?? step;
+  const reader = flowNow().find((s) => kindOf(s) === 'review') ?? step;
   const named = ({ findings }) => files.filter(({ path }) => findings.some((f) => f?.severity === 'blocking' && (String(f.where ?? '').includes(path) || String(f.where ?? '').split(/[\s:]/).includes(basename(path)))));
   let verdict; let bad;
   for (let attempt = 1; attempt <= 2; attempt += 1) {
@@ -478,7 +483,7 @@ const unfair = async (task, step, files) => {
 // When every try has failed, the last code is often a bad idea patched four times. The task starts again from its
 // proven tests, with what was learned; the first version that satisfies everything is the one that goes on.
 const startOver = (task, why) => {
-  const step = policy().flow.find((s) => kindOf(s) === 'code');
+  const step = flowNow().find((s) => kindOf(s) === 'code');
   const restarts = (task.restarts ?? 0) + 1;
   if (restarts > (step.restarts ?? 0)) return null;
   const { number } = task.issue;
@@ -513,6 +518,23 @@ const startOver = (task, why) => {
   return { stage: codeStep(), restarts, lesson, corrected: task.corrected, disputes: task.disputes, feedback: '', accepted: {}, rounds: {}, findings: {}, hiddenRounds: 0, vetted: [], acceptances: 0, seen: undefined, screen: [], judged: undefined, proofs: [], passed: undefined };
 };
 
+// A fresh session judges the change, in a clean tree, and its word is kept with the text it has read.
+const examined = async (task, step, read) => {
+  const tries = step.tries ?? 3;
+  const round = (task.rounds?.[step.step] ?? 0) + 1;
+  const rounds = { ...task.rounds, [step.step]: round };
+  const failed = await startFresh(join(taskFolder(task.issue.number), 'prepare.log'));
+  if (failed) hostFailure(`the preparation failed: ${failed.slice(-800)}`);
+  reapOrphans();
+  handOver(task.issue.number);
+  const verdict = await read();
+  restore(changes());
+  if (verdict.accepted) return { stage: next(task, since(task.base)), findings: { ...task.findings, [step.step]: verdict.findings }, accepted: { ...task.accepted, [step.step]: true }, reviewed: { ...task.reviewed, [step.step]: changeOf(task.base) }, rounds };
+  say(`${step.step} asks for ${verdict.findings.length} correction(s)`);
+  if (round >= tries) return startOver(task, JSON.stringify(verdict.findings, null, 2)) ?? stop(`${step.step} still refuses after ${round} rounds:\n${JSON.stringify(verdict.findings, null, 2).slice(0, 1500)}`);
+  return { stage: codeStep(), rounds, feedback: `## Reviewer findings\n${JSON.stringify(verdict.findings, null, 2)}` };
+};
+
 export const kinds = {
   ready: async (task) => { await claim(task); return { stage: next(task), base: git('merge-base', 'HEAD', baseRef()) }; },
 
@@ -541,7 +563,7 @@ export const kinds = {
   // The media the plan asked for, made by Peer before the tests: the person has read the list, or lets it through.
   assets: async (task) => {
     const { number } = task.issue; const file = join(taskFolder(number), 'assets.json');
-    const { flow } = policy(); const plan = flow.findLast((s) => kindOf(s) === 'plan');
+    const flow = flowNow(); const plan = flow.findLast((s) => kindOf(s) === 'plan');
     const after = plan ? nextStep(flow, plan.step) : codeStep();
     const media = mediaFor() ?? stop('this project no longer accepts media: "assets" in project.yaml');
     // The person may have corrected it by hand: it is read, and checked, again.
@@ -686,25 +708,33 @@ export const kinds = {
     return { stage: codeStep(), ...known, hiddenRounds: round, accepted: {}, feedback: hiddenDigest(requirements) };
   },
 
-  review: async (task, step) => {
-    const tries = step.tries ?? 3;
-    const round = (task.rounds?.[step.step] ?? 0) + 1;
-    const rounds = { ...task.rounds, [step.step]: round };
-    const failed = await startFresh(join(taskFolder(task.issue.number), 'prepare.log'));
-    if (failed) hostFailure(`the preparation failed: ${failed.slice(-800)}`);
-    reapOrphans();
-    handOver(task.issue.number);
-    const verdict = readReview(await ask(task, step));
-    restore(changes());
-    if (verdict.accepted) return { stage: next(task, since(task.base)), findings: { ...task.findings, [step.step]: verdict.findings }, accepted: { ...task.accepted, [step.step]: true }, rounds };
-    say(`${step.step} asks for ${verdict.findings.length} correction(s)`);
-    if (round >= tries) return startOver(task, JSON.stringify(verdict.findings, null, 2)) ?? stop(`${step.step} still refuses after ${round} rounds:\n${JSON.stringify(verdict.findings, null, 2).slice(0, 1500)}`);
-    return { stage: codeStep(), rounds, feedback: `## Reviewer findings\n${JSON.stringify(verdict.findings, null, 2)}` };
+  review: (task, step) => examined(task, step, async () => readReview(await ask(task, step))),
+
+  // Peer looks for the secrets it can recognise, then a session reads the guarded files with a fixed list of questions.
+  // An answer that cannot be read is asked again, then stops the task: nothing passes, and the code is not blamed.
+  security: async (task, step) => {
+    const paths = since(task.base); const guarded = guardedPaths(paths, project().zones); const folders = foldersOf(guarded);
+    const secrets = secretsOf(task.base);
+    say(`security review of ${folders.join(', ')}`);
+    const sent = secrets.length > 0 ? [] : forgetSecrets(task, task.issue.number);
+    const rest = paths.filter((p) => !guarded.includes(p));
+    const list = (files) => files.slice(0, 200).map((p) => `- ${p}`).join('\n');
+    const more = [`Guarded files that changed:\n${list(guarded)}`, rest.length > 0 && `Changed with them:\n${list(rest)}`].filter(Boolean).join('\n\n');
+    return examined(task, step, async () => {
+      if (secrets.length > 0) return { accepted: false, findings: secrets };
+      for (let call = 1; call <= 2; call += 1) {
+        const verdict = readSecurity(await ask(task, step, more));
+        if (!verdict.silent) return { ...verdict, findings: [...verdict.findings, ...sent.map((where) => ({ severity: 'minor', where, text: 'an earlier commit of this branch, already pushed, holds what looks like a secret: revoke it' }))] };
+        restore(changes());
+        say(`${step.step} gave no readable verdict`);
+      }
+      return stop(`${step.step} gave no readable verdict twice: nothing goes further without one. Then: peer retry ${task.issue.number}`);
+    });
   },
 
   merge: async (task) => {
     const { number } = task.issue;
-    const missing = missingReview(policy().flow, task.accepted, since(task.base));
+    const missing = owedReview(task, since(task.base));
     if (missing) return { stage: missing };
     const log = (name) => join(taskFolder(number), name);
     // A native approval is worth the tree that was read: the base does not move under it.
@@ -714,6 +744,9 @@ export const kinds = {
     const { resolved } = await joinBase(task, base);
     // The reviews read another text: they read this one too, once the checks have judged it.
     if (resolved) return { stage: codeStep(), base, accepted: {}, feedback: '' };
+    // The base may have changed the lines around it: those who must have read this very text read it again.
+    const again = owedReview({ ...task, base }, since(base));
+    if (again) { say(`${again} has read an earlier version: once more`); return { stage: again, base }; }
     // Played again even if the base has not moved: the agent could write the dependencies that judged it. A native
     // suite ran in a tree out of its reach: its verdict holds for this commit.
     const failed = await startFresh(log('prepare.log'));
@@ -722,12 +755,12 @@ export const kinds = {
     if (failed) hostFailure(`the preparation failed: ${failed.slice(-800)}`);
     say('checks played again on the merged tree, dependencies from scratch');
     const unchanged = git('rev-parse', 'HEAD') === task.judged;
-    const { failures, proofs: again } = await judge(base, since(base), log('checks.log'), task.approved, { skipHost: unchanged, clean: true, own: (how) => provenTests(task, how) });
+    const { failures, proofs: played } = await judge(base, since(base), log('checks.log'), task.approved, { skipHost: unchanged, clean: true, own: (how) => provenTests(task, how) });
     // From now on the code step plays everything: a correction made without what refused it would be blind.
     if (failures.length > 0) return { stage: codeStep(), base, full: true, feedback: digest(failures) };
     const unmet = await hiddenStill(task);
     if (unmet) return { base, ...unmet };
-    return { stage: next(task, since(base)), base, proofs: [...again, ...(unchanged ? task.proofs.filter((p) => p.host) : [])], judged: git('rev-parse', 'HEAD') };
+    return { stage: next(task, since(base)), base, proofs: [...played, ...(unchanged ? task.proofs.filter((p) => p.host) : [])], judged: git('rev-parse', 'HEAD'), seen: undefined, screen: [] };
   },
 
   acceptance: async (task, step) => {
@@ -744,50 +777,41 @@ export const kinds = {
 
   pr: async (task) => {
     const { number, title } = task.issue;
-    const { merge, base: branch, flow, questions } = policy();
+    const { merge, base: branch, questions } = policy(); const auto = merge === 'auto';
     const rounds = Object.entries(task.rounds ?? {}); const findings = Object.values(task.findings ?? {}).flat();
     const head = git('rev-parse', 'HEAD');
     if (head !== task.judged || changes().length > 0) stop('the tree changed since the checks judged it: run "peer retry" again');
-    const paths = since(task.base);
-    const missing = missingReview(flow, task.accepted, paths);
-    if (missing) return { stage: missing };
+    const facts = factsOf(task, number, head);
+    const { paths, owed, sensitive, seen, touched, decided, plan } = facts;
+    if (owed) return { stage: owed };
+    const flow = flowNow().filter((s) => kindOf(s) !== 'security' || task.accepted?.[s.step]);
     checkShape(task.base, paths);
-    const sensitive = sensitiveReasons(paths, project().sensitive);
-    // Without an acceptance step, an interface that changed has been seen by nobody.
-    const seen = task.seen ?? (touchesScreen(paths) ? 'no' : 'none');
-    // An existing test that changed may have been weakened: a human looks at it.
-    const touched = separate(paths).tests.filter((p) => tryGit('cat-file', '-e', `${task.base}:${p}`).code === 0);
-    // So may a proven test that the model rewrote.
-    const corrected = Object.keys(task.corrected ?? {}).length > 0;
-    const planFile = join(taskFolder(number), 'plan.md');
-    const plan = existsSync(planFile) ? stripJournalSection(readFileSync(planFile, 'utf8')) : '';
-    const decided = decidedIn(plan);
     const surprises = unannounced(separate(workOf(task, paths)).sources, plan);
     const media = task.assets ?? [];
-    // Nobody has looked at what the generators made: only their words were approved.
-    const alone = merge === 'auto' && media.length === 0 && sensitive.length === 0 && touched.length === 0 && !corrected && (decided === '' || (decided === null && questions !== 'decide')) && ['yes', 'none'].includes(seen) && task.red === 'proven' && (!flow.some((s) => kindOf(s) === 'hidden') || (task.hidden && !readHidden(number)?.doubt)) && Object.keys(task.accepted ?? {}).length > 0;
-    // Others keep delivering while this task is judged. What they changed elsewhere does not question its proofs:
-    // only a change in the same zones, in what they feed, or in the dependencies has the checks played again.
-    const moved = () => {
-      const theirs = gitList('diff', '--name-only', '-z', task.base, baseRef());
-      const mine = zonesTouched(paths);
-      return theirs.length > 0 && (bringsDependencies(theirs) || zonesTouched(theirs).some((z) => mine.includes(z)) || theirs.some((p) => paths.includes(p)) || tryGit('merge-tree', '--write-tree', 'HEAD', baseRef()).code !== 0);
-    };
-    if (alone) {
+    // Read again by the loop until it merges: the CI answers later, and people may change their mind.
+    const holds = auto ? holdsOf(facts, task.issue) : [];
+    if (auto && holds.length === 0) {
       fetchBase();
       const moves = (task.moves ?? 0) + 1;
-      if (moved() && moves <= 3) { say(`${branch} moved in the same zones: joining it and judging again`); return { stage: 'merge', moves }; }
+      if (moves <= MOVES && baseMoved(task, head, paths)) { say(`${branch} moved in the same zones: joining it and judging again`); return { stage: 'merge', moves }; }
     }
     git('push', '-q', 'origin', `HEAD:refs/heads/${task.branch}`);
     const checks = flow.some((s) => kindOf(s) === 'hidden') ? readHidden(number) : null;
     const played = hiddenFiles(number).map((x) => x.path);
     const models = [...new Set(flow.map((s) => agentNamed(s.agent, s.model)).map((a) => `\`${a.model}\` with ${a.tool}`))];
+    const coder = flow.find((s) => kindOf(s) === 'code');
+    const reviewScope = (name) => {
+      const step = flow.find((s) => s.step === name && kindOf(s) === 'security');
+      if (!step) return '';
+      const same = agentNamed(step.agent, step.model).model === agentNamed(coder.agent, coder.model).model;
+      return `. Folders read: ${foldersOf(guardedPaths(paths, project().zones)).map(shown).join(', ')}${same ? '. The same model wrote the code' : ''}`;
+    };
     const body = [
       isRequest(number) ? `Asked for directly in Peer (${number}), without an issue. The text its author accepted is below.` : `Refs #${number}`, '',
       sensitive.length > 0 ? `> **Sensitive (${sensitive.join(', ')}).** Do not merge before a security review.\n` : '',
       '## Proof', `Judged locally at \`${head.slice(0, 10)}\`, which contains \`${branch}\` at \`${task.base.slice(0, 10)}\`.`, '',
       `- failing test before the code: ${task.red ?? 'none, the flow has no test step'}`, ...task.proofs.map((p) => `- ${p.name}: ${p.state} (${p.seconds} s)`),
-      ...rounds.map(([name, n]) => `- ${name}, by a fresh session: accepted in round ${n}`),
+      ...rounds.map(([name, n]) => `- ${name}, by a fresh session: accepted in round ${n}${reviewScope(name)}`),
       ...(checks ? [`- hidden checks, written from the issue by a session that did not write the code: ${played.length > 0 ? 'pass' : `NONE (${checks.none ?? 'all were set aside'})`}`, ...checks.requirements.map((x) => `  - ${played.includes(x.file) ? 'proven' : 'NOT PROVEN by them'}: ${x.requirement}${played.includes(x.file) ? '' : ` (${x.why ?? 'its check was removed'})`}`)] : []),
       ...(task.restarts ? [`- the code was started again ${task.restarts} time(s) from its tests; the abandoned versions stay on the machine`] : []),
       `- screen: ${{ yes: 'verified on the test server', none: 'not applicable, no interface touched' }[seen] ?? 'NOT VERIFIED'}`,
@@ -795,6 +819,7 @@ export const kinds = {
       ...(media.length > 0 ? ['## Made by generators', 'AI-generated. Peer checked that each file reads to its end and is neither empty nor silent; nobody has judged it.', '',
         ...media.map((a) => `- \`${a.path}\`: ${a.kind}, ${shown(`${a.model ?? a.name}${a.license ? ` (${a.license})` : ''}`)}, seed ${a.seed}, from the words ${shown(a.words)}`), ''] : []),
       '## Left for a human', '- Read the change, and look at the screen when it touches an interface.', ...(media.length > 0 ? ['- Look at, or listen to, each file above.'] : []),
+      ...holds.map((h) => `- Peer does not merge it by itself: ${shown(h)}`),
       ...Object.entries(task.corrected ?? {}).map(([p, c]) => `- Test corrected while writing the code, then proven again: \`${p}\`. Reason given by the model: ${shown(reasonFor(p, c.why))}`),
       ...(decided ? [`- Choices made without you, to confirm: ${shown(decided)}`] : decided === null && questions === 'decide' ? ['- The plan does not say which choices it made without you: read it.'] : []),
       ...(plan === '' || surprises.length === 0 ? [] : [`- Changed although the plan does not name them, ask why: ${surprises.slice(0, 20).map(shown).join(', ')}${surprises.length > 20 ? `, and ${surprises.length - 20} more` : ''}`]),
@@ -810,19 +835,15 @@ export const kinds = {
     const url = existing?.url ?? gh('pr', 'create', '-R', P.repo, '--base', branch, '--head', task.branch, '--title', isRequest(number) ? title : `${title} (#${number})`, '--body-file', file, '--draft');
     writeTask(number, { ...readTask(number), url });
     if (existing) gh('pr', 'edit', url, '--body-file', file);
-    say(`draft pull request: ${url}`);
-    if (alone && existing?.state !== 'MERGED' && !moved()) {
-      gh('pr', 'ready', url);
-      gh('pr', 'merge', url, '--merge', '--match-head-commit', head);
-      say(`merged into ${branch}`);
-    }
-    return { stage: 'open', url, sensitive, seen };
+    say(`${existing ? '' : 'draft '}pull request: ${url}`);
+    // Its first look comes with the next turn of the loop: the CI has not started, and another task may.
+    return { stage: 'open', url, sensitive, seen, head, auto, publishedAt: Date.now(), merging: auto ? { holds, ...(holds.length === 0 ? { waits: 'its CI' } : {}) } : undefined };
   },
 };
 
 // Words of the model in a pull request: on one line and as code, so that they mention nobody and close nothing. A cut is said.
 const shown = (text) => { const line = text.replace(/[`\s]+/g, ' ').trim(); return `\`${line.slice(0, 1500)}\`${line.length > 1500 ? ' (cut)' : ''}`; };
-const stepNow = (task) => policy().flow.find((s) => s.step === task.stage);
+const stepNow = (task) => flowNow().find((s) => s.step === task.stage);
 const kindNow = (task) => { const s = stepNow(task); return s ? kindOf(s) : task.stage; };
 // A command of the machine, run on the host in the working tree around a flow step. A hook that fails is a failure
 // of this machine, not of the task: the step is not written down, and it is played again.
@@ -903,7 +924,7 @@ export const advance = async (task, issue, branch, approved, until, between) => 
   while (!until.includes(task.stage)) {
     await between?.();
     // The flow may have changed since this task started: a step that no longer exists sends it back to its code, judged again.
-    if (task.stage !== 'assets' && !sequence(policy().flow).includes(task.stage)) { say(`"${task.stage}" is no longer in the flow: back to the code`); task = { ...task, stage: codeStep() }; }
+    if (task.stage !== 'assets' && !sequence(flowNow()).includes(task.stage)) { say(`"${task.stage}" is no longer in the flow: back to the code`); task = { ...task, stage: codeStep() }; }
     say(`${nameOf(number)} · ${task.stage}`);
     now({ project: P.name, number, title: issue.title, stage: task.stage, doing: 'getting ready' });
     if (['test', 'code'].includes(kindNow(task))) task = writeTask(number, { ...task, ...(await follow({ ...task, issue, branch, approved })) });
@@ -928,6 +949,32 @@ export const tidy = (number) => {
   if (git('diff', '--name-only', `${baseRef()}...HEAD`) === '') tryGit('push', '-q', 'origin', '--delete', branch);
 };
 
+// One look at a pull request opened under "merge: auto". What holds it, or what it waits for, is kept for `peer status`.
+// null when it went further: merged, or sent back to be judged with what others delivered.
+const mergeAlone = (number) => {
+  const task = readTask(number);
+  if (!task.auto) return [];
+  const keep = (merging) => {
+    const says = [...(merging.holds ?? []), ...(merging.waits ? [`waits: ${merging.waits}`] : [])];
+    if (JSON.stringify(task.merging) !== JSON.stringify(merging)) say(`${nameOf(number)} is not merged by itself: ${says.join('; ')}`);
+    writeTask(number, { ...readTask(number), merging });
+    return says;
+  };
+  // Your setting of today counts, not the one of the day it was opened.
+  if (policy().merge !== 'auto') return keep({ holds: ['"merge" is no longer "auto"'] });
+  try {
+    const issue = readIssue(number);
+    const pr = JSON.parse(gh('pr', 'view', task.url, '--json', 'headRefOid,baseRefName,isCrossRepository,isDraft,reviewDecision,statusCheckRollup'));
+    const { holds = [], waits, merged, ...more } = settle(task, number, { issue, waiting: notReady(issue, project().issues), pr, check: () => checkedJournal(number) });
+    if (merged) { appendJournal(number, 'auto-merge', merged); writeTask(number, { ...readTask(number), merging: undefined, merged }); return null; }
+    if (more.stage) { writeTask(number, { ...readTask(number), ...more, merging: undefined }); return null; }
+    return keep({ holds, ...(waits ? { waits } : {}) });
+  } catch (e) {
+    if (!(e instanceof Stop)) throw e;
+    return keep({ holds: [`it could not be looked at: ${e.message.split('\n')[0].slice(0, 200)}`] });
+  }
+};
+
 export const closeTask = (number, { quiet = false } = {}) => {
   const { url, seen = 'no', findings: noted = {}, proofs = [] } = readTask(number);
   const findings = Object.values(noted).flat();
@@ -935,7 +982,10 @@ export const closeTask = (number, { quiet = false } = {}) => {
   if (!url) stop('Peer opened no pull request for this issue');
   const pr = JSON.parse(gh('pr', 'view', url, '--json', 'state,mergeCommit,number'));
   if (pr.state === 'CLOSED') { writeTask(number, { ...readTask(number), stage: 'closed', refused: true }); return say(`${nameOf(number)}: pull request #${pr.number} was refused`); }
-  if (pr.state !== 'MERGED') return quiet ? undefined : stop(`pull request #${pr.number} is not merged`);
+  if (pr.state !== 'MERGED') {
+    const why = mergeAlone(number);
+    return quiet || why === null ? undefined : stop([`pull request #${pr.number} is not merged`, ...why].join('\n- '));
+  }
   fetchBase();
   const green = JSON.parse(gh('run', 'list', '-R', P.repo, '--workflow', project().ci.workflow, '--branch', base, '--status', 'success', '--limit', '30', '--json', 'headSha,url'));
   const passed = green.find((r) => tryGit('merge-base', '--is-ancestor', pr.mergeCommit.oid, r.headSha).code === 0);

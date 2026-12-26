@@ -164,6 +164,28 @@ Hooks belong to the machine only: a repository cannot grant itself one, and `hoo
 
 `open_prs`, `free_disk_gb`, `battery_percent`, `agent_minutes`, `agent_silence_minutes`, `check_minutes`, `make_minutes` (one call of a generator), `studio_minutes` (the longest turn of the [studio](studio.md#in-the-loop), 60), `studio_hours` (its hours, such as `"22-7"`; none by default), and `build_lock`, a file that other builds on this Mac can share through `lockf`.
 
+## notify
+
+You are told of what needs you: a task that stopped, a question, a proposal, a finished film or track, a machine that blocks Peer. Once each, one notice an hour at most for the same task or cause, and several at once make one. An open pull request does not ring: `peer status` lists it.
+
+| Key | Says |
+|---|---|
+| `remind_after` | hours before a second and last notice about what still waits (12). `0`: never a second one |
+| `done` | `true`: also be told when an issue is delivered, merged and green (`false`) |
+
+`peer remind <issue> [hours]` tells you once more, later, if it still waits. Nothing leaves this machine.
+
+## When something is missing
+
+`peer status` names what holds Peer back, for how long, and what ends it.
+
+| Cause | What happens |
+|---|---|
+| paused, disk below `free_disk_gb`, battery below `battery_percent` and unplugged | nothing new starts |
+| network or GitHub down | the task under way goes on up to its merge, requests made here and the studio go on; taking an issue, joining the base and the pull request wait. No task pays for it |
+| the model server does not answer | started again once; after half an hour without an answer Peer pauses and tells you. As long as the studio has work, it goes on |
+| this Mac is hot | said, nothing else |
+
 ## api
 
 `port`: where `peer talk`'s conversation is offered to your own programs, on this machine only. `0`, the default, keeps it closed. [Requests](requests.md) says how to use it.

@@ -163,6 +163,13 @@ People, Claude Code sessions and several Peers can push to the same repository. 
 - What others changed in unrelated zones does not have the checks played again.
 - `peer sync` does the same for you, in any clone: it takes, joins and pushes, and starts again if someone was faster.
 
+## When something is missing
+
+- Peer says what holds it back, since when, and what ends it: `peer status`.
+- Without the network, the task under way goes on up to its merge, and so do your requests and the studio. Only GitHub's part waits.
+- A model server that no longer answers is started again once. Then Peer pauses and tells you.
+- You are told once of what needs you, and once more after twelve hours. Progress is silent. `peer remind 42` asks for one more.
+
 ## Safety
 
 The model writes and runs code in a [nono](https://nono.sh) sandbox. It cannot read your GitHub token, SSH keys, keychain or other folders. It can reach the network, because it must install dependencies and call your test server.

@@ -13,6 +13,7 @@ import { openEyes } from './eyes.mjs';
 import {
   APP, baseRef, bytesFromAgent, check, cloneGit, CODE_BOX, fetchBase, git, hostValues, must, NOTES, open, P, placeNative, PORTS, project, reapOrphans, run, say, sleep, taskFolder,
 } from './host.mjs';
+import { platform } from './platform.mjs';
 import { fill, isTest, matches, readAcceptance } from './rules.mjs';
 import { beyond, compare, differenceFinding, lookFinding, readLooks, readPicture, sayDifference, sideBySide, TOLERANCE, writePicture } from './visual.mjs';
 import { parseDevices } from '../tools/android.mjs';
@@ -27,7 +28,7 @@ const until = async (condition, seconds, alive = () => true, every = 2000) => {
   return false;
 };
 
-const password = ({ username, keychain }) => must('security', ['find-generic-password', '-a', username, '-s', keychain, '-w']);
+const password = ({ username, keychain }) => platform().secret.get(username, keychain) ?? hostFailure(`the password of ${username} cannot be read: ${platform().secret.how(username, keychain)}`);
 
 // The steps of the project file, one after the other. When a step has no effect it is the application that is at
 // fault, not this machine: the driver already answers.
@@ -273,14 +274,14 @@ export const ensureAccount = async () => {
   const { account } = plan();
   if (!account) return say('no test account described');
   const { username, keychain, register } = account;
-  if (run('security', ['find-generic-password', '-a', username, '-s', keychain]).code === 0) return say(`test account ${username}: in the keychain`);
-  if (!register) stop(`the password of ${username} is not in the keychain:\n  security add-generic-password -a ${username} -s ${keychain} -w`);
+  if (platform().secret.has(username, keychain)) return say(`test account ${username}: in the keychain`);
+  if (!register) stop(`the password of ${username} is not in the keychain:\n  ${platform().secret.how(username, keychain)}`);
   const secret = `Aa1${randomBytes(12).toString('hex')}`;
   const body = Object.fromEntries(Object.entries(register.body).map(([k, v]) => [k, fill(v, { username, password: secret }, { quoted: false })]));
   const r = await fetch(register.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20_000) });
   if (r.status === 409) stop(`${username} already exists on the server, but its password is not in this keychain: copy the "${keychain}" item from the other Mac`);
   if (!r.ok) stop(`registration refused (${r.status}): ${(await r.text()).slice(0, 300)}`);
-  must('security', ['add-generic-password', '-a', username, '-s', keychain, '-w', secret]);
+  if (!platform().secret.put(username, keychain, secret)) hostFailure(`the password of ${username} could not be kept in the keychain`);
   return say(`test account ${username}: created`);
 };
 

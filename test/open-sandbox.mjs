@@ -1,15 +1,9 @@
-// For tests whose agents are scripts written in the test itself: the same commands, without nono, lockf and the macOS
-// kernel. It lets the whole pipeline be tested anywhere. What the sandbox refuses is tested elsewhere, in the real one.
-import childProcess from 'node:child_process';
-import { syncBuiltinESMExports } from 'node:module';
+// For tests whose agents are scripts written in the test itself: the same commands, without the sandbox and the lock of
+// this system. It lets the whole pipeline be tested anywhere. What the sandbox refuses is tested elsewhere, in the real one.
+import { use } from '../src/platform.mjs';
+import { signalGroup } from '../src/platform/common.mjs';
 
-const { spawn, spawnSync } = childProcess;
-const open = (cmd, args) => {
-  if (cmd === '/usr/bin/lockf') return open(args[4], args.slice(5));
-  if (cmd !== 'nono') return [cmd, args];
-  const rest = args.slice(args.indexOf('--') + 1);
-  return [rest[0], rest.slice(1)];
-};
-childProcess.spawn = (cmd, args, options) => spawn(...open(cmd, args), options);
-childProcess.spawnSync = (cmd, args, options) => (args?.some?.((a) => String(a).endsWith('sandboxed.py')) ? { status: 0, stdout: '', stderr: '' } : spawnSync(cmd, args, options));
-syncBuiltinESMExports();
+use({
+  lock: (file, seconds, argv) => argv,
+  sandbox: { kind: 'open, for tests', problem: () => null, wrap: ({ cmd }) => [cmd[0], cmd.slice(1)], strays: () => [], leave: (pid) => signalGroup(pid, 'SIGTERM') },
+});

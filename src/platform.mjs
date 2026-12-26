@@ -8,10 +8,26 @@ export const OS = process.env.PEER_OS ?? SYSTEMS[process.platform] ?? 'linux';
 export const WSL = OS === 'linux' && /microsoft/i.test(release());
 
 const FILES = { macos: 'darwin', linux: 'linux', windows: 'windows' };
+// What each one answers:
+//   name, plug        how a person calls this machine, and is asked to plug it in
+//   refuses           null, or why nothing of a project may run here
+//   needs             the programs without which nothing starts
+//   shell             { program, lang, path: folders, env: (box) → what tools need in the sandbox }
+//   lock              (file, seconds, argv) → argv that waits its turn; it answers 75 when the turn never came
+//   processes         { command: (pid), table: () → [[pid, parent]] }
+//   sandbox           { kind, denies, problem: () → null or what to do, wrap: (request) → [program, arguments],
+//                       strays: (marks, outside) → pids, leave: (pid) }
+//   service           { installed, state, install, start, stop, restart, remove: (name), note }
+//   power, alert      () → { battery: null | { percent, plugged }, hot }, (text) → { code }
+//   secret            { get, has, put, how: (account, name) }
 let ways = (await import(`./platform/${FILES[OS] ?? 'linux'}.mjs`)).default;
 export const platform = () => ways;
 // Another set of ways, for a test. Returns the one before.
 export const use = (others) => { const before = ways; ways = { ...before, ...others }; return before; };
 
 // Said by `peer doctor`: → [{ ok, good, bad }].
-export const doctorLines = () => [];
+const NAMES = { macos: 'macOS', linux: 'Linux', windows: 'Windows' };
+export const doctorLines = () => {
+  const { sandbox } = ways; const wrong = sandbox.problem();
+  return [{ ok: true, good: `system: ${NAMES[OS] ?? OS}${WSL ? ' in WSL2' : ''}, ${release()}` }, { ok: !wrong, good: `sandbox: ${sandbox.kind}`, bad: `sandbox: ${wrong}` }];
+};

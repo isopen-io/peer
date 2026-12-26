@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse, parseDocument } from 'yaml';
 import { BUILT_IN } from './agents.mjs';
+import { OS } from './platform.mjs';
 import { chooseAgents, DEFAULT_MODEL, flowProblems, KINDS, MARK_PLACEHOLDERS, MODEL_KINDS, PLACEHOLDERS, placeholdersIn, SETTINGS, toRegExp } from './rules.mjs';
 
 export const HOME = process.env.PEER_HOME ?? join(homedir(), '.peer');
@@ -105,6 +106,12 @@ const projectShape = shape({
     unsupported: list(shape({ platform: text, when: patterns }, ['platform', 'when'])),
   }),
 });
+
+// Splash is for Apple Silicon. Elsewhere llama.cpp serves the same model, pictures included, on a card or without one.
+const SERVE = OS === 'macos' ? 'splash serve --model {model} --port {port} --max-context {context} --max-concurrent-requests 1 --max-memory {memory} --persistent-cache --no-webui'
+  : 'llama-server -hf {model} --alias {model} --host 127.0.0.1 --port {port} --ctx-size {context} --parallel 1';
+// The starter file says this machine's own line.
+export const machineTemplate = (text) => (OS === 'macos' ? text : text.replace(/^# It sees pictures\..*\n/m, '# It sees pictures. With --no-mmproj in "serve" it no longer does: then add "vision: false".\n').replace(/^( {2}serve: >-\n)(?: {4}.*\n)+/m, `$1    ${SERVE}\n`));
 
 // --- defaults ---------------------------------------------------------------------------------------
 export const MACHINE_DEFAULTS = {
@@ -202,7 +209,7 @@ export const MACHINE_DEFAULTS = {
   use: { text: 'default', image: 'flux2-klein', video: 'ltx-2.5', music: 'ace-step', sound: 'stable-audio', voice: 'qwen3-tts', diagram: 'default' },
   engine: {
     model: 'unsloth/Muse-Glimmer-1.5-30B-GGUF:UD-IQ4_XS', port: 8010, context: 131072, memory: '28G',
-    serve: 'splash serve --model {model} --port {port} --max-context {context} --max-concurrent-requests 1 --max-memory {memory} --persistent-cache --no-webui',
+    serve: SERVE,
   },
   // 0: nothing listens.
   api: { port: 0 },

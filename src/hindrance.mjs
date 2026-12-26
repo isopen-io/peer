@@ -8,6 +8,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { HOME, Offline } from './config.mjs';
 import { PAUSE_FILE, run, say } from './host.mjs';
+import { platform } from './platform.mjs';
 import { networkLoss } from './rules.mjs';
 
 // A question asked to this machine never holds the loop: ten seconds, then the program is killed.
@@ -29,7 +30,7 @@ const LOOKED = ['disk', 'battery', 'thermal'];
 export const paused = () => (existsSync(PAUSE_FILE) ? readFileSync(PAUSE_FILE, 'utf8').trim() || true : false);
 const freeBytes = () => { const { bavail, bsize } = statfsSync(homedir()); return bavail * bsize; };
 // The first cause that blocks, or the ones that only slow this machine down.
-export const hindrances = (limits, { ask = probe, free = freeBytes, purge = () => {}, isPaused = paused } = {}) => {
+export const hindrances = (limits, { power = platform().power, free = freeBytes, purge = () => {}, isPaused = paused } = {}) => {
   const why = isPaused();
   if (why) return [{ cause: 'paused', blocks: true, text: why === true ? 'paused' : `paused: ${why}`, remedy: '"peer resume" to go on' }];
   const short = () => free() < limits.free_disk_gb * 1e9;
@@ -37,12 +38,10 @@ export const hindrances = (limits, { ask = probe, free = freeBytes, purge = () =
     purge();
     if (short()) return [{ cause: 'disk', blocks: true, text: `less than ${limits.free_disk_gb} GB free`, remedy: 'free some disk space, or lower limits.free_disk_gb' }];
   }
-  const power = ask('pmset', ['-g', 'batt']).output;
-  if (/Battery Power/.test(power) && Number(power.match(/(\d+)%/)?.[1] ?? 100) < limits.battery_percent) return [{ cause: 'battery', blocks: true, text: `battery below ${limits.battery_percent}%, unplugged`, remedy: 'plug this Mac in' }];
-  // Intel Macs give a speed, the others a warning level. Said, never waited for.
-  const heat = ask('pmset', ['-g', 'therm']).output;
-  const hot = Number(heat.match(/CPU_Speed_Limit\s*=\s*(\d+)/)?.[1] ?? 100) < 100 || /thermal warning level[^\n\d]*[1-9]/i.test(heat);
-  return hot ? [{ cause: 'thermal', blocks: false, text: 'this Mac is hot and slows down', remedy: 'the work goes on, more slowly' }] : [];
+  const { battery, hot } = power();
+  if (battery && !battery.plugged && battery.percent < limits.battery_percent) return [{ cause: 'battery', blocks: true, text: `battery below ${limits.battery_percent}%, unplugged`, remedy: platform().plug }];
+  // Said, never waited for.
+  return hot ? [{ cause: 'thermal', blocks: false, text: `${platform().name} is hot and slows down`, remedy: 'the work goes on, more slowly' }] : [];
 };
 // While something blocks the loop, nobody looks at the rest: an old word about it would mislead.
 export const observed = (found) => {

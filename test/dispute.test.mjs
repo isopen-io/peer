@@ -7,13 +7,13 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
 
-const skip = process.platform !== 'darwin' || spawnSync('nono', ['--version']).status !== 0;
 const home = realpathSync(mkdtempSync(join(homedir(), '.peer-test-')));
 process.env.PEER_HOME = home;
 const host = await import('../src/host.mjs');
 const { cloneGit, ensureWorkTree, git, markBoxes, readFromAgent, readTask, taskFolder, useProject, writeTask } = host;
 const { MACHINE_FILE } = await import('../src/config.mjs');
 const { kinds } = await import('../src/pipeline.mjs');
+const { withoutSandbox: skip } = await import('./real-sandbox.mjs');
 
 const engine = createServer((_, r) => { r.setHeader('content-type', 'application/json'); r.end('{"choices":[]}'); });
 const put = (root, path, text) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), text); };

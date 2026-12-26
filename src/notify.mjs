@@ -7,7 +7,7 @@ import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path';
 import { HOME } from './config.mjs';
 import { MISSES } from './hindrance.mjs';
-import { run } from './host.mjs';
+import { platform } from './platform.mjs';
 import { nameOf } from './rules.mjs';
 import { plain, productionText, redSince, yours } from './status.mjs';
 
@@ -78,4 +78,4 @@ export const notices = (waiting, { hours, partial, at = Date.now() }) => {
   keepTold(LEDGER, ledger);
   return together([...new Set([...send, ...asked])]);
 };
-export const tell = (text) => run('osascript', ['-e', 'on run a', '-e', 'display notification (item 1 of a) with title "Peer"', '-e', 'end run', text.slice(0, 180)], { timeout: 10_000, killSignal: 'SIGKILL' });
+export const tell = (text) => platform().alert(text.slice(0, 180));

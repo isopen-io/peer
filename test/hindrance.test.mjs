@@ -7,24 +7,26 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 const { hindered, hindrances, modelRemedy, networkDown, noted, observed } = await import('../src/hindrance.mjs');
+const { powerFrom } = await import('../src/platform/darwin.mjs');
 const { nurseModel, pause, resume, turn } = await import('../src/loop.mjs');
 const { Offline } = await import('../src/config.mjs');
+const { platform, use } = await import('../src/platform.mjs');
 const { networkLoss } = await import('../src/rules.mjs');
 const { accept, openRequest, requestOf } = await import('../src/requests.mjs');
 const { clarify } = await import('../src/clarify.mjs');
 
 const LIMITS = { free_disk_gb: 40, battery_percent: 40 };
-const pmset = (batt, therm = 'Note: No thermal warning level has been recorded') => (_, [, what]) => ({ code: 0, output: what === 'batt' ? batt : therm });
-const look = (seams) => hindrances(LIMITS, { ask: pmset("Now drawing from 'AC Power'"), free: () => 100e9, isPaused: () => false, ...seams });
+const pmset = (batt, therm = 'Note: No thermal warning level has been recorded') => () => powerFrom(batt, therm);
+const look = (seams) => hindrances(LIMITS, { power: pmset("Now drawing from 'AC Power'"), free: () => 100e9, isPaused: () => false, ...seams });
 
 test('each cause has its name and its remedy, and only some of them block', () => {
   assert.deepEqual(look({}), []);
   assert.deepEqual(look({ isPaused: () => 'two failures' }).map((h) => [h.cause, h.blocks, h.text]), [['paused', true, 'paused: two failures']]);
   assert.deepEqual(look({ free: () => 1e9 }).map((h) => [h.cause, h.blocks]), [['disk', true]]);
-  assert.deepEqual(look({ ask: pmset("Now drawing from 'Battery Power'\n -InternalBattery-0\t12%; discharging") }).map((h) => [h.cause, h.blocks]), [['battery', true]]);
-  assert.deepEqual(look({ ask: pmset("Now drawing from 'Battery Power'\n -InternalBattery-0\t80%; discharging") }), []);
-  assert.deepEqual(look({ ask: pmset('AC', 'CPU_Speed_Limit \t= 60') }).map((h) => [h.cause, h.blocks]), [['thermal', false]]);
-  assert.deepEqual(look({ ask: pmset('AC', 'CPU_Speed_Limit \t= 100') }), []);
+  assert.deepEqual(look({ power: pmset("Now drawing from 'Battery Power'\n -InternalBattery-0\t12%; discharging") }).map((h) => [h.cause, h.blocks]), [['battery', true]]);
+  assert.deepEqual(look({ power: pmset("Now drawing from 'Battery Power'\n -InternalBattery-0\t80%; discharging") }), []);
+  assert.deepEqual(look({ power: pmset('AC', 'CPU_Speed_Limit \t= 60') }).map((h) => [h.cause, h.blocks]), [['thermal', false]]);
+  assert.deepEqual(look({ power: pmset('AC', 'CPU_Speed_Limit \t= 100') }), []);
 });
 test('what can be built again leaves before the disk is said to be full', () => {
   let free = 1e9;
@@ -122,9 +124,8 @@ test('an issue whose claim was cut is claimed again before anything is written',
 });
 test('a dead model server is started again once, then Peer pauses and says why', async () => {
   start('dead', all);
-  const log = join(home, 'launchctl.log'); writeFileSync(log, '');
-  put(home, 'fake/bin/launchctl', `#!/bin/sh\necho "$@" >> ${log}\necho 'state = running'\n`); chmodSync(join(home, 'fake/bin/launchctl'), 0o755);
-  const restarts = () => readFileSync(log, 'utf8').split('\n').filter((l) => l.startsWith('kickstart')).length;
+  let count = 0; const restarts = () => count;
+  use({ service: { ...platform().service, state: () => 'running', restart: () => { count += 1; } } });
   const settings = readFileSync(join(home, 'peer.yaml'), 'utf8'); writeFileSync(join(home, 'peer.yaml'), settings.replace(/port: \d+/, 'port: 1'));
   const later = (minutes) => nurseModel({ worked: false, at: Date.now() + minutes * 60_000 });
   for (let i = 0; i < 3; i += 1) { assert.equal(await turn(), 12); assert.equal(later(0), 'wait'); }

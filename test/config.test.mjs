@@ -5,9 +5,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 process.env.PEER_HOME = mkdtempSync(join(tmpdir(), 'peer-'));
-const { checkText, getValue, machine, MACHINE_FILE, policyFor, removeValue, setValue, Stop } = await import('../src/config.mjs');
+const { checkText, getValue, machine, MACHINE_FILE, machineTemplate, policyFor, removeValue, setValue, Stop } = await import('../src/config.mjs');
 const { agentCommand, opencodeConfig, resolveAgent } = await import('../src/agents.mjs');
-const template = readFileSync(new URL('../templates/peer.yaml', import.meta.url), 'utf8');
+const template = machineTemplate(readFileSync(new URL('../templates/peer.yaml', import.meta.url), 'utf8'));
 
 test('the templates are valid, and the machine one says the real defaults', () => {
   const { agents, ...rest } = checkText('machine', template); const { agents: a2, ...defaults } = checkText('machine', '');

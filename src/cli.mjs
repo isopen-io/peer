@@ -20,6 +20,7 @@ import { listModels, testModels } from './measures.mjs';
 import { closeTask, designProject, draftIssue, openIssue, readIssue, runTask } from './pipeline.mjs';
 import { apiHelp } from './api.mjs';
 import { answerAll } from './clarify.mjs';
+import { OS, platform } from './platform.mjs';
 import { isRequest, KIND_WORDS, nameOf, notReady, visible } from './rules.mjs';
 import { approveProduction, advanceProduction, productionOf } from './productions.mjs';
 import { requestOf, requests } from './requests.mjs';
@@ -33,6 +34,7 @@ const argv = process.argv.slice(2);
 const flag = (name) => { const i = argv.indexOf(name); if (i < 0) return undefined; const [, value] = argv.splice(i, 2); return value ?? stop(`${name} needs a value`); };
 const interactive = (cmd, args, options = {}) => { const r = spawnSync(cmd, args, { stdio: 'inherit', ...options }); if (r.error) stop(r.error.message); process.exitCode = r.status ?? 1; };
 
+const ENGINE = ['setup', 'start', 'engine', 'loop', 'turn', 'run', 'talk', 'draft', 'design', 'bench', 'make', 'mark', 'new', 'produce', 'test-agent', 'smoke', 'chat', 'update', 'upgrade'];
 const choose = (named, { optional = false } = {}) => {
   const { projects } = machine();
   const names = Object.keys(projects);
@@ -131,7 +133,7 @@ const main = async () => {
       const [action, key, value] = args;
       if (!action) return console.log(`# ${MACHINE_FILE}, with the defaults filled in\n${stringify(machine())}`);
       if (action === 'path') return console.log(MACHINE_FILE);
-      if (action === 'edit') { interactive('/bin/sh', ['-c', `${process.env.VISUAL ?? process.env.EDITOR ?? 'nano'} "$0"`, MACHINE_FILE]); machine(); return say('valid; it applies at the next step'); }
+      if (action === 'edit') { if (OS === 'windows') interactive(process.env.EDITOR ?? 'notepad', [MACHINE_FILE]); else interactive('/bin/sh', ['-c', `${process.env.VISUAL ?? process.env.EDITOR ?? 'nano'} "$0"`, MACHINE_FILE]); machine(); return say('valid; it applies at the next step'); }
       if (!key || (action === 'set' && value === undefined)) return stop(help('config').split('\n')[0]);
       if (action === 'get') { const v = getValue(key); return v === undefined ? stop(`${key} is not set`) : console.log(typeof v === 'object' ? stringify(v).trimEnd() : v); }
       if (action === 'set') { setValue(key, value); return say(`${key} = ${JSON.stringify(getValue(key))}, from the next step on`); }
@@ -143,6 +145,7 @@ const main = async () => {
     chat: async () => {
       const m = machine();
       if (!(await engineReady())) stop('the model does not answer: "peer start"');
+      if (OS !== 'macos') stop(`"peer chat" opens Splash, which is for a Mac: point your tool at http://127.0.0.1:${m.engine.port}/v1, with "local" as its key`);
       interactive('splash', [args[0] ?? 'claude', '--port', String(m.engine.port)], { env: { ...process.env, SPLASH_API_KEY: 'local' } });
     },
     // bin/peer answers these two by itself, so that a Peer that no longer starts can be updated.
@@ -156,6 +159,8 @@ const main = async () => {
   if (command === undefined || ['-h', '--help'].includes(command)) return console.log(help());
   if (['-v', '--version'].includes(command)) return console.log(`peer ${run('git', ['-C', APP, 'describe', '--always', '--dirty']).text}`);
   if (!Object.hasOwn(commands, command)) return stop(`unknown command "${command}". "peer help" lists them all.`);
+  // Where nothing of a project may run, the commands that would run it say so at once.
+  if (platform().refuses && ENGINE.includes(command)) return stop(platform().refuses);
   return commands[command]();
 };
 

@@ -4,15 +4,17 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ensureAccount, simulatorNames } from './acceptance.mjs';
 import { BUILT_IN } from './agents.mjs';
-import { HOME, machine, MACHINE_FILE, setValue, stop } from './config.mjs';
+import { HOME, machine, MACHINE_FILE, machineTemplate, setValue, stop } from './config.mjs';
 import { agentNamed, APP, callAgent, engineReady, ensureWorkTree, fetchBase, freshNotes, gh, LOGS, must, P, policy, prepareSandbox, project, projectFile, readFromAgent, run, say, serve, sleep, taskFolder, useProject } from './host.mjs';
+import { OS, platform } from './platform.mjs';
+import { which } from './platform/common.mjs';
 import { plainPicture } from './rules.mjs';
 import { allDoctorLines } from './seams.mjs';
 import { installServices, serviceState, startService } from './services.mjs';
 
 export const ensureMachineFile = () => {
   mkdirSync(HOME, { recursive: true, mode: 0o700 });
-  if (!existsSync(MACHINE_FILE)) writeFileSync(MACHINE_FILE, readFileSync(join(APP, 'templates/peer.yaml')), { mode: 0o600 });
+  if (!existsSync(MACHINE_FILE)) writeFileSync(MACHINE_FILE, machineTemplate(readFileSync(join(APP, 'templates/peer.yaml'), 'utf8')), { mode: 0o600 });
 };
 
 const hasSimulator = (name) => run('xcrun', ['simctl', 'list', 'devices', 'available']).text.includes(`${name} (`);
@@ -34,6 +36,7 @@ const setupProject = async (name) => {
   const { issues } = project();
   run('gh', ['label', 'create', issues.priority_label, '-R', repo, '--color', '5319E7', '--description', 'Peer takes it first']);
   for (const sim of simulatorNames()) {
+    if (OS !== 'macos') { say(`${name}: ${sim} is an iOS simulator, only a Mac has them`); continue; }
     if (hasSimulator(sim)) continue;
     if (!createSimulator(sim)) stop(`no iOS runtime accepts an iPhone for "${sim}": xcodebuild -downloadPlatform iOS`);
     say(`${name}: simulator ${sim} created`);
@@ -43,6 +46,7 @@ const setupProject = async (name) => {
 };
 
 export const setup = async () => {
+  if (platform().refuses) stop(platform().refuses);
   ensureMachineFile();
   machine();
   for (const name of Object.keys(machine().projects)) await setupProject(name);
@@ -78,7 +82,7 @@ const seesPictures = async (agent) => {
 export const doctor = async () => {
   let missing = 0;
   const line = (ok, good, bad = good) => { console.log(`  ${ok ? '✓' : '✗'} ${ok ? good : bad}`); if (!ok) missing += 1; };
-  const present = (tool) => run('/usr/bin/which', [tool]).code === 0;
+  const present = (tool) => which(tool) !== null;
   console.log('Machine');
   const m = machine();
   line(true, `${MACHINE_FILE} is valid`);
@@ -88,7 +92,7 @@ export const doctor = async () => {
   // An older Peer works: it is said, not counted as missing.
   console.log(`  ${asked && behind === 0 ? '✓' : '·'} ${!asked ? 'the latest version of Peer could not be read' : behind === 0 ? 'Peer is the latest' : `Peer is ${behind} change(s) behind: "peer update"`}`);
   const tools = [...new Set(Object.keys(m.projects).flatMap((n) => { useProject(n); const p = policy(); return p.flow.map((s) => agentNamed(s.agent).tool); }))].filter((t) => BUILT_IN.includes(t));
-  ['git', 'gh', 'nono', ...tools, m.engine.serve.split(' ')[0]].forEach((t) => line(present(t), t, `${t} is missing`));
+  ['git', 'gh', ...platform().needs, ...tools, m.engine.serve.split(' ')[0]].forEach((t) => line(present(t), t, `${t} is missing`));
   line(await engineReady({ seconds: 60 }), 'the model generates', 'the model generates nothing: "peer logs engine"');
   const eyes = Object.keys(m.projects).length > 0 && agentNamed();
   if (eyes?.vision) line(await seesPictures(eyes), 'the model sees pictures', 'the model does not see pictures: "peer logs engine", or remove --language-only from engine.serve');
@@ -106,7 +110,7 @@ export const doctor = async () => {
       line(gh('api', `repos/${P.repo}`, '-q', '.permissions.push') === 'true', 'GitHub: read and write', 'GitHub: no right to push ("gh auth login")');
       for (const [server, s] of Object.entries(p.acceptance?.servers ?? {})) {
         const code = await fetch(s.health ?? s.url, { signal: AbortSignal.timeout(15_000) }).then((r) => r.status, (e) => e.message);
-        line(code >= 200 && code < 400, `${server} server${s.read_only ? ' (read only)' : ''}`, `${server} server: ${code}`);
+        line(code >= 200 && code < 400, `${server} server${s.read_only ? ` (read only${platform().sandbox.denies ? `; the sandbox refuses it ${platform().sandbox.denies}` : ''})` : ''}`, `${server} server: ${code}`);
       }
       simulatorNames().forEach((s) => line(hasSimulator(s), `simulator ${s}`, `simulator ${s} is missing: "peer setup"`));
     } catch (e) { line(false, '', e.message); }

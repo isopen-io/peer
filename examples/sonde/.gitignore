@@ -1,0 +1,6 @@
+module/*.o
+module/*.ko
+module/*.mod*
+module/.*.cmd
+module/Module.symvers
+module/modules.order

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Sonde</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#lists">Skip to the devices</a>
+  <header class="top">
+    <img src="/icon.svg" alt="" width="36" height="36">
+    <div class="who">
+      <h1 id="name">Sonde</h1>
+      <p id="about">Reading the machine…</p>
+    </div>
+    <div class="state">
+      <span id="demo" class="tag" hidden>Demo machine</span>
+      <span id="mode" class="tag" hidden></span>
+      <span id="live" class="tag" role="status">Starting</span>
+      <button id="theme" type="button" class="quiet">Dark</button>
+    </div>
+  </header>
+  <noscript><p class="wide">This page needs JavaScript. The same is in the terminal: sonde scan</p></noscript>
+  <main hidden>
+    <section id="look" aria-labelledby="look-title">
+      <h2 id="look-title">To look at</h2>
+      <ul id="findings" class="findings"></ul>
+    </section>
+    <aside aria-label="State of the machine">
+      <section aria-labelledby="heat-title"><h2 id="heat-title">Temperatures</h2><ul id="heat" class="gauges"></ul></section>
+      <section aria-labelledby="memory-title"><h2 id="memory-title">Memory and load</h2><ul id="memory" class="gauges"></ul></section>
+      <section aria-labelledby="disks-title"><h2 id="disks-title">Disks</h2><ul id="disks" class="facts"></ul></section>
+      <section aria-labelledby="nets-title"><h2 id="nets-title">Networks</h2><ul id="nets" class="facts"></ul></section>
+    </aside>
+    <section id="lists" tabindex="-1" aria-label="Devices, drivers, modules and actions">
+      <div class="tabs" role="tablist" aria-label="Lists">
+        <button type="button" role="tab" id="tab-devices" aria-controls="devices" aria-selected="true">Devices</button>
+        <button type="button" role="tab" id="tab-drivers" aria-controls="drivers" aria-selected="false" tabindex="-1">Drivers</button>
+        <button type="button" role="tab" id="tab-modules" aria-controls="modules" aria-selected="false" tabindex="-1">Modules</button>
+        <button type="button" role="tab" id="tab-actions" aria-controls="actions" aria-selected="false" tabindex="-1">Actions</button>
+      </div>
+      <div id="devices" role="tabpanel" aria-labelledby="tab-devices">
+        <form class="filters" role="search">
+          <label class="find"><span class="hidden">Find a device</span><input id="find" type="search" placeholder="Name, driver or number" autocomplete="off" spellcheck="false"></label>
+          <label class="pick"><span class="hidden">Bus</span><select id="bus"><option value="">Every bus</option><option value="pci">PCI</option><option value="usb">USB</option><option value="virtio">virtio</option><option value="platform">Platform</option></select></label>
+          <label class="tick"><input id="free" type="checkbox"> Without a driver</label>
+        </form>
+        <p id="count" class="count" role="status"></p>
+        <ul id="device-list" class="rows"></ul>
+      </div>
+      <div id="drivers" role="tabpanel" aria-labelledby="tab-drivers" hidden></div>
+      <div id="modules" role="tabpanel" aria-labelledby="tab-modules" hidden></div>
+      <div id="actions" role="tabpanel" aria-labelledby="tab-actions" hidden></div>
+    </section>
+  </main>
+  <dialog id="sheet" aria-labelledby="sheet-title">
+    <div class="sheet-head"><h2 id="sheet-title" tabindex="-1"></h2><button id="sheet-close" type="button" class="quiet">Close</button></div>
+    <div id="sheet-body"></div>
+    <div id="sheet-act" aria-live="polite"></div>
+  </dialog>
+</body>
+</html>

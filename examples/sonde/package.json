@@ -1,0 +1,10 @@
+{
+  "name": "sonde",
+  "version": "0.1.0",
+  "description": "See every device of a Linux machine and the driver that holds it, and bind or unbind one with care.",
+  "private": true,
+  "type": "module",
+  "bin": { "sonde": "bin/sonde.mjs" },
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node --test \"test/*.test.mjs\"", "demo": "node bin/sonde.mjs serve --demo --allow-bind" }
+}

@@ -1,0 +1,1 @@
+obj-m := sonde_dummy.o

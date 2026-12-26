@@ -51,6 +51,24 @@ test('every starter, and every pair of them, is a description that Peer accepts'
     }
   }
 });
+test('the quick tests are those of the runner the project uses, or none', () => {
+  const quick = (more, files = {}) => { const { zones } = describe({ 'package.json': pkg({ main: 'i.js', ...more }), 'i.js': '', ...files }); return Object.values(zones)[0].tests?.run ?? null; };
+  const script = (test, devDependencies) => ({ scripts: { test }, devDependencies });
+  assert.equal(quick({}), 'node --test {files}'); assert.equal(quick(script('node --import ./x.mjs --test --test-reporter=tap')), 'node --test {files}');
+  assert.equal(quick(script('mocha', { mocha: '11' })), 'npx --no-install mocha {files}'); assert.equal(quick({ devDependencies: { mocha: '11' } }), 'npx --no-install mocha {files}');
+  assert.equal(quick(script('mocha', { mocha: '11' }), { 'pnpm-lock.yaml': '' }), 'pnpm exec mocha {files}');
+  assert.match(quick(script('eslint . && jest', { jest: '30' })), /jest --runTestsByPath/); assert.match(quick(script('npm run unit', { vitest: '3' })), /vitest run/); assert.equal(quick(script('bun test')), 'bun test {dot_files}');
+  for (const more of [script('ava', { ava: '6' }), script('tap', { tap: '21' }), script('jasmine', { jasmine: '5' }), script('react-scripts test', { 'react-scripts': '5', jest: '27' }), script('node run-tests.js'), { devDependencies: { ava: '6' } }]) assert.equal(quick(more), null, JSON.stringify(more));
+  // No script and a runner Peer does not know: nothing is claimed.
+  assert.match(Object.values(describe({ 'package.json': pkg({ main: 'i.js', devDependencies: { ava: '6' } }) }).zones)[0].human_only, /no check yet/);
+});
+test('a folder is entered in a way that every shell reads, or refused', () => {
+  const inside = (root) => describe(inFolder(root, REPOS.web)).prepare.run;
+  assert.equal(inside('web'), 'cd "web" && npm ci --ignore-scripts'); assert.equal(inside("it's a site"), 'cd "it\'s a site" && npm ci --ignore-scripts');
+  // In cmd.exe parentheses do not bring back to the root.
+  assert.equal(describe({ ...inFolder('a/b', REPOS.web), ...inFolder('c', REPOS.web) }).prepare.run, 'cd "c" && npm ci --ignore-scripts && cd ".." && cd "a/b" && npm ci --ignore-scripts');
+  for (const odd of ['a$(x)', 'a`x`', 'a%PATH%', 'a!b', 'a"b', '-a']) assert.throws(() => inside(odd), /a folder name that not every shell can be given/, odd);
+});
 test('a starter names what the project has, where it can be judged, and what nobody sees', () => {
   const checks = (kind) => Object.fromEntries(Object.values(describe(REPOS[kind]).zones)[0].checks.map((c) => [c.name, c]));
   assert.deepEqual(Object.keys(checks('web')), ['types', 'suite', 'build']);

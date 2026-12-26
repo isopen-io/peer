@@ -40,7 +40,7 @@ By tests with imitations of GitHub and of the fleet: `test/places`, `test/elsewh
 
 ## Not proven
 
-- No real GitHub run: neither the workflow, nor the reading of a job and its log.
+- No real GitHub run: neither the workflow and what it installs, nor the reading of a job and its log.
 - Nothing ran on a Mac or on Windows: `cmd.exe`, `msbuild`, `xcodebuild`, the sandbox of these systems.
 - No real model has used a terminal, a service or a window.
 - The starters for .NET, Visual C++, Swift, Xcode, Android, the JVM, Flutter, Meson and kernel modules are only checked as
@@ -49,6 +49,8 @@ By tests with imitations of GitHub and of the fleet: `test/places`, `test/elsewh
 
 ## Left
 
+- `prepare` is one line for every system. A starter that holds Python and a Windows program writes one that `cmd.exe` cannot
+  play: split it by hand.
 - Windows and macOS windows: no driver. They need a job of the project's CI, or a person.
 - A kernel module that is loaded: a virtual machine (QEMU) that Peer starts and throws away.
 - GitHub is the only CI that is read.

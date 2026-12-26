@@ -86,11 +86,11 @@ What was not judged here is never shown as passed. The pull request lists it und
 `peer ci` plays the checks of this file on a runner, without a model, a sandbox or GitHub:
 
 ```sh
-peer ci --job windows     # those named for this job, and those without a name that this system can play
+peer ci --job windows     # those named for this job; those without a name or a system go with Linux
 peer ci --jobs            # the jobs this file needs, as JSON; with --base origin/main, those a change needs
 ```
 
-It fails when a check refuses, when one named for this job cannot be played there, and when it played nothing: a job that judged nothing is not green. `peer init` writes a workflow, `peer-ci.yml`, beside the starter: commit it as `.github/workflows/peer-ci.yml`, with `ci: { workflow: peer-ci.yml }`. It reads no secret, and starts only the jobs a change needs. It names its jobs like your checks do: `linux`, `windows` and `macos` run on GitHub's machines of that system, any other name on Linux. A simulator, a device or a licence needs a job of your own: give it a name, and name it in `ci`.
+It fails when a check refuses, when one named for this job cannot be played there, and when it played nothing: a job that judged nothing is not green. `peer init` writes a workflow, `peer-ci.yml`, beside the starter: commit it as `.github/workflows/peer-ci.yml`, with `ci: { workflow: peer-ci.yml }`. It installs pnpm, Yarn, Bun, uv, Flutter, Meson and MSBuild where the repository holds their files; add a step for anything else a check needs. It reads no secret, and starts only the jobs a change needs. It names its jobs like your checks do: `linux`, `windows` and `macos` run on GitHub's machines of that system, any other name on Linux. A simulator, a device or a licence needs a job of your own: give it a name, and name it in `ci`.
 
 A command runs in `/bin/sh`, and in `cmd.exe` on Windows. In a check for several systems, use what both understand.
 

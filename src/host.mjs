@@ -11,7 +11,8 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentCommand, opencodeConfig, resolveAgent } from './agents.mjs';
-import { HOME, HostFailure, hostFailure, machine, MACHINE_FILE, Offline, policyFor, readProjectFile, same, stop } from './config.mjs';
+import { BadSettings, HOME, HostFailure, hostFailure, machine, MACHINE_FILE, Offline, policyFor, readProjectFile, same, stop } from './config.mjs';
+import { verdict } from './tiers.mjs';
 import { DEFAULT_MODEL, engineFor, fill, nameOf, networkLoss, quote, visible } from './rules.mjs';
 
 export const APP = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -364,6 +365,10 @@ export const serve = async (agent, { minutes = 30 } = {}) => {
   if (agent.url !== `http://127.0.0.1:${m.engine.port}` || (beside && activity())) return engineReady({ agent });
   const goal = engineFor(m, mine);
   const there = () => same(served()?.engine, goal);
+  // Chosen by hand, a heavy model is served with a warning, and refused only when this machine cannot hold it.
+  const { state, why } = mine === DEFAULT_MODEL || there() ? {} : verdict(m, mine);
+  if (state === 'refuse') throw new BadSettings(why);
+  if (state === 'warn') say(why);
   want(mine);
   if (there() || (mine === DEFAULT_MODEL && !served())) {
     if (await engineReady({ agent })) return true;

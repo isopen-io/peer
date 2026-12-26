@@ -4,6 +4,7 @@ import { HOME, MACHINE_FILE } from './config.mjs';
 export const COMMANDS = {
   Daily: {
     status: ['[--watch]', 'What is being done right now and for how long, what holds Peer back, what waits for you, and the other tasks. --watch stays up to date'],
+    dashboard: ['', 'The same in a web page, on this machine only, until Ctrl-C. It prints the address, which holds your key: keep it to yourself. peer help config: port, write, hosts'],
     logs: ['[engine|loop|<issue>]', 'Follow a log; an issue number shows that task\'s last stage'],
     start: ['[tool]', 'Work day and night, and come back with the Mac. With a tool (opencode, claude, codex or yours), every agent uses it'],
     stop: ['', 'Stop everything and free the model\'s memory; the current task resumes where it was'],
@@ -30,7 +31,7 @@ export const COMMANDS = {
     api: ['', 'The same conversation for your own programs, over HTTP on this machine: how to turn it on and use it'],
   },
   Models: {
-    models: ['[try <name> | test <name> | test all]', 'This machine, the models you may choose, where each is used, and what each was measured to do here. try loads a text model and downloads it the first time. test runs one small job and keeps its time and memory; all takes the models in use'],
+    models: ['[try <name> | test <name> | test all | add <name> <url> [<model>]]', 'This machine, the models you may choose, where each is used, and what each was measured to do here. try loads a text model and downloads it the first time. test runs one small job and keeps its time and memory; all takes the models in use. add measures a server that already runs, here or elsewhere, and writes it in the catalogue'],
     make: ['<kind> "<description>" [--part <part>] [--model <name>] [--out <file>] [--seed <n>] [--lyrics <file>]', 'Make an image, video, music, sound, voice, 3d or diagram on this Mac, with the model chosen for it'],
   },
   Studio: {
@@ -138,6 +139,9 @@ const TOPICS = {
     native     ask: you approve each native build · auto: they run without asking, outside the sandbox
     assets     ask: you approve the media a task asks for · auto: Peer makes them, and the pull request waits for you
     api        port: the conversation for your own programs, on this machine only (0, the default: closed)
+    dashboard  port: the page is there while the loop runs (0, the default: only with "peer dashboard") · write: pause, talk and
+               accept from the page (false) · hosts: the names of your own tunnel; from there, each change asks for a code
+    tier       the size of this machine: auto, or 24, 48, 96, 128. It bounds the memory of the model and the free disk
     notify     remind_after: hours before a second and last notice (12, 0 for none) · done: also told of what is delivered (false)
     limits     open pull requests, free disk, battery, time given to the model, time and hours of the studio
     projects   the repositories; each may override agents, use, flow, pick, merge, native and assets, and have parts

@@ -180,7 +180,9 @@ const TOPICS = {
   security     only when a zone marked "security: true" in project.yaml is touched, whatever the flow: Peer looks for secrets,
                then a session reads those files with fixed questions. Without its agreement, no pull request opens
   merge        always: the base is merged in, dependencies reinstalled, every check played again
-  acceptance   the application runs, and an agent uses it on screen
+  acceptance   the application runs, and an agent uses it on screen. If its model sees, it must open pictures of it;
+               if not, the pull request says so. Screens listed under "visual" in project.yaml are compared with the
+               base branch, and a difference nobody asked for goes back to the code
   pr           always: a draft pull request with its proofs
   (CI)         with "merge: auto", Peer goes on with other work and looks at each turn: it merges that exact commit once
                every proof holds and the CI is green on it. A missing run is not a green one. peer status says what holds it

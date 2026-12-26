@@ -32,7 +32,7 @@ export const ACCEPT = `echo 'VERDICT: {"accepted":true,"findings":[]}'`;
 // Each stage has its script. What every session could read is kept: the hidden checks must never be in it.
 let port;
 export const agents = (scripts, { restarts = 0, tries = 2, extra = '' } = {}) => {
-  const cases = { 'Step: THE PLAN': 'plan', 'THE EXAMINER': 'examiner', 'IS THE CHECK FAIR': 'fair', 'THE FIX': 'fix', 'THE CODE.': 'code', 'THE FAILING TEST': 'test', 'THE REVIEW': 'review', 'THE SECURITY REVIEW': 'security', 'FROM AN IDEA': 'design', 'CLARIFY THE REQUEST': 'clarify' };
+  const cases = { 'Step: THE PLAN': 'plan', 'THE EXAMINER': 'examiner', 'IS THE CHECK FAIR': 'fair', 'THE FIX': 'fix', 'THE CODE.': 'code', 'THE FAILING TEST': 'test', 'THE REVIEW': 'review', 'THE SECURITY REVIEW': 'security', 'FROM AN IDEA': 'design', 'CLARIFY THE REQUEST': 'clarify', 'THE ACCEPTANCE TEST': 'acceptance' };
   put(home, 'fake/agent.sh', `n=$(ls ${home}/fake/seen | wc -l | tr -d ' ')\nprintf '%s' "$1" > ${home}/fake/seen/$n.prompt\ncase "$1" in\n${Object.entries(cases).filter(([, k]) => scripts[k]).map(([words, k]) => `*"${words}"*) if [ ${k} = code ] || [ ${k} = fix ]; then grep -rl SECRET . ${home}/box > ${home}/fake/seen/$n.leak 2>/dev/null; fi\n${scripts[k]}\n;;`).join('\n')}\n*) echo "no script for this step"; exit 3;;\nesac\n`);
   rmSync(join(home, 'fake/seen'), { recursive: true, force: true }); mkdirSync(join(home, 'fake/seen'), { recursive: true });
   writeFileSync(MACHINE_FILE, `engine: { port: ${port} }

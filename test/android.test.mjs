@@ -48,7 +48,6 @@ const rest = args[0] === '-s' ? args.slice(2) : args;
 if (rest[0] === 'get-state') { console.log('device'); process.exit(0); }
 if (rest[0] === 'shell' && rest[1] === 'uiautomator') { writeFileSync(process.env.FAKE_ADB_TREE, ${JSON.stringify(XML)}); process.exit(0); }
 if (rest[0] === 'pull' && rest[1].endsWith('peer-window.xml')) { copyFileSync(process.env.FAKE_ADB_TREE, rest[2]); process.exit(0); }
-if (rest[0] === 'pull' && rest[1].endsWith('peer-screen.png')) { writeFileSync(rest[2], 'PNG'); process.exit(0); }
 if (rest[0] === 'shell' && rest[1] === 'input') { appendFileSync(process.env.FAKE_ADB_LOG, JSON.stringify(rest.slice(2)) + '\\n'); process.exit(0); }
 process.exit(0);
 `);
@@ -62,9 +61,10 @@ process.exit(0);
     assert.equal((await screen(port, 'tap', 'Sign in')).text.trim(), 'ok');
     assert.equal((await screen(port, 'type', 'hello world')).text.trim(), 'ok');
     assert.equal((await screen(port, 'key', 'Enter')).text.trim(), 'ok');
+    // It runs outside the sandbox: whoever speaks to it cannot have it write a file.
     const shot = join(folder, 'screen.png');
-    assert.equal((await screen(port, 'shot', shot)).text.trim(), 'ok');
-    assert.equal(readFileSync(shot, 'utf8'), 'PNG');
+    assert.equal((await screen(port, 'shot', shot)).ok, false);
+    assert.equal(existsSync(shot), false);
     assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n').map(JSON.parse), [['tap', '60', '40'], ['text', 'hello%sworld'], ['keyevent', '66']]);
   } finally { child.kill(); }
   assert.ok(existsSync(folder));

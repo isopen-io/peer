@@ -3,16 +3,18 @@
 // Peer builds, starts and signs in, following the project file; the model then drives the screen from the
 // sandbox. The account's password lives in the keychain and never goes through the model.
 
-import { randomBytes } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { createHash, randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { dirname, join } from 'node:path';
 import { nativeGate, startFresh } from './checks.mjs';
-import { hostFailure, stop } from './config.mjs';
+import { HostFailure, hostFailure, stop, Stop } from './config.mjs';
+import { openEyes } from './eyes.mjs';
 import {
   APP, baseRef, bytesFromAgent, check, cloneGit, CODE_BOX, fetchBase, git, hostValues, must, NOTES, open, P, placeNative, PORTS, project, reapOrphans, run, say, sleep, taskFolder,
 } from './host.mjs';
 import { fill, isTest, matches, readAcceptance } from './rules.mjs';
+import { beyond, compare, differenceFinding, lookFinding, readLooks, readPicture, sayDifference, sideBySide, TOLERANCE, writePicture } from './visual.mjs';
 import { parseDevices } from '../tools/android.mjs';
 import { screen } from '../tools/screen.mjs';
 
@@ -20,8 +22,8 @@ const plan = () => project().acceptance ?? {};
 const settings = () => { const a = plan(); return a.targets ? a : stop('this project describes no acceptance test (acceptance.targets in .peer/project.yaml)'); };
 
 const shows = async (port, texts) => { const { text } = await screen(port, 'read'); return texts.some((t) => text.includes(t)); };
-const until = async (condition, seconds, alive = () => true) => {
-  for (const end = Date.now() + seconds * 1000; Date.now() < end && alive();) { if (await condition()) return true; await sleep(2000); }
+const until = async (condition, seconds, alive = () => true, every = 2000) => {
+  for (const end = Date.now() + seconds * 1000; Date.now() < end && alive();) { if (await condition()) return true; await sleep(every); }
   return false;
 };
 
@@ -108,7 +110,7 @@ const openAndroid = async ({ number, target, name, server }) => {
   const runner = open('node', [join(APP, 'tools/android.mjs'), JSON.stringify({ device, port, adb: target.adb ?? 'adb' })], { host: true, trace: join(taskFolder(number), `${name}.log`), env: environmentOf(target, v) });
   return {
     port, alive: runner.alive,
-    capture: async (f) => { mkdirSync(dirname(f), { recursive: true }); run('adb', ['-s', device, 'shell', 'screencap', '-p', '/sdcard/peer-screen.png']); run('adb', ['-s', device, 'pull', '/sdcard/peer-screen.png', f]); },
+    capture: async (f) => { mkdirSync(dirname(f), { recursive: true }); if (run('adb', ['-s', device, 'shell', 'screencap', '-p', '/sdcard/peer-screen.png']).code === 0) run('adb', ['-s', device, 'pull', '/sdcard/peer-screen.png', f]); },
     close: async () => { runner.close(); await sleep(1000); },
   };
 };
@@ -135,10 +137,10 @@ const openTarget = async (options) => {
   // Whoever already listens there would receive the test account's password: nothing the model started may still run.
   reapOrphans();
   const port = PORTS[target.driver];
-  for (const p of [port, port + 1]) if (await busy(p)) hostFailure(`port ${p} is already in use: the acceptance test needs it`);
+  for (const p of [port, port + 1, port + 2]) if (!(await until(async () => !(await busy(p)), 15, undefined, 300))) hostFailure(`port ${p} is already in use: the acceptance test needs it`);
   const session = await (target.driver === 'simulator' ? openSimulator : target.driver === 'android' ? openAndroid : openBrowser)(options);
   try {
-    if (!(await until(async () => (await screen(session.port, 'wait', '0')).ok, 300, session.alive))) hostFailure(`${name}: the driver does not start, see ${join(taskFolder(number), `${name}.log`)}`);
+    if (!(await until(async () => (await screen(session.port, 'wait', '0')).ok, 300, session.alive, 300))) hostFailure(`${name}: the driver does not start, see ${join(taskFolder(number), `${name}.log`)}`);
     if (target.ready && !(await until(() => shows(session.port, target.ready), 90))) stop(`${name}: the application does not show its first screen`);
     if (!servers[server].read_only && target.sign_in) await playSteps(session.port, target.sign_in, account);
     return session;
@@ -161,8 +163,71 @@ const up = async (server) => {
 // --- in the pipeline --------------------------------------------------------------------------------
 const visibleIn = (paths) => paths.filter((p) => !isTest(p, project().test_files));
 export const touchesScreen = (paths) => { const { targets = {}, unsupported = [] } = plan(); return [...Object.values(targets), ...unsupported].some((t) => visibleIn(paths).some((p) => matches(p, t.when))); };
-// Names and positions say nothing of a cut text, an overlap or a colour: a model that sees also looks.
-const LOOK = (port) => { const f = join(P.work, NOTES, 'screen.png'); return `To LOOK at the screen as a person does: \`node ${join(APP, 'tools/screen.mjs')} ${port} shot ${f}\`, then open \`${f}\` with your file-reading tool. Do it on each screen the task changed: cut or overlapping text, missing picture, wrong colour, unreadable contrast.`; };
+// --- what the screen looks like ---------------------------------------------------------------------
+// The base branch is the only reference: Peer opens it on this machine, with the same steps, and photographs it. Nothing
+// is kept in the repository, so no branch can hand over its own reference, and none grows old.
+const NATIVE = (target) => target.driver !== 'browser';
+const pictureFolder = (number) => { const d = join(taskFolder(number), 'visual'); mkdirSync(d, { recursive: true }); return d; };
+// Two pictures alike in a row: what was still moving has settled. It takes its name at the end: an interruption leaves none
+// that looks finished.
+const still = async (session, file) => {
+  const part = file.replace(/\.png$/, '.part.png');
+  const take = async () => { rmSync(part, { force: true }); await session.capture(part); return existsSync(part) ? readFileSync(part) : hostFailure('the driver gives no picture of the screen'); };
+  let last = await take();
+  for (let n = 0; n < 6; n += 1) { await sleep(500); const now = await take(); if (now.equals(last)) break; last = now; }
+  renameSync(part, file);
+};
+// → the reason for each picture that could not be taken.
+const photograph = async (session, target, account, fileOf) => {
+  const missing = {};
+  for (const v of target.visual) {
+    try { await playSteps(session.port, v.steps ?? [], account); await still(session, fileOf(v)); } catch (e) {
+      if (!(e instanceof Stop) || e instanceof HostFailure) throw e;
+      missing[v.name] = e.message.split('\n')[0].slice(0, 300);
+    }
+  }
+  return missing;
+};
+const photographBase = async ({ number, name, target, server, base }) => {
+  if (!target.visual?.length) return {};
+  const key = createHash('sha256').update(JSON.stringify([base, server, target])).digest('hex').slice(0, 12);
+  const fileOf = (v) => join(pictureFolder(number), `${name}-${v.name}-base-${key}.png`);
+  if (target.visual.every((v) => existsSync(fileOf(v)))) return { fileOf, missing: {} };
+  say(`${name}: photographing the base branch first`);
+  const branch = NATIVE(target) ? null : git('symbolic-ref', '--short', 'HEAD');
+  try {
+    if (NATIVE(target)) placeNative(base);
+    else {
+      git('checkout', '-q', '-f', '--detach', base);
+      const failed = await startFresh(join(taskFolder(number), 'prepare.log'));
+      if (failed) hostFailure(`the preparation of the base branch failed: ${failed.slice(-800)}`);
+    }
+    const session = await openTarget({ number, target, name, server });
+    try { return { fileOf, missing: await photograph(session, target, plan().account, fileOf) }; } finally { await session.close(); }
+  } catch (e) {
+    if (!(e instanceof Stop) || e instanceof HostFailure) throw e;
+    return { fileOf, missing: Object.fromEntries(target.visual.map((v) => [v.name, e.message.split('\n')[0].slice(0, 300)])) };
+  } finally { if (branch) { reapOrphans(); git('checkout', '-q', '-f', branch); } }
+};
+const compareWithBase = async ({ number, name, target, platform, session, before }) => {
+  if (!target.visual?.length) return [];
+  const fileOf = (v) => join(pictureFolder(number), `${name}-${v.name}.png`);
+  const missing = await photograph(session, target, plan().account, fileOf);
+  return target.visual.map((v) => {
+    const shot = { platform, name: v.name, picture: `visual-${v.name}.png`, tolerance: v.tolerance ?? TOLERANCE };
+    if (before.missing[v.name]) return { ...shot, why: `no picture of the base branch: ${before.missing[v.name]}` };
+    if (missing[v.name]) return { ...shot, why: `the base branch shows this screen, the task does not: ${missing[v.name]}` };
+    try {
+      const [a, b] = [readPicture(readFileSync(before.fileOf(v))), readPicture(readFileSync(fileOf(v)))];
+      const r = compare(a, b);
+      const sheet = beyond(r, shot.tolerance) ? sideBySide(a, b, r.box) : null;
+      if (sheet) writeFileSync(join(pictureFolder(number), `${name}-${v.name}-compared.png`), writePicture(sheet));
+      say(`${platform}, ${v.name}: ${sayDifference(r)}`);
+      return { ...shot, said: sayDifference(r), exact: r.box === null, beyond: sheet !== null, sheet };
+    } catch (e) { return { ...shot, why: e.message }; }
+  });
+};
+
 export const accept = async (task, paths, ask, { sees = false } = {}) => {
   const { number } = task.issue;
   const { targets = {}, unsupported = [], server } = plan();
@@ -173,19 +238,26 @@ export const accept = async (task, paths, ask, { sees = false } = {}) => {
   if (chosen.length > 0) await up(server);
   for (const [name, target] of chosen) {
     const platform = target.platform ?? name;
+    if (NATIVE(target)) nativeGate(task.base, task.approved);
+    const before = await photographBase({ number, name, target, server, base: task.base });
     say(`acceptance test on ${platform}`);
-    if (target.driver === 'simulator' || target.driver === 'android') { nativeGate(task.base, task.approved); placeNative(git('rev-parse', 'HEAD')); }
+    if (NATIVE(target)) placeNative(git('rev-parse', 'HEAD'));
     else {
       const failed = await startFresh(join(taskFolder(number), 'prepare.log'));
       if (failed) hostFailure(`the preparation failed: ${failed.slice(-800)}`);
     }
     const session = await openTarget({ number, target, name, server });
+    let eyes;
     try {
       await session.capture(join(taskFolder(number), `${name}-before.png`));
-      const output = await ask('', { __SCREEN__: `node ${join(APP, 'tools/screen.mjs')} ${session.port}`, __PLATFORM__: platform, __LOOK__: sees && (target.driver === 'browser' || target.driver === 'android') ? LOOK(session.port) : '' });
+      const shots = await compareWithBase({ number, name, target, platform, session, before });
+      eyes = await openEyes({ session, port: PORTS[target.driver] + 2, folder: taskFolder(number), name });
+      const command = `node ${join(APP, 'tools/screen.mjs')} ${eyes.port}`;
+      const output = await ask(eyes.instructions(command, sees, shots), { __SCREEN__: command, __PLATFORM__: platform, __LOOK__: '' });
       await session.capture(join(taskFolder(number), `${name}-after.png`));
-      findings.push(...readAcceptance(output));
-    } finally { await session.close(); }
+      const looks = readLooks(output, eyes.pictures);
+      findings.push(...readAcceptance(output), lookFinding(platform, sees, eyes.pictures, looks.opened), ...shots.map((s) => differenceFinding(s, { sees, ...looks })));
+    } finally { eyes?.close(); await session.close(); }
   }
   writeFileSync(join(taskFolder(number), 'acceptance.json'), JSON.stringify(findings, null, 2));
   return { seen: findings.every((c) => c.state === 'proven') ? 'yes' : 'no', findings, failures: findings.filter((c) => c.state === 'false') };

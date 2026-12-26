@@ -145,7 +145,7 @@ export const newFailures = (task, base) => {
 };
 
 // Only the end of the answer counts: a verdict printed earlier may come from a file or a test the agent has read.
-const lastVerdict = (output) => output.replace(/\u001b\[[0-9;]*[A-Za-z]/g, '').split('\n').filter((l) => l.trim() !== '').slice(-12)
+export const lastVerdict = (output) => output.replace(/\u001b\[[0-9;]*[A-Za-z]/g, '').split('\n').filter((l) => l.trim() !== '').slice(-12)
   .map((l) => l.match(/^\s*VERDICT:\s*(\{.*\})\s*$/)?.[1]).findLast(Boolean);
 
 export const readReview = (output) => {

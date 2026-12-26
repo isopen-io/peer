@@ -44,7 +44,7 @@ test('the sandbox of a slot shuts the ports where the others test an application
 const crowd = (writers) => writeFileSync(MACHINE_FILE, readFileSync(MACHINE_FILE, 'utf8').replace('limits: { ', `limits: { writers: ${writers}, `));
 test('programs that write the same file lose nothing, even after one that died holding the lock', { timeout: 60_000 }, async () => {
   agents({}); crowd(2);
-  const dead = await new Promise((done) => { const p = spawn('/bin/true'); p.on('close', () => done(p.pid)); });
+  const dead = await new Promise((done) => { const p = spawn(process.execPath, ['-e', '']); p.on('close', () => done(p.pid)); });
   writeFileSync(join(home, 'hindrances.lock'), String(dead)); rmSync(join(home, 'hindrances.json'), { force: true });
   const count = `const { missed, hindered } = await import(${JSON.stringify(here('../src/hindrance.mjs'))}); for (let i = 0; i < 40; i += 1) { missed('model', { text: 'x', remedy: 'y' }); hindered('own-' + process.pid + '-' + i, { text: 'x', remedy: 'y' }); }`;
   const said = await Promise.all([1, 2, 3, 4].map((s) => node(['--input-type=module', '-e', count], { PEER_SLOT: String(s % 4) })));

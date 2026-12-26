@@ -21,7 +21,7 @@ Peer asks the operator for its messages every 20 seconds; nobody calls this mach
 
 `<code>` is the six digits your authenticator app shows, at the end of the message: `pause 492817`. Each serves once: for a second command, wait for the next one. With several projects, write `read shop r3`.
 
-Peer sends you its answer to a conversation you hold from the phone. `go` works only once every page of that very proposal was sent to you. If part of it was held back, accept it at the machine.
+Peer sends you its answer to a conversation you hold from the phone. `go` works only once every page of that very proposal was sent to you. If part of it was held back, or if it is longer than 20,000 characters, accept it at the machine. An answer that cannot be sent is tried again after one and five minutes; then `read r3` asks for it. A notice is tried for less than an hour.
 
 No word merges, changes a setting, approves media, or runs a command.
 

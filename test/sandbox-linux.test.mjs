@@ -171,6 +171,15 @@ test('where no port can be closed, a task goes on alone, and stops only beside a
   } finally { other.kill(); use({ sandbox: real }); rmSync(join(home, 'busy-1.pid'), { force: true }); writeFileSync(MACHINE_FILE, before); }
   assert.equal(platform().sandbox.closes(), Number(spawnSync('/usr/bin/python3', ['-I', join(host.APP, 'tools/confine.py'), '--abi'], { encoding: 'utf8' }).stdout) >= 4);
 });
+test('a fixed port where a key is shown can be neither reached nor taken by a project', { skip: skip || (platform().sandbox.closes() ? false : 'this kernel closes no port') }, async () => {
+  const door = createServer((c) => c.end('IN\n')); await new Promise((r) => door.listen(0, '127.0.0.1', r)); const { port } = door.address(); const before = readFileSync(MACHINE_FILE, 'utf8');
+  const reach = `node -e "require('net').connect(${port}, '127.0.0.1').on('error', (e) => console.log(e.code)).on('data', (b) => process.stdout.write(b))"`;
+  const bind = `node -e "require('net').createServer().on('error', (e) => { console.log(e.code); }).listen(${port}, '127.0.0.1', () => { console.log('taken'); process.exit(); })"`;
+  try {
+    assert.equal(await play(reach), 'IN\n'); writeFileSync(MACHINE_FILE, `${before}dashboard: { port: ${port} }\n`);
+    assert.equal(await play(reach), 'EACCES\n'); door.close(); assert.equal(await play(bind), 'EACCES\n');
+  } finally { door.close(); writeFileSync(MACHINE_FILE, before); }
+});
 // Last: from here on, this process works beside a task.
 test('beside a task, the ports of its acceptance test can be neither taken nor reached', { skip }, async () => {
   const listen = (p) => new Promise((ready) => { const s = createServer((c) => c.end('IN\n')).on('error', () => ready(null)).listen(p, '127.0.0.1', () => ready(s)); });

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { beforeEach, test } from 'node:test';
 
 const { machine, MACHINE_FILE, checkText } = await import('../src/config.mjs');
-const { conversationPage, cut, EMPTY, judge, outgoing, pages, parse, PER_HOUR, routeTo } = await import('../src/remote-rules.mjs');
+const { conversationPage, cut, EMPTY, hasRead, judge, outgoing, pages, parse, PER_HOUR, routeTo, unread } = await import('../src/remote-rules.mjs');
 const { doctorLines, keep, look, remoteCommand, stateNow } = await import('../src/remote.mjs');
 const { OUTBOX, toPhones } = await import('../src/outbox.mjs');
 const { note, openRequest, requestOf } = await import('../src/requests.mjs');
@@ -133,6 +133,41 @@ test('an answer that could not be sent was not read', async () => {
   origin('remote4'); openRequest('demo', 'x'); note('demo', 'r1', { type: 'proposed', revision: 1, title: 'T', body: 'one', read: 2 });
   await look(machine().remote, { failing, at: clock, doors: (name) => ({ poll: async () => (name === 'sms' ? [{ id: 'SMlost', from: ANA, text: 'read r1', at: clock }] : []), send: async () => { throw new Error('down'); } }) });
   assert.match(await heard(`go r1 ${code()}`), /read it first/);
+});
+
+// One look, with a phone that nobody reaches when `down`.
+const beat = async (down = false) => { const said = []; await look(machine().remote, { failing, at: clock, doors: (name) => ({ poll: async () => [], send: async (to, text) => { said.push(text); if (down) throw new Error('down'); } }) }); return said; };
+test('an answer that could not be sent is sent later, three times at most', async () => {
+  origin('remote5'); await phone(`talk demo export ${code()}`); const ask = (question) => note('demo', 'r1', { type: 'asked', questions: [{ question, options: [] }], read: requestOf('demo', 'r1').events.length });
+  ask('Which format?'); assert.equal((await beat(true)).length, 1); assert.deepEqual(await beat(), [], 'not at once'); clock += 61_000;
+  assert.match((await beat()).join(), /Which format/); clock += 3_600_000; assert.deepEqual(await beat(), [], 'then never again');
+  note('demo', 'r1', { type: 'said', text: 'CSV' }); ask('Which columns?'); let tries = 0; for (let i = 0; i < 20; i += 1) { tries += (await beat(true)).length; clock += 600_000; } assert.equal(tries, 3);
+  assert.match(await heard('read r1'), /Which columns/, 'it can still be asked for');
+});
+test('a notice that could not be sent is sent later, to the one who missed it, within the hour', async () => {
+  settings(REMOTE.replace('notify: [ana]', 'notify: [ana, bob]')); paired(['ana', 'bob']); toPhones('demo #5 stopped');
+  const said = []; const one = (down) => look(machine().remote, { failing, at: clock, doors: () => ({ poll: async () => [], send: async (to, text) => { if (to === down) throw new Error('down'); said.push([to, text]); } }) });
+  await one(BOB); assert.deepEqual(said, [[ANA, 'demo #5 stopped']]); clock += 61_000; await one(); assert.deepEqual(said.at(-1), [BOB, 'demo #5 stopped']); clock += 61_000; await one(); assert.equal(said.length, 2);
+  toPhones('again'); let tries = 0; for (let i = 0; i < 60; i += 1) { tries += (await beat(true)).length; clock += 120_000; } assert.equal(tries, 10, 'five each'); assert.deepEqual(await beat(), []); assert.ok(!existsSync(join(home, 'remote/notices.json')));
+});
+test('a page is sent as it was searched: a hole is said, and there is none that is not', async () => {
+  origin('remote6'); openRequest('demo', 'x'); const propose = (n, body) => note('demo', 'r1', { type: 'proposed', revision: n, title: 'T', body, read: requestOf('demo', 'r1').events.length });
+  // Alone at the start of a page, the end of this word looks like a place on this machine.
+  propose(1, `${'x'.repeat(700)}`); const at = [...(await heard('read r1')).split('\n').slice(3, -2).join('\n')].length;
+  note('demo', 'r1', { type: 'said', text: 'other' }); propose(2, `${'x'.repeat(at)}/home/me/shop and more`);
+  const all = [await heard('read r1'), await heard('read r1 2')].join('\n'); assert.doesNotMatch(all, /a file|hidden|held back/); assert.match(all, /\n\/home\/me\/shop and more/); assert.match(await heard(`go r1 ${code()}`), /accepted/);
+});
+test('a project with a long name still sends whole pages, and a page cut short is not a page read', () => {
+  const project = 'a'.repeat(60); const body = 'word '.repeat(300); const say = (text) => ({ text, held: false }); const page = (n) => conversationPage({ project, number: 'r123456789', status: 'proposed', proposal: { title: 'T', body, revision: 100 } }, n, say);
+  for (let n = 1; n <= page(1).of; n += 1) assert.ok([...page(n).text].length <= 600, `page ${n}`);
+  const part = (more) => ({ revision: 1, of: 2, ...more }); const read = hasRead(hasRead(EMPTY, 'ana', 'k', part({ page: 1, held: true })), 'ana', 'k', part({ page: 2, held: false })); assert.match(unread(read, 'ana', 'k', 1), /held back/);
+});
+test('a text without end is read quickly, and what is not sent of it counts as held back', () => {
+  const start = Date.now(); const quick = (t) => { const r = outgoing(t); assert.ok(Date.now() - start < 1500, 'one search took too long'); return r; };
+  for (const w of ['a', '1', 'a=', '/home/', 'token', 'token=', 'sk-', '\u001b[', '-----BEGIN A ', 'C:\\', ' ']) quick(w.repeat(100_000 / w.length));
+  assert.ok(quick(`${'a'.repeat(60_000)}1`).held);
+  const whole = (body) => conversationPage({ project: 'shop', number: 'r1', status: 'proposed', proposal: { title: 'T', body, revision: 1 } }, 1, outgoing);
+  assert.equal(whole(`${'line\n'.repeat(3000)}`).held, false); const long = whole('line\n'.repeat(9000)); assert.equal(long.held, true); assert.ok(long.of < 50); assert.equal(whole('x'.repeat(30_000)).held, true);
 });
 
 const native = (number, more = {}) => {

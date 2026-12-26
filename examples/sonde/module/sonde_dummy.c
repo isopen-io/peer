@@ -2,6 +2,7 @@
 /* A device made of nothing, and its driver: to bind and unbind without risk. It touches no hardware. */
 
 #include <linux/err.h>
+#include <linux/mod_devicetable.h>
 #include <linux/module.h>
 #include <linux/platform_device.h>
 

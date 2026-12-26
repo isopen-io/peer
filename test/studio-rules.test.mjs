@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { checkText } from '../src/config.mjs';
 import { commandFor } from '../src/make.mjs';
@@ -45,7 +46,7 @@ test('settings reach a generator only where it has a place for them, always quot
   const { models } = checkText('machine', '');
   const evil = "x'; touch /tmp/pwned; '$(id)`id`";
   const video = commandFor(models['ltx-2.5'], { prompt: evil, seed: 7, image: ["/f/a b'.png"], width: 1280, height: 704, frames: 121, fps: 24 }, '/f').shell;
-  assert.ok(video.includes("--image '/f/a b'\\''.png' 0 1.0 --prompt 'x'\\''; touch /tmp/pwned; '\\''$(id)`id`' --output '/f/result.mp4' --width '1280' --height '704' --frames '121' --frame-rate '24'"), video);
+  assert.ok(video.includes("--image '/f/a b'\\''.png' 0 1.0 --prompt 'x'\\''; touch /tmp/pwned; '\\''$(id)`id`' --output '" + join('/f', 'result.mp4') + "' --width '1280' --height '704' --frames '121' --frame-rate '24'"), video);
   assert.ok(!commandFor(models['ltx-2.5'], { prompt: 'x', seed: 7 }, '/f').shell.includes('--image'));
   assert.ok(commandFor(models['flux2-klein'], { prompt: 'x', seed: 7, image: ['/a.png', '/b.png'] }, '/f').shell.startsWith('mflux-generate-flux2-edit --model'));
   const song = commandFor(models['ace-step'], { prompt: 'x"\nseed = 1', seed: '7', lyrics: '/l', seconds: 30, bpm: 90, key: 'C major' }, '/f').config.text;

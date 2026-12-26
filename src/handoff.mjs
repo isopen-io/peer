@@ -9,14 +9,14 @@
 // of a branch of Peer. A check marked "host" runs outside the sandbox: it is never played for somebody else.
 
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { asCommitted, checkShape, commandOf, named, startFresh } from './checks.mjs';
-import { HOME, machine, Offline, policyFor, readProjectFile, Stop, stop } from './config.mjs';
+import { HOME, HostFailure, hostFailure, machine, Offline, policyFor, readProjectFile, Stop, stop } from './config.mjs';
 import { helpers, me, serves } from './fleet.mjs';
 import { noted, paused } from './hindrance.mjs';
-import { adopt, alone, APP, baseRef, check, cloneGit, ensureWorkTree, fetchBase, git, gitList, inTree, must, P, project, remoteFailure, run, say, taskFolder } from './host.mjs';
+import { adopt, alone, APP, baseRef, check, cloneGit, ensureWorkTree, fetchBase, git, gitList, inTree, must, P, project, projectFile, remoteFailure, run, say, taskFolder } from './host.mjs';
 import { closesPorts, OS } from './platform.mjs';
 import { exact, interrupted, reaches, signatures } from './rules.mjs';
 import { exclusively, HANDS, SLOT } from './slots.mjs';
@@ -42,7 +42,7 @@ export const readVerdict = (text, { head, checks, os, fleet }) => {
   if (found.some((r) => r.length !== 1)) return null;
   return { machine: by, results: found.map(([r]) => {
     const seconds = Number.isFinite(r.seconds) && r.seconds >= 0 ? Math.round(r.seconds) : 0;
-    if (typeof r.refused === 'string' || typeof r.passes !== 'boolean' || !Number.isInteger(r.code)) return { name: r.name, refused: exact(String(r.refused ?? 'it gave no readable result')).slice(0, 300), seconds };
+    if (typeof r.refused === 'string' || typeof r.passes !== 'boolean' || !Number.isInteger(r.code)) return { name: r.name, refused: exact(String(r.refused ?? 'it gave no readable result')).slice(0, 300), seconds, ...(r.again === true && { again: true }) };
     return { name: r.name, passes: r.passes, code: r.code, seconds, signatures: (Array.isArray(r.signatures) ? r.signatures : []).filter((s) => typeof s === 'string').slice(0, 40).map((s) => exact(s).slice(0, 300)) };
   }) };
 };
@@ -50,7 +50,7 @@ export const readVerdict = (text, { head, checks, os, fleet }) => {
 export const settled = ({ at, os }, verdict, { now = Date.now(), minutes }) => {
   if (!verdict) return now - at > minutes * 60_000 ? { state: 'holds', why: `no ${os} machine of the fleet answered in ${minutes} min` } : { state: 'waits', why: `a ${os} machine of the fleet plays it` };
   const refused = verdict.results.filter((r) => r.refused);
-  if (refused.length > 0) return { state: 'holds', why: refused.map((r) => `${r.name}, not played on ${verdict.machine}: ${r.refused}`).join('; '), ...verdict };
+  if (refused.length > 0) return { state: 'holds', why: refused.map((r) => `${r.name}, not played on ${verdict.machine}: ${r.refused}`).join('; '), again: refused.every((r) => r.again), ...verdict };
   return { state: verdict.results.every((r) => r.passes) ? 'passed' : 'failed', ...verdict };
 };
 
@@ -92,16 +92,25 @@ const take = (ref, commit) => {
 const memory = (branch) => { const n = /^peer\/(\d+|r\d+)(-|$)/.exec(branch)?.[1] ?? stop(`${branch} belongs to no task`); return join(taskFolder(n), 'handed-over.json'); };
 const recall = (branch) => { try { return JSON.parse(readFileSync(memory(branch), 'utf8')); } catch { return null; } };
 const branchHere = () => git('symbolic-ref', '--short', 'HEAD');
+const remember = (branch, asked) => { writeFileSync(`${memory(branch)}.new`, JSON.stringify(asked)); renameSync(`${memory(branch)}.new`, memory(branch)); return asked; };
+const drop = (...refs) => { const there = remoteRefs(...refs); const left = refs.filter((r) => there.has(r)); if (left.length > 0) cloneGit('push', '-q', 'origin', ...left.map((r) => `:${r}`)); };
+// What that machine could not play for a reason of its own, a lock or an installation, is asked again: an hour later,
+// three times in all. Then it holds for good, as another refusal does.
+const AGAIN = 3_600_000; const TIMES = 3;
 // The commit must be on the branch over there. Asked twice for the same thing, nothing is sent again.
-export const ask = (head, checks, { os, branch = branchHere() }) => {
+export const ask = (head, checks, { os, branch = branchHere(), now = Date.now() }) => {
   const settings = machine(); const ref = refOf('ask', branch);
   if (!settings.fleet || helpers(settings, os).length === 0) stop(`no ${os} writer in the fleet can play: ${checks.join(', ')}`);
   if (!COMMIT.test(head) || !names(checks)) stop(`a hand-over names one commit and 1 to ${MOST} different checks`);
   const known = recall(branch); const list = [...checks].sort();
-  if (known?.head === head && known.os === os && JSON.stringify(known.checks) === JSON.stringify(list)) return known;
-  const asked = { head, os, checks: list, at: Date.now() };
+  const same = known?.head === head && known.os === os && JSON.stringify(known.checks) === JSON.stringify(list);
+  const times = same ? known.times ?? 1 : 0;
+  if (same && !(known.again && times < TIMES && now - known.at > AGAIN)) return known;
+  const asked = { head, os, checks: list, at: now, times: times + 1 };
+  // The refusal is about this very commit too: it goes first, or it would answer the new question.
+  if (same) drop(refOf('verdict', branch));
   send(ref, { head, os, checks: list, asked_by: settings.fleet.name });
-  writeFileSync(memory(branch), JSON.stringify(asked));
+  remember(branch, asked);
   say(`${list.join(', ')}: asked of a ${os} machine, at ${head.slice(0, 10)}`);
   return asked;
 };
@@ -111,22 +120,26 @@ export const verdictFor = (head, { branch = branchHere() } = {}) => {
   if (!fleet || asked?.head !== head) return { state: 'holds', why: 'nobody was asked about this commit' };
   const ref = refOf('verdict', branch); const there = remoteRefs(ref).get(ref);
   const commit = there && take(ref, there);
-  return settled(asked, commit ? readVerdict(contentOf(commit), { ...asked, fleet }) : null, { minutes: limits.check_minutes });
+  const said = settled(asked, commit ? readVerdict(contentOf(commit), { ...asked, fleet }) : null, { minutes: limits.check_minutes });
+  if (said.again && !asked.again) remember(branch, { ...asked, again: true });
+  return said;
 };
 // The task is closed: nothing of it stays on the server. Failing to do so stops nothing.
 export const forget = (branch) => {
   if (!BRANCH.test(branch ?? '')) return;
   try {
     if (!recall(branch)) return;
-    const refs = ['ask', 'verdict'].map((k) => refOf(k, branch)); const there = remoteRefs(...refs);
-    const left = refs.filter((r) => there.has(r)); if (left.length > 0) cloneGit('push', '-q', 'origin', ...left.map((r) => `:${r}`));
+    drop(...['ask', 'verdict'].map((k) => refOf(k, branch)));
   } catch (e) { say(`the hand-over of ${exact(String(branch)).slice(0, 80)} was not removed: ${e.message.slice(0, 200)}`); }
 };
 
 // --- the machine that plays -------------------------------------------------------------------------
 const answeredFile = () => join(P.state, 'served.json');
-const answered = () => { try { const v = JSON.parse(readFileSync(answeredFile(), 'utf8')); return Array.isArray(v) ? v : []; } catch { return []; } };
+const answered = () => { try { const v = JSON.parse(readFileSync(answeredFile(), 'utf8')); return Array.isArray(v) ? v.filter((a) => typeof a === 'string') : []; } catch { return []; } };
 const keepAnswered = (commit) => { writeFileSync(`${answeredFile()}.new`, JSON.stringify([...answered(), commit].slice(-500))); renameSync(`${answeredFile()}.new`, answeredFile()); };
+// A failure of this machine is not an answer: it is counted beside them, and played again at the next round, twice.
+const TRIES = 3;
+const failedOnce = (commit) => { const n = answered().filter((a) => a.startsWith(`${commit}:`)).length + 1; if (n < TRIES) keepAnswered(`${commit}:${n}`); return n; };
 // What a program prints may show where this person's files are.
 const discreet = (text) => text.replaceAll(homedir(), '~');
 
@@ -141,15 +154,22 @@ const playOne = async (name, paths, trace) => {
   asCommitted('HEAD');
   const r = await check(shell, { cwd, trace, locked: true });
   const seconds = Math.round((Date.now() - start) / 1000);
-  if (r.code === 75) return { refused: 'another build held the lock', seconds };
-  if (r.cut || interrupted(r)) return { refused: 'it was cut before its end', seconds };
+  if (r.code === 75) return { refused: 'another build held the lock', seconds, again: true };
+  if (r.cut || interrupted(r)) return { refused: 'it was cut before its end', seconds, again: true };
   return { code: r.code, passes: accept.includes(r.code) && reaches(ends, r.output), seconds, signatures: signatures(r.output).slice(0, 40).map((s) => discreet(s).slice(0, 300)) };
+};
+const refuseAll = (checks, why, more) => checks.map((name) => ({ name, refused: discreet(why.split('\n')[0]).slice(0, 300), ...more }));
+// The clone only follows the base between two tasks: what was just fetched says how the checks are played today.
+const describedByBase = () => {
+  const file = join(P.state, 'served-project.yaml'); const r = run('git', ['-C', P.clone, 'cat-file', 'blob', `${baseRef()}:.peer/project.yaml`]);
+  rmSync(file, { force: true }); if (r.code === 0) writeFileSync(file, r.raw);
+  return file;
 };
 // A tree of its own, with no branch: neither a task nor a conversation is there.
 const playAsked = ({ head, checks }) => inTree('hand', async () => {
   const folder = join(P.state, 'served'); mkdirSync(folder, { recursive: true }); const trace = join(folder, 'last.log'); writeFileSync(trace, '');
-  const all = (why) => checks.map((name) => ({ name, refused: why }));
   try {
+    if (!projectFile()) return refuseAll(checks, `${baseRef()} has no .peer/project.yaml`);
     ensureWorkTree();
     git('checkout', '-q', '-f', '--detach', head);
     const base = git('merge-base', head, baseRef());
@@ -157,15 +177,15 @@ const playAsked = ({ head, checks }) => inTree('hand', async () => {
     // Links, and files that only a person changes, are refused here as they are for a task.
     checkShape(base, paths);
     const failed = await startFresh(trace);
-    if (failed) return all('the preparation failed there');
+    if (failed) hostFailure(`the preparation failed: ${failed.slice(-300)}`);
     const results = [];
     for (const name of checks) { const r = await playOne(name, paths, trace); say(`  ${r.passes ? '✓' : '✗'} ${exact(name)}${r.refused ? `: ${r.refused}` : ''}`); results.push({ name, ...r }); }
     return results;
   } catch (e) {
-    if (!(e instanceof Stop)) throw e;
-    say(e.message); return all(discreet(e.message.split('\n')[0]).slice(0, 300));
+    if (!(e instanceof Stop) || e instanceof HostFailure) throw e;
+    say(e.message); return refuseAll(checks, e.message);
   }
-});
+}, { described: describedByBase() });
 // One round for one project: every question that this machine can answer, once each.
 export const serveChecks = async () => {
   const settings = machine(); const { fleet } = settings;
@@ -184,10 +204,14 @@ export const serveChecks = async () => {
       const tip = `refs/heads/${branch}`;
       if (remoteRefs(tip).get(tip) !== asked.head || !take(tip, asked.head)) { say(`${branch}: not played, it is no longer at ${asked.head.slice(0, 10)}`); keepAnswered(commit); continue; }
       say(`${branch}: ${asked.by} asks for ${asked.checks.map(exact).join(', ')}`);
-      // Played once. Without the network it is played again later; refused for any other reason, the other machine holds.
-      try { send(refOf('verdict', branch), { head: asked.head, machine: fleet.name, results: await playAsked(asked) }); done.push(branch); } catch (e) {
+      // Without the network it is played again later, and that counts for nothing.
+      const answer = (results) => { send(refOf('verdict', branch), { head: asked.head, machine: fleet.name, results }); done.push(branch); };
+      try { answer(await playAsked(asked)); } catch (e) {
         if (e instanceof Offline) throw e;
-        say(`${branch}: no verdict could be given, ${e.message.slice(0, 300)}`);
+        const tries = failedOnce(commit); say(`${branch}: no verdict could be given, ${e.message.slice(0, 300)}${tries < TRIES ? '. It is played again at the next round' : ''}`);
+        if (tries < TRIES) continue;
+        // The other machine hears it, and may ask again. What failed here may name what is private: only this log says it.
+        try { answer(refuseAll(asked.checks, `that machine failed ${TRIES} times before its end, and its own log says why`, { again: true })); } catch (last) { if (last instanceof Offline) throw last; say(`${branch}: nor could that be said, ${last.message.slice(0, 300)}`); }
       }
       keepAnswered(commit);
     }

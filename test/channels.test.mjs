@@ -52,6 +52,17 @@ test('a modem: what has arrived is read and taken off the card; a quote names no
   assert.ok(calls.includes(`mmcli -s ${S}9 --send`));
   await assert.rejects(channelOf({ kind: 'modem', number }, { exec: () => ({ code: 1, text: '', output: 'no modem' }) }).poll(AT), /no modem/);
 });
+test('a modem: an SMS that cannot be read, or taken off, loses none of the others', async () => {
+  const S = '/org/freedesktop/ModemManager1/SMS/'; let card = [1, 2, 3, 4];
+  const exec = (_, args) => {
+    const text = args.join(' '); const n = Number(text.match(/SMS\/(\d)/)?.[1]);
+    if (text.includes('--messaging-list-sms')) return { code: 0, text: JSON.stringify({ 'modem.messaging.sms': card.map((i) => S + i) }) };
+    if (text.includes('--messaging-delete-sms')) { if (n === 3) return { code: 1, text: '', output: 'busy' }; card = card.filter((i) => i !== n); return { code: 0, text: '' }; }
+    return { code: 0, text: n === 2 ? 'not json' : JSON.stringify({ sms: { content: { number: '+33600000001', text: `m${n}` }, properties: { state: 'received', timestamp: '2026-12-26T01:04:00+01' } } }) };
+  };
+  const door = channelOf({ kind: 'modem', number }, { exec }); assert.deepEqual((await door.poll(AT)).map((m) => m.text), ['m1', 'm4']); assert.deepEqual(card, [2, 3]);
+  await assert.rejects(door.poll(AT), /cannot read/, 'alone, it is a problem of the channel');
+});
 test('the secret: a variable, then the keeper of this system, then a file nobody else reads', () => {
   const none = () => ({ code: 1, text: '' }); const c = { account, secret_env: 'PEER_TWILIO' }; const asked = [];
   const keeper = (...a) => { asked.push(a.flat().join(' ')); return { code: 0, text: 'kept' }; };

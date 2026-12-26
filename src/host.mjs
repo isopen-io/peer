@@ -63,9 +63,10 @@ let beside = false;
 export const aside = (name = 'ask') => { beside = true; note(besideNote(name), {}); AGENT_BOX = join(HOME, `box/${name}-agent`); CODE_BOX = join(HOME, `box/${name}-code`); };
 export const isAside = () => beside;
 // The same project in another work tree: a question is answered there while a task waits in its own.
-export const inTree = async (folder, work) => {
+// `described`: another file describes it there than the one of the clone, which may be late.
+export const inTree = async (folder, work, { described } = {}) => {
   const before = P;
-  P = { ...before, work: join(before.root, beside ? `${folder}-beside` : folder), part: undefined };
+  P = { ...before, work: join(before.root, beside ? `${folder}-beside` : folder), part: undefined, described };
   try { return await work(); } finally { P = before; }
 };
 export const policy = () => policyFor(P.name, P.part);
@@ -76,7 +77,7 @@ export const usePart = (part) => {
 };
 export const baseRef = () => `origin/${policy().base}`;
 // A file kept on this machine wins over the one in the repository: that is how a project is tried before committing it.
-export const projectFile = () => [join(P.root, 'project.yaml'), join(P.clone, '.peer/project.yaml')].find((f) => existsSync(f));
+export const projectFile = () => [join(P.root, 'project.yaml'), P.described ?? join(P.clone, '.peer/project.yaml')].find((f) => existsSync(f));
 export const project = () => readProjectFile(projectFile() ?? stop(`${P.name} has no .peer/project.yaml: run "peer init ${P.repo}"`));
 
 // --- git and GitHub ---------------------------------------------------------------------------------
@@ -190,6 +191,9 @@ const othersPorts = () => {
   const there = closesPorts() ? crowded : (s) => doingIn(s) !== null;
   return WRITERS.filter((s) => (beside ? s === 0 || there(s) : s !== SLOT && there(s))).flatMap(portsOf);
 };
+// Those a person's key is shown to: code of a project must not wait there for Peer to stop, and take the place. A kernel
+// that cannot close a port runs without: the page asks for a proof before it shows the key.
+const keyPorts = () => { const { api, dashboard } = machine(); return !closesPorts() ? [] : [api.port, dashboard.port].filter((p) => p > 0); };
 const FOLDERS = ['tmp', 'config', 'data', 'cache', 'state'];
 // The model could try to put a link in the place of a folder it may write: what this machine does there would follow it.
 export const genuine = () => {
@@ -248,7 +252,7 @@ const sandboxed = (cmd, { box = CODE_BOX, env = {}, read = [], direct = false, l
   markBoxes();
   if (box === CODE_BOX) FOLDERS.forEach((d) => mkdirSync(join(box, d), { recursive: true }));
   // Beside a task: the ports of its acceptance test are out of reach, where the test account's password is typed.
-  const where = { box, mark: join(box, MARK), work: P.work, state: P.state, home: HOME, read: [P.common, join(APP, 'tools'), ...read], deny: direct ? [] : refused(), closed: othersPorts(), locked };
+  const where = { box, mark: join(box, MARK), work: P.work, state: P.state, home: HOME, read: [P.common, join(APP, 'tools'), ...read], deny: direct ? [] : refused(), closed: [...othersPorts(), ...keyPorts()], locked };
   try { return sandbox.wrap({ cmd: ['/usr/bin/env', ...Object.entries({ ...sandboxEnvironment(box), ...env }).map(([k, v]) => `${k}=${v}`), ...cmd], ...where }); } catch (e) { return hostFailure(e.message); }
 };
 

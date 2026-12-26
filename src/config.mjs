@@ -158,7 +158,7 @@ const SERVE = OS === 'macos' ? 'splash serve --model {model} --port {port} --max
 // The starter file says this machine's own line.
 // Linux refuses to open in /tmp a file that belongs to somebody else: each account has its own.
 const BUILD_LOCK = OS === 'linux' ? `/tmp/peer-build-${process.getuid?.() ?? 0}.lock` : '/tmp/peer-build.lock';
-export const machineTemplate = (text) => (OS === 'macos' ? text : text.replace(/^# It sees pictures\..*\r?\n/m, '# It sees pictures. With --no-mmproj in "serve" it no longer does: then add "vision: false".\n').replace(/^( {2}serve: >-\r?\n)(?: {4}.*\n)+/m, `$1    ${SERVE}\n`).replace(/^( {2}build_lock: ).*$/m, `$1${BUILD_LOCK}`));
+export const machineTemplate = (text) => (OS === 'macos' ? text : text.replace(/^# It sees pictures\..*\r?\n/m, '# It sees pictures. With --no-mmproj in "serve" it no longer does: then add "vision: false".\n').replace(/^( {2}serve: >-\r?\n)(?: {4}.*\r?\n)+/m, `$1    ${SERVE}\n`).replace(/^( {2}build_lock: ).*$/m, `$1${BUILD_LOCK}`));
 
 // --- defaults ---------------------------------------------------------------------------------------
 export const MACHINE_DEFAULTS = {

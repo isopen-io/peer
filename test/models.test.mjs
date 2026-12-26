@@ -10,7 +10,7 @@ const home = mkdtempSync(join(tmpdir(), 'peer-models-'));
 process.env.PEER_HOME = home;
 const { checkText, MACHINE_FILE, policyFor } = await import('../src/config.mjs');
 const { agentNamed, serve, served, usePart, useProject, wanted, withoutModel } = await import('../src/host.mjs');
-const { commandFor, make } = await import('../src/make.mjs');
+const { commandFor, make, planMake } = await import('../src/make.mjs');
 const { latestEngine, programOf } = await import('../src/services.mjs');
 const { formatOf, isMedia, mermaidIn, partOf, plainPicture } = await import('../src/rules.mjs');
 
@@ -172,4 +172,25 @@ test('a 3D object starts from a picture, and its file is read before it is kept'
   // What Peer knows by itself: an entry to choose by hand, never a default.
   const { models, use } = policyFor('site'); assert.equal(models.trellis2.file, 'glb'); assert.equal(use['3d'], undefined);
   assert.match(commandFor(models.trellis2, { seed: '1', image: "/x/it's.png" }, '/f').shell, /--image '\/x\/it'\\''s\.png' --seed '?1'? --output '?\/f\/result\.glb/);
+});
+test('the model server that starts again is waited for, instead of passing for dead', { timeout: 60_000 }, async () => {
+  const { want } = await import('../src/host.mjs'); want('default');
+  service.kill('SIGTERM'); await until(() => !served());
+  let next; const later = setTimeout(() => { next = spawn(process.execPath, [new URL('../src/cli.mjs', import.meta.url).pathname, 'engine'], { env: process.env, stdio: 'ignore' }); }, 1500);
+  try { assert.ok(await serve(agentNamed('reviewer'))); } finally { clearTimeout(later); next?.kill('SIGTERM'); }
+});
+test('what can be refused without the model is refused before waiting for it', () => {
+  usePart(undefined);
+  assert.throws(() => planMake('diagram', 'x', { out: join(home, 'd.svg') }), /writes \.mmd files/);
+  assert.throws(() => planMake('image', 'x', { out: join(home, 'a.png') }), /already exists/);
+  assert.throws(() => planMake('opera', 'x'), /^Error: kind:/);
+});
+test('a server that finds its port still held tries again by itself', { timeout: 60_000 }, async () => {
+  const { want } = await import('../src/host.mjs'); want('default'); await until(() => !served());
+  const before = createServer().listen(port, '127.0.0.1'); await new Promise((r) => before.once('listening', r));
+  const next = spawn(process.execPath, [new URL('../src/cli.mjs', import.meta.url).pathname, 'engine'], { env: process.env, stdio: 'ignore' });
+  try {
+    await until(served); await new Promise((r) => setTimeout(r, 1500)); await new Promise((r) => before.close(r));
+    assert.ok(await serve(agentNamed('reviewer'))); assert.equal(next.exitCode, null);
+  } finally { next.kill('SIGTERM'); }
 });

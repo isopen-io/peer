@@ -125,6 +125,7 @@ case "$1 $2" in "pr list") echo '[]';; "pr create") echo https://x/pull/1;; "api
 `); chmodSync(join(home, 'fake/bin/gh'), 0o755);
   if (!process.env.PATH.startsWith(home)) process.env.PATH = `${home}/fake/bin:${process.env.PATH}`;
 };
+// The two that share a zone: the first writer holds its turn until the other one asks for it.
 // Task n works in zone "one" or "two", and says when its code begins and ends.
 const zoneOf = (which) => `n=1; echo "$1" | grep -q '^# Issue #2' && n=2; z=${which};`;
 const world = (name, which) => {
@@ -139,7 +140,7 @@ const world = (name, which) => {
   agents({
     plan: inZone('mkdir -p .peer-task; echo "Change $z/v.mjs" > .peer-task/plan.md'),
     test: inZone(`cat > $z/t$n.test.mjs <<X\nimport assert from 'node:assert/strict';\nimport { test } from 'node:test';\nimport * as m from './v.mjs';\ntest('t$n', () => { assert.ok(String(m['v$n']) === '1'); });\nX`),
-    code: inZone(`echo "begin $n" >> ${home}/log; ${name === 'together' ? `for i in $(seq 100); do [ $(grep -c begin ${home}/log) = 2 ] && break; sleep 0.2; done;` : 'sleep 3;'} echo "export const v$n = 1;" >> $z/v.mjs; echo "end $n" >> ${home}/log`),
+    code: inZone(`echo "begin $n" >> ${home}/log; ${name === 'together' ? `for i in $(seq 100); do [ $(grep -c begin ${home}/log) = 2 ] && break; sleep 0.2; done;` : name === 'shared' ? `for i in $(seq 100); do grep -q '"stage": *"code"' ${host.P.state}/$((3 - n))/task.json 2>/dev/null && break; [ $(grep -c begin ${home}/log) = 2 ] && break; sleep 0.2; done; sleep 2;` : 'sleep 3;'} echo "export const v$n = 1;" >> $z/v.mjs; echo "end $n" >> ${home}/log`),
     review: ACCEPT,
   });
   writeFileSync(MACHINE_FILE, readFileSync(MACHINE_FILE, 'utf8').replace(/ {2}- \{ step: hidden.*\n/, '')); crowd(2);

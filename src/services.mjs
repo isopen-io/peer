@@ -52,15 +52,22 @@ export const removeServices = () => SERVICES.forEach((name) => service().remove(
 export const engine = async () => {
   if (platform().refuses) stop(platform().refuses);
   const goal = () => { const name = wanted(); return name === null ? null : engineFor(machine(), name); };
-  let current = goal(); let child; const code = engineCode();
+  let current = goal(); let child; let early = 0; const code = engineCode();
   process.on('exit', () => serving());
   const start = () => {
     serving(current, `${code} ${programOf(current)}`);
     if (current === null) { child = undefined; say('engine: memory given back'); return; }
     say(`engine: ${current.model} on port ${current.port}`);
     child = adopt(spawn('/bin/sh', ['-c', `exec ${fill(current.serve, current)}`], { stdio: ['ignore', 'inherit', 'inherit'], detached: true, env: { ...process.env, PATH } }));
-    const mine = child;
-    mine.on('close', (code) => { if (!mine.replaced) process.exit(code || 1); });
+    const mine = child; const since = Date.now();
+    mine.on('close', (code) => {
+      if (mine.replaced) return;
+      // The server of the service before this one may still hold the port for a few seconds. Leaving now would cost the
+      // half minute launchd waits before it starts a service again.
+      if (Date.now() - since > 5000 || early >= 6) process.exit(code || 1);
+      early += 1; child = undefined;
+      setTimeout(() => { if (!child && current !== null) start(); }, 2000);
+    });
   };
   start();
   for (;;) {
@@ -77,7 +84,7 @@ export const engine = async () => {
       await gone;
       clearTimeout(late);
     }
-    current = next;
+    current = next; early = 0;
     start();
   }
 };

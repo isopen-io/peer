@@ -1,5 +1,6 @@
 // An issue the base already delivers: the model says so, Peer proves it, a person closes it.
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { chmodSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -83,4 +84,12 @@ test('a hostile claim is read at once', () => {
   const start = Date.now();
   readDelivered(`DELIVERED: x\n${`COMMIT${' :'.repeat(200_000)}\n`.repeat(3)}`); readDelivered(`${'*'.repeat(500_000)}DELIVERED`);
   assert.ok(Date.now() - start < 500);
+});
+test('a test named with its line is still that test', () => assert.deepEqual(readDelivered('DELIVERED: x\nWITNESS: test/a.test.mjs:12-18\nWITNESS: test/a.test.mjs:40,52 — the menu').witnesses, ['test/a.test.mjs']));
+test('two fetches at the same moment do not stop the second', () => {
+  const from = origin(49); const lock = join(host.P.clone, '.git/refs/remotes/origin/main.lock');
+  put(from, 'x', 'x'); sh(from, 'add', '-A'); sh(from, 'commit', '-qm', 'x'); agents({});
+  put(host.P.clone, '.git/refs/remotes/origin/main.lock', ''); spawn('/bin/sh', ['-c', `sleep 1; rm "${lock}"`]);
+  host.fetchBase();
+  assert.equal(sh(host.P.clone, 'rev-parse', 'origin/main'), sh(from, 'rev-parse', 'HEAD'));
 });

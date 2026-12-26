@@ -15,7 +15,7 @@ import { others } from './elsewhere.mjs';
 import { help } from './help.mjs';
 import { alone, APP, engineReady, gh, LOGS, P, project, readTask, reapOrphans, run, say, taskFolder, usePart, useProject } from './host.mjs';
 import { candidates, loop, pause, remind, resume, retry, status, turn } from './loop.mjs';
-import { make, tryModel } from './make.mjs';
+import { make, tryModel, planMake } from './make.mjs';
 import { checkMarks, testMarks } from './marks.mjs';
 import { addModel, listModels, testModels } from './measures.mjs';
 import { closeTask, designProject, draftIssue, openIssue, readIssue } from './pipeline.mjs';
@@ -123,7 +123,7 @@ const main = async () => {
     // models
     models: () => (args[0] === 'add' ? alone(() => addModel(args[1], args[2], args[3]), { wait: true }) : ['try', 'test'].includes(args[0]) && args[1] ? alone(() => (args[0] === 'try' ? tryModel : testModels)(args[1]), { wait: true }) : args[0] ? stop(help('models').split('\n')[0]) : listModels()),
     make: () => {
-      chooseModels();
+      chooseModels(); planMake(args[0], args.slice(1).join(' '), choices);
       return alone(() => make(args[0], args.slice(1).join(' '), choices), { wait: true });
     },
     mark: () => {

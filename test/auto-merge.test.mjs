@@ -8,6 +8,7 @@ import { test } from 'node:test';
 const { MACHINE_FILE } = await import('../src/config.mjs');
 const { statusText } = await import('../src/status.mjs');
 const { closeTask } = await import('../src/pipeline.mjs');
+const { waitingFor } = await import('../src/notify.mjs');
 const { ciVerdict, leftToPeople, mergeHolds, pullHolds } = await import('../src/trust.mjs');
 const { git, readTask, taskFolder, writeTask } = host;
 
@@ -67,7 +68,7 @@ const answers = (name, value) => put(home, `fake/${name}.json`, JSON.stringify(v
 const asked = () => readFileSync(join(home, 'fake/gh.log'), 'utf8').split('\n').filter((l) => /^pr (ready|merge)/.test(l));
 const opened = async (number, { issue = {}, merge = 'auto', until = ['open'] } = {}) => {
   put(home, 'fake/gh.log', '');
-  put(home, 'fake/bin/gh', `#!/bin/sh\ncd ${home}/fake; echo "$@" >> gh.log\ncase "$1 $2" in "pr list") echo '[]';; "pr create") echo https://x/pull/${number};; "pr view") cat pr.json;; "run list") cat runs.json;; "api repos"*) cat issue.json;; "pr ready");; "pr merge") if [ -f refuse ]; then echo 'not mergeable' >&2; exit 1; fi;; *) exit 1;; esac\n`);
+  put(home, 'fake/bin/gh', `#!/bin/sh\ncd ${home}/fake; echo "$@" >> gh.log\ncase "$1 $2" in "pr list") echo '[]';; "pr create") echo https://x/pull/${number};; "pr view") cat pr.json;; "run list") case "$*" in *"--status success"*) echo '[]';; *) cat runs.json;; esac;; "api repos"*) cat issue.json;; "pr ready");; "pr merge") if [ -f refuse ]; then echo 'not mergeable' >&2; exit 1; fi;; *) exit 1;; esac\n`);
   chmodSync(join(home, 'fake/bin/gh'), 0o755);
   if (!process.env.PATH.startsWith(home)) process.env.PATH = `${home}/fake/bin:${process.env.PATH}`;
   agents({ code: file('src/double.mjs', RIGHT), examiner, review: ACCEPT, security: ACCEPT });
@@ -126,6 +127,16 @@ test('the green run of a draft does not merge it: being ready starts others', as
   assert.match(look(5).merging.waits, /once a pull request is ready/); assert.deepEqual(asked(), ['pr ready https://x/pull/5']);
   later(5); green(task, { databaseId: 2, status: 'queued', conclusion: '' }); assert.match(look(5).merging.waits, /CI is running/);
   green(task); assert.equal(look(5).merged.head, task.head);
+});
+test('a merge made by Peer after which the base is red waits for a person, who is told', async () => {
+  const task = await opened(6); github(task, { isDraft: false }); green(task);
+  assert.equal(look(6).merged.head, task.head);
+  const told = () => waitingFor({ projects: [{ name: 'demo', tasks: [{ number: 6, ...readTask(6) }], requests: [] }], hindrances: {}, paused: false }).filter((w) => !w.silent).map((w) => w.text);
+  github(task, { state: 'MERGED', mergeCommit: { oid: task.head } });
+  green(task, { event: 'push', status: 'in_progress', conclusion: '' }); look(6); assert.deepEqual(told(), []);
+  green(task, { event: 'push', conclusion: 'failure', url: 'https://x/run/9' }); look(6);
+  assert.deepEqual(told(), ['demo #6 was merged by itself, and the CI of main is red since: https://x/run/9']);
+  assert.match(text(6), /WAITING FOR YOU[\s\S]*merged by itself, and the CI of main is red since: https:\/\/x\/run\/9/);
 });
 test('when the base moved in the same zones, everything is judged again before the merge', async () => {
   const task = await opened(3); github(task, { isDraft: false }); green(task);

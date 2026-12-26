@@ -178,7 +178,7 @@ With `merge: auto`, a pull request merges by itself only if all of this is true 
 
 Peer does not wait in front of the CI: it goes on with other tasks and looks again at each turn. When the first conditions hold, it marks the pull request ready, since some projects only then start their CI. If others changed the same zones meanwhile, the base is joined and everything is judged again, three times at most. GitHub is given the proven commit and refuses the merge if the branch has moved. Turning the pull request back into a draft, or asking for changes, holds it.
 
-`peer status` gives each reason that holds a merge. `peer close <issue>` looks at once. The task's journal records the merge, with its commit and its CI run. Between Peer's last look at the base and GitHub's merge a few seconds remain, during which someone else may push to the base.
+`peer status` gives each reason that holds a merge. `peer close <issue>` looks at once. The task's journal records the merge, with its commit and its CI run. If the CI of the base is red after it, you are told, until a later run is green. Between Peer's last look at the base and GitHub's merge a few seconds remain, during which someone else may push to the base.
 
 ## hooks
 

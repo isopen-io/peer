@@ -977,6 +977,16 @@ const mergeAlone = (number) => {
   }
 };
 
+// Peer merged it alone: if the base is red since, somebody has to know. Another run, green, ends it.
+const noteRed = (number, base, commit) => {
+  const { merged, ...task } = readTask(number);
+  if (!merged) return;
+  const runs = JSON.parse(gh('run', 'list', '-R', P.repo, '--workflow', project().ci.workflow, '--branch', base, '--limit', '30', '--json', 'headSha,url,conclusion'));
+  const last = runs.find((r) => ['success', 'failure', 'timed_out', 'startup_failure'].includes(r.conclusion) && tryGit('merge-base', '--is-ancestor', commit, r.headSha).code === 0);
+  const red = last && last.conclusion !== 'success' ? last.url : undefined;
+  if (red !== merged.red) writeTask(number, { ...task, merged: { ...merged, red } });
+};
+
 export const closeTask = (number, { quiet = false } = {}) => {
   const { url, seen = 'no', findings: noted = {}, proofs = [] } = readTask(number);
   const findings = Object.values(noted).flat();
@@ -991,6 +1001,7 @@ export const closeTask = (number, { quiet = false } = {}) => {
   fetchBase();
   const green = JSON.parse(gh('run', 'list', '-R', P.repo, '--workflow', project().ci.workflow, '--branch', base, '--status', 'success', '--limit', '30', '--json', 'headSha,url'));
   const passed = green.find((r) => tryGit('merge-base', '--is-ancestor', pr.mergeCommit.oid, r.headSha).code === 0);
+  if (!passed) noteRed(number, base, pr.mergeCommit.oid);
   if (!passed) return quiet ? undefined : stop(`no green CI run of ${base} contains this task yet`);
   // An interface nobody has seen is not declared delivered: the issue stays open.
   if (!isRequest(number)) gh('issue', ...(seen === 'no' ? ['comment', String(number), '-R', P.repo, '--body'] : ['close', String(number), '-R', P.repo, '--comment']), [

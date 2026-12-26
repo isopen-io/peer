@@ -27,10 +27,10 @@ Unbinding the wrong device takes away your disk, your network or your screen. So
 
 - a name that has not the exact form of its bus, a device that is not there, a driver that is not there, or a file that is not exactly `sys/bus/<bus>/drivers/<driver>/{bind,unbind}` once links are followed;
 - any device that holds a mounted disk, swap or a btrfs volume (through LVM, LUKS and RAID too), the default route, or the display the machine started on, and every bridge and hub on the way to it. `--i-know <device>` goes on if you repeat its name;
-- any storage at all, when it cannot tell which disk holds the system;
+- any storage at all, when it cannot tell which disk holds the system, or a mount or a swap that is in use (ZFS, bcachefs…);
 - to write when it cannot first note the action in `/var/lib/sonde/actions.jsonl`.
 
-It does not know everything: the only keyboard, a disk in use without being mounted (ZFS beside another root, a virtual machine), or a VPN's own needs are yours to know. It never loads a module: it says the `modprobe` to type.
+It does not know everything: the only keyboard, a disk in use without being mounted (a virtual machine, a ZFS pool with nothing mounted), or a VPN's own needs are yours to know. It never loads a module: it says the `modprobe` to type.
 
 ## The dashboard
 

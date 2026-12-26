@@ -31,7 +31,9 @@ test('a program of the system finds a temporary folder and a cache it may write'
 });
 test('the folders of the other programs stay closed, and so do the links and the choice of the compiler', { skip, timeout: 60_000 }, async () => {
   const name = `peer-test-${process.pid}`; const mine = ours(temp).find((n) => !before.includes(n)); assert.ok(mine);
-  const { output } = await host.inSandbox(['/bin/sh', '-c', `for d in "${temp}" "${cache}"; do for f in "$d/${name}" "$d/${mine}/xcrun_db"; do [ "$f" = "${temp}/${mine}/xcrun_db" ] || { (echo x > "$f") 2>/dev/null && echo "WROTE $f"; }; done; rm "$d/${mine}" 2>/dev/null && echo REMOVED; done; true`]);
+  const script = `for d in "${temp}" "${cache}"; do for f in "$d/${name}" "$d/${mine}/xcrun_db" "$d/${mine}/XCRUN_DB-x"; do (echo x > "$f") 2>/dev/null && echo "WROTE $f"; done; rm "$d/${mine}" 2>/dev/null && echo REMOVED; done
+    cd "${host.CODE_BOX}"; for d in tmp cache; do mv $d moved 2>/dev/null && echo "MOVED $d"; (echo x > $d/ok) || echo "CLOSED $d"; done; mv "${host.CODE_BOX}" "/private/tmp/opencode-pty-${process.getuid()}/moved" 2>/dev/null && echo "MOVED all"; true`;
+  const { output } = await host.inSandbox(['/bin/sh', '-c', script]);
   assert.equal(output, ''); assert.ok(!existsSync(join(temp, name)) && ours(temp).includes(mine) && ours(cache).includes(mine));
 });
 test('a link to a Peer that is gone is forgotten; the others stay', { skip }, async () => {

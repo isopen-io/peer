@@ -86,11 +86,11 @@ What was not judged here is never shown as passed. The pull request lists it und
 `peer ci` plays the checks of this file on a runner, without a model, a sandbox or GitHub:
 
 ```sh
-peer ci --job windows     # those named for this job, and those without a name that this system can play
+peer ci --job windows     # those named for this job; those without a name or a system go with Linux
 peer ci --jobs            # the jobs this file needs, as JSON; with --base origin/main, those a change needs
 ```
 
-It fails when a check refuses, when one named for this job cannot be played there, and when it played nothing: a job that judged nothing is not green. `peer init` writes a workflow, `peer-ci.yml`, beside the starter: commit it as `.github/workflows/peer-ci.yml`, with `ci: { workflow: peer-ci.yml }`. It reads no secret, and starts only the jobs a change needs. It names its jobs like your checks do: `linux`, `windows` and `macos` run on GitHub's machines of that system, any other name on Linux. A simulator, a device or a licence needs a job of your own: give it a name, and name it in `ci`.
+It fails when a check refuses, when one named for this job cannot be played there, and when it played nothing: a job that judged nothing is not green. `peer init` writes a workflow, `peer-ci.yml`, beside the starter: commit it as `.github/workflows/peer-ci.yml`, with `ci: { workflow: peer-ci.yml }`. It installs pnpm, Yarn, Bun, uv, Flutter, Meson and MSBuild where the repository holds their files; add a step for anything else a check needs. It reads no secret, and starts only the jobs a change needs. It names its jobs like your checks do: `linux`, `windows` and `macos` run on GitHub's machines of that system, any other name on Linux. A simulator, a device or a licence needs a job of your own: give it a name, and name it in `ci`.
 
 A command runs in `/bin/sh`, and in `cmd.exe` on Windows. In a check for several systems, use what both understand.
 
@@ -139,7 +139,7 @@ You then approve the list (`assets: ask` in [peer.yaml](peer-yaml.md), the defau
 - `max_file_lines`, `test_files`, `language`.
 - `affected_tests`: how many existing tests, the nearest to the change by their imports, are played before the other checks (40; 0 turns it off). The model is also told their names. Nothing is left out: the other checks still run.
 
-Access, cryptography, payments and migrations are always sensitive. So are the project files that a new source has to be named in (CMake, Meson, Kbuild, .NET and Visual C++ projects, Maven, Flutter): a task may change them, and never merges by itself then. Build files, CI, scripts, lockfiles and tool settings are always protected, whatever the case of their letters. You can add to these lists, not remove from them.
+Access, cryptography, payments and migrations are always sensitive. So are the project files that a new source has to be named in (CMake, Meson, Automake, Kbuild, Xcode, .NET and Visual C++ projects, Maven, Flutter): a task may change them, and never merges by itself then. Build files, CI, scripts, lockfiles and the settings of what tests, reads or formats the code (Cargo, Clippy, Ruff, Dart analysis, `.editorconfig`, Xcode schemes…) are always protected, whatever the case of their letters. You can add to these lists, not remove from them.
 
 ## What agents may use
 
@@ -255,6 +255,8 @@ acceptance:
 - `terminal`: the model plays command lines from the root of the repository, and reads the exit code and what was written. It can type, and send keys. With `screen: true` it sees the 120 columns and 40 lines a person would see; this needs `tmux`.
 - `http`: `start` must listen on `{port}`. The model asks for paths, sends JSON and headers, and reads the status, the type and the body. Cookies are kept. A redirection is shown, never followed, and no other host can be asked. `base` goes before each path.
 - `desktop`: on Linux, a window program on a screen of its own (`Xvfb`, `xdotool` and `xwd`, from your system's packages). Peer can read the names of the windows, not what they hold: the model has to look at the picture. One that cannot see leaves the screen "not verified".
+
+For a terminal and a service, a verdict counts only if the model asked the program something that got an answer. A program that ends before it can be tried is a defect of the task: it goes back to the code with the end of its log.
 
 `servers`, `server` and `account` can be left out when nothing uses them. `peer smoke` then takes only the name of a target.
 

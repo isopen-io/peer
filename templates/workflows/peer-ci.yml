@@ -45,6 +45,23 @@ jobs:
       - name: Peer
         shell: bash
         run: git clone -q --depth 1 https://github.com/isopen-io/peer "$RUNNER_TEMP/peer" && npm ci --prefix "$RUNNER_TEMP/peer" --ignore-scripts --no-audit --no-fund
+      # What a check may ask for and these machines do not have, only where the repository holds its files.
+      - if: hashFiles('**/pnpm-lock.yaml', '**/yarn.lock') != ''
+        shell: bash
+        run: corepack enable
+      - if: hashFiles('**/bun.lock', '**/bun.lockb') != ''
+        uses: oven-sh/setup-bun@v2
+      - if: hashFiles('**/uv.lock') != ''
+        uses: astral-sh/setup-uv@v10.4.2
+      - if: hashFiles('**/pubspec.yaml') != ''
+        uses: subosito/flutter-action@v2
+      - if: runner.os == 'Windows' && hashFiles('**/*.vcxproj') != ''
+        uses: microsoft/setup-msbuild@v3
+      - if: runner.os == 'Linux' && hashFiles('**/meson.build') != ''
+        run: sudo apt-get update -q && sudo apt-get install -y -q meson ninja-build
+      # The headers of the running kernel, for a module.
+      - if: runner.os == 'Linux'
+        run: "! git grep -qI 'obj-m' -- '*Makefile' '*Kbuild' || test -d \"/lib/modules/$(uname -r)/build\" || { sudo apt-get update -q && sudo apt-get install -y -q \"linux-headers-$(uname -r)\"; }"
       - name: Checks
         shell: bash
         env: { JOB: "${{ matrix.job }}" }

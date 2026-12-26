@@ -6,9 +6,9 @@
 const fields = (m, path) => m.lines(path).map((l) => l.split(/\s+/));
 const unquote = (s) => s.replace(/\\([0-7]{3})/g, (_, n) => String.fromCharCode(parseInt(n, 8)));
 
-// A disk made of others leads to them: LVM, LUKS, RAID; and an NVMe drive seen through several paths.
+// A disk made of others leads to them: LVM, LUKS, RAID; and an NVMe drive seen through several paths. Null: it leads nowhere.
 const below = (m, path, depth = 0) => {
-  if (!path || depth > 8) return [];
+  if (!path || depth > 8) return [null];
   const under = m.list(`${path}/slaves`);
   const whole = m.list(path).includes('partition') ? path.split('/').slice(0, -1).join('/') : null;
   const next = under.length > 0 ? under.map((s) => m.real(`${path}/slaves/${s}`)) : whole ? [whole] : [];
@@ -23,18 +23,29 @@ const blockNamed = (m, source) => {
 };
 const isReal = (path) => path && !path.startsWith('sys/devices/virtual/');
 
+// What stands on no disk of its own. Any other kind is taken for a disk, the ones that nobody knows yet included.
+const DISKLESS = new Set(['autofs', 'binfmt_misc', 'bpf', 'ceph', 'cgroup', 'cgroup2', 'cifs', 'configfs', 'debugfs', 'devpts', 'devtmpfs', 'efivarfs', 'fusectl', 'hugetlbfs', 'mqueue', 'nfs', 'nfs4', 'nfsd', 'nsfs', 'overlay', 'proc', 'pstore', 'ramfs', 'rootfs', 'rpc_pipefs', 'securityfs', 'selinuxfs', 'smb3', 'sysfs', 'tmpfs', 'tracefs', 'virtiofs', '9p']);
+const diskless = (type) => DISKLESS.has(type) || /^fuse\./.test(type);
+// In memory, on another machine, or a file of a disk that is itself mounted.
+const HOLLOW = /^sys\/devices\/virtual\/block\/(loop|z?ram|nbd)\d/;
+
 const disks = (m) => {
   // id, parent, major:minor, root, place, options… - type, source, …
   const infos = fields(m, 'proc/self/mountinfo').map((f) => { const dash = f.indexOf('-', 6); return { number: f[2], place: unquote(f[4] ?? ''), type: f[dash + 1], source: unquote(f[dash + 2] ?? '') }; });
   const mounts = infos.length > 0 ? infos : fields(m, 'proc/mounts').map(([source, place, type]) => ({ source: unquote(source), place: unquote(place ?? ''), type }));
   const pathOf = ({ number, source }) => (number && !number.startsWith('0:') ? m.real(`sys/dev/block/${number}`) : null) ?? blockNamed(m, source);
   const used = [
-    ...mounts.map((x) => ({ why: x.place === '/' ? 'the disk of the system' : `the disk mounted on ${x.place}`, root: x.place === '/', path: pathOf(x) })),
+    ...mounts.map((x) => ({ why: x.place === '/' ? 'the disk of the system' : `the disk mounted on ${x.place}`, root: x.place === '/', path: pathOf(x), none: diskless(x.type) })),
     ...fields(m, 'proc/swaps').slice(1).filter(([, type]) => type === 'partition').map(([source]) => ({ why: 'a disk used as memory (swap)', path: blockNamed(m, source) })),
-    ...m.list('sys/fs/btrfs').flatMap((v) => m.list(`sys/fs/btrfs/${v}/devices`).map((d) => ({ why: 'a disk of a btrfs volume', path: m.real(`sys/fs/btrfs/${v}/devices/${d}`) }))),
+    ...m.list('sys/fs/btrfs').flatMap((v) => m.list(`sys/fs/btrfs/${v}/devices`).map((d) => ({ why: 'a disk of a btrfs volume', volume: true, path: m.real(`sys/fs/btrfs/${v}/devices/${d}`) }))),
   ];
-  const kept = used.flatMap(({ why, path, root }) => below(m, path).filter(isReal).map((p) => ({ why, path: p, root })));
-  return { kept, sure: kept.some((k) => k.root) };
+  // A btrfs volume names one of its disks when it is mounted: the others are only in its own list.
+  const alone = mounts.some((x) => x.type === 'btrfs' && !used.some((u) => u.volume && u.path && u.path === pathOf(x)));
+  const found = used.map((u) => ({ ...u, ends: below(m, u.path) }));
+  const kept = found.flatMap(({ why, ends, root }) => ends.filter(isReal).map((p) => ({ why, path: p, root })));
+  // One disk in use that leads to no device: it may be any of them.
+  const lost = alone || found.some(({ ends, none }) => !(none && ends.every((p) => p === null)) && (ends.length === 0 || ends.some((p) => !isReal(p) && !HOLLOW.test(p ?? ''))));
+  return { kept, sure: kept.some((k) => k.root) && !lost };
 };
 
 const ways = (m) => {
@@ -62,6 +73,6 @@ export const keepers = (m) => {
   const holds = (path, other) => other === path || other.startsWith(`${path}/`);
   return ({ path, kind }) => (path === null ? ['its place in the machine cannot be read'] : [...new Set([
     ...kept.filter((k) => holds(path, k.path)).map((k) => k.why),
-    ...(!sure && (kind === 'storage' || blocks.some((b) => holds(path, b))) ? ['storage, and Sonde cannot tell which disk holds the system'] : []),
+    ...(!sure && (kind === 'storage' || blocks.some((b) => holds(path, b))) ? ['storage, and Sonde cannot tell which disk holds the system, or another one in use'] : []),
   ])]);
 };

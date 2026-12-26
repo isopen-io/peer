@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { ensureAccount, simulatorNames } from './acceptance.mjs';
 import { BUILT_IN } from './agents.mjs';
 import { starterIn, workflowFor } from './ci.mjs';
-import { HOME, machine, MACHINE_FILE, machineTemplate, setValue, stop } from './config.mjs';
+import { HOME, machine, MACHINE_FILE, machineTemplate, setValue, Stop, stop } from './config.mjs';
 import { agentNamed, APP, callAgent, cannotRefuse, engineReady, ensureWorkTree, fetchBase, freshNotes, gh, LOGS, must, P, policy, prepareSandbox, project, projectFile, readFromAgent, run, say, serve, sleep, taskFolder, useProject } from './host.mjs';
 import { OS, platform } from './platform.mjs';
 import { which } from './platform/common.mjs';
@@ -31,7 +31,8 @@ const setupProject = async (name) => {
   const { repo, base } = policy();
   if (!existsSync(P.clone)) { say(`${name}: cloning ${repo}`); must('git', ['clone', '-q', '--no-tags', '--branch', base, `https://github.com/${repo}.git`, P.clone], { timeout: 3_600_000 }); }
   if (!projectFile()) {
-    const { found, text } = starterIn(P.clone);
+    let found; let text = null;
+    try { ({ found, text } = starterIn(P.clone)); } catch (e) { if (!(e instanceof Stop)) throw e; say(`${name}: ${e.message}`); }
     writeFileSync(join(P.root, 'project.yaml'), text ?? readFileSync(join(APP, 'templates/project.yaml')));
     say(`${name}: no .peer/project.yaml in the repository, a starter was written: ${join(P.root, 'project.yaml')}${text ? ` (${found.map((k) => k.kind).join(', ')})` : ''}`);
     if (text) { writeFileSync(join(P.root, 'peer-ci.yml'), workflowFor(base)); say(`${name}: its checks for GitHub's machines, to commit as .github/workflows/peer-ci.yml: ${join(P.root, 'peer-ci.yml')}`); }

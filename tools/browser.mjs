@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import net from 'node:net';
 import { join } from 'node:path';
+import { ENDED } from './screen.mjs';
 
 const { work, port, start, profile, viewport: [width, height], locale } = JSON.parse(process.argv[2]);
 const load = createRequire(join(work, 'package.json'));
@@ -14,8 +15,9 @@ const chromium = ['@playwright/test', 'playwright', 'playwright-core'].reduce((f
 if (!chromium) { console.error('the project has no Playwright: add @playwright/test to its development dependencies'); process.exit(1); }
 const address = `http://localhost:${port + 1}`;
 const server = spawn('/bin/sh', ['-c', start], { cwd: work, stdio: 'inherit' });
+let failed = false; server.on('exit', (code) => { failed = code !== 0; });
 process.on('exit', () => server.kill());
-for (let i = 0; i < 120; i += 1) { if (await fetch(address).then((r) => r.ok, () => false)) break; await new Promise((r) => setTimeout(r, 1000)); }
+for (let i = 0; i < 120 && !failed; i += 1) { if (await fetch(address).then((r) => r.ok, () => false)) break; await new Promise((r) => setTimeout(r, 1000)); }
 
 const chrome = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/opt/google/chrome/chrome'].find(existsSync);
 // The profile is kept from one test to the next: servers refuse repeated sign-ins.
@@ -34,7 +36,7 @@ await memory.send('Storage.clearDataForOrigin', { origin: address, storageTypes:
 await memory.detach();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message.slice(0, 200)));
-await page.goto(address);
+await page.goto(address).catch(async (e) => { console.error(`the application does not answer: ${e.message.split('\n')[0]}`); await browser.close().catch(() => {}); process.exit(ENDED); });
 
 const read = () => page.evaluate(() => {
   const roles = 'a,button,input,textarea,select,img,h1,h2,h3,p,span,li,label,[role],[aria-label],[data-testid]';

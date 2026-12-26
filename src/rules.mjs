@@ -77,17 +77,23 @@ const SENSITIVE = [
   { reason: 'payments', match: ['/payment|billing|checkout|invoice/i'] },
   { reason: 'data schema or migration', match: ['/schema\\.(prisma|sql)$|migrat|backfill/i'] },
   // A new file has to be named there, so a task may change them; what they leave out is no longer judged, so a person reads it.
-  { reason: 'what builds and tests it', match: ['**/{CMakeLists.txt,CMakePresets.json,meson.build,meson.options,meson_options.txt,Kbuild,Kconfig,pom.xml,pubspec.yaml,global.json}', '/\\.(cmake|slnx?|csproj|fsproj|vbproj|vcxproj|props|targets)$/i', '/(^|\\/)nuget\\.config$/i'] },
+  { reason: 'what builds and tests it', match: ['**/{CMakeLists.txt,CMakePresets.json,meson.build,meson.options,meson_options.txt,Kbuild,Kconfig,pom.xml,pubspec.yaml,pubspec.lock,global.json,Makefile.am,configure.ac,project.pbxproj}', '/\\.(cmake|slnx?|csproj|fsproj|vbproj|vcxproj|props|targets)$/i', '/(^|\\/)nuget\\.config$/i'] },
 ];
 export const sensitiveReasons = (paths, extra = []) =>
   [...new Set([...SENSITIVE, ...extra].filter(({ match }) => paths.some((p) => matches(p, match))).map(({ reason }) => reason))];
 
 // What builds, judges or configures the work. The model never changes it, and no setting opens it.
 const PROTECTED = [
+  // The settings of what tests and reads the code: one line there makes a check say nothing.
+  '/(^|\\/)\\.cargo\\//', '**/{clippy.toml,.clippy.toml,rust-toolchain,rust-toolchain.toml,rustfmt.toml,.rustfmt.toml,nextest.toml,deny.toml,go.work,go.work.sum,.golangci.*,*.mk,.checkpatch.conf,.clang-tidy,.clang-format,CTestCustom.cmake,.editorconfig}',
+  '**/{ruff.toml,.ruff.toml,mypy.ini,.mypy.ini,.flake8,.pylintrc,pylintrc,.coveragerc,pyrightconfig.json,uv.toml,uv.lock,poetry.lock,pytest.toml,.pytest.toml,usercustomize.py,.python-version}',
+  '**/{analysis_options.yaml,dart_test.yaml,flutter_test_config.dart,pubspec_overrides.yaml,.swiftlint.yml,.swiftformat,.swift-version,*.xctestplan,*.xcscheme,junit-platform.properties,lint.xml,detekt.yml}',
+  '**/{*.rsp,dotnet-tools.json,.globalconfig,*.globalconfig,*.runsettings,*.ruleset,xunit.runner.json,testconfig.json,stylecop.json}',
+  '**/{.taprc,jasmine.json,biome.json,biome.jsonc,.oxlintrc.json,deno.json,deno.jsonc,jsconfig.json,angular.json}',
   '/^\\.(peer|githooks|github|claude|opencode|codex|vscode|husky|circleci)\\//', 'scripts/**', 'infrastructure/**', '.gitlab-ci.yml',
   '**/{package.json,bun.lock,bun.lockb,pnpm-lock.yaml,package-lock.json,yarn.lock,pnpm-workspace.yaml,turbo.json,nx.json,.pnpmfile.cjs,.yarnrc,.yarnrc.yml,.mcp.json,opencode.json,opencode.jsonc,.gitignore,bunfig.toml,.npmrc,Makefile,GNUmakefile,.mise.toml,mise.toml,.tool-versions,.nvmrc,.node-version}',
   '**/{Dockerfile,docker-compose}*', '**/{pyproject.toml,setup.py,setup.cfg,conftest.py,requirements*.txt,pytest.ini,.pytest.ini,tox.ini,noxfile.py,sitecustomize.py,Cargo.toml,Cargo.lock,build.rs,go.mod,go.sum,Gemfile,Gemfile.lock}',
-  '/(^|\\/)(jest\\.(config|setup)|vite\\.config|vitest\\.(config|setup|workspace)|tsconfig|\\.?eslint|babel\\.config|postcss\\.config|playwright\\.config|\\.?mocharc|\\.?nycrc|\\.?c8rc|karma\\.conf|ava\\.config|\\.?swcrc|\\.babelrc|rollup\\.config|webpack\\.config|next\\.config)[^\\/]*$/',
+  '/(^|\\/)(jest\\.(config|setup|preset)|(cypress|nuxt|svelte|astro|stylelint|wdio)\\.(config|conf)|vite\\.config|vitest\\.(config|setup|workspace)|tsconfig|\\.?eslint|babel\\.config|postcss\\.config|playwright\\.config|\\.?mocharc|\\.?nycrc|\\.?c8rc|karma\\.conf|ava\\.config|\\.?swcrc|\\.babelrc|rollup\\.config|webpack\\.config|next\\.config)[^\\/]*$/',
   '/(^|\\/)\\.env/', '**/*.{sh,xcconfig}', '**/prisma.config.*', '/(^|\\/)(buildSrc|build-logic|\\.mvn|\\.yarn)\\//', '**/{project.yml,Package.swift,Package.resolved,Fastfile,Podfile}',
   '/\\.gradle(\\.kts)?$|(^|\\/)gradle(\\/|w|\\.properties)/', '**/{CLAUDE,AGENTS}.md', '/(^|\\/)\\.(git(attributes|modules)|lfsconfig)$/',
 ];

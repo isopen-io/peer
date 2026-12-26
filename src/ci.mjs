@@ -35,6 +35,8 @@ export const linesFor = (c, files, quoted) => {
 // What this job does with each check: → { c, play } | { c, left: why } | { c, fail: why }.
 export const planOf = (list, host, job) => list.map((c) => {
   const here = inPlace(c, host);
+  // It says nothing of where it belongs: `jobsFor` gives it to the job of Linux, and another system was never meant for it.
+  if (job && !c.ci && !c.on && host.os !== 'linux') return { c, left: 'judged by the job "linux"' };
   if (job && c.ci && c.ci !== job) return { c, left: `judged by the job "${c.ci}"` };
   if (here) return { c, play: true };
   const { nowhere: why } = placeOf({ ...c, ci: undefined }, host, null);

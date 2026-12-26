@@ -46,8 +46,9 @@ test('each job plays its own checks, and a workflow starts only those a change n
   const p = checkText('project', 'zones: { w: { paths: ["w/**"], checks: [{ name: app, run: x, on: [windows], ci: windows }] }, c: { paths: ["c/**"], checks: [{ name: lib, run: x }, { name: style, run: "x {files}", files: ["c/**/*.c"], on: [linux], ci: style }] } }');
   assert.deepEqual(jobsFor(p), ['linux', 'style', 'windows']); assert.deepEqual(jobsFor(p, ['w/a.cs']), ['windows']); assert.deepEqual(jobsFor(p, ['c/a.h']), ['linux']); assert.deepEqual(jobsFor(p, ['README.md']), []);
   const all = Object.values(p.zones).flatMap((z) => z.checks); const does = (os, job) => planOf(all, { os, has: () => true }, job).map((x) => `${x.c.name}:${x.play ? 'play' : x.fail ? 'fail' : 'left'}`);
-  assert.deepEqual(does('windows', 'windows'), ['app:play', 'lib:play', 'style:left']); assert.deepEqual(does('linux', 'linux'), ['app:left', 'lib:play', 'style:left']); assert.deepEqual(does('linux', 'style'), ['app:left', 'lib:play', 'style:play']);
+  assert.deepEqual(does('windows', 'windows'), ['app:play', 'lib:left', 'style:left'], 'what names no job belongs to the one of Linux'); assert.deepEqual(does('windows'), ['app:play', 'lib:play', 'style:left']); assert.deepEqual(does('linux', 'linux'), ['app:left', 'lib:play', 'style:left']); assert.deepEqual(does('linux', 'style'), ['app:left', 'lib:play', 'style:play']);
   assert.deepEqual(does('linux', 'windows'), ['app:fail', 'lib:play', 'style:left']);
+  const needs = [{ name: 'app', on: ['windows', 'macos'], run: 'x' }]; assert.equal(planOf(needs, { os: 'macos', has: () => true }, 'macos')[0].play, true);
 });
 test('names of files reach each shell whole, and a long list is played in several times', () => {
   assert.deepEqual(linesFor({ run: 'x {files}', files: ['**/*.c'], cwd: 'a' }, ["a/it's.c", 'b.h'], quote), ["x 'it'\\''s.c'"]);
@@ -74,4 +75,7 @@ test('the starter of a command line in Node judges it for real', () => {
 test('the workflow is plain YAML, asks for no right, and names its jobs as the checks do', () => {
   const w = parse(workflowFor('develop')); assert.deepEqual(w.on.push.branches, ['develop']); assert.deepEqual(w.permissions, { contents: 'read' });
   assert.equal(w.jobs.play.name, '${{ matrix.job }}'); assert.doesNotMatch(JSON.stringify(w), /secrets\./);
+  // Every program that a starter asks for, and that the runners do not have, is installed before the checks, and only where its files are.
+  const steps = w.jobs.play.steps; const last = steps.findIndex((s) => s.name === 'Checks'); const of = (words) => steps.findIndex((s) => JSON.stringify(s).includes(words));
+  for (const [tool, file] of [['corepack enable', 'pnpm-lock.yaml'], ['setup-bun', 'bun.lock'], ['setup-uv', 'uv.lock'], ['flutter-action', 'pubspec.yaml'], ['meson', 'meson.build'], ['setup-msbuild', 'vcxproj']]) { const i = of(tool); assert.ok(i > 0 && i < last, tool); assert.match(steps[i].if, new RegExp(`hashFiles\\(.*${file}`), tool); }
 });

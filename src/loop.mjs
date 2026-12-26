@@ -242,7 +242,8 @@ const pick = async (connected) => {
 
 // --- the supervisor ---------------------------------------------------------------------------------
 const sources = (path) => (statSync(path).isDirectory() ? readdirSync(path).sort().flatMap((f) => sources(join(path, f))) : [readFileSync(path, 'utf8')]);
-const fingerprint = () => createHash('sha256').update(['src', 'package.json'].flatMap((d) => sources(join(APP, d))).join('\0')).digest('hex');
+// A version that this one cannot even read is another version: starting again is the only way to it.
+const fingerprint = () => { try { return createHash('sha256').update(['src', 'package.json'].flatMap((d) => sources(join(APP, d))).join('\0')).digest('hex'); } catch { return 'unreadable'; } };
 
 // Native build products can be built again: they leave first when the disk is full.
 const purge = () => Object.keys(machine().projects).forEach((n) => WRITERS.filter((s) => s === 0 || !doingIn(s)).forEach((s) => rmSync(join(HOME, 'projects', n, nameIn('derived', s)), { recursive: true, force: true })));

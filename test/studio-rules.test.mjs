@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { checkText } from '../src/config.mjs';
 import { commandFor } from '../src/make.mjs';
-import { concatList, markPicture, mixGraph, readBlack, readFrozen, readLevels, readProbe, readSilence } from '../src/media.mjs';
+import { concatList, damageIn, markPicture, mixGraph, readBlack, readFrozen, readLevels, readProbe, readSilence } from '../src/media.mjs';
 import { formatOf, ignoredSettings } from '../src/rules.mjs';
 import {
   approvalState, framesFor, judge, judgeFinal, lastTake, levelOf, nextTake, placeLines, plain, planIn, productionProblems, rankTakes, refusals, renderSize, reportOf, srt, timeline, wordCheck, wordErrors,
@@ -150,4 +150,8 @@ test('the report never says verified for what was not', () => {
   const text = reportOf({ title: 'A | <b>', kind: 'music', file: 'track.flac', sha: 's', digest: 'd', checks: [], notes: ['No stems: no separator configured (use.stems).'],
     items: [{ label: 'take 1', file: 'f', name: 'x', seed: 1, n: 0, ignored: ['bpm'], marked: false, checks: wordCheck({ written: 'un', language: 'fr', limit: 0.5 }) }] }, null);
   assert.match(text, /# A \\\| &lt;b&gt;/); assert.match(text, /words not verified/); assert.match(text, /Tempo and key: only estimated/); assert.match(text, /Not approved yet/); assert.match(text, /no setting for it: bpm/); assert.match(text, /No AI mark/);
+});
+test('what ffmpeg grumbles about is not damage; the rest is', () => {
+  assert.equal(damageIn('[null @ 0x1] non monotonically increasing dts\n[opus @ 0x55b1459287c0] Error parsing Opus packet header.\n'), '');
+  assert.match(damageIn('[opus @ 0x55b1] Error parsing Opus packet header.\n[opus @ 0x55b1] Error decoding a SILK frame.\n'), /^\[opus @ 0x55b1\] Error decoding a SILK frame\.$/);
 });

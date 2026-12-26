@@ -66,6 +66,9 @@ export const MEASURED = 2;
 // A picture is opened by what it holds. By its name, ffmpeg would read %d as a series of pictures, and a jpg called .png as a broken png.
 const PICTURES = { png: 'png_pipe', jpg: 'jpeg_pipe', webp: 'webp_pipe' };
 export const opening = (format) => (PICTURES[format] ? ['-f', PICTURES[format]] : []);
+// The null output complains about uneven timestamps, and ffmpeg 6 about the end of every Opus sound: neither says anything of
+// the file. A sound that is really damaged also ends ffmpeg with a code.
+export const damageIn = (output) => output.split('\n').filter((l) => l.trim() && !/^\[null @/.test(l) && !/^\[opus @ \S+\] Error parsing Opus packet header\.\s*$/.test(l)).join('\n');
 export const measure = (file) => {
   const bytes = readFileSync(file); const picture = PICTURES[formatOf(bytes)]; const opened = opening(formatOf(bytes));
   const info = child('ffprobe', ['-v', 'error', '-count_frames', '-show_streams', '-show_format', '-of', 'json', ...opened, file]);
@@ -75,8 +78,7 @@ export const measure = (file) => {
   if (!probe.video && !probe.audio) return { ...nothing, errors: info.output.trim().slice(-300) || 'neither picture nor sound' };
   // -xerror: the first damaged packet is a failure, not a warning.
   const read = child('ffmpeg', ['-hide_banner', '-nostdin', '-v', 'error', '-xerror', ...opened, '-i', file, '-map', '0:v?', '-map', '0:a?', '-f', 'null', '-']);
-  // The null output complains about uneven timestamps: that says nothing of the file.
-  const said = read.output.split('\n').filter((l) => l.trim() && !/^\[null @/.test(l)).join('\n');
+  const said = damageIn(read.output);
   const errors = read.code !== 0 || said !== '' ? said.slice(-300) || `ffmpeg ended with code ${read.code}` : '';
   if (errors) return { ...nothing, ...probe, errors };
   if (picture) return { ...nothing, ...probe, seconds: 0, marked: pictureMarked(bytes) };

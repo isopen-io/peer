@@ -17,66 +17,65 @@ is a promise: a lot is done when its proof runs green.
 | Profile | RAM | Model in memory | Work at one minute |
 |---|---|---|---|
 | 24 | 16–40 GB | default model (15.7 GB) on 32 GB; small model ≤ 12 GB or remote on 16 GB | one task, serial |
-| 48 | 41–56 GB | default + Qwen4-35B | one task, serial + read-only investigators |
-| 96 | 57–112 GB | + NemoChonk Nano + remote servers | 2 writers + investigators |
-| 128+ | > 112 GB | all models | 3 writers + investigators, one writer per file set |
+| 48 | 41–56 GB | default + Qwen4-35B | one task, and one reader beside it |
+| 96 | 57–112 GB | + NemoChonk Nano + remote servers | up to 2 writers if you ask for them, and one reader |
+| 128+ | > 112 GB | all models | up to 3 writers if you ask for them, and one reader |
 
 `00-tiers.md` defines the profiles: memory caps, model routing by difficulty,
 and the rule that a profile never changes a verdict, only its speed.
 
 ## What was asked, and where it stands
 
-Read in the code on 25 December 2026. "Proven" means run for real on a Mac.
+Read in the code on 26 December 2026. "Tested" means unit tests with scripted
+models, imitated services and real processes, played on Linux. "Proven" means
+run for real, on the machine it is meant for.
 
-| Asked | Exists | Proven | Lots |
+| Asked | Written and tested | Proven | Lots |
 |---|---|---|---|
-| Software from an issue to a proven pull request | yes | on Meeshy; no success rate | 15, 11 |
+| Software from an issue to a proven pull request | yes | on Meeshy, on a Mac; no success rate | 15, 11 |
 | The same without an issue, by chat or API | yes | the conversation; not the development that follows | 15 |
+| Any kind of software, each check on the system it needs | yes, with a starter for each kind | the drivers and six kinds on Linux; not Windows, iOS or Android | 22 |
+| Peer on Linux, and on Windows through WSL2 | yes | the sandbox on Linux; no installer, no service, no WSL2 | 13 |
+| Checks on a CI without a model | yes, `peer ci` | Peer's own CI; not the generated workflow | 22 |
+| Follow and control it from a browser, WhatsApp or SMS | yes | the page in a browser; no phone, no Twilio | 07, 14 |
+| Several tasks, several machines | yes, one writer by default | two real processes; no gain measured, no second machine | 03, 04 |
 | Music from an idea | yes | no | 15, 18 |
 | Film from an idea | yes | no | 15, 19 |
 | The three at the same time | yes, in turns | no | 17 |
 | A model for each kind and each part of a project | yes, and a task asks for its media with a list | text on one Mac | 16 |
 | Fully local, open models | yes; LTX-2.5 and Stable Audio have conditions | no | 15 |
-| Large models with colibri | described, never offered | no | 21 |
+| Large models with colibri | yes, offered where it helps | no | 21 |
 | `peer update` and `peer upgrade` | yes | not on a Mac | 15 |
 
-## Order
+`examples/sonde/` is the example product: a Linux tool that reads components
+and drivers, with a web dashboard and a kernel module that is built, never
+loaded.
 
-The chains are written; what is missing is proof, then the link between the
-three branches. So proof comes first, and speed comes last.
+## What is left
 
-**1. Prove it on a real Mac**
-- `15-proof-on-this-mac.md` (the command is written; the Mac has to run it), then `11-bench.md` (its speed part is in 15).
+Every lot is written, or refuses a point with its reason. What is left is
+proof, and it needs real machines, in this order:
 
-**2. Never lose work, never wait without saying why**
-- `01-journal-and-compaction.md` (written, on `main`; not yet seen on a real cut),
-  `02-hindrance.md`, `10-notifications.md`.
+1. **One Linux machine with a model**: the installer, `peer doctor`, then one
+   small issue on a copy of `examples/sonde/`, to its pull request.
+2. **The Mac**: `peer models test all` (`15-proof-on-this-mac.md`), then
+   `peer bench` for a success rate (`11-bench.md`).
+3. **A phone**: `peer remote pair` with one channel (`14-remote-control.md`).
+4. **A second machine**, WSL2 or Linux (`03-fleet.md`, `13-windows-linux.md`).
+5. **Music and film**: 20 tracks and a 60 s film (`18-music-to-maturity.md`,
+   `19-film-to-maturity.md`).
 
-**3. One platform instead of three tools**
-- `16-media-in-a-task.md`, `17-studio-in-the-loop.md` (both written; real generators
-  have not run through them yet).
-
-**4. Music and film to maturity**
-- `18-music-to-maturity.md`, `19-film-to-maturity.md`, `20-provenance.md`.
-
-**5. Software that can be trusted alone**
-- `08-security-review.md`, `06-screen-and-visual-tests.md`, `05-vision.md`,
-  `12-agent-tools.md`, `09-auto-merge.md`.
-
-**6. Larger machines, more machines**
-- `00-tiers.md`, `21-large-models.md`, `03-fleet.md`, `07-dashboard.md`,
-  `04-parallel-tasks.md`, `13-windows-linux.md`, `14-remote-control.md`.
-
-Stages 2 and 3 need no Mac to be written and tested: they go on while the
-measures of stage 1 run. Stage 4 needs its figures.
+A defect found there becomes an issue, before anything new is written.
 
 ## Decisions
 
 | Question | Decision | Why |
 |---|---|---|
 | More agents on one task? | No. One writer and an independent review of the change | Parallel agents add 1 to 5 points for 2.6 to 3.8 times the cost ([study](https://arxiv.org/pdf/2611.33893)); an independent review adds 3.9 to 9.5 points for at most 1.25 times ([study](https://arxiv.org/pdf/2610.34577)). Both used larger models than ours |
-| Two writers at once on 96 GB? | Later, and only on separate issues | Two agents that share work succeed about 30 % less often than one ([CooperBench](https://arxiv.org/html/2601.13295v1)) |
+| Several writers at once? | One by default on every machine, three at most, and only on separate zones | Two agents that share work succeed about 30 % less often than one ([CooperBench](https://arxiv.org/html/2601.13295v1)) |
 | "At the same time" on one Mac? | Taking turns: a pull request, then an hour of studio | Two heavy models do not fit in 48 GB |
+| Work beside the task? | Only what reads: `peer design`, `peer draft`, `peer review`; one at a time, never on 40 GB or less | The model answers one request at a time, and changing it would stop the task |
+| Who may act from a phone? | The people paired on the machine, with a one-time code for each change | A phone number can be forged |
 | Default text model? | Muse stays, on every profile that holds it | 34.8 % against 21.2 % on Terminal-Bench 4.1; Qwen4 stays a choice for simple parts |
 | May an agent start a generator? | No. It asks with a list, Peer makes it, you approve | A generator runs outside the sandbox |
 | A model chosen by hand that looks too big? | Peer warns and measures, it does not refuse, unless it exceeds the memory of the machine | Free choice was asked for |

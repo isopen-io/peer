@@ -112,9 +112,11 @@ test('libraries that a check made do not reach the next one', { skip }, async ()
   rmSync(join(work, 'gone'), { recursive: true, force: true });
 });
 test('a server called read-only is refused by its name', { skip }, async () => {
-  const reach = (name) => `node -e "require('net').connect(443, '${name}').on('error', (e) => console.log((e.errors ?? [e]).map((x) => x.address ?? x.code).join()))"`;
-  // With IPv6 on the machine both addresses are tried, and Node gives one error for the two.
-  assert.match(await play(reach('prod.invalid')), /^(255\.255\.255\.255|ff02::1)(,(255\.255\.255\.255|ff02::1))?\n$/);
+  const reach = (name) => `node -e "require('net').connect(443, '${name}').on('error', (e) => console.log(e.code, e.address))"`;
+  // Its name gives addresses that no connection can have, whatever networks this machine is on.
+  const lookup = `node -e "require('dns').lookup('prod.invalid', { all: true }, (e, all) => console.log(e ? e.code : all.map((a) => a.address).join(' ')))"`;
+  assert.match(await play(lookup), /^(255\.255\.255\.255|ff02::1)( (255\.255\.255\.255|ff02::1))*\n$/);
+  assert.match(await play(reach('prod.invalid')), /^E[A-Z]+ /);
   assert.match(await play(reach('other.invalid')), /ENOTFOUND|EAI_AGAIN/);
 });
 test('a read-only server that has no name stops everything, instead of staying within reach', { skip }, async () => {

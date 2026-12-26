@@ -1,6 +1,7 @@
 // THE WAYS OF A MAC: launchd, seatbelt through nono, the keychain, pmset. See src/platform.mjs.
 
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,6 +28,8 @@ export const profileFor = ({ box, mark, work, state, closed = [], locked = false
       // `/tmp` holds other sessions' scripts and locks; the user's cache folder says which program `xcrun` starts.
       '(deny file-write* (subpath "/private/tmp"))', '(deny file-write* (subpath "/private/var/folders"))',
       `(allow file-write* (subpath "/private/tmp/opencode-pty-${process.getuid()}"))`,
+      // The box has a cache folder of its own, but not this file: it would choose the compiler of the next check.
+      `(deny file-write* (regex #"^${box.replaceAll('.', '\\.')}/cache/xcrun_db"))`,
       '(deny file-read-data (regex #"^/private/tmp/(claude-|cc-socks)"))',
       // Unix sockets are other programs' front doors.
       '(deny network-outbound (remote unix-socket))',
@@ -41,6 +44,25 @@ export const profileFor = ({ box, mark, work, state, closed = [], locked = false
     ],
   }, null, 2));
   return file;
+};
+// Apple's own libraries ignore TMPDIR and ask the system for the user's folders, where a sandbox may not write: other
+// programs keep their work there. They accept a folder of each: here a link that leads into the box, which only Peer can
+// make or change.
+const FOLDERS = { DARWIN_USER_TEMP_DIR: 'tmp', DARWIN_USER_CACHE_DIR: 'cache' };
+let places;
+// A Peer that was removed, or a test that ended, leaves a link to nothing.
+const forgetGone = (place) => readdirSync(place).filter((n) => /^io\.isopen\.peer\.[0-9a-f]{16}$/.test(n)).map((n) => join(place, n)).forEach((link) => {
+  try { if (!existsSync(dirname(dirname(dirname(readlinkSync(link)))))) rmSync(link, { force: true }); } catch { /* not a link, or another Peer has just removed it */ }
+});
+const temporary = (box) => {
+  places ??= Object.entries(FOLDERS).map(([name, own]) => [ask('/usr/bin/getconf', [name]).text, own]);
+  if (places.some(([place]) => !place)) return {};
+  const suffix = `io.isopen.peer.${createHash('sha256').update(box).digest('hex').slice(0, 16)}`;
+  places.forEach(([place, own]) => {
+    const link = join(place, suffix); const goal = join(box, own); const there = lstatSync(link, { throwIfNoEntry: false });
+    if (!there?.isSymbolicLink() || readlinkSync(link) !== goal) { rmSync(link, { recursive: true, force: true }); symlinkSync(goal, link); forgetGone(place); }
+  });
+  return { DIRHELPER_USER_DIR_SUFFIX: suffix };
 };
 const sandbox = {
   kind: 'nono (seatbelt)',
@@ -100,7 +122,7 @@ export const powerFrom = (batt, heat) => ({
 });
 export default {
   name: 'this Mac', plug: 'plug this Mac in', refuses: null, needs: ['nono'],
-  shell: { program: '/bin/zsh', lang: 'en_US.UTF-8', path: PATH, env: () => ({}) },
+  shell: { program: '/bin/zsh', lang: 'en_US.UTF-8', path: PATH, env: temporary },
   lock: (file, seconds, argv) => ['/usr/bin/lockf', '-k', '-t', String(seconds), file, ...argv],
   processes: {
     command: (pid) => ask('ps', ['-o', 'command=', '-p', String(pid)]).text,

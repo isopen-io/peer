@@ -4,6 +4,8 @@ This file tells Peer how to prepare, check and try one repository. Peer reads it
 
 To try a version before committing it, put it in `~/.peer/projects/<name>/project.yaml`: that one wins.
 
+`peer kinds` reads the names of the files of a repository and prints a first version. It knows web applications, Node servers and commands, Python, Rust, Go, C and C++ (CMake, Meson, Make), Linux kernel modules, .NET, Visual C++, Swift packages, Xcode, Android, the JVM and Flutter, several at once. `peer init` writes it for you. It names only what it saw: read it, and complete it.
+
 **Patterns** are globs (`src/**/*.{ts,tsx}`) or regular expressions between slashes (`/auth|login/i`). **Commands** run from the root of the repository, or from `cwd`. Their placeholders are replaced by quoted values.
 
 ## Prepare
@@ -50,6 +52,48 @@ checks:                              # always played
 - `host: true` runs outside the sandbox, from a clean copy of the judged commit. Peer asks you first.
 - A change that no check covers is refused.
 
+### Where a check is judged
+
+Peer can develop a product for a system it does not run on. Three settings say who judges a check, or a screen of the [acceptance test](#acceptance-test):
+
+```yaml
+    checks:
+      - { name: core, run: "make test", needs: [make] }
+      - { name: windows app, run: "msbuild app.sln", on: [windows], ci: windows }
+```
+
+- `on`: the systems that can play it, among `linux`, `macos` and `windows`. Absent, all of them.
+- `needs`: the programs it takes.
+- `ci`: the name of the CI job that judges it when `on` or `needs` does not hold on this machine.
+
+The first that applies decides:
+
+1. **here**, when `on` and `needs` hold. Nothing changes: a file without these settings works as before.
+2. **the CI job** of `ci`. It must belong to the workflow of [`ci.workflow`](#hooks).
+3. **another machine** of your fleet, a writer with one of the systems of `on`. Never for `host: true`.
+4. **nowhere**: the task stops before anything is published, and says what is missing. `peer doctor` says it beforehand.
+
+What was not judged here is never shown as passed. The pull request lists it under "Not played on this machine", with its judge. Peer then looks at that job, on that very commit, each time the loop passes:
+
+- missing from the run, skipped, cancelled or still running: it is not a pass. The draft says so in `peer status`, and `merge: auto` does not merge;
+- red: the task goes back to its code with the end of the job's log, three times at most. If the last run of the base branch is red in that job too, the task is not blamed, and waits for you;
+- green: it counts.
+
+`tests` takes `on` and `needs`, not `ci`: a test is proven to fail on this machine, before the code. Where it cannot be played, the pull request says "not replayed", there is no hidden check, and the task does not merge by itself.
+
+### The same checks in the CI
+
+`peer ci` plays the checks of this file on a runner, without a model, a sandbox or GitHub:
+
+```sh
+peer ci --job windows     # those named for this job, and those without a name that this system can play
+peer ci --jobs            # the jobs this file needs, as JSON; with --base origin/main, those a change needs
+```
+
+It fails when a check refuses, when one named for this job cannot be played there, and when it played nothing: a job that judged nothing is not green. `peer init` writes a workflow, `peer-ci.yml`, beside the starter: commit it as `.github/workflows/peer-ci.yml`, with `ci: { workflow: peer-ci.yml }`. It reads no secret, and starts only the jobs a change needs. It names its jobs like your checks do: `linux`, `windows` and `macos` run on GitHub's machines of that system, any other name on Linux. A simulator, a device or a licence needs a job of your own: give it a name, and name it in `ci`.
+
+A command runs in `/bin/sh`, and in `cmd.exe` on Windows. In a check for several systems, use what both understand.
+
 Peer reads the failures of Jest, Vitest, Bun, `node --test`, TypeScript, pytest, Go, Cargo, Swift and Kotlin. A failure it cannot read always blames the task.
 
 ## Issues
@@ -94,7 +138,7 @@ You then approve the list (`assets: ask` in [peer.yaml](peer-yaml.md), the defau
 - `max_file_lines`, `test_files`, `language`.
 - `affected_tests`: how many existing tests, the nearest to the change by their imports, are played before the other checks (40; 0 turns it off). The model is also told their names. Nothing is left out: the other checks still run.
 
-Access, cryptography, payments and migrations are always sensitive. Build files, CI, scripts, lockfiles and tool settings are always protected, whatever the case of their letters. You can add to these lists, not remove from them.
+Access, cryptography, payments and migrations are always sensitive. So are the project files that a new source has to be named in (CMake, Meson, Kbuild, .NET and Visual C++ projects, Maven, Flutter): a task may change them, and never merges by itself then. Build files, CI, scripts, lockfiles and tool settings are always protected, whatever the case of their letters. You can add to these lists, not remove from them.
 
 ## Hooks
 
@@ -168,6 +212,41 @@ The `android` driver talks to an emulator or a phone through `adb`, on the Mac, 
       package: com.example.app
       activity: .MainActivity
 ```
+
+### Programs without a page
+
+Three drivers open what is not a web page. They run in the sandbox, with the task's code, and use the same steps as above.
+
+```yaml
+acceptance:
+  targets:
+    cli:
+      driver: terminal
+      when: ["src/**"]
+    menu:
+      driver: terminal
+      screen: true                   # a program that draws the whole screen, in tmux
+      start: ./build/menu
+      when: ["src/menu/**"]
+    api:
+      driver: http
+      start: ./build/server --port {port}
+      base: /v1
+      when: ["server/**"]
+    window:
+      driver: desktop
+      start: ./build/app
+      viewport: [1280, 800]
+      when: ["app/**"]
+```
+
+- `terminal`: the model plays command lines from the root of the repository, and reads the exit code and what was written. It can type, and send keys. With `screen: true` it sees the 120 columns and 40 lines a person would see; this needs `tmux`.
+- `http`: `start` must listen on `{port}`. The model asks for paths, sends JSON and headers, and reads the status, the type and the body. Cookies are kept. A redirection is shown, never followed, and no other host can be asked. `base` goes before each path.
+- `desktop`: on Linux, a window program on a screen of its own (`Xvfb`, `xdotool` and `xwd`, from your system's packages). Peer can read the names of the windows, not what they hold: the model has to look at the picture. One that cannot see leaves the screen "not verified".
+
+`servers`, `server` and `account` can be left out when nothing uses them. `peer smoke` then takes only the name of a target.
+
+A target takes `on`, `needs` and `ci` like a check. One that is not opened here is "not verified" in the pull request, whatever its job says, because a job looks at nothing: the task does not merge by itself. No other machine is asked to look.
 
 `smoke` opens the base branch's application without the model: `peer smoke staging web`. On a `read_only` server Peer erases the simulator first, never signs in and creates nothing. Agents and tests cannot reach it by its name; a development server started for an acceptance test still could. `signed_in` lists the texts that would betray an open session.
 

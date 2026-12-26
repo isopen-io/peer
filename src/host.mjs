@@ -387,7 +387,9 @@ export const engineReady = async ({ seconds = 120, agent } = {}) => {
   const url = agent?.url ?? `http://127.0.0.1:${engine.port}`;
   try {
     const r = await fetch(`${url}/v1/chat/completions`, {
-      method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer local' }, signal: AbortSignal.timeout(seconds * 1000),
+      // A connection of its own: one kept since the last question may have been closed at the other end, and a server that
+      // is well would pass for dead.
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer local', connection: 'close' }, signal: AbortSignal.timeout(seconds * 1000),
       body: JSON.stringify({ model: agent?.model ?? served()?.engine?.model ?? engine.model, max_tokens: 4, messages: [{ role: 'user', content: 'ok' }] }),
     });
     return r.ok && Array.isArray((await r.json()).choices);

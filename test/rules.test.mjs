@@ -42,6 +42,7 @@ test('tests are recognised in several languages', () => {
 test('access, cryptography and migrations are sensitive, a screen is not', () => {
   for (const p of ['shared/encryption/a.ts', 'src/routes/auth/login.ts', 'prisma/schema.prisma', 'ios/Auth/LoginView.swift', 'src/routes/admin-stats.ts', 'src/payments/a.ts']) assert.notDeepEqual(sensitiveReasons([p]), [], p);
   assert.deepEqual(sensitiveReasons(['web/src/components/avatar.tsx', 'web/src/lib/author.ts', 'web/src/lib/accessibility.ts']), []);
+  for (const p of ['CMakeLists.txt', 'lib/meson.build', 'app/App.csproj', 'All.sln', 'Directory.Build.props', 'drivers/Kbuild']) assert.deepEqual(sensitiveReasons([p]), ['what builds and tests it'], p);
   assert.deepEqual(sensitiveReasons(['src/presence.ts'], [{ reason: 'presence', match: ['/presence/'] }]), ['presence']);
 });
 

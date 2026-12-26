@@ -9,15 +9,18 @@ import { connect } from 'node:net';
 import { dirname, join } from 'node:path';
 import { nativeGate, startFresh } from './checks.mjs';
 import { HostFailure, hostFailure, stop, Stop } from './config.mjs';
+import { placeTarget } from './elsewhere.mjs';
 import { openEyes } from './eyes.mjs';
 import {
   APP, baseRef, bytesFromAgent, check, cloneGit, CODE_BOX, fetchBase, git, hostValues, must, NOTES, open, P, placeNative, PORTS, project, reapOrphans, run, say, sleep, taskFolder,
 } from './host.mjs';
 import { platform } from './platform.mjs';
+import { noPlace, sayPlace } from './places.mjs';
 import { fill, isTest, matches, readAcceptance } from './rules.mjs';
 import { beyond, compare, differenceFinding, lookFinding, readLooks, readPicture, sayDifference, sideBySide, TOLERANCE, writePicture } from './visual.mjs';
 import { parseDevices } from '../tools/android.mjs';
 import { screen } from '../tools/screen.mjs';
+import { readXwd } from './xwd.mjs';
 
 const plan = () => project().acceptance ?? {};
 const settings = () => { const a = plan(); return a.targets ? a : stop('this project describes no acceptance test (acceptance.targets in .peer/project.yaml)'); };
@@ -62,13 +65,15 @@ const simulator = (target, server) => {
   const { devices } = JSON.parse(must('xcrun', ['simctl', 'list', '-j', 'devices', 'available']));
   return Object.values(devices).flat().find((d) => d.name === name)?.udid ?? hostFailure(`the simulator ${name} is missing: run "peer setup"`);
 };
-export const testSimulator = () => { const { targets = {}, server } = plan(); const t = Object.values(targets).find((x) => x.driver === 'simulator'); return t ? simulator(t, server) : ''; };
-const values = (server, extra) => { const { url } = plan().servers[server]; return { ...hostValues(), url, host: new URL(url).host, ...extra }; };
+export const testSimulator = () => { const { targets = {}, server } = plan(); const t = Object.values(targets).find((x) => x.driver === 'simulator' && placeTarget(x).here); return t ? simulator(t, server) : ''; };
+// A program that needs no server of yours has none, and nothing may then name one.
+const serverOf = (server) => plan().servers?.[server] ?? {};
+const values = (server, extra) => { const { url } = serverOf(server); return { ...hostValues(), ...(url ? { url, host: new URL(url).host } : {}), ...extra }; };
 const environmentOf = (target, v) => Object.fromEntries(Object.entries(target.env ?? {}).map(([k, x]) => [k, fill(x, v, { quoted: false })]));
 
 const openSimulator = async ({ number, target, name, server }) => {
   const port = PORTS.simulator; const udid = simulator(target, server);
-  const readOnly = plan().servers[server].read_only;
+  const readOnly = serverOf(server).read_only;
   const v = values(server, { udid, port, work: P.native });
   mkdirSync(P.derived, { recursive: true });
   if (target.build) {
@@ -97,7 +102,7 @@ const androidDevice = (target, server) => {
 };
 const openAndroid = async ({ number, target, name, server }) => {
   const port = PORTS.android; const device = androidDevice(target, server);
-  const readOnly = plan().servers[server].read_only;
+  const readOnly = serverOf(server).read_only;
   const v = values(server, { device, port, work: P.native, package: target.package ?? '', activity: target.activity ?? '' });
   mkdirSync(P.derived, { recursive: true });
   if (target.build) {
@@ -132,18 +137,36 @@ const openBrowser = async ({ number, target, name, server }) => {
   };
 };
 
+// A program in a terminal, a service, a window: like the browser, the driver and what it opens stay in the sandbox.
+const openInside = async ({ number, target, name, server }) => {
+  const port = PORTS[target.driver]; const v = values(server, { port: port + 1, work: P.work, udid: '' });
+  const options = { work: P.work, port, start: target.start && fill(target.start, v), screen: target.screen ?? false, base: target.base ?? '/', viewport: target.viewport };
+  const runner = open('node', [join(APP, `tools/${target.driver}.mjs`), JSON.stringify(options)], { trace: join(taskFolder(number), `${name}.log`), env: environmentOf(target, v) });
+  return {
+    port, alive: runner.alive, close: async () => { runner.close(); await sleep(1000); },
+    capture: async (f) => {
+      if (target.driver !== 'desktop') return;
+      mkdirSync(join(P.work, NOTES), { recursive: true });
+      if (!(await screen(port, 'shot', join(P.work, NOTES, 'screen.xwd'))).ok) return;
+      const image = bytesFromAgent('screen.xwd');
+      if (image) writeFileSync(f, writePicture(readXwd(image)));
+    },
+  };
+};
+const OPENS = { simulator: openSimulator, android: openAndroid, browser: openBrowser, terminal: openInside, http: openInside, desktop: openInside };
+
 const openTarget = async (options) => {
   const { number, target, name, server } = options;
-  const { servers, account } = plan();
+  const { account } = plan();
   // Whoever already listens there would receive the test account's password: nothing the model started may still run.
   reapOrphans();
   const port = PORTS[target.driver];
   for (const p of [port, port + 1, port + 2]) if (!(await until(async () => !(await busy(p)), 15, undefined, 300))) hostFailure(`port ${p} is already in use: the acceptance test needs it`);
-  const session = await (target.driver === 'simulator' ? openSimulator : target.driver === 'android' ? openAndroid : openBrowser)(options);
+  const session = await OPENS[target.driver](options);
   try {
     if (!(await until(async () => (await screen(session.port, 'wait', '0')).ok, 300, session.alive, 300))) hostFailure(`${name}: the driver does not start, see ${join(taskFolder(number), `${name}.log`)}`);
     if (target.ready && !(await until(() => shows(session.port, target.ready), 90))) stop(`${name}: the application does not show its first screen`);
-    if (!servers[server].read_only && target.sign_in) await playSteps(session.port, target.sign_in, account);
+    if (!serverOf(server).read_only && target.sign_in) await playSteps(session.port, target.sign_in, account);
     return session;
   } catch (e) {
     // An unexpected screen is understood by looking at it.
@@ -167,7 +190,9 @@ export const touchesScreen = (paths) => { const { targets = {}, unsupported = []
 // --- what the screen looks like ---------------------------------------------------------------------
 // The base branch is the only reference: Peer opens it on this machine, with the same steps, and photographs it. Nothing
 // is kept in the repository, so no branch can hand over its own reference, and none grows old.
-const NATIVE = (target) => target.driver !== 'browser';
+const NATIVE = (target) => ['simulator', 'android'].includes(target.driver);
+// What these show is text, and all of it is read: there is no picture to look at.
+const TEXT = { terminal: 'terminal', http: 'service' };
 const pictureFolder = (number) => { const d = join(taskFolder(number), 'visual'); mkdirSync(d, { recursive: true }); return d; };
 // Two pictures alike in a row: what was still moving has settled. It takes its name at the end: an interruption leaves none
 // that looks finished.
@@ -231,14 +256,21 @@ const compareWithBase = async ({ number, name, target, platform, session, before
   });
 };
 
+const textual = (kind, command, { screen: whole }) => (kind === 'service'
+  ? `## This is a service\nIt has no screen, and answers over HTTP. \`${command} open <path>\` asks for a path; \`${command} request POST <path> '<json>'\` sends something (GET, HEAD, POST, PUT, PATCH, DELETE); \`${command} header authorization 'Bearer <token>'\` goes with every request that follows; cookies are kept. Each one, and \`read\`, gives the status, the type and the body of the last answer. The other verbs do nothing here.`
+  : `## This is a terminal\n\`${command} run '<command line>'\` plays a command line from the root of the repository and gives ${whole ? 'the screen it draws' : 'its exit code and what it wrote'}. \`type\` writes to the program that is running, \`key\` sends enter, tab, escape, up, down, left, right or ctrl-c, \`read\` shows the terminal again, \`wait\` waits. The other verbs do nothing here.`);
 export const accept = async (task, paths, ask, { sees = false } = {}) => {
   const { number } = task.issue;
   const { targets = {}, unsupported = [], server } = plan();
   const visible = visibleIn(paths);
-  const chosen = Object.entries(targets).filter(([, t]) => visible.some((p) => matches(p, t.when)));
+  const touched = Object.entries(targets).filter(([, t]) => visible.some((p) => matches(p, t.when))).map(([name, target]) => ({ name, target, place: placeTarget(target) }));
+  const lost = touched.filter((t) => t.place.nowhere);
+  if (lost.length > 0) stop(lost.map((t) => noPlace(`the target "${t.name}"`, t.place.nowhere)).join('\n'));
+  const chosen = touched.filter((t) => t.place.here).map((t) => [t.name, t.target]);
   const findings = unsupported.filter((u) => visible.some((p) => matches(p, u.when))).map((u) => ({ criterion: `${u.platform} screen`, state: 'unverifiable', seen: 'this machine has no acceptance test for it yet' }));
+  findings.push(...touched.filter((t) => !t.place.here).map(({ name, target, place }) => ({ criterion: `${target.platform ?? name} screen`, state: 'unverifiable', seen: `not seen on this machine: placed on ${sayPlace(place)}`, place })));
   if (chosen.length === 0 && findings.length === 0) return { seen: 'none', findings: [], failures: [] };
-  if (chosen.length > 0) await up(server);
+  if (chosen.length > 0 && server !== undefined) await up(server);
   for (const [name, target] of chosen) {
     const platform = target.platform ?? name;
     if (NATIVE(target)) nativeGate(task.base, task.approved);
@@ -256,17 +288,18 @@ export const accept = async (task, paths, ask, { sees = false } = {}) => {
       const shots = await compareWithBase({ number, name, target, platform, session, before });
       eyes = await openEyes({ session, port: PORTS[target.driver] + 2, folder: taskFolder(number), name });
       const command = `node ${join(APP, 'tools/screen.mjs')} ${eyes.port}`;
-      const output = await ask(eyes.instructions(command, sees, shots), { __SCREEN__: command, __PLATFORM__: platform, __LOOK__: '' });
+      const words = TEXT[target.driver];
+      const output = await ask(words ? textual(words, command, target) : eyes.instructions(command, sees, shots), { __SCREEN__: command, __PLATFORM__: platform, __LOOK__: '' });
       await session.capture(join(taskFolder(number), `${name}-after.png`));
       const looks = readLooks(output, eyes.pictures);
-      findings.push(...readAcceptance(output), lookFinding(platform, sees, eyes.pictures, looks.opened), ...shots.map((s) => differenceFinding(s, { sees, ...looks })));
+      findings.push(...readAcceptance(output), ...(words ? [] : [lookFinding(platform, sees, eyes.pictures, looks.opened)]), ...shots.map((s) => differenceFinding(s, { sees, ...looks })));
     } finally { eyes?.close(); await session.close(); }
   }
   writeFileSync(join(taskFolder(number), 'acceptance.json'), JSON.stringify(findings, null, 2));
   return { seen: findings.every((c) => c.state === 'proven') ? 'yes' : 'no', findings, failures: findings.filter((c) => c.state === 'false') };
 };
 
-export const simulatorNames = () => Object.values(plan().targets ?? {}).flatMap((t) => Object.values(t.simulators ?? {}));
+export const simulatorNames = () => Object.values(plan().targets ?? {}).filter((t) => placeTarget(t).here).flatMap((t) => Object.values(t.simulators ?? {}));
 
 // --- by hand ----------------------------------------------------------------------------------------
 // The account is born on the test server; its password exists only in the keychain.
@@ -289,27 +322,32 @@ export const ensureAccount = async () => {
 // first screen: no account, nothing written.
 export const smoke = async (server, only) => {
   const { servers, targets } = settings();
-  if (!Object.hasOwn(servers, server ?? '')) stop(`server: ${Object.keys(servers).join(' or ')}`);
+  // Without a server of yours, only the target is named.
+  if (!servers) [server, only] = [undefined, only ?? server];
+  else if (!Object.hasOwn(servers, server ?? '')) stop(`server: ${Object.keys(servers).join(' or ')}`);
   if (only && !Object.hasOwn(targets, only)) stop(`target: ${Object.keys(targets).join(' or ')}`);
-  await up(server);
-  say(`${server}: the server answers`);
+  const chosen = Object.entries(targets).filter(([n]) => !only || n === only);
+  const placed = chosen.filter(([, t]) => placeTarget(t).here);
+  chosen.filter(([, t]) => !placeTarget(t).here).forEach(([n, t]) => { const p = placeTarget(t); say(p.nowhere ? noPlace(`the target "${n}"`, p.nowhere) : `${n}: not opened here, placed on ${sayPlace(p)}`); });
+  if (placed.length === 0) stop('nothing can be opened on this machine');
+  if (server !== undefined) { await up(server); say(`${server}: the server answers`); }
   fetchBase();
   const head = cloneGit('rev-parse', baseRef());
-  if (Object.entries(targets).some(([n, t]) => t.driver === 'browser' && (!only || n === only))) {
+  if (placed.some(([, t]) => !NATIVE(t))) {
     if (git('status', '--porcelain', '--', '.', `:!${NOTES}`) !== '') stop(`${P.work} holds a task's uncommitted work`);
     git('checkout', '-q', '--detach', head);
     const failed = await startFresh(join(taskFolder(0), 'prepare.log'));
     if (failed) hostFailure(`the preparation failed: ${failed.slice(-800)}`);
   }
-  for (const [name, target] of Object.entries(targets).filter(([n]) => !only || n === only)) {
-    if (target.driver === 'simulator' || target.driver === 'android') placeNative(head);
+  for (const [name, target] of placed) {
+    if (NATIVE(target)) placeNative(head);
     const session = await openTarget({ number: 0, target, name, server });
     try {
-      const f = join(taskFolder(0), `smoke-${server}-${name}.png`);
+      const f = join(taskFolder(0), `smoke-${server ?? 'local'}-${name}.png`);
       await session.capture(f);
       console.log((await screen(session.port, 'read')).text.slice(0, 1500));
-      if (servers[server].read_only && target.signed_in && await shows(session.port, target.signed_in)) stop(`a session is open on ${server}: it must never be`);
-      say(`${name} on ${server}: works, screenshot in ${f}`);
+      if (serverOf(server).read_only && target.signed_in && await shows(session.port, target.signed_in)) stop(`a session is open on ${server}: it must never be`);
+      say(`${name}${server ? ` on ${server}` : ''}: works${existsSync(f) ? `, screenshot in ${f}` : ''}`);
     } finally { await session.close(); }
   }
 };

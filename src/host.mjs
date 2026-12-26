@@ -171,7 +171,7 @@ const sandboxEnvironment = (box) => ({
 // Two of them, which cannot read or write each other: one for the agent, emptied before every call, and one for
 // what the task's code does (dependencies, tests, development server). So code never reaches an agent's settings.
 // A driver, the application it shows, then the door through which the model reaches the driver.
-export const PORTS = portsIn({ simulator: 8130, browser: 8140, android: 8150 });
+export const PORTS = portsIn({ simulator: 8130, browser: 8140, android: 8150, terminal: 8160, http: 8170, desktop: 8180 });
 const portsOf = (slot) => Object.values(PORTS).map((p) => p + 100 * (slot - SLOT)).flatMap((p) => [p, p + 1, p + 2]);
 // Those of the tasks under way beside this one. Alone, there is none.
 const othersPorts = () => WRITERS.filter((s) => (beside ? s === 0 || crowded() : s !== SLOT && crowded())).flatMap(portsOf);

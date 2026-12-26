@@ -30,7 +30,7 @@ test('no slot shares a lock, a sandbox, a tree or a port with another one', asyn
   assert.equal(new Set(places).size, places.length);
   // A driver takes the ten ports from its own.
   const spans = ports.flatMap((p) => Array.from({ length: 10 }, (_, i) => p + i)); assert.equal(new Set(spans).size, spans.length);
-  assert.deepEqual(all[0].map((p) => String(p).replace(home, '')), ['/box/agent', '/box/code', '/projects/demo/work', '/projects/demo/native', '/projects/demo/derived', '8130', '8140', '8150'], 'the main one is where it always was');
+  assert.deepEqual(all[0].map((p) => String(p).replace(home, '')), ['/box/agent', '/box/code', '/projects/demo/work', '/projects/demo/native', '/projects/demo/derived', '8130', '8140', '8150', '8160', '8170', '8180'], 'the main one is where it always was');
   assert.deepEqual(['busy.pid', 'now.json', 'box/agent'].map((n) => nameIn(n, 2)), ['busy-2.pid', 'now-2.json', 'box/agent-2']);
   assert.deepEqual(portsIn({ browser: 8140 }, 1), { browser: 8240 }); assert.equal(PORTS.browser, 8140);
   assert.match((await node(['--input-type=module', '-e', looks], { PEER_SLOT: '7' })).text, /"7" is not a slot/, 'never taken for slot 0');

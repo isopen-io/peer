@@ -241,7 +241,7 @@ use: { text: big }                   # a machine that serves a model is one more
 
 `peer fleet` lists them, and `peer doctor` says whether the served models answer.
 
-**A check that needs another system** goes through git: the machine that has the task pushes `refs/peer/ask/<branch>`, a writer with the right `os` looks every two minutes, and answers with `refs/peer/verdict/<branch>`. A request only names checks. The commands come from the project file of the base branch, and run in the sandbox of the machine that plays them, on the current commit of a branch of Peer. A check marked `host` is never played for another machine. A verdict counts for one commit; no answer within `check_minutes`, a refusal or a cut never counts as a pass. No check asks for this yet: the setting that names a system for a check comes separately. Whoever can push to the repository can write these refs, as they can push a branch: a verdict is worth what that right is worth.
+**A check that needs another system** goes through git: the machine that has the task pushes `refs/peer/ask/<branch>`, a writer with the right `os` looks every two minutes, and answers with `refs/peer/verdict/<branch>`. A request only names checks. The commands come from the project file of the base branch, and run in the sandbox of the machine that plays them, on the current commit of a branch of Peer. A check marked `host` is never played for another machine. A verdict counts for one commit; no answer within `check_minutes`, a refusal or a cut never counts as a pass. A check asks for it with `on` in project.yaml, when no CI job is named for it. Whoever can push to the repository can write these refs, as they can push a branch: a verdict is worth what that right is worth.
 
 ## notify
 

@@ -76,6 +76,8 @@ const SENSITIVE = [
     '/(Auth|Login|Session|Password|Permission)[A-Z.]/'] },
   { reason: 'payments', match: ['/payment|billing|checkout|invoice/i'] },
   { reason: 'data schema or migration', match: ['/schema\\.(prisma|sql)$|migrat|backfill/i'] },
+  // A new file has to be named there, so a task may change them; what they leave out is no longer judged, so a person reads it.
+  { reason: 'what builds and tests it', match: ['**/{CMakeLists.txt,CMakePresets.json,meson.build,meson.options,meson_options.txt,Kbuild,Kconfig,pom.xml,pubspec.yaml,global.json}', '/\\.(cmake|slnx?|csproj|fsproj|vbproj|vcxproj|props|targets)$/i', '/(^|\\/)nuget\\.config$/i'] },
 ];
 export const sensitiveReasons = (paths, extra = []) =>
   [...new Set([...SENSITIVE, ...extra].filter(({ match }) => paths.some((p) => matches(p, match))).map(({ reason }) => reason))];

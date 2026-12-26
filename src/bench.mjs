@@ -10,7 +10,8 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { startFresh, zonesTouched } from './checks.mjs';
 import { HostFailure, Stop, stop } from './config.mjs';
-import { agentNamed, alone, APP, cloneGit, ensureWorkTree, fetchBase, gh, git, must, P, policy, project, projectFile, run, say, taskFolder, tryGit, usePart, useProject } from './host.mjs';
+import { agentNamed, alone, APP, cloneGit, ensureWorkTree, fetchBase, gh, git, localEntry, must, P, policy, project, projectFile, run, say, taskFolder, tryGit, usePart, useProject } from './host.mjs';
+import { lastMeasure, sayMeasure } from './measures.mjs';
 import { advance, playEach, readIssue } from './pipeline.mjs';
 import { benchReport, isTest, kindOf, matches, notReady, partOf, sequence } from './rules.mjs';
 
@@ -200,6 +201,9 @@ const report = (home) => {
   by issue          ${r.issues.length} issues, ${r.once} solved at least once, ${r.always} every time
   median time       ${r.minutes} min
 `));
+  // Beside what each setup delivers, how fast its models write here. Two figures for a person to weigh: Peer moves no work by itself.
+  const m = policy(); const names = [...new Set(m.flow.map((s) => { const a = agentNamed(s.agent, s.model); return a.entry ?? localEntry(a, m); }).filter(Boolean))];
+  names.forEach((n) => console.log(`${n}, in the flow of today: ${sayMeasure(lastMeasure(m, n))}`));
   if (all.length > 1) console.log('Compare two lines only if they played the same issues; when their intervals overlap widely, nothing is shown yet.');
 };
 

@@ -57,6 +57,8 @@ test('the bench keeps an issue its tests can judge, plays it without the answer,
   await bench(['run'], '2');
   const lines = () => readFileSync(join(root, 'bench/results.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.deepEqual(lines().map((r) => [r.outcome, r.pass]), [['wrong', 1], ['solved', 2]], JSON.stringify(lines(), null, 1));
+  const told = []; const { log } = console; console.log = (x) => told.push(x); try { await bench([]); } finally { console.log = log; }
+  assert.match(told.join('\n'), /delivered wrong   1:[\s\S]*default, in the flow of today: never run here/, 'the speed stands beside what was delivered');
   const history = readFileSync(join(home, 'fake/history'), 'utf8');
   assert.ok(!/the fix|FOUND/.test(history), history);
   assert.equal(host.P.root, root, 'the project is itself again');

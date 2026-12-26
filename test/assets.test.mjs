@@ -136,6 +136,18 @@ test('a file that the project keeps in Git LFS goes there, before its branch', {
   const { storeProblem } = await import('../src/assets.mjs'); assert.match(storeProblem(['public/media/a.png']), /a filter of git that Peer does not know/); assert.equal(storeProblem(['src/a.mjs']), null);
 });
 
+test('what a task makes carries the layers of use.mark, and the pull request names them', { skip, timeout: 60_000 }, async () => {
+  const n = await world('marked', { plan: `${PLAN}\n${file('.peer-task/assets.json', JSON.stringify([LIST[1]]))}` });
+  const signer = `  signer: { kind: mark, layer: signature, takes: [wav], run: "cp {file} {out}; printf sealed >> {out}", find: "tail -c 6 {file}", answers: { found: "/sealed/", absent: "/^$/" } }\n  gone: { kind: mark, layer: signature, takes: [wav], run: "no-such-program {file} {out}", find: "no-such-program {file}", answers: { found: "/x/", absent: "/y/" }, install: "get it" }\n`;
+  const settings = readFileSync(MACHINE_FILE, 'utf8').replace('models:\n', `models:\n${signer}`).replace('sound: bell }', 'sound: bell, mark: gone }\nassets: auto');
+  writeFileSync(MACHINE_FILE, settings);
+  assert.match((await stopOf(runTask(n))).message, /gone is chosen and its program is missing.*\n?Install it: get it/s); assert.deepEqual(calls(), [], 'said before anything is made');
+  writeFileSync(MACHINE_FILE, settings.replace('mark: gone', 'mark: signer'));
+  await runTask(n); const [made] = readTask(n).assets;
+  assert.deepEqual(made.marks, ['signer']); assert.ok(git('show', `HEAD:${made.path}`).endsWith('sealed'));
+  assert.match(readFileSync(join(home, 'fake/pr.md'), 'utf8'), /done\.wav`: sound, .*, marked with signer, from the words/);
+});
+
 test('a 3D object is made from a picture of the same list, and again when that picture changes', { skip, timeout: 60_000 }, async () => {
   const where = { paths: ['public/media/**'], extensions: { image: 'png', '3d': 'glb' }, pictured: ['3d'] };
   const cart = { path: 'public/media/cart.glb', kind: '3d', words: 'a red cart', image: 'public/media/cart.png' };

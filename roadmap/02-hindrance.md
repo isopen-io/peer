@@ -43,7 +43,8 @@ read from its documented output, never from a hot Mac.
 
 ## Not done
 
-- Degrading one profile when the Mac is hot: see `00-tiers.md`.
+- A hot Mac does not change profile. It loses the tasks of the other slots and the work beside the main one, which wait:
+  see `00-tiers.md`.
 - A driver that does not start still counts as a failure of this machine. It
   does not mark its target as not verifiable.
 - A model server elsewhere is not restarted, and does not pause Peer: it is said.

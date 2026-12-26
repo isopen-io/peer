@@ -45,5 +45,8 @@ never verified. No real track has been made.
 - The catalogue holds one music model: the second is yours to describe, and
   none was chosen here because none could be tried.
 
+Point 4 needs no more code: `peer bench music run --model <name>` plays the same briefs with any model of the catalogue, and the
+report compares two on the briefs they share. What is missing is a second open model that somebody has run on a Mac.
+
 Left to do, on a Mac: run the bench, listen, then set the limit and copy its
 table in `docs/studio.md`.

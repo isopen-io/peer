@@ -17,7 +17,9 @@ wall. What differs from the design below:
 - The journal keeps the grants of each call of a task. Point 4 asked for each
   command and its result: the tools do not report them in one form, so they
   stay in the log of the step. `peer talk` and `peer design` have no journal.
-- Sharing servers over the fleet is not written.
+- **Sharing MCP servers over the fleet: refused.** Peer would have to open a port on one machine that hands its tools, with its
+  rights and secrets, to whatever a model on another machine asks, and guard it. Each machine declares its own servers. One
+  that is made to be shared already has an address of its own: the command you declare may speak to it, and answers for it.
 
 ## Goal
 

@@ -122,7 +122,7 @@ assets:
 
 Without this section, a task never asks for media. With it, the plan may hold a list: a place, a kind, words, a size or a length. The agent names no program and no model. Peer refuses a list that leaves these paths or touches a protected file, and asks the model again.
 
-You then approve the list (`assets: ask` in [peer.yaml](peer-yaml.md), the default): `peer status` shows each file, its model and its words, with the command that accepts exactly that list. You may correct its file by hand first. Peer frees the memory, makes each file with the model of the [part](peer-yaml.md#use), checks it like the [studio](studio.md#what-is-checked), marks it as AI-generated and commits it before the tests are written. The code may use these files and cannot change them.
+You then approve the list (`assets: ask` in [peer.yaml](peer-yaml.md), the default): `peer status` shows each file, its model and its words, with the command that accepts exactly that list. You may correct its file by hand first. Peer frees the memory, makes each file with the model of the [part](peer-yaml.md#use), checks it like the [studio](studio.md#what-is-checked), marks it as AI-generated, with the layers of [`use.mark`](studio.md#the-mark) if you chose some, and commits it before the tests are written. The code may use these files and cannot change them.
 
 - The pull request names each file, its model, licence, seed and words. It never merges by itself: nobody has looked at the files yet.
 - A file refused by the checks is made again, 3 times in all, then the task stops.

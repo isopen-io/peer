@@ -37,6 +37,7 @@ models:
   tone: { kind: sound, file: wav, license: MIT, run: "ffmpeg -v error -f lavfi -i sine=440:duration={seconds} {out}" }
   mute: { kind: sound, file: wav, run: "ffmpeg -v error -f lavfi -i anullsrc=r=44100:cl=mono -t {seconds} {out}" }
   absent: { kind: voice, file: wav, run: "no-such-program {prompt}", install: "brew install it" }
+  solid: { kind: 3d, file: glb, run: "cp {image} ${home}/box.png; cp ${home}/object {out}" }
   cut: { kind: stems, file: wav, run: "cp {audio} {out}" }
 use: { text: good, sound: tone, voice: absent }
 `);
@@ -64,6 +65,13 @@ test('a generator that works, one that lies and one that is missing give three r
   await assert.rejects(testModels('absent'), /absent/);
   assert.match(last('absent').why, /brew install it/);
   assert.match(sayMeasure(last('absent')), /not installed/);
+});
+test('a 3D model gets a picture that Peer draws, and its object is only read', { skip: !ffmpeg && 'needs ffmpeg' }, async () => {
+  const head = Buffer.alloc(20); head.write('glTF'); [2, 36, 16].forEach((x, i) => head.writeUInt32LE(x, 4 + i * 4)); head.write('JSON', 16);
+  writeFileSync(join(home, 'object'), Buffer.concat([head, Buffer.from('{"meshes":[{}]} ')]));
+  await testModels('solid'); assert.match(sayMeasure(last('solid')), /^works here .* one object from a picture in/);
+  assert.equal(readFileSync(join(home, 'box.png')).subarray(1, 4).toString(), 'PNG'); assert.match(last('solid').sample, /solid\.glb$/);
+  writeFileSync(join(home, 'object'), 'not an object'); await assert.rejects(testModels('solid')); assert.equal(last('solid').works, false);
 });
 test('one that fails does not stop the others', { skip: !ffmpeg && 'needs ffmpeg' }, async () => {
   const before = readFileSync(join(home, 'measures.jsonl'), 'utf8').split('\n').length;

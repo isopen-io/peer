@@ -30,7 +30,7 @@ peer bench                      # the report
 | not judged | Peer delivered, but those tests could not load, for example because the fix had chosen another file name |
 | stopped | Peer gave up and asked for a person |
 
-Results are grouped by setup: version of Peer, flow, agents, models and `project.yaml`. Change one thing, run again, and compare the two lines on the same issues. The interval beside the rate is wide with few issues, and passes of the same issue are not independent, so the truth is wider still.
+Results are grouped by setup: version of Peer, flow, agents, models and `project.yaml`. Change one thing, run again, and compare the two lines on the same issues. Below them stands the last speed measured here for each model of today's flow (`peer models test <name>`). The interval beside the rate is wide with few issues, and passes of the same issue are not independent, so the truth is wider still.
 
 ## Its limits
 

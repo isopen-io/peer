@@ -857,7 +857,7 @@ export const kinds = {
       ...(task.screen ?? []).map((c) => `  - ${c.state}: ${shown(`${c.criterion} (${c.seen})`)}`), '',
       ...(isOwed(task) ? ['## Not played on this machine', 'Nobody has judged these yet: each one counts once it is green on this very commit.', '', ...notPlayedHere(task).map((l) => `- ${shown(l)}`), ''] : []),
       ...(media.length > 0 ? ['## Made by generators', `AI-generated. Peer checked that each file reads to its end and is neither empty nor silent; nobody has judged it.${media.some((a) => a.kind === '3d') ? ' Of a 3D object it only read the structure, and that file does not say that a model made it.' : ''}`, '',
-        ...media.map((a) => `- \`${a.path}\`: ${a.kind}, ${shown(`${a.model ?? a.name}${a.license ? ` (${a.license})` : ''}`)}, seed ${a.seed}, from the words ${shown(a.words)}`), ''] : []),
+        ...media.map((a) => `- \`${a.path}\`: ${a.kind}, ${shown(`${a.model ?? a.name}${a.license ? ` (${a.license})` : ''}`)}, seed ${a.seed}${a.marks ? `, marked with ${a.marks.join(', ')}` : ''}, from the words ${shown(a.words)}`), ''] : []),
       '## Left for a human', '- Read the change, and look at the screen when it touches an interface.', ...(media.length > 0 ? ['- Look at, or listen to, each file above.'] : []),
       ...holds.map((h) => `- Peer does not merge it by itself: ${shown(h)}`),
       ...Object.entries(task.corrected ?? {}).map(([p, c]) => `- Test corrected while writing the code, then proven again: \`${p}\`. Reason given by the model: ${shown(reasonFor(p, c.why))}`),

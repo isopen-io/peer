@@ -7,6 +7,7 @@ import { BUILT_IN } from './agents.mjs';
 import { HOME, machine, MACHINE_FILE, setValue, stop } from './config.mjs';
 import { agentNamed, APP, callAgent, engineReady, ensureWorkTree, fetchBase, freshNotes, gh, LOGS, must, P, policy, prepareSandbox, project, projectFile, readFromAgent, run, say, serve, sleep, taskFolder, useProject } from './host.mjs';
 import { plainPicture } from './rules.mjs';
+import { allDoctorLines } from './seams.mjs';
 import { installServices, serviceState, startService } from './services.mjs';
 
 export const ensureMachineFile = () => {
@@ -93,6 +94,7 @@ export const doctor = async () => {
   if (eyes?.vision) line(await seesPictures(eyes), 'the model sees pictures', 'the model does not see pictures: "peer logs engine", or remove --language-only from engine.serve');
   else if (eyes) console.log('  – the model does not see pictures: remove --language-only from engine.serve');
   line(serviceState('engine') === 'running', 'engine service', 'engine service is off: "peer start"');
+  (await allDoctorLines()).forEach((l) => line(l.ok, l.good, l.bad));
   for (const name of Object.keys(m.projects)) {
     console.log(name);
     useProject(name);

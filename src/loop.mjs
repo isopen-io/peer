@@ -12,6 +12,7 @@ import {
   activity, adopt, agentNamed, alone, APP, cloneGit, engineReady, fetchBase, LOGS, P, PAUSE_FILE, policy, project, readTask, replaceWorkTree, run, say, sleep, tryGit, useProject, wanted, writeTask, baseRef, ghBeside,
 } from './host.mjs';
 import { keepApi } from './api.mjs';
+import { keepAll } from './seams.mjs';
 import { answerAll } from './clarify.mjs';
 import { freed, hindered, hindrances, missed, modelRemedy, modelRestarted, networkDown, noted, observed, paused } from './hindrance.mjs';
 import { keepTold, notices, reminderFile, tell, waitingFor } from './notify.mjs';
@@ -169,8 +170,8 @@ const softwareTurn = async () => {
 };
 
 // --- the supervisor ---------------------------------------------------------------------------------
-const fingerprint = () => createHash('sha256').update(['src', 'package.json'].flatMap((d) => (statSync(join(APP, d)).isDirectory()
-  ? readdirSync(join(APP, d)).sort().map((f) => readFileSync(join(APP, d, f), 'utf8')) : [readFileSync(join(APP, d), 'utf8')])).join('\0')).digest('hex');
+const sources = (path) => (statSync(path).isDirectory() ? readdirSync(path).sort().flatMap((f) => sources(join(path, f))) : [readFileSync(path, 'utf8')]);
+const fingerprint = () => createHash('sha256').update(['src', 'package.json'].flatMap((d) => sources(join(APP, d))).join('\0')).digest('hex');
 
 // Native build products can be built again: they leave first when the disk is full.
 const purge = () => Object.keys(machine().projects).forEach((n) => rmSync(join(HOME, 'projects', n, 'derived'), { recursive: true, force: true }));
@@ -194,6 +195,7 @@ const playTurn = (name) => new Promise((done) => {
 export const loop = async () => {
   const version = fingerprint();
   keepApi(() => machine().api.port);
+  await keepAll(machine);
   let said = ''; let mark = ''; let followed = false;
   // A pause lifted, a setting changed or a message received is seen at once, even when it came during the turn.
   const seen = () => ['peer.yaml', 'paused', 'inbox'].map((f) => (existsSync(join(HOME, f)) ? statSync(join(HOME, f)).mtimeMs : 0)).join();
@@ -241,7 +243,7 @@ const lastLine = (file) => {
     return bytes.toString('utf8').split('\n').map(plain).findLast((l) => l !== '') ?? '';
   } catch { return ''; }
 };
-const picture = () => {
+export const picture = () => {
   const doing = activity();
   return {
     engine: serviceState('engine'), loop: serviceState('loop'), paused: paused(), hindrances: Object.values(noted()),
@@ -249,7 +251,7 @@ const picture = () => {
     projects: allProjects(),
   };
 };
-const allProjects = () => Object.keys(machine().projects).map(projectNow);
+export const allProjects = () => Object.keys(machine().projects).map(projectNow);
 const projectNow = (name) => {
   useProject(name);
   const p = policy();

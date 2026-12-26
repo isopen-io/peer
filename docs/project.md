@@ -124,7 +124,7 @@ acceptance:
   server: staging
   account:
     username: peer_test
-    keychain: example-staging        # the password's name in the Mac's keychain
+    keychain: example-staging        # the password's name in the keychain (on Linux: the keyring, or ~/.peer/secrets)
     register:                        # creates the account the first time
       url: https://api.staging.example.com/register
       body: { username: "{username}", password: "{password}" }

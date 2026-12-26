@@ -8,7 +8,7 @@ Peer is developed on a real product, [Meeshy](https://github.com/isopen-io/meesh
 
 ## Install
 
-You need an Apple Silicon Mac with 48 GB of memory, 60 GB of free disk and [Homebrew](https://brew.sh). Testing an iOS app also needs Xcode.
+You need an Apple Silicon Mac with 48 GB of memory, 60 GB of free disk and [Homebrew](https://brew.sh). Testing an iOS app also needs Xcode. On Linux, or on Windows with WSL2: [what differs](docs/linux-and-windows.md).
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/isopen-io/peer/main/installer-peer.sh | bash
@@ -174,7 +174,7 @@ People, Claude Code sessions and several Peers can push to the same repository. 
 
 ## Safety
 
-The model writes and runs code in a [nono](https://nono.sh) sandbox. It cannot read your GitHub token, SSH keys, keychain or other folders. It can reach the network, because it must install dependencies and call your test server.
+The model writes and runs code in a sandbox: [nono](https://nono.sh) on a Mac, bubblewrap on Linux. Without a sandbox that works, Peer runs nothing. It cannot read your GitHub token, SSH keys, keychain or other folders. It can reach the network, because it must install dependencies and call your test server.
 
 iOS and Android suites cannot run in that sandbox. Once every other check has passed, Peer shows you the change and asks, commit by commit, unless you set `native: auto`.
 
@@ -182,7 +182,7 @@ The sandbox limits mistakes and ordinary prompt injection. It is not a guarantee
 
 ## Limits today
 
-- macOS on Apple Silicon only.
+- Proven on macOS with Apple Silicon. Linux runs the same checks in its own sandbox, and has not worked for days yet; Windows goes through WSL2, not tried yet.
 - In a web or Android acceptance test the default model looks at pictures of the screen; on the iOS simulator it only reads the names and positions of its elements.
 - The Android acceptance test has not been run on a real device yet.
 - One task at a time, and one heavy model in memory at a time.
@@ -200,4 +200,4 @@ npm ci && npm test
 
 [CLAUDE.md](CLAUDE.md) says how sessions work on `main` together.
 
-`src/rules.mjs` holds the decisions, without input or output. `src/pipeline.mjs` holds the steps, `src/loop.mjs` the loop, and `src/host.mjs` the sandbox.
+`src/rules.mjs` holds the decisions, without input or output. `src/pipeline.mjs` holds the steps, `src/loop.mjs` the loop, `src/host.mjs` the sandbox, and `src/platform/` what each system does its own way.

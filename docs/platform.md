@@ -21,6 +21,7 @@ Peer is one engine of proven production with three branches: software, music and
 - Media in a task: the plan asks for pictures, sounds, voices, music or videos with a list, you approve it, and the model of that part makes them ([project.yaml](project.md#media)). Tested with programs that draw test patterns.
 - `peer new`, `peer approve` and `peer produce`: a film or a track from one idea, with two approvals by a person, measured checks, and a report of what was not verified ([studio.md](studio.md)). **No real generator has run through this chain on a Mac yet**: it was tested with programs that draw test patterns and hum.
 - The three branches in one loop: `peer talk --film` and `--music` ask for a production as for a feature, and it takes turns with the software ([studio.md](studio.md#in-the-loop)). Tested with fake generators and scripted agents.
+- Linux, and Windows through WSL2 ([what differs](linux-and-windows.md)). The sandbox and the code step were proven on one Linux machine; the services, the installers and WSL2 have not run yet.
 
 ## Why it is built this way
 

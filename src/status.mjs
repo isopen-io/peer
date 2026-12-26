@@ -60,9 +60,12 @@ export const productionText = ({ number, kind }, p, project) => {
   }[p.step]());
 };
 
-export const statusText = ({ engine, loop, paused, hindrances = [], now, projects }, { at = Date.now(), width = 160 } = {}) => {
+// Several tasks at the same minute: where each works, and what nobody else may touch meanwhile.
+const takes = ({ writes: w }) => (!w ? 'reads and plans' : w.all ? 'takes the whole project' : `takes ${[...w.zones, ...w.files].slice(0, 6).map(plain).join(', ')}`);
+const slotLine = (s) => `  slot ${s.slot}  ${s.project} ${nameOf(s.number)}  at ${s.stage}, ${takes(s)}${s.waiting ? `, ${plain(s.waiting)}` : s.doing ? `  ▸ ${plain(s.doing)}` : ''}`;
+export const statusText = ({ engine, loop, paused, hindrances = [], now, projects, slots = [] }, { at = Date.now(), width = 160 } = {}) => {
   const all = projects.flatMap((p) => p.tasks.map((t) => ({ ...t, project: p.name, clone: p.clone })));
-  const mine = (t) => now?.number === t.number && now?.project === t.project;
+  const mine = (t) => [now, ...slots].some((n) => n?.number === t.number && n?.project === t.project);
   const there = all.filter((t) => t.stopped?.delivered);
   const waiting = all.filter((t) => !there.includes(t) && (t.stopped || (t.stage === 'open' && !mergesLater(t))));
   const queue = all.filter((t) => !t.stopped && !['open', 'closed'].includes(t.stage) && !mine(t));
@@ -84,9 +87,10 @@ export const statusText = ({ engine, loop, paused, hindrances = [], now, project
   return [
     `engine ${engine} · loop ${loop}${paused ? ' (paused)' : ''}`, ...held, '',
     ...working(now, at),
+    ...group('AT THE SAME TIME', slots.map(slotLine)),
     ...group('WAITING FOR YOU', [...those(answers), ...productions(yours), ...waiting.map((t) => line(t, t.stopped ? why(t) : pull(t)))]),
     ...group('ALREADY DELIVERED, TO CLOSE', there.map((t) => line(t, already(t)))),
-    ...group('UNDER WAY, WAITING FOR ITS TURN', [...those(later), ...productions((p) => !yours(p) && p.step === 'studio'), ...all.filter(mergesLater).map((t) => line(t, t.merged ? `merged by itself, closes once the CI is green on ${t.merged.base}: ${t.url}` : `merges by itself once its CI is green: ${t.url}\n    waits: ${plain(t.merging.waits)}`)), ...queue.map((t) => line(t, `at ${t.stage}  ${t.branch ?? ''}`))]),
+    ...group('UNDER WAY, WAITING FOR ITS TURN', [...those(later), ...productions((p) => !yours(p) && p.step === 'studio'), ...all.filter(mergesLater).map((t) => line(t, t.merged ? `merged by itself, closes once the CI is green on ${t.merged.base}: ${t.url}` : `merges by itself once its CI is green: ${t.url}\n    waits: ${plain(t.merging.waits)}`)), ...queue.map((t) => line(t, `at ${t.stage}  ${t.branch ?? ''}${t.waits ? `\n    ${plain(t.waits)}` : ''}`))]),
     ...group('DONE', [...productions((p) => p.step === 'approved'), ...closed.map((t) => line(t, t.url ?? ''))]),
     ...projects.flatMap((p) => ['', `${p.name}  ${p.repo}@${p.base}${p.enabled ? '' : '  (disabled)'}`, `  ${p.settings}`]),
     '', 'peer logs <issue> shows a task in detail; peer status --watch stays up to date.',

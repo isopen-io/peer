@@ -2,7 +2,7 @@
 // THE COMMAND LINE. `peer help` lists everything.
 
 import { spawnSync } from 'node:child_process';
-import { readdirSync, rmSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { stringify } from 'yaml';
@@ -17,7 +17,10 @@ import { candidates, loop, pause, remind, resume, retry, status, turn } from './
 import { make, tryModel } from './make.mjs';
 import { checkMarks, testMarks } from './marks.mjs';
 import { listModels, testModels } from './measures.mjs';
-import { closeTask, designProject, draftIssue, openIssue, readIssue, runTask } from './pipeline.mjs';
+import { closeTask, designProject, draftIssue, openIssue, readIssue } from './pipeline.mjs';
+import { fleetText } from './fleet.mjs';
+import { runHere } from './lanes.mjs';
+import { HANDS, nameIn, WRITERS } from './slots.mjs';
 import { apiHelp } from './api.mjs';
 import { answerAll } from './clarify.mjs';
 import { isRequest, KIND_WORDS, nameOf, notReady, visible } from './rules.mjs';
@@ -32,6 +35,9 @@ import { doctor, init, setup, testAgents } from './setup.mjs';
 const argv = process.argv.slice(2);
 const flag = (name) => { const i = argv.indexOf(name); if (i < 0) return undefined; const [, value] = argv.splice(i, 2); return value ?? stop(`${name} needs a value`); };
 const interactive = (cmd, args, options = {}) => { const r = spawnSync(cmd, args, { stdio: 'inherit', ...options }); if (r.error) stop(r.error.message); process.exitCode = r.status ?? 1; };
+
+// Each slot knows its own sandboxes: one that was used is asked to empty them.
+const reapOthers = () => [...WRITERS.slice(1), HANDS].filter((s) => existsSync(join(HOME, nameIn('box/code', s)))).forEach((s) => { const r = run(process.execPath, [join(APP, 'src/cli.mjs'), 'reap'], { env: { ...process.env, PEER_SLOT: String(s) } }); if (r.code !== 0) say(`slot ${s}: ${r.output.trim()}`); });
 
 const choose = (named, { optional = false } = {}) => {
   const { projects } = machine();
@@ -92,12 +98,12 @@ const main = async () => {
       for (const s of SERVICES) await startService(s);
       await status();
     },
-    stop: async () => { ['loop', 'engine'].forEach(stopService); await new Promise((r) => setTimeout(r, 2000)); reapOrphans(); say('stopped; "peer start" goes on'); },
+    stop: async () => { ['loop', 'engine'].forEach(stopService); await new Promise((r) => setTimeout(r, 2000)); reapOrphans(); reapOthers(); say('stopped; "peer start" goes on'); },
     // tasks
     next: inProject(async () => { requests(P.name).filter((r) => r.status === 'accepted' && (r.kind ? productionOf(P.name, r).step === 'studio' : !readTask(r.number).branch)).forEach((r) => console.log(`${r.number}  ${r.proposal.title.slice(0, 110)}`)); const list = await candidates(); console.log(list.slice(0, 15).map((i) => `#${i.number}  ${i.title.slice(0, 110)}`).join('\n') || 'no issue is ready'); if (list.length > 15) console.log(`… and ${list.length - 15} more`); }),
     add: inProject(() => label('add', 'goes first')), remove: inProject(() => label('remove', 'is no longer first')),
     check: inProject(() => { const n = software(); const reasons = notReady(readIssue(n), project().issues); if (reasons.length > 0) stop(`${nameOf(n)} is not ready:\n- ${reasons.join('\n- ')}`); say(`${nameOf(n)} is ready`); }),
-    run: inProject(() => alone(() => runTask(software(), approved, { between: answerAll, assets: listed }))),
+    run: inProject(() => alone(() => runHere(software(), approved, { between: answerAll, assets: listed }))),
     retry: inProject(() => retry(task())), remind: inProject(() => remind(task(), args[1])), close: inProject(() => closeTask(software())),
     draft: inProject(() => alone(() => draftIssue(args.join(' ')))), open: inProject(() => openIssue(args[0], args[1])),
     design: inProject(() => alone(() => designProject(args.join(' ')))),
@@ -127,6 +133,7 @@ const main = async () => {
     },
     // setup
     init: () => init(args[0], args[1]), setup, doctor,
+    fleet: () => console.log(fleetText(machine())),
     config: () => {
       const [action, key, value] = args;
       if (!action) return console.log(`# ${MACHINE_FILE}, with the defaults filled in\n${stringify(machine())}`);
@@ -147,10 +154,11 @@ const main = async () => {
     },
     // bin/peer answers these two by itself, so that a Peer that no longer starts can be updated.
     ...Object.fromEntries(['update', 'upgrade'].map((word) => [word, () => interactive('/bin/bash', [join(APP, 'installer-peer.sh'), word], { env: { ...process.env, PEER_APP: APP } })])),
-    uninstall: () => { removeServices(); reapOrphans(); rmSync(join(homedir(), '.local/bin/peer'), { force: true }); say(`services and command removed; ${HOME} keeps your settings and the work`); },
+    uninstall: () => { removeServices(); reapOrphans(); reapOthers(); rmSync(join(homedir(), '.local/bin/peer'), { force: true }); say(`services and command removed; ${HOME} keeps your settings and the work`); },
     // what the services call
     // An open API would keep this process alive, and the new version would never start.
     engine, loop: async () => { await loop(); process.exit(); }, updated,
+    reap: () => reapOrphans(),
     turn: async () => { useProject(args[0]); process.exitCode = await turn(); },
   };
   if (command === undefined || ['-h', '--help'].includes(command)) return console.log(help());

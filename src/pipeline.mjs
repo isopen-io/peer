@@ -13,7 +13,7 @@ import { accept, testSimulator } from './acceptance.mjs';
 import { asCommitted, bringsDependencies, checkShape, judge, ownProducts, regenerate, separate, startFresh, testChecks, testsReaching, withoutCode, zonesTouched } from './checks.mjs';
 import { ifOnline } from './hindrance.mjs';
 import { filesNamed } from './impact.mjs';
-import { Delivered, hostFailure, machine, NeedsApproval, Stop, stop } from './config.mjs';
+import { Delivered, hostFailure, machine, NeedsApproval, Stop, stop, Taken } from './config.mjs';
 import { listHash, makeAssets, mediaFor, offer, readList, sayList } from './assets.mjs';
 import {
   agentNamed, APP, baseRef, callAgent, check, cloneGit, ensureWorkTree, fetchBase, freshNotes, gh, git, gitList, giveAgent, NOTES, now, onBase, onHost, P, policy,
@@ -251,10 +251,10 @@ const claim = async (task) => {
   ensureWorkTree();
   const { claim: hooks = {} } = direct ? {} : project();
   const values = { issue: number, branch: task.branch };
-  if (!direct && tryGit('rev-parse', '--verify', '-q', `refs/heads/${task.branch}`).code !== 0) { const holder = heldBy(number, task.branch); if (holder) stop(`someone else already holds this task: ${holder}`); }
+  if (!direct && tryGit('rev-parse', '--verify', '-q', `refs/heads/${task.branch}`).code !== 0) { const holder = heldBy(number, task.branch); if (holder) throw new Taken(`someone else already holds this task: ${holder}`); }
   if (hooks.check) {
     const r = onBase(hooks.check, values);
-    if (r.code === 1) stop(`someone else already holds this task:\n${r.output.trim()}`);
+    if (r.code === 1) throw new Taken(`someone else already holds this task:\n${r.output.trim()}`);
     if (r.code !== 0) hostFailure(`the claim check failed: ${r.output.trim().slice(-400)}`);
   }
   if (changes().length > 0) hostFailure(`${P.work} holds uncommitted work: look at it before starting another task`);
@@ -272,7 +272,7 @@ const claim = async (task) => {
   if (claimed.code !== 0 && !(direct && networkLoss(claimed.output))) {
     if (tryGit('ls-remote', '--exit-code', '--heads', 'origin', task.branch).code !== 0) remoteFailure(`the branch cannot be pushed: ${claimed.output.trim().slice(-400)}`);
     git('switch', '-q', '--detach', baseRef()); if (!again) git('branch', '-q', '-D', task.branch);
-    stop('someone else has just taken this task');
+    throw new Taken('someone else has just taken this task');
   }
   // An asterisk: this push created the branch.
   if (hooks.started && /^\*/m.test(claimed.output)) onBase(hooks.started, values);
@@ -894,7 +894,7 @@ const runHooks = async (when, { number, branch, step, kind, agent }) => {
 
 // Uncommitted work leaves the tree without being lost, and comes back when the code stage resumes.
 const leftover = (number) => join(taskFolder(number), 'uncommitted.patch');
-const setAside = (number) => {
+export const setAside = (number) => {
   const left = changes();
   if (left.length === 0) return;
   // What lies there may be a hidden check: git would keep a copy that the next session can read.

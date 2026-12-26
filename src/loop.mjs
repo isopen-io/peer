@@ -7,20 +7,23 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { BadSettings, HOME, HostFailure, machine, Offline, policyFor, Stop, stop } from './config.mjs';
+import { BadSettings, HOME, HostFailure, machine, Offline, policyFor, Stop, stop, Taken } from './config.mjs';
+import { mayClaim } from './fleet.mjs';
 import {
-  activity, adopt, agentNamed, alone, APP, cloneGit, engineReady, fetchBase, LOGS, P, PAUSE_FILE, policy, project, readTask, replaceWorkTree, run, say, sleep, tryGit, useProject, wanted, writeTask, baseRef, ghBeside,
+  activity, adopt, agentNamed, alone, APP, cloneGit, doingIn, engineReady, fetchBase, LOGS, P, PAUSE_FILE, policy, project, readTask, replaceWorkTree, run, say, sleep, tryGit, useProject, wanted, writeTask, baseRef, ghBeside,
 } from './host.mjs';
+import { choosing, keepWaiting, lanes, leave, letGo, records, reserve, runHere, Waits, writersNow } from './lanes.mjs';
 import { keepApi } from './api.mjs';
 import { keepAll } from './seams.mjs';
 import { answerAll } from './clarify.mjs';
 import { freed, hindered, hindrances, missed, modelRemedy, modelRestarted, networkDown, noted, observed, paused } from './hindrance.mjs';
 import { keepTold, notices, reminderFile, tell, waitingFor } from './notify.mjs';
-import { closeTask, runTask, tidy } from './pipeline.mjs';
+import { closeTask, tidy } from './pipeline.mjs';
 import { requests, unanswered } from './requests.mjs';
 import { advanceProduction, nextProduction, productionOf } from './productions.mjs';
 import { latestEngine, refreshEngine, restart, serviceState } from './services.mjs';
 import { isRequest, nameOf, taskOrder, taskToResume } from './rules.mjs';
+import { crowded, nameIn, SLOT, WRITERS } from './slots.mjs';
 import { plain, statusText } from './status.mjs';
 
 const WORKED = 0; const IDLE = 10; const RETRY = 11; const NO_MODEL = 12;
@@ -48,9 +51,12 @@ export const openIssues = async () => (await pagesOfIssues())
     number: i.number, title: i.title, body: i.body ?? '', state: 'OPEN', authorAssociation: i.author_association, labels: i.labels,
     milestone: i.milestone && { title: i.milestone.title, dueOn: i.milestone.due_on },
   }));
+// In a fleet, an issue that another machine took is left alone for a while, then looked at again: that one may give it up.
+const LEFT = 6 * 3_600_000;
+const elsewhere = () => (machine().fleet && existsSync(P.state) ? readdirSync(P.state) : []).filter((n) => /^[1-9]\d*$/.test(n) && Date.now() - (readable(n).taken ?? 0) < LEFT).map(Number);
 export const candidates = async () => {
   const p = project(); const { pick, native } = policy();
-  return taskOrder(await openIssues(), { pick, native, seen: new Set(tasks().map((t) => t.number)), issues: p.issues, selection: p.selection, sensitive: p.sensitive });
+  return taskOrder(await openIssues(), { pick, native, seen: new Set([...tasks().map((t) => t.number), ...elsewhere()]), issues: p.issues, selection: p.selection, sensitive: p.sensitive });
 };
 
 // Nobody edits the clone: it always moves straight ahead.
@@ -64,13 +70,15 @@ const noteStop = (number, reason, more = {}) => {
   writeTask(number, { ...readTask(number), retries: 0, stopped: { reason: reason.slice(0, 4000), ...more, when: new Date().toISOString() } });
   say(`${nameOf(number)} stopped: ${reason}`);
 };
-const SICK = join(HOME, 'sick');
+const SICK = join(HOME, nameIn('sick'));
 // The setting that could not be read during this turn, or what ended it, if any.
 let trouble;
 
 // The machine failed, or the work did: the first is tried again, the second waits for a human.
 const failed = (number, e, more) => {
   if (e instanceof BadSettings) { trouble = e; say(`waiting for a setting to be corrected: ${e.message}`); return RETRY; }
+  // Expected between several machines: nobody has to be told, and the next issue is taken.
+  if (e instanceof Taken && machine().fleet) { writeTask(number, { stage: 'ready', taken: Date.now() }); say(`${nameOf(number)} belongs to another machine: ${e.message.split('\n')[0]}`); return WORKED; }
   const itsFault = e instanceof Stop && !(e instanceof HostFailure);
   // Nobody can reach GitHub: whatever this machine failed to do, a dependency to download for example, may come from
   // there. The task does not pay for it.
@@ -112,6 +120,9 @@ export const turn = async () => {
   }
 };
 const share = async () => {
+  if (!mayClaim(machine())) { say('this machine takes no task: its role in the fleet is another one'); return IDLE; }
+  // The other slots only write software; the rest is the main one's.
+  if (SLOT > 0) return crowdTurn();
   const made = nextProduction(P.name);
   // A film needs neither GitHub nor the text model. Whoever sent a message is answered first.
   if (made && unanswered(P.name).length === 0 && !(existsSync(LAST()) && readFileSync(LAST(), 'utf8') === 'studio')) return studioTurn(made);
@@ -136,37 +147,93 @@ const modelAnswers = async () => {
 // These two begin with what others delivered: without the network they wait, and playing them would only prepare for nothing.
 const NEEDS_GITHUB = ['merge', 'pr'];
 const online = () => { if (networkDown()) return false; try { syncClone(); return true; } catch (e) { if (e instanceof Offline && networkDown()) return false; throw e; } };
+// A pull request that GitHub refuses to read does not stop the others.
+const followPulls = (known) => known.filter((t) => t.stage === 'open').forEach((t) => { try { closeTask(t.number, { quiet: true }); finished(t.number); } catch (e) { say(`${nameOf(t.number)}: not followed, ${e.message.slice(0, 200)}`); } });
+const stillOpen = (known) => known.filter((t) => t.stage === 'open' && readTask(t.number).stage === 'open').length;
+const askedFor = (known) => requests(P.name).filter((r) => r.status === 'accepted' && !r.kind && !known.some((t) => t.number === r.number));
 // Follow the pull requests, then carry one task as far as it goes. Without the network, what is on this machine goes on.
 const softwareTurn = async () => {
+  if (crowded()) return crowdTurn();
   const connected = online();
   if (!connected) say(noted().network?.text ?? 'network down');
   const { limits } = policy();
   if (!(await modelAnswers())) return NO_MODEL;
   if (unanswered(P.name).length > 0) await alone(answerAll, { wait: true });
   const known = tasks();
-  // A pull request that GitHub refuses to read does not stop the others.
-  if (connected) known.filter((t) => t.stage === 'open').forEach((t) => { try { closeTask(t.number, { quiet: true }); finished(t.number); } catch (e) { say(`${nameOf(t.number)}: not followed, ${e.message.slice(0, 200)}`); } });
+  if (connected) followPulls(known);
   const current = taskToResume(known, existsSync(P.work) ? tryGit('symbolic-ref', '-q', '--short', 'HEAD').text : '');
-  const waiting = known.filter((t) => t.stage === 'open' && readTask(t.number).stage === 'open').length;
+  const waiting = stillOpen(known);
   // What you asked for yourself, and accepted, goes before the issues and does not wait for your other pull requests.
-  const asked = current ? undefined : requests(P.name).find((r) => r.status === 'accepted' && !r.kind && !known.some((t) => t.number === r.number));
+  const asked = current ? undefined : askedFor(known)[0];
   if (!current && !asked && waiting >= limits.open_prs) { say(`${P.name}: ${waiting} pull requests wait for you, I open no other`); return IDLE; }
   if (!connected && (current ? NEEDS_GITHUB.includes(current.stage) : !asked)) return RETRY;
   const { number } = current ?? asked ?? (await candidates())[0] ?? {};
   if (!number) { say(`${P.name}: no issue is ready`); return IDLE; }
   writeFileSync(LAST(), 'software');
   try {
-    await alone(() => runTask(number, undefined, { between: answerAll }), { wait: true });
+    await alone(() => runHere(number, undefined, { between: answerAll }), { wait: true });
     rmSync(SICK, { force: true });
     if (readTask(number).retries) writeTask(number, { ...readTask(number), retries: 0 });
     return WORKED;
   } catch (e) {
-    const code = failed(number, e, { ...(e.native && { native: e.native }), ...(e.assets && { assets: e.assets }), ...(e.delivered && { delivered: e.delivered }) });
+    const code = failed(number, e, kept(e));
     if (code !== WORKED) return code;
-    // Whatever the model left behind, the next task finds a clean tree.
-    await alone(() => { try { tidy(number); } catch (x) { if (x instanceof BadSettings) throw x; say(`the tree cannot be cleaned (${x.message.slice(0, 200)}): it is set aside, a new one takes its place`); replaceWorkTree(); } }, { wait: true });
+    await alone(() => cleanUp(number), { wait: true });
     return WORKED;
   }
+};
+// Whatever the model left behind, the next task finds a clean tree.
+const cleanUp = (number) => { try { tidy(number); } catch (x) { if (x instanceof BadSettings) throw x; say(`the tree cannot be cleaned (${x.message.slice(0, 200)}): it is set aside, a new one takes its place`); replaceWorkTree(); } };
+
+// The same turn when several tasks may be under way: what this slot takes is chosen among what the others leave, and
+// the lock of the slot is held from the choice to the end.
+const crowdTurn = async () => {
+  // Slot 0 looks after the server; the others only use it.
+  if (!(SLOT === 0 ? await modelAnswers() : await engineReady({ agent: agentNamed() }))) return NO_MODEL;
+  return alone(takeOne, { wait: true });
+};
+const takeOne = async () => {
+  choosing();
+  try {
+    const connected = SLOT === 0 ? online() : !networkDown();
+    if (!connected) say(noted().network?.text ?? 'network down');
+    if (SLOT === 0) await answerAll();
+    if (SLOT === 0 && connected) followPulls(tasks());
+    const picked = await pick(connected);
+    if (picked.code !== undefined) return picked.code;
+    const { number } = picked;
+    if (SLOT === 0) writeFileSync(LAST(), 'software');
+    try {
+      await runHere(number, undefined, { between: SLOT === 0 ? answerAll : undefined });
+      rmSync(SICK, { force: true });
+      if (readTask(number).retries) writeTask(number, { ...readTask(number), retries: 0 });
+      if (SLOT > 0) leave(number);
+      return WORKED;
+    } catch (e) {
+      if (e instanceof Waits) { say(e.message); keepWaiting(number, e.message); if (SLOT > 0) leave(number); return RETRY; }
+      const code = failed(number, e, kept(e));
+      if (code === WORKED) { cleanUp(number); if (SLOT > 0) leave(number); }
+      return code;
+    }
+  } finally { letGo(); }
+};
+// What an approval, or a proof of delivery, needs to be read later.
+const kept = (e) => ({ ...(e.native && { native: e.native }), ...(e.assets && { assets: e.assets }), ...(e.delivered && { delivered: e.delivered }) });
+const pick = async (connected) => {
+  const known = tasks(); const { limits } = policy();
+  const mine = existsSync(P.work) ? tryGit('symbolic-ref', '-q', '--short', 'HEAD').text : '';
+  const active = known.filter((t) => !['open', 'closed'].includes(t.stage) && !t.stopped); const current = taskToResume(active, mine);
+  let waits = 0;
+  const take = (number, issue) => { const may = reserve(number, issue); if (may !== true) { waits += 1; say(`${nameOf(number)} ${may}`); } return may === true; };
+  for (const t of [current, ...active.filter((x) => x !== current)].filter((x) => x && (connected || !NEEDS_GITHUB.includes(x.stage)))) if (take(t.number)) return { number: t.number };
+  for (const r of askedFor(known)) if (take(r.number, { ...r, title: r.proposal.title, labels: [] })) return { number: r.number };
+  if (!connected) return { code: RETRY };
+  if (stillOpen(known) >= limits.open_prs) { say(`${P.name}: as many pull requests wait for you as limits.open_prs allows, I open no other`); return { code: IDLE }; }
+  // Each task that waits for its turn holds an issue that nobody else can take: no more of them than there are slots.
+  if (SLOT > 0 && waits >= limits.writers) return { code: RETRY };
+  for (const i of await candidates()) if (take(i.number, i)) return { number: i.number };
+  say(`${P.name}: no issue is ready`);
+  return { code: IDLE };
 };
 
 // --- the supervisor ---------------------------------------------------------------------------------
@@ -174,7 +241,7 @@ const sources = (path) => (statSync(path).isDirectory() ? readdirSync(path).sort
 const fingerprint = () => createHash('sha256').update(['src', 'package.json'].flatMap((d) => sources(join(APP, d))).join('\0')).digest('hex');
 
 // Native build products can be built again: they leave first when the disk is full.
-const purge = () => Object.keys(machine().projects).forEach((n) => rmSync(join(HOME, 'projects', n, 'derived'), { recursive: true, force: true }));
+const purge = () => Object.keys(machine().projects).forEach((n) => WRITERS.filter((s) => s === 0 || !doingIn(s)).forEach((s) => rmSync(join(HOME, 'projects', n, nameIn('derived', s)), { recursive: true, force: true })));
 // A model server that no longer answers is started again once, then waits for a person. The studio can do without the
 // text model: as long as it works, Peer is not paused.
 export const nurseModel = ({ worked, at = Date.now() }) => {
@@ -188,14 +255,34 @@ export const nurseModel = ({ worked, at = Date.now() }) => {
 };
 const trimLogs = () => ['engine', 'loop'].map((n) => join(LOGS, `${n}.log`)).filter((f) => existsSync(f) && statSync(f).size > 50e6).forEach((f) => truncateSync(f, 0));
 
-const playTurn = (name) => new Promise((done) => {
-  adopt(spawn(process.execPath, [join(APP, 'src/cli.mjs'), 'turn', name], { stdio: ['ignore', 'inherit', 'inherit'], detached: true })).on('close', (code) => done(code ?? 1));
-});
+const spawnTurn = (name, env) => adopt(spawn(process.execPath, [join(APP, 'src/cli.mjs'), 'turn', name], { stdio: ['ignore', 'inherit', 'inherit'], detached: true, ...(env ? { env: { ...process.env, ...env } } : {}) }));
+const ended = (child) => new Promise((done) => { child.on('close', (code) => done(code ?? 1)); child.on('error', () => done(1)); });
+const playTurn = (name) => ended(spawnTurn(name));
+const enabledProjects = (settings) => Object.keys(settings.projects).filter((n) => policyFor(n).enabled);
+// The other slots, when `limits.writers` asks for them. Heat and a low battery are read here too: the main turn lasts
+// for hours, and they are the first to let go.
+const besideTheMain = () => {
+  let most = 1;
+  const slots = lanes({
+    start: (name, slot) => { say(`slot ${slot}: a turn for ${name}`); const child = spawnTurn(name, { PEER_SLOT: String(slot) }); return { done: ended(child), end: () => { try { process.kill(-child.pid, 'SIGTERM'); } catch { /* already gone */ } } }; },
+    most: () => most, names: () => enabledProjects(machine()), held: () => hindrances(machine().limits).length > 0,
+  });
+  const look = async () => {
+    try {
+      const settings = machine(); most = await writersNow(settings);
+      if (most === 1 && slots.size() === 0) return;
+      observed(hindrances(settings.limits)); slots.look();
+    } catch (e) { say(`the other slots wait: ${e.message.slice(0, 200)}`); }
+  };
+  look(); const timer = setInterval(look, 30_000);
+  return async () => { clearInterval(timer); await slots.end(); };
+};
 
 export const loop = async () => {
   const version = fingerprint();
   keepApi(() => machine().api.port);
   await keepAll(machine);
+  const endOthers = besideTheMain();
   let said = ''; let mark = ''; let followed = false;
   // A pause lifted, a setting changed or a message received is seen at once, even when it came during the turn.
   const seen = () => ['peer.yaml', 'paused', 'inbox'].map((f) => (existsSync(join(HOME, f)) ? statSync(join(HOME, f)).mtimeMs : 0)).join();
@@ -207,7 +294,7 @@ export const loop = async () => {
   for (;;) {
     try {
       mark = seen();
-      if (fingerprint() !== version) { say('new version of Peer: restarting'); return; }
+      if (fingerprint() !== version) { say('new version of Peer: restarting'); await endOthers(); return; }
       const settings = machine();
       // Peer or the model server's program may have just been updated: it starts again, once for each version.
       const latest = latestEngine();
@@ -218,7 +305,7 @@ export const loop = async () => {
       const block = found.find((h) => h.blocks);
       if (block) { await wait(`${block.text} (${block.remedy})`, 5); continue; }
       trimLogs();
-      const names = Object.keys(settings.projects).filter((n) => policyFor(n).enabled);
+      const names = enabledProjects(settings);
       freed('loop');
       if (names.length === 0) { await wait('no project yet: "peer init owner/name"', 5); continue; }
       const codes = [];
@@ -248,9 +335,12 @@ export const picture = () => {
   return {
     engine: serviceState('engine'), loop: serviceState('loop'), paused: paused(), hindrances: Object.values(noted()),
     now: doing && { ...doing, last: doing.log ? lastLine(doing.log) : '' },
+    // Several tasks at the same minute: each with its slot, and what it takes.
+    slots: slotsNow(),
     projects: allProjects(),
   };
 };
+const slotsNow = () => { const all = records().filter((r) => r.number !== undefined); return all.length > 1 || all.some((r) => r.slot > 0) ? all.map((r) => ({ ...r, doing: doingIn(r.slot)?.doing })) : []; };
 export const allProjects = () => Object.keys(machine().projects).map(projectNow);
 const projectNow = (name) => {
   useProject(name);

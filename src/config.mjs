@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse, parseDocument } from 'yaml';
 import { BUILT_IN } from './agents.mjs';
+import { fleetProblems, modelsFrom, ROLES } from './fleet.mjs';
 import { chooseAgents, DEFAULT_MODEL, flowProblems, KINDS, MARK_PLACEHOLDERS, MODEL_KINDS, PLACEHOLDERS, placeholdersIn, SETTINGS, toRegExp } from './rules.mjs';
 
 export const HOME = process.env.PEER_HOME ?? join(homedir(), '.peer');
@@ -21,6 +22,8 @@ export class Stop extends Error {}
 export const stop = (reason) => { throw new Stop(reason); };
 // The native gate and the list of media ask for an approval: it is a fact kept with the task, never read back from a text.
 export class NeedsApproval extends Stop { constructor(reason, { native, assets } = {}) { super(reason); this.native = native; this.assets = assets; } }
+// Another machine or another person has this task: nothing is wrong with it.
+export class Taken extends Stop {}
 // The base already does what the issue asks, and Peer has checked the proof: a person closes the issue.
 export class Delivered extends Stop { constructor(reason, delivered) { super(reason); this.delivered = delivered; } }
 // A failure of this machine (network, disk, simulator, model), not of the task: the loop tries again.
@@ -72,7 +75,9 @@ const machineShape = shape({
   engine: shape({ model: text, port: number, context: number, vision: flag, memory: text, serve: text }),
   api: shape({ port: number }),
   notify: shape({ done: flag, remind_after: number }),
+  fleet: shape({ name: text, machines: mapOf(shape({ role: one(...ROLES), os: one('linux', 'macos', 'windows'), url: text, model: text, context: number, vision: flag }, ['role'])) }, ['name', 'machines']),
   limits: shape({
+    writers: number,
     open_prs: number, free_disk_gb: number, battery_percent: number,
     agent_minutes: number, agent_silence_minutes: number, check_minutes: number, make_minutes: number, studio_minutes: number, studio_hours: hours, build_lock: text,
   }),
@@ -209,6 +214,8 @@ export const MACHINE_DEFAULTS = {
   // remind_after, in hours; 0: never a second time.
   notify: { done: false, remind_after: 12 },
   limits: {
+    // Tasks under way at the same minute. One, whatever the machine, until two are measured to be worth it (roadmap/04).
+    writers: 1,
     open_prs: 8, free_disk_gb: 40, battery_percent: 40,
     agent_minutes: 90, agent_silence_minutes: 25, check_minutes: 150, make_minutes: 240, studio_minutes: 60, build_lock: '/tmp/peer-build.lock',
   },
@@ -238,6 +245,8 @@ const load = (file, check, defaults, source = readFileSync(file, 'utf8')) => {
   const problems = check(raw, '');
   if (problems.length > 0) unreadable(`${file} has ${problems.length} problem(s):\n${problems.map((p) => `  - ${p}`).join('\n')}`);
   const read = merge(defaults, raw);
+  // A machine that serves a model is one more name of the catalogue.
+  if (isMap(read.fleet)) read.models = { ...read.models, ...modelsFrom(read.fleet) };
   // Without the section, a task may ask for no media.
   return isMap(read.assets) ? { ...read, assets: { kinds: ASSETS, max_mb: 10, ...read.assets } } : read;
 };
@@ -247,7 +256,8 @@ const checkMachine = (raw, at) => {
   const names = isMap(raw?.projects) ? Object.keys(raw.projects) : [];
   const tools = [...BUILT_IN, ...Object.keys(isMap(raw?.tools) ? raw.tools : {})];
   const engine = { ...MACHINE_DEFAULTS.engine, ...(isMap(raw?.engine) ? raw.engine : {}) };
-  const catalogue = merge(MACHINE_DEFAULTS.models, isMap(raw?.models) ? raw.models : {});
+  const own = merge(MACHINE_DEFAULTS.models, isMap(raw?.models) ? raw.models : {});
+  const catalogue = { ...own, ...modelsFrom(raw?.fleet) };
   // A name that is not in the catalogue is refused: sent as it is, the model already in memory could answer in its place.
   const named = (name, kinds, at) => (name === undefined || (name === DEFAULT_MODEL && kinds.includes('text')) || (Object.hasOwn(catalogue, name) && kinds.includes(catalogue[name]?.kind)) ? []
     : [`${at}: "${name}" is not a ${kinds[0]} model (known: ${[...(kinds.includes('text') ? [DEFAULT_MODEL] : []), ...Object.keys(catalogue).filter((n) => kinds.includes(catalogue[n]?.kind))].join(', ') || 'none'})`]);
@@ -293,6 +303,8 @@ const checkMachine = (raw, at) => {
         .flatMap(([k, t]) => (typeof t === 'string' ? placeholdersIn(t) : []).filter((p) => !placesFor(m).includes(p)).map((p) => `models.${n}.${k}: unknown placeholder {${p}} (known: ${placesFor(m).join(', ')})`))),
       ...(typeof m?.file === 'string' && !/^[a-z0-9]+$/.test(m.file) ? [`models.${n}.file: expected an extension, such as png`] : []),
     ]),
+    ...fleetProblems(raw?.fleet, Object.keys(own)),
+    ...[raw?.limits?.writers].filter((n) => n !== undefined && ![1, 2, 3].includes(n)).map((n) => `limits.writers: ${n} is not 1, 2 or 3`),
     ...(raw?.api?.port ? [raw.api.port].filter((p) => !Number.isInteger(p) || p < 1024 || p > 65535 || p === engine.port).map((p) => `api.port: ${p} is not a free port between 1024 and 65535 (the model has ${engine.port})`) : []),
     ...names.filter((n) => !/^[a-z0-9][a-z0-9-]*$/.test(n)).map((n) => `projects.${n}: use lower-case letters, digits and dashes`),
     ...names.filter((n) => !/^[\w.-]+\/[\w.-]+$/.test(raw.projects[n]?.repo ?? '')).map((n) => `projects.${n}.repo: expected owner/name`),

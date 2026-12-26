@@ -78,6 +78,7 @@ notify:
   done: false                 # true: also told of what is delivered
 
 limits:
+  writers: 1                  # tasks at the same minute, 3 at most: docs/peer-yaml.md says what it costs
   open_prs: 8                 # beyond that, it waits for you
   free_disk_gb: 40
   battery_percent: 40
@@ -86,6 +87,13 @@ limits:
   check_minutes: 150
   make_minutes: 240           # one call of "peer make"
   build_lock: /tmp/peer-build.lock
+
+# Several machines on the same projects. Each machine has its own file: "name" says which one this is.
+# fleet:
+#   name: desk
+#   machines:
+#     desk: { role: writer, os: macos }
+#     big: { role: model, model: owner/large-model, url: "http://192.168.1.20:8010" }   # then: use: { text: big }
 
 # "peer init owner/name" adds one. Each may override agents, use, flow, pick, merge and native, and have parts:
 #   parts: [{ part: web, labels: [web], use: { text: qwen4-35b } }]

@@ -123,13 +123,18 @@ test('a Peer reached through a link works under its two names', { skip }, () => 
 });
 // Last: from here on, this process works beside a task.
 test('beside a task, the ports of its acceptance test can be neither taken nor reached', { skip }, async () => {
-  const servers = await Promise.all([host.PORTS.browser, 0].map((p) => new Promise((ready, no) => { const s = createServer((c) => c.end('IN\n')).on('error', no).listen(p, '127.0.0.1', () => ready(s)); })));
+  const listen = (p) => new Promise((ready) => { const s = createServer((c) => c.end('IN\n')).on('error', () => ready(null)).listen(p, '127.0.0.1', () => ready(s)); });
+  // The simulator's: no other test on this system takes them, and another copy of this one may hold the first.
+  const kept = [0, 1, 2].map((i) => host.PORTS.simulator + i); let door = null;
+  for (const p of kept) door ??= await listen(p);
+  assert.ok(door, 'one of these ports is free'); const servers = [door, await listen(0)];
   const [closed, free] = servers.map((s) => s.address().port);
   host.aside();
   const reach = (p) => `node -e "require('net').connect(${p}, '127.0.0.1').on('error', (e) => console.log(e.code)).on('data', (b) => process.stdout.write(b))"`;
   const bind = (p) => `node -e "require('net').createServer().on('error', (e) => { console.log(e.code); }).listen(${p}, '127.0.0.1', () => { console.log('taken'); process.exit(); })"`;
   const at = (script) => host.inSandbox(['/bin/sh', '-c', script], { box: host.CODE_BOX }).then((r) => r.output);
-  assert.equal(await at(reach(closed)), 'EACCES\n'); assert.equal(await at(bind(host.PORTS.simulator + 1)), 'EACCES\n');
-  assert.equal(await at(reach(free)), 'IN\n', 'the model still answers'); assert.equal(await at(bind(0)), 'taken\n');
-  servers.forEach((s) => s.close());
+  try {
+    assert.equal(await at(reach(closed)), 'EACCES\n'); assert.equal(await at(bind(kept.find((p) => p !== closed))), 'EACCES\n');
+    assert.equal(await at(reach(free)), 'IN\n', 'the model still answers'); assert.equal(await at(bind(0)), 'taken\n');
+  } finally { servers.forEach((s) => s.close()); }
 });

@@ -45,12 +45,13 @@ const added = (diff) => {
     return [{ file, line: line - 1, text: l.slice(1) }];
   });
 };
+// Each search is bounded: the lines come from a model, and one long line must not hold Peer for hours.
 const SECRETS = [
   ['a private key', /-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----/], ['an AWS key', /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/],
   ['a GitHub token', /\bgh[pousr]_[A-Za-z0-9]{36,}|\bgithub_pat_\w{40,}/], ['a Slack token', /\bxox[abprs]-[\w-]{10,}/],
-  ['a payment key', /\b[sr]k_live_[0-9A-Za-z]{16,}/], ['a Google key', /\bAIza[\w-]{35}/], ['a model provider key', /\bsk-(?=[\w-]*\d)(?:ant-|proj-)?[\w-]{32,}/],
+  ['a payment key', /\b[sr]k_live_[0-9A-Za-z]{16,}/], ['a Google key', /\bAIza[\w-]{35}/], ['a model provider key', /\bsk-(?=[\w-]{0,200}\d)(?:ant-|proj-)?[\w-]{32,}/],
 ];
-const WRITTEN = /(?:password|passwd|secret|token|api_?key|private_?key|access_?key)\w*["'`]?\s*(?::|=>?)\s*["'`](?=[^"'`]*\d)(?=[^"'`]*[A-Za-z])[\w+/=-]{20,}["'`]/i;
+const WRITTEN = /(?:password|passwd|secret|token|api_?key|private_?key|access_?key)\w{0,60}["'`]?\s*(?::|=>?)\s*["'`](?=[^"'`]*\d)(?=[^"'`]*[A-Za-z])[\w+/=-]{20,}["'`]/i;
 export const secretIn = (text, { test = false } = {}) => SECRETS.find(([, r]) => r.test(text))?.[0] ?? (!test && WRITTEN.test(text) ? 'a secret written in the code' : null);
 // A program looks for the known shapes, so that they do not depend on a model's attention. The value is never repeated.
 export const secretsAdded = (diff, tests = []) => added(diff).flatMap(({ file, line, text }) => {

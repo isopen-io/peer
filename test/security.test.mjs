@@ -65,6 +65,9 @@ test('known secrets are found by a program, with their place and without their v
   for (const line of ['const token = process.env.TOKEN;', "password: 'Your password must hold 12 letters'", "import { token } from './risk-assessment-of-a-very-long-module-name-1.mjs';"]) assert.equal(one(line), 0, line);
   assert.equal(secretsAdded(`--- a/x\n+++ b/x\n@@ -1 +0,0 @@\n-${AWS}\n`).length, 0, 'taking one away is not adding it');
 });
+test('a long line made to slow the search down is read in no time', () => {
+  for (const word of ['token', 'sk-', 'token="']) { const start = Date.now(); secretsAdded(diffOf('src/a.mjs', word.repeat(100_000 / word.length))); assert.ok(Date.now() - start < 1000, `${word}: ${Date.now() - start} ms`); }
+});
 
 const guard = (number, extra = '') => put(host.P.root, 'project.yaml', `${readFileSync(join(host.P.clone, '.peer/project.yaml'), 'utf8')}  door:\n    paths: ["src/**"]\n    security: true\n${extra}`);
 const REFUSE = (text) => `echo 'VERDICT: {"accepted":false,"findings":[{"severity":"blocking","where":"src/double.mjs:1","text":"${text}"}]}'`;

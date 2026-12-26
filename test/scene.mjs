@@ -15,7 +15,8 @@ const { cloneGit, ensureWorkTree, git, markBoxes, taskFolder, useProject, writeT
 const { MACHINE_FILE } = await import('../src/config.mjs');
 const { advance } = await import('../src/pipeline.mjs');
 
-const engine = createServer((_, r) => { r.setHeader('content-type', 'application/json'); r.end('{"choices":[]}'); });
+// One answer per connection: a test that blocks for longer than a kept one lives would find it closed.
+const engine = createServer((_, r) => { r.setHeader('connection', 'close'); r.setHeader('content-type', 'application/json'); r.end('{"choices":[]}'); });
 export const put = (root, path, text) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), text); };
 export const sh = (cwd, ...args) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
 export const spec = (name, body) => `import assert from 'node:assert/strict';\nimport { test } from 'node:test';\nimport * as m from '../src/double.mjs';\ntest('${name}', () => { ${body} });\n`;

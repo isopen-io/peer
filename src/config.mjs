@@ -156,7 +156,7 @@ const projectShape = shape({
 const SERVE = OS === 'macos' ? 'splash serve --model {model} --port {port} --max-context {context} --max-concurrent-requests 1 --max-memory {memory} --persistent-cache --no-webui'
   : 'llama-server -hf {model} --alias {model} --host 127.0.0.1 --port {port} --ctx-size {context} --parallel 1';
 // The starter file says this machine's own line.
-export const machineTemplate = (text) => (OS === 'macos' ? text : text.replace(/^# It sees pictures\..*\r?\n/m, '# It sees pictures. With --no-mmproj in "serve" it no longer does: then add "vision: false".\n').replace(/^( {2}serve: >-\r?\n)(?: {4}.*\n)+/m, `$1    ${SERVE}\n`));
+export const machineTemplate = (text) => (OS === 'macos' ? text : text.replace(/^# It sees pictures\..*\r?\n/m, '# It sees pictures. With --no-mmproj in "serve" it no longer does: then add "vision: false".\n').replace(/^( {2}serve: >-\r?\n)(?: {4}.*\r?\n)+/m, `$1    ${SERVE}\n`));
 
 // --- defaults ---------------------------------------------------------------------------------------
 export const MACHINE_DEFAULTS = {

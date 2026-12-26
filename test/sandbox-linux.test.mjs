@@ -97,7 +97,10 @@ test('libraries do not change under a final judgement; what tools keep beside th
 });
 test('a server called read-only is refused by its name', { skip }, async () => {
   const reach = (name) => `node -e "require('net').connect(443, '${name}').on('error', (e) => console.log(e.code, e.address))"`;
-  assert.match(await play(reach('prod.invalid')), /^\w+ (255\.255\.255\.255|ff02::1)\n$/);
+  // Its name gives addresses that no connection can have, whatever networks this machine is on.
+  const lookup = `node -e "require('dns').lookup('prod.invalid', { all: true }, (e, all) => console.log(e ? e.code : all.map((a) => a.address).join(' ')))"`;
+  assert.match(await play(lookup), /^(255\.255\.255\.255|ff02::1)( (255\.255\.255\.255|ff02::1))*\n$/);
+  assert.match(await play(reach('prod.invalid')), /^E[A-Z]+ /);
   assert.match(await play(reach('other.invalid')), /ENOTFOUND|EAI_AGAIN/);
 });
 test('the model\'s port answers; a socket without a file, where a window system listens, does not', { skip }, async () => {

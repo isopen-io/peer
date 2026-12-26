@@ -256,6 +256,8 @@ acceptance:
 - `http`: `start` must listen on `{port}`. The model asks for paths, sends JSON and headers, and reads the status, the type and the body. Cookies are kept. A redirection is shown, never followed, and no other host can be asked. `base` goes before each path.
 - `desktop`: on Linux, a window program on a screen of its own (`Xvfb`, `xdotool` and `xwd`, from your system's packages). Peer can read the names of the windows, not what they hold: the model has to look at the picture. One that cannot see leaves the screen "not verified".
 
+For a terminal and a service, a verdict counts only if the model asked the program something that got an answer. A program that ends before it can be tried is a defect of the task: it goes back to the code with the end of its log.
+
 `servers`, `server` and `account` can be left out when nothing uses them. `peer smoke` then takes only the name of a target.
 
 A target takes `on`, `needs` and `ci` like a check. One that is not opened here is "not verified" in the pull request, whatever its job says, because a job looks at nothing: the task does not merge by itself. No other machine is asked to look.

@@ -9,7 +9,7 @@ import { execFile, spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-import { answer, rest } from './screen.mjs';
+import { answer, ENDED, rest } from './screen.mjs';
 
 const play = promisify(execFile);
 const whole = (text, count) => { const all = text.trim().split(/\s+/).map(Number); return all.length >= count && all.every((n) => Number.isFinite(n) && n >= 0) ? all.map((n) => (Number.isInteger(n) ? n : Math.round(n))) : null; };
@@ -74,7 +74,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   for (const end = Date.now() + 120_000; open.length === 0;) {
     open = await windows();
     if (open.length > 0) break;
-    if (over || Date.now() > end) { console.error(over ? 'the program ended without a window' : 'the program opens no window'); process.exit(1); }
+    if (over || Date.now() > end) { console.error(over ? 'the program ended without a window' : 'the program opens no window'); process.exit(ENDED); }
     await rest(0.3);
   }
   // Without a window manager the keyboard goes to the window under the pointer.

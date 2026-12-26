@@ -272,12 +272,12 @@ export const open = (cmd, args, { host = false, trace, env = {} }) => {
   const [c, a] = host ? [cmd, args] : sandboxed([cmd, ...args], { env, direct: true });
   writeFileSync(trace, '');
   const p = adopt(spawn(c, a, { cwd: host ? P.native : P.work, env: host ? { ...hostEnvironment(), ...env } : environment(), stdio: ['ignore', 'pipe', 'pipe'], detached: true }));
-  let alive = true; let written = 0;
+  let alive = true; let code = null; let written = 0;
   const hear = (b) => { written += b.length; if (written < LONG) appendFileSync(trace, b); };
   p.stdout.on('data', hear); p.stderr.on('data', hear);
   p.on('error', () => { alive = false; });
-  p.on('exit', () => { alive = false; });
-  return { alive: () => alive, close: () => { platform().sandbox.leave(p.pid); setTimeout(() => signalGroup(p.pid, 'SIGKILL'), 10_000).unref(); } };
+  p.on('exit', (c) => { alive = false; code = c; });
+  return { alive: () => alive, code: () => code, close: () => { platform().sandbox.leave(p.pid); setTimeout(() => signalGroup(p.pid, 'SIGKILL'), 10_000).unref(); } };
 };
 
 // Time is read from the clock, not from a timer: a Mac that slept wakes with a dead call, and it is cut at once.

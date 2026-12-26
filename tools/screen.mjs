@@ -13,6 +13,11 @@ export const VERBS = {
   run: ['run', '<command line>, in a terminal'], request: ['request', '<METHOD> <path> [json], to a service'], header: ['header', '<name> <value>, sent with every request that follows'],
 };
 export const END = '\n<<END>>\n';
+// How a driver ends when the program it opens is at fault, and not this machine.
+export const ENDED = 3;
+const REFUSED = /^(absent|unknown|commande inconnue|lien|adresse|address)/;
+// A line of that language that made the program say something: a refusal, a wait or an empty screen is not that.
+export const isAnswer = (line, text) => /^(run|url|request|tree)\b/.test(line) && !REFUSED.test(text) && !/^(a terminal, )?nothing was (run|asked) yet/.test(text);
 
 export const send = (port, line) => new Promise((ok, ko) => {
   let read = '';
@@ -72,7 +77,7 @@ export const summarise = (tree) => {
 export const screen = async (port, verb, ...rest) => {
   const words = [VERBS[verb][0], ...rest, ...(verb === 'drag' && rest.length === 4 ? ['0.05'] : [])];
   const answer = await send(port, words.join(' ')).catch((e) => `absent: ${e.message}`);
-  return { ok: !/^(absent|unknown|commande inconnue|lien|adresse|address)/.test(answer), text: verb === 'read' ? summarise(answer).slice(0, 20_000) : answer };
+  return { ok: !REFUSED.test(answer), text: verb === 'read' ? summarise(answer).slice(0, 20_000) : answer };
 };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

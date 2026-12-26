@@ -19,7 +19,7 @@ import { noPlace, sayPlace } from './places.mjs';
 import { fill, isTest, matches, readAcceptance } from './rules.mjs';
 import { beyond, compare, differenceFinding, lookFinding, readLooks, readPicture, sayDifference, sideBySide, TOLERANCE, writePicture } from './visual.mjs';
 import { parseDevices } from '../tools/android.mjs';
-import { screen } from '../tools/screen.mjs';
+import { ENDED, screen } from '../tools/screen.mjs';
 import { readXwd } from './xwd.mjs';
 
 const plan = () => project().acceptance ?? {};
@@ -127,7 +127,7 @@ const openBrowser = async ({ number, target, name, server }) => {
   const options = { work: P.work, port, start: fill(target.start, v), profile: join(CODE_BOX, 'browser', `${P.name}-${server}`), viewport: target.viewport ?? [402, 874], locale: target.locale ?? 'en-US' };
   const runner = open('node', [join(APP, 'tools/browser.mjs'), JSON.stringify(options)], { trace: join(taskFolder(number), `${name}.log`), env: environmentOf(target, v) });
   return {
-    port, alive: runner.alive, close: async () => { runner.close(); await sleep(1000); },
+    port, alive: runner.alive, code: runner.code, close: async () => { runner.close(); await sleep(1000); },
     capture: async (f) => {
       mkdirSync(join(P.work, NOTES), { recursive: true });
       if (!(await screen(port, 'shot', join(P.work, NOTES, 'screen.png'))).ok) return;
@@ -143,7 +143,7 @@ const openInside = async ({ number, target, name, server }) => {
   const options = { work: P.work, port, start: target.start && fill(target.start, v), screen: target.screen ?? false, base: target.base ?? '/', viewport: target.viewport };
   const runner = open('node', [join(APP, `tools/${target.driver}.mjs`), JSON.stringify(options)], { trace: join(taskFolder(number), `${name}.log`), env: environmentOf(target, v) });
   return {
-    port, alive: runner.alive, close: async () => { runner.close(); await sleep(1000); },
+    port, alive: runner.alive, code: runner.code, close: async () => { runner.close(); await sleep(1000); },
     capture: async (f) => {
       if (target.driver !== 'desktop') return;
       mkdirSync(join(P.work, NOTES), { recursive: true });
@@ -155,6 +155,8 @@ const openInside = async ({ number, target, name, server }) => {
 };
 const OPENS = { simulator: openSimulator, android: openAndroid, browser: openBrowser, terminal: openInside, http: openInside, desktop: openInside };
 
+// The program of the task ends before anything can be tried: its defect, not this machine's.
+class DoesNotStart extends Stop {}
 const openTarget = async (options) => {
   const { number, target, name, server } = options;
   const { account } = plan();
@@ -164,7 +166,12 @@ const openTarget = async (options) => {
   for (const p of [port, port + 1, port + 2]) if (!(await until(async () => !(await busy(p)), 15, undefined, 300))) hostFailure(`port ${p} is already in use: the acceptance test needs it`);
   const session = await OPENS[target.driver](options);
   try {
-    if (!(await until(async () => (await screen(session.port, 'wait', '0')).ok, 300, session.alive, 300))) hostFailure(`${name}: the driver does not start, see ${join(taskFolder(number), `${name}.log`)}`);
+    if (!(await until(async () => (await screen(session.port, 'wait', '0')).ok, 300, session.alive, 300))) {
+      const log = join(taskFolder(number), `${name}.log`);
+      // What it wrote last may come just after its end.
+      if (session.code?.() === ENDED) { await sleep(300); throw new DoesNotStart(`${name}: the program does not start\n${readFileSync(log, 'utf8').trim().slice(-2000)}`); }
+      hostFailure(`${name}: the driver does not start, see ${log}`);
+    }
     if (target.ready && !(await until(() => shows(session.port, target.ready), 90))) stop(`${name}: the application does not show its first screen`);
     if (!serverOf(server).read_only && target.sign_in) await playSteps(session.port, target.sign_in, account);
     return session;
@@ -281,7 +288,11 @@ export const accept = async (task, paths, ask, { sees = false } = {}) => {
       const failed = await startFresh(join(taskFolder(number), 'prepare.log'));
       if (failed) hostFailure(`the preparation failed: ${failed.slice(-800)}`);
     }
-    const session = await openTarget({ number, target, name, server });
+    let session;
+    try { session = await openTarget({ number, target, name, server }); } catch (e) {
+      if (!(e instanceof DoesNotStart)) throw e;
+      findings.push({ criterion: `the application starts on ${platform}`, state: 'false', seen: e.message }); continue;
+    }
     let eyes;
     try {
       await session.capture(join(taskFolder(number), `${name}-before.png`));
@@ -292,7 +303,7 @@ export const accept = async (task, paths, ask, { sees = false } = {}) => {
       const output = await ask(words ? textual(words, command, target) : eyes.instructions(command, sees, shots), { __SCREEN__: command, __PLATFORM__: platform, __LOOK__: '' });
       await session.capture(join(taskFolder(number), `${name}-after.png`));
       const looks = readLooks(output, eyes.pictures);
-      findings.push(...readAcceptance(output), ...(words ? [] : [lookFinding(platform, sees, eyes.pictures, looks.opened)]), ...shots.map((s) => differenceFinding(s, { sees, ...looks })));
+      findings.push(...readAcceptance(output), ...(words ? (eyes.answers() > 0 ? [] : [{ criterion: `${platform}: the program was tried`, state: 'unverifiable', seen: 'the model asked it nothing that got an answer' }]) : [lookFinding(platform, sees, eyes.pictures, looks.opened)]), ...shots.map((s) => differenceFinding(s, { sees, ...looks })));
     } finally { eyes?.close(); await session.close(); }
   }
   writeFileSync(join(taskFolder(number), 'acceptance.json'), JSON.stringify(findings, null, 2));

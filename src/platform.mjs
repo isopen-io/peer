@@ -16,7 +16,7 @@ const FILES = { macos: 'darwin', linux: 'linux', windows: 'windows' };
 //   lock              (file, seconds, argv) → argv that waits its turn; it answers 75 when the turn never came
 //   processes         { command: (pid), table: () → [[pid, parent]] }
 //   sandbox           { kind, denies, problem: () → null or what to do, wrap: (request) → [program, arguments],
-//                       strays: (marks, outside) → pids, leave: (pid) }
+//                       strays: (marks, outside) → pids, leave: (pid), closes: () → false when a port cannot be closed }
 //   service           { installed, state, install, start, stop, restart, remove: (name), note }
 //   power, alert      () → { battery: null | { percent, plugged }, hot }, (text) → { code }
 //   secret            { get, has, put, how: (account, name) }

@@ -12,6 +12,7 @@ const { checkText, MACHINE_FILE, setValue } = await import('../src/config.mjs');
 const { answerAll } = await import('../src/clarify.mjs');
 const { addresses, cameFrom, dashboardServer, doctorLines, keep, listen, pairedPeople, recent, stateNow, viewOf } = await import('../src/dashboard.mjs');
 const { codeAt, stepAt } = await import('../src/totp.mjs');
+const { asking } = await import('../templates/dashboard/key.js');
 const SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
 const EMPTY = { engine: 'running', loop: 'running', paused: false, hindrances: [], now: null, projects: [] };
 
@@ -52,7 +53,7 @@ test('a request comes from here, from a named tunnel, or is refused', () => {
 test('without the key nothing is said, a foreign name gets not even the page, and the page brings nothing from outside', () => serving({}, async (send) => {
   const page = await send('GET', '/', { key: null });
   assert.equal(page.code, 200); assert.match(page.headers['content-security-policy'], /default-src 'none'.*frame-ancestors 'none'.*trusted-types 'none'/); assert.equal(page.headers['cache-control'], 'no-store');
-  const all = page.text + (await send('GET', '/app.js', { key: null })).text + (await send('GET', '/app.css', { key: null })).text;
+  const all = page.text + (await send('GET', '/app.js', { key: null })).text + (await send('GET', '/key.js', { key: null })).text + (await send('GET', '/app.css', { key: null })).text;
   assert.doesNotMatch(all.replaceAll("xmlns='http://www.w3.org/2000/svg'", ''), /https?:\/\/|innerHTML|outerHTML|insertAdjacentHTML|\beval\(/); assert.ok(!all.includes(token()));
   assert.equal((await send('GET', '/state.json', { key: null })).code, 401); assert.equal((await send('GET', '/state.json', { key: 'x'.repeat(64) })).code, 401);
   assert.equal((await send('GET', '/', { host: 'evil.example' })).code, 403); assert.equal((await send('GET', '/state.json', { host: 'evil.example' })).code, 403);
@@ -131,6 +132,28 @@ test('the key goes to no other program that holds the port', async () => {
   const said = await new Promise((done) => { let text = ''; const p = spawn(process.execPath, [join(host.APP, 'src/cli.mjs'), 'dashboard'], { env: { ...process.env, PEER_HOME: home } }); p.stdout.on('data', (b) => { text += b; }); p.stderr.on('data', (b) => { text += b; }); p.on('close', () => done(text)); });
   other.close(); other.closeAllConnections();
   assert.match(said, /held by another program/); assert.ok(!said.includes(token()));
+});
+test('the page shows its key only to who has just proved to know it, however the port changed hands', async () => {
+  const heard = []; let answer = null;
+  const thief = createServer(async (q, r) => { heard.push(q.headers.authorization); r.setHeader('content-type', 'application/json'); r.end(await answer(q)); }); const taken = await listen(thief, 0);
+  const at = `127.0.0.1:${taken}`; const page = (port, where = `127.0.0.1:${port}`) => asking({ key: token, at: where, ask: (p, o) => fetch(`http://127.0.0.1:${port}${p}`, o) });
+  try {
+    await serving({}, async (_, server, port) => {
+      assert.equal((await page(port)('/state.json')).engine, 'running'); assert.equal((await page(port, 'mac.example.net')('/state.json')).engine, 'running', 'through a tunnel');
+      for (const [said, code] of [['{"proof":"no"}', 'stranger'], ['{}', 'silent'], ['{"proof":["x"]}', 'silent']]) { answer = () => said; await assert.rejects(page(taken)('/state.json'), (e) => e.code === code, said); }
+      answer = () => 'not json'; await assert.rejects(page(taken)('/pause', { body: {} }));
+      // It passes the question on to Peer, which moved to another port.
+      answer = async (q) => (await fetch(`http://127.0.0.1:${port}${q.url}`)).text(); await assert.rejects(page(taken)('/state.json'), /Peer serves this page on port/);
+      answer = async (q) => (await fetch(`http://127.0.0.1:${port}${q.url.replace(encodeURIComponent(at), encodeURIComponent(`127.0.0.1:${port}`))}`)).text(); await assert.rejects(page(taken)('/state.json'), (e) => e.code === 'stranger');
+    });
+    assert.ok(heard.length >= 6); assert.deepEqual(new Set(heard), new Set([undefined]), 'the key was never sent');
+  } finally { thief.close(); thief.closeAllConnections(); }
+});
+test('the fixed ports that are shown the key are closed to a project, where the system can', async () => {
+  origin('ports'); const { platform } = await import('../src/platform.mjs'); const { sandbox } = platform();
+  const closed = async () => { host.ensureWorkTree(); await host.inSandbox(['true'], { box: host.CODE_BOX }); return JSON.parse(readFileSync(join(host.P.state, 'asked-code.json'), 'utf8')).closed; };
+  agents({}); assert.deepEqual(await closed(), []); setValue('dashboard.port', '8012'); setValue('api.port', '8011'); assert.deepEqual(await closed(), [8011, 8012]);
+  sandbox.closes = () => false; try { assert.deepEqual(await closed(), [], 'an older kernel still works'); } finally { delete sandbox.closes; }
 });
 test('the addresses keep the key after the #, and the check-up says who may act', () => {
   assert.deepEqual(addresses(8012, { hosts: ['mac.example.net'] }, 'k'), ['http://127.0.0.1:8012/#k', 'https://mac.example.net/#k']);

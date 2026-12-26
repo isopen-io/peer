@@ -1,4 +1,6 @@
 // The page of the dashboard. Everything it shows was written by a project, a model or a person: it only ever becomes text.
+import { asking, Failed } from './key.js';
+
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
   const { data = {}, ...rest } = props; const made = Object.assign(document.createElement(tag), rest);
@@ -12,16 +14,7 @@ const takeKey = () => { const k = location.hash.slice(1); if (k.length < 32) ret
 takeKey();
 addEventListener('hashchange', () => { takeKey(); refresh(); });
 
-class Failed extends Error { constructor(code, message) { super(message); this.code = code; } }
-const call = async (path, { body, code, signal } = {}) => {
-  const r = await fetch(path, {
-    method: body ? 'POST' : 'GET', signal: signal ?? AbortSignal.timeout(20_000), body: body && JSON.stringify(body),
-    headers: { authorization: `Bearer ${sessionStorage.getItem(KEY)}`, ...(body ? { 'content-type': 'application/json' } : {}), ...(code ? { 'x-peer-code': code } : {}) },
-  });
-  const read = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Failed(r.status, read.error ?? `the answer was ${r.status}`);
-  return read;
-};
+const call = asking({ key: () => sessionStorage.getItem(KEY) ?? '', at: location.host, ask: (...a) => fetch(...a) });
 
 // --- time -------------------------------------------------------------------------------------------
 let ahead = 0; // this clock, against the machine's
@@ -110,6 +103,8 @@ const refresh = async () => {
     ahead = Date.now() - read.at; state = read; lostAt = null; show();
   } catch (e) {
     if (e.code === 401) { sessionStorage.removeItem(KEY); return lock('This key is not the one of this machine any more. Run "peer dashboard" there again, and open the address it prints.'); }
+    // The key is forgotten too: a page loaded again would come from that program, and could read it.
+    if (e.code === 'stranger') { sessionStorage.removeItem(KEY); return lock('What answers here does not know your key: it was not sent, and this page has forgotten it. Run "peer dashboard" on the machine, and open the address it prints.'); }
     pause = 5000; lostAt ??= new Date();
     word('bad', 'Disconnected'); $('main').classList.add('stale'); $('actions').hidden = true; $('banner').hidden = false;
     $('banner').textContent = e instanceof Failed ? `Peer answers, with a problem: ${e.message}` : `Peer has not answered since ${lostAt.toLocaleTimeString()}. ${state ? 'What you see is from before. ' : ''}This page tries again by itself; on the machine, "peer dashboard" opens it again.`;

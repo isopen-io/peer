@@ -185,6 +185,9 @@ export const PORTS = portsIn({ simulator: 8130, browser: 8140, android: 8150, te
 const portsOf = (slot) => Object.values(PORTS).map((p) => p + 100 * (slot - SLOT)).flatMap((p) => [p, p + 1, p + 2]);
 // Those of the tasks under way beside this one. Alone, there is none.
 const othersPorts = () => WRITERS.filter((s) => (beside ? s === 0 || crowded() : s !== SLOT && crowded())).flatMap(portsOf);
+// Those a person's key is shown to: code of a project must not wait there for Peer to stop, and take the place. A kernel
+// that cannot close a port runs without: the page asks for a proof before it shows the key.
+const keyPorts = () => { const { api, dashboard } = machine(); return platform().sandbox.closes?.() === false ? [] : [api.port, dashboard.port].filter((p) => p > 0); };
 const FOLDERS = ['tmp', 'config', 'data', 'cache', 'state'];
 // The model could try to put a link in the place of a folder it may write: what this machine does there would follow it.
 export const genuine = () => {
@@ -236,7 +239,7 @@ const sandboxed = (cmd, { box = CODE_BOX, env = {}, read = [], direct = false, l
   markBoxes();
   if (box === CODE_BOX) FOLDERS.forEach((d) => mkdirSync(join(box, d), { recursive: true }));
   // Beside a task: the ports of its acceptance test are out of reach, where the test account's password is typed.
-  const where = { box, mark: join(box, MARK), work: P.work, state: P.state, home: HOME, read: [P.common, join(APP, 'tools'), ...read], deny: direct ? [] : refused(), closed: othersPorts(), locked };
+  const where = { box, mark: join(box, MARK), work: P.work, state: P.state, home: HOME, read: [P.common, join(APP, 'tools'), ...read], deny: direct ? [] : refused(), closed: [...othersPorts(), ...keyPorts()], locked };
   try { return sandbox.wrap({ cmd: ['/usr/bin/env', ...Object.entries({ ...sandboxEnvironment(box), ...env }).map(([k, v]) => `${k}=${v}`), ...cmd], ...where }); } catch (e) { return hostFailure(e.message); }
 };
 

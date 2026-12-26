@@ -132,7 +132,7 @@ const problem = () => {
   return open.length === 0 ? null : `code in the sandbox could reach your session through ${open.slice(0, 3).join(', ')}: ${/microsoft/i.test(release()) ? 'put "[wsl2]" and "guiApplications=false" in the .wslconfig of your Windows folder, then "wsl --shutdown"' : 'use Linux 6.12 or later, or run Peer on a machine without a graphical session'}`;
 };
 const sandbox = {
-  kind: 'bubblewrap', denies: 'by name, not by address', problem, strays, leave,
+  kind: 'bubblewrap', denies: 'by name, not by address', problem, strays, leave, closes: () => problem() === null && works.abi >= 4,
   wrap: (request) => {
     const wrong = problem(); if (wrong) throw new Error(wrong);
     if ((request.closed ?? []).length > 0 && works.abi < 4) throw new Error('this kernel cannot close the ports of an acceptance test (Linux 6.7 can): wait for the task under way to end, or "peer pause"');

@@ -10,6 +10,7 @@ import { after, before, test } from 'node:test';
 const { accept } = await import('../src/acceptance.mjs');
 const { MACHINE_FILE } = await import('../src/config.mjs');
 const { advance } = await import('../src/pipeline.mjs');
+const { changeOf } = await import('../src/proven.mjs');
 const { blank, mark, readPicture, writePicture } = await import('../src/visual.mjs');
 const { screen } = await import('../tools/screen.mjs');
 const { ensureWorkTree, git, taskFolder } = host;
@@ -114,12 +115,12 @@ test('the pull request says that nobody looked, and what differs', async () => {
   agents({ acceptance: `echo '${verdict()}'` }, { extra: 'native: auto' });
   writeFileSync(MACHINE_FILE, readFileSync(MACHINE_FILE, 'utf8').replace('engine: {', 'engine: { vision: false,').replace('base: main }', 'base: main, merge: auto, flow: [{ step: code, agent: builder }, { step: review, agent: reviewer }, { step: acceptance, agent: reviewer }] }'));
   put(home, 'bin/gh', `#!/bin/sh\ncase "$1 $2" in "pr list") echo '[]';; "pr create") echo https://x/pull/1; while [ $# -gt 0 ]; do [ "$1" = --body-file ] && cp "$2" ${home}/pr.md; shift; done;; *) exit 1;; esac\n`); chmodSync(join(home, 'bin/gh'), 0o755);
-  await advance({ stage: 'acceptance', branch: 'peer/206', base: task.base, red: 'proven', proofs: [], accepted: { review: true }, judged: git('rev-parse', 'HEAD') }, issueOf(206), 'peer/206', undefined, ['open']);
+  await advance({ stage: 'acceptance', branch: 'peer/206', base: task.base, red: 'proven', proofs: [], accepted: { review: true }, reviewed: { review: changeOf(task.base) }, judged: git('rev-parse', 'HEAD') }, issueOf(206), 'peer/206', undefined, ['open']);
   assert.match(seen('.prompt')[0], /You cannot see pictures here/); assert.doesNotMatch(seen('.prompt')[0], /__[A-Z]+__/);
   const body = readFileSync(join(home, 'pr.md'), 'utf8');
   assert.match(body, /- screen: NOT VERIFIED/);
-  assert.match(body, /unverifiable: the phone screen was looked at.*vision unavailable/);
-  assert.match(body, /unverifiable: phone, "home": compared with the base branch \(2\.00 % of the pixels differ, inside 55×40 at \(20,40\)/);
+  assert.match(body, /unverifiable: `the phone screen was looked at.*vision unavailable/);
+  assert.match(body, /unverifiable: `phone, "home": compared with the base branch \(2\.00 % of the pixels differ, inside 55×40 at \(20,40\)/);
 });
 
 // The real thing: Chromium, driven through the project's own Playwright.

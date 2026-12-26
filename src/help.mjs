@@ -90,6 +90,9 @@ const TOPICS = {
     peer produce keeper        pictures, voices, sounds, music, video, edit
     peer approve keeper        the finished film, once you have watched it
 
+  In a film's plan, yours to write: storyboard: approve makes the key pictures first, and you approve them with the plan.
+              judge: true has the model that sees look at each shot: who, where, doing what.
+
   In the loop  peer talk --film "…" or --music "…" asks for it in a project: Peer asks its questions, peer go approves
               the plan, and the loop makes it between two software tasks. peer status shows it, peer approve r3 ends it.
               limits.studio_minutes: the longest studio turn (60). limits.studio_hours: only then, such as 22-7.
@@ -100,9 +103,10 @@ const TOPICS = {
               Without one, the report says "words not verified".
   Stems       peer config set use.stems demucs
   Report      report.md says what passed, what was measured, and what nobody verified.
-  Not judged  whether it is good, whether a character keeps the same face, whether lips follow the voices.
+  Not judged  whether it is good, whether lips follow the voices. The tempo, the key and the faces are only notes.
   Mark        the files say in their metadata that they are AI-generated. That is easy to remove, and is not a watermark.
               For more layers, a watermark and a C2PA signature: peer config set use.mark '[audioseal, trustmark, c2patool]'
+              peer mark check <file> says which ones a file still holds. docs/studio.md says what was tested, and what was not.
 
   The programs run with your rights. The text model writes the plan; its words never become a command.
   docs/studio.md lists every key of production.yaml.`,

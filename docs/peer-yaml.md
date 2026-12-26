@@ -20,11 +20,11 @@ Any server with an OpenAI-compatible API works with OpenCode. Codex also needs t
 
 ## models
 
-A catalogue, by name. `peer models` prints it, with what each project uses. Yours are added to these: `qwen4-35b`, `nemochonk-nano`, `flux2-klein`, `ltx-2.5`, `ace-step`, `stable-audio`, `qwen3-tts`, `whisper`, `demucs`. `default` always means the `engine`'s own model.
+A catalogue, by name. `peer models` prints it, with what each project uses. Yours are added to these: `qwen4-35b`, `nemochonk-nano`, `flux2-klein`, `ltx-2.5`, `ace-step`, `stable-audio`, `qwen3-tts`, `whisper`, `demucs`, `audioseal`, `trustmark`, `c2patool`. `default` always means the `engine`'s own model.
 
 | Key | Meaning |
 |---|---|
-| `kind` | `text`, `image`, `video`, `music`, `sound`, `voice`, `3d`, `diagram`, `stems` or `transcript` |
+| `kind` | `text`, `image`, `video`, `music`, `sound`, `voice`, `3d`, `diagram`, `stems`, `transcript` or `mark` |
 | `model` | its identifier |
 | `context`, `memory`, `serve` | text: replaces the same key of `engine` while this model is served |
 | `url` | text: it already runs elsewhere, for example on another machine; Peer then starts nothing |
@@ -49,6 +49,20 @@ models:
 
 One text model is in memory at a time. When a step needs another one, Peer stops the first and starts the second; `peer models try <name>` downloads it beforehand. An issue that alternates between two models pays that change at each step, so prefer one model for a whole part. After updating from a version without this catalogue, run `peer stop` then `peer start` once.
 
+### Programs that mark
+
+A model of kind `mark` puts a [mark](studio.md#the-mark) in a file and finds it again. It has its own keys:
+
+| Key | Meaning |
+|---|---|
+| `layer` | `watermark` or `signature` |
+| `run` | the command that reads `{file}` and writes `{out}` |
+| `find` | the command that looks for the mark in `{file}` |
+| `takes` | the formats it reads. For a watermark, `png`, `wav` or `mp4` (pictures only): Peer gives it that stream alone, then puts it back |
+| `answers` | what `find` prints, as patterns: `found` and `absent`, and if it can tell, `other` and `broken`. An answer that fits none is "not checked" |
+
+`{config}`, `{model}` and `{programs}` (the folder of Peer's own small programs, `marks/`) also work, and in `run` and `config`, `{signing_key}` and `{signing_certificate}`, the key of this machine.
+
 ### Measures
 
 `peer models test <name>` runs one small job, always the same, with a text model or an image, video, music, sound or voice generator. `all` takes every model in use. The result, a failure included, stays in `~/.peer/measures.jsonl`, and the file made in `~/.peer/measures/`. `peer models` shows the last one made on this machine with today's description of the model, or "never run here".
@@ -65,11 +79,11 @@ Which model serves each kind of work. It may be written for the machine, for a p
 use: { text: default, image: flux2-klein, video: ltx-2.5, music: ace-step, sound: stable-audio, voice: qwen3-tts, diagram: default }
 ```
 
-The choice closest to the work wins: machine, project, part, then the `model` of a step in the flow. `use.text` applies to every agent; an agent that names its own `model` at the same level keeps it. `diagram` accepts a text model, which then writes Mermaid. `stems` and `transcript` have no default: `peer config set use.transcript whisper`, `peer config set use.stems demucs`.
+The choice closest to the work wins: machine, project, part, then the `model` of a step in the flow. `use.text` applies to every agent; an agent that names its own `model` at the same level keeps it. `diagram` accepts a text model, which then writes Mermaid. `stems` and `transcript` have no default: `peer config set use.transcript whisper`, `peer config set use.stems demucs`. `mark` has none either, and accepts a list, so that several programs each add their layer: `peer config set use.mark '[audioseal, c2patool]'`.
 
 ### peer make
 
-`peer make <kind> "<description>"` makes one file with the model chosen for that kind: `-p` and `--part` say for which project and part, `--model`, `--out`, `--seed` and `--lyrics <file>` do the rest. The text model leaves the memory meanwhile. Peer checks that the file is what its kind says, never replaces an existing one, and writes a `.json` beside it with the model, its licence, the words and the seed.
+`peer make <kind> "<description>"` makes one file with the model chosen for that kind: `-p` and `--part` say for which project and part, `--model`, `--out`, `--seed` and `--lyrics <file>` do the rest. The text model leaves the memory meanwhile. Peer checks that the file is what its kind says, never replaces an existing one, and writes a `.json` beside it with the model, its licence, the words and the seed. Pictures, sounds and videos say in their metadata that a model made them, and carry the layers of `use.mark`.
 
 The command is a program you installed and it runs with your rights, outside the sandbox. No agent can start it. A task may ask for files with a [list](project.md#media) that you approve.
 

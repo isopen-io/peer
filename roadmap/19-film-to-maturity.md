@@ -28,3 +28,24 @@ nobody checks that a shot shows what was asked.
   human action, and the report gives its real rendering time.
 - Of 5 films of 30 s, at least 4 are approved without changing the plan
   more than once.
+
+## Written, 26 December 2026
+
+- `storyboard: approve`: the key pictures are made first, on one sheet, and
+  approved with the plan. The approval names the exact pictures.
+- `judge: true`: the model that sees answers three questions on three pictures
+  of each shot. "No" makes it again, "unsure" is a note, no readable answer is
+  "not verified". Each face is compared with its reference, always as a note.
+- The plan is told to prefer voices off screen, from behind or in wide shots.
+
+Both keys are off by default and only a person can write them.
+
+## Not proven
+
+- No real film was made, so there is no rendering time and no share of films
+  approved. The chain was tested with programs that draw patterns, and the
+  model that sees was played by a script.
+- How often that model is right about a shot or a face is unknown. The 50
+  pairs judged by a person do not exist, and no command collects them yet: it
+  is worth writing once real films give the pairs.
+- No lip model was looked for.

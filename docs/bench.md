@@ -38,3 +38,23 @@ Results are grouped by setup: version of Peer, flow, agents, models and `project
 - The agent has network access. If the repository is public, it could find the fix there. A model may also have learned it.
 - 30 to 50 issues, three times each, take days on one Mac. Start with ten.
 - `fill` keeps recent issues whose fix came with a test: they may be better written than the others, and flatter the rate.
+
+## Music
+
+No program can say whether a song is good. This bench asks you, without telling you which model made it.
+
+```bash
+peer config set use.transcript whisper          # otherwise nothing is learned about the words
+peer bench music run                            # one track for each of the twenty briefs, with use.music
+peer bench music run --model my-music-model     # the same briefs, with another model of the catalogue
+peer bench music listen                         # prints the address of a page, open on this Mac only
+peer bench music                                # the report
+```
+
+- **The briefs** never change: ten songs, five of them in French, and ten pieces without words. They were written for Peer, and `src/music-briefs.mjs` holds them.
+- **The page** gives the title, what was asked and the sound, in an order drawn at random. It names neither model nor settings, and the report stays closed until every track is judged. For a song it first asks whether you understood the words, and only then shows them.
+- **The answers** are keep, make it again, or unusable. A track the checks refused counts against its model. A program that failed is tried again at the next `run`.
+- **Two models** are compared on the same briefs. The report says how often two equal models would differ as much.
+- **The limit of words** is the share of different words that best parts the songs you understood from the others. The report gives it with its table; you copy it in `production.yaml`. Ten songs give a rough limit: a second model gives ten more.
+
+Twenty tracks do not make a rate of quality: fifteen kept means between 53 % and 89 %. The tracks and answers stay in `~/.peer/bench-music`; remove it to start again. **No real model has been through this bench yet**: it was tested with programs that hum.

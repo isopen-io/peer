@@ -45,7 +45,7 @@ An asset is known by what made it: model, command, words, seed, settings and inp
 
 `peer approve` approves `production.yaml` as it is now, to the byte, with the pictures of yours it names. Any later change asks for your approval again. When the file is finished, the same command approves that exact file, and for music the take it comes from. There is no other question. The generators receive the copy of your pictures, so a file changed during the work changes nothing in it.
 
-With `storyboard: approve` in the plan of a film, the first approval covers the pictures too: `peer produce` first makes only the reference and key pictures, writes `storyboard.jpg` and stops. Look at it, then `peer approve` approves the plan and that sheet together, and `peer produce` makes the rest. A wrong picture costs seconds, a wrong shot costs minutes. In the loop, the pictures are made after `peer go`, and `peer approve r3` approves them.
+With `storyboard: approve` in the plan of a film, the first approval covers the pictures too: `peer produce` first makes only the reference and key pictures, writes `storyboard.jpg` and stops. Look at it, then `peer approve` approves the plan and that sheet together, and `peer produce` makes the rest. A wrong picture costs seconds, a wrong shot costs minutes. For a film asked for in the chat, write the key in its `production.yaml` after `peer go`; the loop then leaves it to you: `peer produce r3` makes the pictures, `peer approve r3` approves them, and the loop goes on.
 
 ## production.yaml, for a film
 

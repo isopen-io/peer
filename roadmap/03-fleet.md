@@ -5,6 +5,22 @@
 Add machines without adding confusion. One task, one claim, one writer —
 but the fleet may hold several models and run several tasks at once.
 
+## Written
+
+- `fleet` in `peer.yaml` (`src/fleet.mjs`), `peer fleet`, lines in `peer doctor`. A served model is a catalogue entry.
+- The claim is still the push. The race test found a defect that was there before: two machines with the same git
+  identity, claiming in the same second, made the same commit, and git told both that they had it. Each claim now
+  carries a random line.
+- An issue another machine took is left for six hours, without a notice.
+- Checks played by another machine, through `refs/peer/ask/*` and `refs/peer/verdict/*` (`src/handoff.mjs`). What asks
+  for them, a check that names its system, is not part of this lot: `ask` and `verdictFor` are ready for it.
+
+Proven with real git repositories and simulated models, on one Linux machine: `test/fleet.test.mjs`,
+`test/handoff.test.mjs`.
+
+Not proven: two real machines, a real served model, macOS, and that GitHub accepts refs under `refs/peer/`. A failure
+over there is not compared with the base branch. Two pushers of the same repository trust each other's verdicts.
+
 ## Today (measured)
 
 - Everything is single-machine: `HOME` (`~/.peer`), `alone` PID lock in

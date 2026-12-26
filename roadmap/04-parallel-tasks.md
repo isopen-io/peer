@@ -5,6 +5,24 @@
 Several tasks at the same minute — without two writers ever touching the
 same file, and without the main task ever starving.
 
+## Written
+
+- `limits.writers`, 1 by default on every machine, 3 at most, capped by the profile of the machine. The tiers below are
+  what may be allowed, not what is done: one writer stays the rule until two are measured to be faster.
+- Slots (`src/slots.mjs`): each has its lock, sandboxes, trees, build products and ports, a hundred apart. Slot 0 has
+  the names and ports of before.
+- Which tasks go together (`src/lanes.mjs`): asked before every step, from the zones and files of the plan. The later
+  one waits, and `peer status` says for what.
+- One model for all, which differs from point 4 below: with one served model at a time, another one for the parallel
+  tasks would take it away from the main task. Tasks that need two models do not go together.
+- Heat, battery and disk hold the other slots back first.
+
+Proven with real processes, real git and simulated models on Linux: `test/parallel.test.mjs`.
+
+Not proven: any gain of time, which "Done when" asks for. Checks still take turns through `build_lock`, and the model
+server answers one request at a time by default. Neither the closed ports of macOS, nor the simulator, nor a real model
+serving two tasks were tried. Point 2, investigators beside the main task, is not written.
+
 ## Today (measured)
 
 - `loop` is strictly serial: one `turn` per project, one task at a time,

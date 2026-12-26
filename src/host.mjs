@@ -14,14 +14,15 @@ import { agentCommand, opencodeConfig, resolveAgent } from './agents.mjs';
 import { BadSettings, HOME, HostFailure, hostFailure, machine, MACHINE_FILE, Offline, policyFor, readProjectFile, same, stop } from './config.mjs';
 import { platform } from './platform.mjs';
 import { DEFAULT_MODEL, engineFor, fill, nameOf, networkLoss, quote, visible } from './rules.mjs';
+import { crowded, exclusively, nameIn, portsIn, SLOT, WRITERS } from './slots.mjs';
 
 export const APP = dirname(dirname(fileURLToPath(import.meta.url)));
-export let AGENT_BOX = join(HOME, 'box/agent');
-export let CODE_BOX = join(HOME, 'box/code');
+export let AGENT_BOX = join(HOME, nameIn('box/agent'));
+export let CODE_BOX = join(HOME, nameIn('box/code'));
 export const LOGS = join(HOME, 'logs');
 export const NOTES = '.peer-task';
 export const PAUSE_FILE = join(HOME, 'paused');
-const LOCK = join(HOME, 'busy.pid');
+const LOCK = join(HOME, nameIn('busy.pid'));
 
 export const say = (text) => console.log(`${new Date().toTimeString().slice(0, 8)}  ${visible(text)}`);
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -47,8 +48,8 @@ export let P = null;
 export const useProject = (name, root = join(HOME, 'projects', name), guide = join(root, 'repo')) => {
   const { repo } = policyFor(name);
   P = {
-    name, repo, root, guide, clone: join(root, 'repo'), common: join(root, 'repo/.git'), work: join(root, 'work'), native: join(root, 'native'),
-    state: join(root, 'state'), derived: join(root, 'derived'),
+    name, repo, root, guide, clone: join(root, 'repo'), common: join(root, 'repo/.git'), work: join(root, nameIn('work')), native: join(root, nameIn('native')),
+    state: join(root, 'state'), derived: join(root, nameIn('derived')),
   };
   mkdirSync(P.state, { recursive: true });
   return P;
@@ -83,7 +84,7 @@ const safe = () => ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=fals
 export const git = (...args) => { genuine(); return must('git', [...safe(), ...args], { cwd: P.work, remote: REMOTE.includes(args[0]) }); };
 export const tryGit = (...args) => { genuine(); return run('git', [...safe(), ...args], { cwd: P.work }); };
 export const cloneGit = (...args) => must('git', ['-c', 'core.hooksPath=/dev/null', '-C', P.clone, ...args], { remote: REMOTE.includes(args[0]) });
-export const fetchBase = () => { const { base } = policy(); cloneGit('fetch', '-q', '--no-tags', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`); };
+export const fetchBase = () => { const { base } = policy(); exclusively('git', () => cloneGit('fetch', '-q', '--no-tags', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`)); };
 
 // NUL-separated: git quotes a name holding a newline or a tab, and that name would escape every path rule.
 // Such a name is refused anyway.
@@ -170,8 +171,10 @@ const sandboxEnvironment = (box) => ({
 // Two of them, which cannot read or write each other: one for the agent, emptied before every call, and one for
 // what the task's code does (dependencies, tests, development server). So code never reaches an agent's settings.
 // A driver, the application it shows, then the door through which the model reaches the driver.
-export const PORTS = { simulator: 8130, browser: 8140, android: 8150 };
-const ACCEPTANCE_PORTS = Object.values(PORTS).flatMap((p) => [p, p + 1, p + 2]);
+export const PORTS = portsIn({ simulator: 8130, browser: 8140, android: 8150 });
+const portsOf = (slot) => Object.values(PORTS).map((p) => p + 100 * (slot - SLOT)).flatMap((p) => [p, p + 1, p + 2]);
+// Those of the tasks under way beside this one. Alone, there is none.
+const othersPorts = () => WRITERS.filter((s) => (beside ? s === 0 || crowded() : s !== SLOT && crowded())).flatMap(portsOf);
 const FOLDERS = ['tmp', 'config', 'data', 'cache', 'state'];
 // The model could try to put a link in the place of a folder it may write: what this machine does there would follow it.
 export const genuine = () => {
@@ -221,7 +224,7 @@ const sandboxed = (cmd, { box = CODE_BOX, env = {}, read = [], direct = false, l
   markBoxes();
   if (box === CODE_BOX) FOLDERS.forEach((d) => mkdirSync(join(box, d), { recursive: true }));
   // Beside a task: the ports of its acceptance test are out of reach, where the test account's password is typed.
-  const where = { box, mark: join(box, MARK), work: P.work, state: P.state, home: HOME, read: [P.common, join(APP, 'tools'), ...read], deny: direct ? [] : refused(), closed: beside ? ACCEPTANCE_PORTS : [], locked };
+  const where = { box, mark: join(box, MARK), work: P.work, state: P.state, home: HOME, read: [P.common, join(APP, 'tools'), ...read], deny: direct ? [] : refused(), closed: othersPorts(), locked };
   try { return sandbox.wrap({ cmd: ['/usr/bin/env', ...Object.entries({ ...sandboxEnvironment(box), ...env }).map(([k, v]) => `${k}=${v}`), ...cmd], ...where }); } catch (e) { return hostFailure(e.message); }
 };
 
@@ -332,10 +335,38 @@ export const wanted = () => { const w = readNote(WANTED); return w?.name === nul
 export const serving = (engine, code) => (engine === undefined ? rmSync(SERVED, { force: true }) : note(SERVED, { engine, code, since: Date.now() }));
 export const served = () => { const s = readNote(SERVED); return s && running(s.pid) ? s : null; };
 
+// Slot 0 alone chooses the model. It says so, then waits until nobody else works with the one that leaves; a task of
+// another slot takes its lock first, then reads this file: one of the two always sees the other (src/lanes.mjs).
+const CHANGING = join(HOME, 'model-changing.json');
+export const modelChanging = () => { const c = readNote(CHANGING); return Boolean(c && running(c.pid)); };
+const aloneWithModel = async (work) => {
+  if (SLOT > 0) hostFailure('only slot 0 changes the model');
+  note(CHANGING, {});
+  try {
+    const others = () => WRITERS.some((s) => s !== SLOT && doingIn(s));
+    if (others()) say('another task uses the model: it changes when that one lets go, between two steps');
+    while (others()) await sleep(2000);
+    return await work();
+  } finally { rmSync(CHANGING, { force: true }); }
+};
+const entryOf = (agent, m) => (agent.entry && Object.hasOwn(m.models, agent.entry) ? agent.entry : DEFAULT_MODEL);
+export const localEntry = (agent, m = machine()) => (agent.url === `http://127.0.0.1:${m.engine.port}` ? entryOf(agent, m) : null);
+export const serve = async (agent, options) => {
+  const entry = crowded() && !(beside && activity()) ? localEntry(agent) : null;
+  if (entry === null || (SLOT === 0 && wanted() === entry)) return bringIn(agent, options);
+  return SLOT === 0 ? aloneWithModel(() => bringIn(agent, options)) : answersAsItIs(agent, entry, options);
+};
+const answersAsItIs = async (agent, entry, { minutes = 30 } = {}) => {
+  for (const start = Date.now(); Date.now() - start < minutes * 60_000; await sleep(3000)) {
+    const there = served() ? same(served().engine, engineFor(machine(), entry)) : entry === DEFAULT_MODEL;
+    if (there && await engineReady({ agent })) return true;
+  }
+  return false;
+};
 // The agent's model answers, whatever was in memory before. The first time, a model is also downloaded.
-export const serve = async (agent, { minutes = 30 } = {}) => {
+const bringIn = async (agent, { minutes = 30 } = {}) => {
   const m = machine();
-  const mine = agent.entry && Object.hasOwn(m.models, agent.entry) ? agent.entry : DEFAULT_MODEL;
+  const mine = entryOf(agent, m);
   if (agent.url !== `http://127.0.0.1:${m.engine.port}` || (beside && activity())) return engineReady({ agent });
   const goal = engineFor(m, mine);
   const there = () => same(served()?.engine, goal);
@@ -356,7 +387,8 @@ export const serve = async (agent, { minutes = 30 } = {}) => {
   return false;
 };
 // The memory is given back while the work lasts. A model started by hand is not Peer's to stop.
-export const withoutModel = async (work) => {
+export const withoutModel = (work) => (crowded() && served() ? aloneWithModel(() => outOfMemory(work)) : outOfMemory(work));
+const outOfMemory = async (work) => {
   if (!served()) return work();
   const before = wanted();
   want(null);
@@ -401,7 +433,7 @@ export const writeTask = (number, task) => {
 
 // What the running command is doing, for "peer status". It only informs: nothing is decided from it, and failing to
 // write it stops nothing.
-const NOW = join(HOME, 'now.json');
+const NOW = join(HOME, nameIn('now.json'));
 let current = {};
 export const now = (part) => {
   if (beside) return;
@@ -410,17 +442,19 @@ export const now = (part) => {
   current = { ...current, ...(elsewhere ? { stageSince: t, attempt: undefined, tries: undefined } : {}), ...(part.doing === undefined ? {} : { since: t, usual: undefined, log: undefined }), ...part, pid: process.pid };
   try { writeFileSync(`${NOW}.new`, JSON.stringify(current)); renameSync(`${NOW}.new`, NOW); } catch { /* it only informs */ }
 };
-export const activity = () => {
-  const pid = existsSync(LOCK) ? Number(readFileSync(LOCK, 'utf8')) : 0;
+export const doingIn = (slot) => {
+  let pid; try { pid = Number(readFileSync(join(HOME, nameIn('busy.pid', slot)), 'utf8')); } catch { return null; }
   if (!pid || !lives(pid)) return null;
-  try { const read = JSON.parse(readFileSync(NOW, 'utf8')); return read.pid === pid ? read : {}; } catch { return {}; }
+  try { const read = JSON.parse(readFileSync(join(HOME, nameIn('now.json', slot)), 'utf8')); return read.pid === pid ? read : {}; } catch { return {}; }
 };
+// This slot's, or another's: whoever asks wants to know whether the model is in use.
+export const activity = () => { for (const s of [SLOT, ...WRITERS.filter((x) => x !== SLOT)]) { const doing = doingIn(s); if (doing) return doing; } return null; };
 const TIMES = () => join(P.state, 'durations.json');
 export const usualTime = (name) => { try { return JSON.parse(readFileSync(TIMES(), 'utf8'))[name]; } catch { return undefined; } };
-export const noteTime = (name, seconds) => {
+export const noteTime = (name, seconds) => exclusively('durations', () => {
   let known = {}; try { known = JSON.parse(readFileSync(TIMES(), 'utf8')); } catch { /* the first one */ }
   try { mkdirSync(P.state, { recursive: true }); writeFileSync(TIMES(), JSON.stringify({ ...known, [name]: seconds })); } catch { /* it only informs */ }
-};
+});
 
 // One task at a time: there is one model. A lock whose process is dead holds nobody.
 // After a restart that number may belong to another program.

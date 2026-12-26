@@ -10,6 +10,7 @@ import { HOME, Offline } from './config.mjs';
 import { PAUSE_FILE, run, say } from './host.mjs';
 import { platform } from './platform.mjs';
 import { networkLoss } from './rules.mjs';
+import { exclusively } from './slots.mjs';
 
 // A question asked to this machine never holds the loop: ten seconds, then the program is killed.
 const probe = (cmd, args) => run(cmd, args, { cwd: HOME, timeout: 10_000, killSignal: 'SIGKILL' });
@@ -22,8 +23,8 @@ const read = () => { try { const all = JSON.parse(readFileSync(FILE, 'utf8')); r
 const write = (all) => { try { writeFileSync(`${FILE}.${process.pid}`, JSON.stringify(all)); renameSync(`${FILE}.${process.pid}`, FILE); } catch { /* the next one will say it */ } };
 // What nobody has seen for a day belongs to a project or a server that is gone.
 export const noted = () => Object.fromEntries(Object.entries(read()).filter(([, h]) => Date.now() - h.last < DAY));
-export const hindered = (cause, found) => { const all = noted(); const at = Date.now(); write({ ...all, [cause]: { since: at, ...all[cause], ...found, last: at } }); };
-export const freed = (cause) => { const { [cause]: gone, ...rest } = noted(); if (gone) write(rest); };
+export const hindered = (cause, found) => exclusively('hindrances', () => { const all = noted(); const at = Date.now(); write({ ...all, [cause]: { since: at, ...all[cause], ...found, last: at } }); });
+export const freed = (cause) => { if (noted()[cause]) exclusively('hindrances', () => { const { [cause]: gone, ...rest } = noted(); if (gone) write(rest); }); };
 
 // --- this machine -----------------------------------------------------------------------------------
 const LOOKED = ['disk', 'battery', 'thermal'];
@@ -78,5 +79,5 @@ export const modelRemedy = ({ since, restarted, misses = 0 }, at = Date.now()) =
   return misses >= 5 && at - restarted >= 30 * MINUTE ? 'stop' : 'wait';
 };
 // Counted: what goes away by itself needs nobody.
-export const missed = (cause, found) => hindered(cause, { ...found, misses: (noted()[cause]?.misses ?? 0) + 1 });
+export const missed = (cause, found) => exclusively('hindrances', () => hindered(cause, { ...found, misses: (noted()[cause]?.misses ?? 0) + 1 }));
 export const modelRestarted = () => hindered('model', { restarted: Date.now(), misses: 0, text: 'the model server does not answer, and was started again', remedy: '"peer logs engine" says why; after half an hour without an answer, Peer pauses' });

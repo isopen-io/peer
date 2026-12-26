@@ -43,6 +43,7 @@ export const COMMANDS = {
     bench: ['[report | list | fill [<n>] | add <issue> [commit] | remove <issue> | run [--passes <n>] | music [report | run [--model <name>] | listen]]', 'Do closed issues again without their answer, and have the tests people wrote judge the result. fill finds the issues by itself. music makes twenty fixed tracks, and you judge them on a page that does not say which model made them'],
   },
   Setup: {
+    fleet: ['', 'The machines that work on the same projects, what each does, and which one serves each model'],
     init: ['<owner/name> [branch]', 'Add a project: clone it, write a starter description, create its label'],
     setup: ['', 'Install or repair the services and what each project needs'],
     doctor: ['', 'Check every part, change nothing'],
@@ -119,6 +120,10 @@ const TOPICS = {
     follow     before writing tests or code, a task takes what others have delivered since.
     conflict   the agent joins both changes; checks and reviews then judge the result. If it cannot, a human does.
     merge      what others changed in other zones does not have its checks played again.
+    fleet      with "fleet" in peer.yaml, an issue taken by another machine is simply left to it, and a check that needs
+               another system is played there: git carries the question and the verdict. No verdict is never a pass.
+    slots      with limits.writers above 1, this machine carries several tasks whose plans touch different zones.
+               peer status says where each works, and what the others wait for.
 
   You, in your own clone
     peer sync          before you start, after each commit, and before you stop
@@ -139,7 +144,8 @@ const TOPICS = {
     assets     ask: you approve the media a task asks for · auto: Peer makes them, and the pull request waits for you
     api        port: the conversation for your own programs, on this machine only (0, the default: closed)
     notify     remind_after: hours before a second and last notice (12, 0 for none) · done: also told of what is delivered (false)
-    limits     open pull requests, free disk, battery, time given to the model, time and hours of the studio
+    fleet      the other machines on the same projects: writer, bench or model (docs/peer-yaml.md)
+    limits     writers (tasks at the same minute, 1), open pull requests, free disk, battery, time given to the model, time and hours of the studio
     projects   the repositories; each may override agents, use, flow, pick, merge, native and assets, and have parts
 
   <repository>/.peer/project.yaml

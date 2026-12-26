@@ -211,6 +211,38 @@ Hooks belong to the machine only: a repository cannot grant itself one, and `hoo
 
 `open_prs`, `free_disk_gb`, `battery_percent`, `agent_minutes`, `agent_silence_minutes`, `check_minutes`, `make_minutes` (one call of a generator), `studio_minutes` (the longest turn of the [studio](studio.md#in-the-loop), 60), `studio_hours` (its hours, such as `"22-7"`; none by default), and `build_lock`, a file that other builds on this Mac can share through `lockf` (`flock` on Linux).
 
+`writers`: how many tasks may be under way at the same minute, 1 to 3. The default is 1, on every machine: whether two finish sooner than one after the other has not been measured. Above 1, and never more than the memory of this machine allows:
+
+- Two tasks go together only when their plans touch different zones, name their files, and use the same local model. The others wait, and `peer status` says for what.
+- One task at a time uses the simulator, the emulator or a check marked `host`. On Linux and Windows, a project with acceptance targets runs alone: nothing there would keep one task away from the application another one is testing.
+- The first slot is the main one: it alone changes the model, makes media, runs the studio and follows the pull requests. The others let go first, between two steps, when this machine is hot or short of battery or disk.
+- Checks still take turns through `build_lock`, and the model server answers one request at a time unless `engine.serve` says otherwise. A model that waits for its turn writes nothing, and `agent_silence_minutes` counts that silence.
+- Each slot has its own work tree, sandboxes and build products, so it needs their disk space.
+
+## fleet
+
+Several machines may work on the same projects. Each has its own `peer.yaml`, with the same machines and its own `name`. They share git and GitHub, nothing else: a task belongs to whoever pushed its branch first, and the others take the next one. Without this section, a machine works alone.
+
+```yaml
+fleet:
+  name: desk                         # this machine
+  machines:
+    desk: { role: writer, os: macos }
+    tower: { role: writer, os: linux }
+    big: { role: model, model: owner/large-model, url: "http://192.168.1.20:8010" }
+use: { text: big }                   # a machine that serves a model is one more name of the catalogue
+```
+
+| Role | Does |
+|---|---|
+| `writer` | takes tasks, and plays the checks another machine cannot |
+| `bench` | takes no task; `peer bench` runs there when you ask |
+| `model` | takes no task, serves `model` at `url`; `context` and `vision` as in [models](#models). Peer does not protect that address: keep it on a network you trust |
+
+`peer fleet` lists them, and `peer doctor` says whether the served models answer.
+
+**A check that needs another system** goes through git: the machine that has the task pushes `refs/peer/ask/<branch>`, a writer with the right `os` looks every two minutes, and answers with `refs/peer/verdict/<branch>`. A request only names checks. The commands come from the project file of the base branch, and run in the sandbox of the machine that plays them, on the current commit of a branch of Peer. A check marked `host` is never played for another machine. A verdict counts for one commit; no answer within `check_minutes`, a refusal or a cut never counts as a pass. No check asks for this yet: the setting that names a system for a check comes separately. Whoever can push to the repository can write these refs, as they can push a branch: a verdict is worth what that right is worth.
+
 ## notify
 
 You are told of what needs you: a task that stopped, a question, a proposal, a finished film or track, a machine that blocks Peer. Once each, one notice an hour at most for the same task or cause, and several at once make one. An open pull request does not ring: `peer status` lists it.

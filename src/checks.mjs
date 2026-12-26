@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { hostFailure, NeedsApproval, stop } from './config.mjs';
 import { check, CODE_BOX, genuine, git, gitList, inSandbox, NOTES, noteTime, now, P, placeNative, policy, project, reapOrphans, say, sleep, tryGit, usualTime } from './host.mjs';
 import { affectedTests, READABLE } from './impact.mjs';
+import { nameIn } from './slots.mjs';
 import { escapingLines, filesFor, fill, interrupted, isTest, lostNetwork, matches, newFailures, reaches, overBudget, protectedPaths, signatures, zonesOf } from './rules.mjs';
 
 const isFile = (p) => lstatSync(join(P.work, p), { throwIfNoEntry: false })?.isFile() ?? false;
@@ -38,7 +39,7 @@ export const startFresh = async (trace) => {
   return install(trace);
 };
 // What is built belongs to the branch it was built from: another task's would judge this one by rules it does not have.
-const builtFor = () => join(P.root, 'built-for.json');
+const builtFor = () => join(P.root, nameIn('built-for.json'));
 const here = () => tryGit('symbolic-ref', '-q', '--short', 'HEAD').text;
 const install = async (trace) => {
   rmSync(builtFor(), { force: true });
@@ -55,12 +56,12 @@ export const ownProducts = async (trace) => {
 };
 
 // The shell command of a check, or null when nothing it looks at has changed.
-const commandOf = (c, paths) => {
+export const commandOf = (c, paths) => {
   const files = c.files ? filesFor(paths.filter(isFile), c) : [];
   if (c.files && files.length === 0) return null;
   return fill(c.run, { files, dot_files: files.map((f) => (f.startsWith('..') ? f : `./${f}`)) });
 };
-const named = (c, shell) => ({ name: c.name, shell, cwd: c.cwd ?? '', accept: c.accept ?? [0], ends: c.ends, host: c.host ?? false, slow: c.slow ?? false });
+export const named = (c, shell) => ({ name: c.name, shell, cwd: c.cwd ?? '', accept: c.accept ?? [0], ends: c.ends, host: c.host ?? false, slow: c.slow ?? false });
 
 export const testChecks = (tests) => {
   const { zones } = project();
@@ -171,7 +172,7 @@ export const withoutCode = async (base, paths, put, trace, play) => {
 // The base does not change from one attempt to the next: its verdict is kept for as long as the commit is the same.
 // One obtained while the code was being written only serves there: the final judgement accepts a clean one alone.
 const verdictOfBase = async (base, c, trace, clean) => {
-  const folder = join(P.state, 'base');
+  const folder = join(P.state, nameIn('base'));
   const id = `${base.slice(0, 12)}-${createHash('sha256').update(`${c.cwd}\0${c.shell}${c.ends ? `\0${c.ends}` : ''}`).digest('hex').slice(0, 16)}`;
   const trusted = join(folder, `${id}.clean.json`); const kept = clean || c.host ? trusted : join(folder, `${id}.json`);
   const found = [trusted, kept].find((f) => existsSync(f));

@@ -12,7 +12,7 @@ import { basename, delimiter, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentCommand, opencodeConfig, resolveAgent } from './agents.mjs';
 import { BadSettings, HOME, HostFailure, hostFailure, machine, MACHINE_FILE, Offline, policyFor, readProjectFile, same, stop } from './config.mjs';
-import { platform } from './platform.mjs';
+import { closesPorts, platform } from './platform.mjs';
 import { librariesNow, removeNewLibraries } from './platform/common.mjs';
 import { cannotHold, grantsFor, withGrants } from './grants.mjs';
 import { verdict } from './tiers.mjs';
@@ -184,8 +184,12 @@ const sandboxEnvironment = (box) => ({
 // A driver, the application it shows, then the door through which the model reaches the driver.
 export const PORTS = portsIn({ simulator: 8130, browser: 8140, android: 8150, terminal: 8160, http: 8170, desktop: 8180 });
 const portsOf = (slot) => Object.values(PORTS).map((p) => p + 100 * (slot - SLOT)).flatMap((p) => [p, p + 1, p + 2]);
-// Those of the tasks under way beside this one. Alone, there is none.
-const othersPorts = () => WRITERS.filter((s) => (beside ? s === 0 || crowded() : s !== SLOT && crowded())).flatMap(portsOf);
+// Those of the tasks under way beside this one. Alone, there is none. Where ports cannot be closed no other slot is
+// started: only one that is really at work counts, and the sandbox then refuses to start.
+const othersPorts = () => {
+  const there = closesPorts() ? crowded : (s) => doingIn(s) !== null;
+  return WRITERS.filter((s) => (beside ? s === 0 || there(s) : s !== SLOT && there(s))).flatMap(portsOf);
+};
 const FOLDERS = ['tmp', 'config', 'data', 'cache', 'state'];
 // The model could try to put a link in the place of a folder it may write: what this machine does there would follow it.
 export const genuine = () => {

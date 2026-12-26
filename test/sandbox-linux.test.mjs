@@ -12,7 +12,7 @@ const home = realpathSync(mkdtempSync(join(homedir(), '.peer-test- ')));
 process.env.PEER_HOME = home;
 const host = await import('../src/host.mjs');
 const { BadSettings, MACHINE_FILE } = await import('../src/config.mjs');
-const { OS, platform } = await import('../src/platform.mjs');
+const { doctorLines, OS, platform, use } = await import('../src/platform.mjs');
 const { withoutSandbox } = OS === 'linux' ? await import('./real-sandbox.mjs') : { withoutSandbox: 'another system' };
 const skip = withoutSandbox;
 const put = (file, text) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text); };
@@ -147,6 +147,21 @@ test('a Peer reached through a link works under its two names', { skip }, () => 
     const [program, args] = platform().sandbox.wrap({ cmd: ['/usr/bin/env', 'cat', join(work, '.git'), join(link, 'projects/demo/work/.git')], box: join(link, 'box/code'), mark: join(link, 'box/code/mark'), work: join(link, 'projects/demo/work'), state: host.P.state, home: link, read: [join(host.APP, 'tools')] });
     assert.equal(spawnSync(program, args, { encoding: 'utf8' }).stdout, 'gitdir: elsewhere\n'.repeat(2));
   } finally { rmSync(link); }
+});
+test('where no port can be closed, a task goes on alone, and stops only beside another that is really there', { skip }, async () => {
+  const before = readFileSync(MACHINE_FILE, 'utf8'); const real = platform().sandbox; const asked = [];
+  writeFileSync(MACHINE_FILE, before.replace('limits: {', 'limits: { writers: 2,'));
+  // An older kernel: Landlock knows nothing of ports.
+  use({ sandbox: { ...real, closes: () => false, wrap: (r) => { asked.push(r.closed.length); if (r.closed.length > 0) throw new Error('cannot close'); return real.wrap(r); } } });
+  const other = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)', 'src/cli.mjs'], { stdio: 'ignore' });
+  try {
+    assert.equal(await play('echo ran'), 'ran\n');
+    writeFileSync(join(home, 'busy-1.pid'), '999999999'); assert.equal(await play('echo ran'), 'ran\n', 'a lock left by a dead one holds nobody');
+    writeFileSync(join(home, 'busy-1.pid'), String(other.pid)); while (!host.lives(other.pid)) await host.sleep(20);
+    await assert.rejects(play('echo ran'), /cannot close/);
+    assert.match(doctorLines().at(-1).good, /cannot close single ports.*one task at a time/);
+  } finally { other.kill(); use({ sandbox: real }); rmSync(join(home, 'busy-1.pid'), { force: true }); writeFileSync(MACHINE_FILE, before); }
+  assert.equal(platform().sandbox.closes(), Number(spawnSync('/usr/bin/python3', ['-I', join(host.APP, 'tools/confine.py'), '--abi'], { encoding: 'utf8' }).stdout) >= 4);
 });
 // Last: from here on, this process works beside a task.
 test('beside a task, the ports of its acceptance test can be neither taken nor reached', { skip }, async () => {

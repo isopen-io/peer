@@ -17,7 +17,7 @@ import { HOME, machine, Offline, policyFor, readProjectFile, Stop, stop } from '
 import { helpers, me, serves } from './fleet.mjs';
 import { noted, paused } from './hindrance.mjs';
 import { adopt, alone, APP, baseRef, check, cloneGit, ensureWorkTree, fetchBase, git, gitList, inTree, must, P, project, remoteFailure, run, say, taskFolder } from './host.mjs';
-import { OS } from './platform.mjs';
+import { closesPorts, OS } from './platform.mjs';
 import { exact, interrupted, reaches, signatures } from './rules.mjs';
 import { exclusively, HANDS, SLOT } from './slots.mjs';
 
@@ -197,8 +197,8 @@ export const serveChecks = async () => {
 
 // --- beside the loop --------------------------------------------------------------------------------
 // Apart from every task when single ports can be shut. Elsewhere, code of another machine could reach the application
-// that a task is testing here: it then takes its turn like a task.
-export const slotFor = (settings, screens, os = OS) => (os === 'macos' || !screens ? HANDS : 0);
+// that a task is testing here: it then takes its turn like a task. So it does where no port can be closed at all.
+export const slotFor = (settings, screens, os = OS, closes = closesPorts()) => (closes && (os === 'macos' || !screens) ? HANDS : 0);
 // Settings that cannot be read say nothing: then it is prudent to believe so.
 const screens = (settings) => Object.keys(settings.projects).some((n) => {
   const root = join(HOME, 'projects', n); const file = [join(root, 'project.yaml'), join(root, 'repo/.peer/project.yaml')].find((f) => existsSync(f));

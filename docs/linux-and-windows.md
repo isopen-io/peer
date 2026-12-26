@@ -34,7 +34,7 @@ Programs (`/usr`, `/opt`), a few files of `/etc`, your folders of programs (`~/.
 Three limits to know:
 
 - **A read-only server is refused by its name, not by its address.** On a Mac, a proxy refuses it. Here, its name leads nowhere, but a program that already knows its address could reach it. A `read_only` server written as an address, or as `localhost`, cannot be refused at all: Peer runs nothing until it has a name, and `peer doctor` says so. Give Peer a test server, and keep no password of the real one in the repository.
-- **Work beside a task** (`peer talk`, `design`, `draft` and `review` while the loop works) needs Linux 6.7, so that the ports of the acceptance test are closed to it. Before that version, it waits for the task to end.
+- **Work beside a task** (`peer talk`, `design`, `draft` and `review` while the loop works) needs Linux 6.7, so that the ports of the acceptance test are closed to it. Before that version, it waits for the task to end, `limits.writers` counts as 1, and a check asked by another machine of the fleet takes its turn like a task. `peer doctor` says so.
 - **A graphical session** on a Linux older than 6.12 may listen where the sandbox can reach. Peer looks, names what it found, and does not start until it is closed.
 
 ## Windows

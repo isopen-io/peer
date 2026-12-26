@@ -11,7 +11,7 @@ import { mayClaim } from './fleet.mjs';
 import { noted } from './hindrance.mjs';
 import { agentNamed, baseRef, cloneGit, doingIn, git, inTree, lives, localEntry, modelChanging, now, P, policy, project, readTask, replaceWorkTree, say, sleep, taskFolder, tryGit, wanted, writeTask } from './host.mjs';
 import { runTask, setAside } from './pipeline.mjs';
-import { OS } from './platform.mjs';
+import { closesPorts, OS } from './platform.mjs';
 import { flowNow } from './proven.mjs';
 import { kindOf, nameOf, partOf, stripJournalSection } from './rules.mjs';
 import { announced, crowded, exclusively, mayStart, nameIn, SLOT, take, taken, WRITERS } from './slots.mjs';
@@ -152,6 +152,6 @@ export const lanes = ({ start, most, names, held = () => false, busy = (slot) =>
 // The machine's profile caps what you ask for. A Peer that cannot tell the profile does one task at a time.
 export const writersNow = async (settings, load = () => import('./tiers.mjs')) => {
   const { writers } = settings.limits;
-  if (writers <= 1) return 1;
+  if (writers <= 1 || !closesPorts()) return 1;
   try { const { memoryHere, tierOf, writersFor } = await load(); return Math.min(writers, writersFor(tierOf(memoryHere(), settings.tier), writers)); } catch (e) { if (e instanceof Stop) throw e; return 1; }
 };

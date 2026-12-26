@@ -130,6 +130,7 @@ const problem = () => {
 };
 const sandbox = {
   kind: 'bubblewrap', denies: 'by name, not by address', problem, strays, leave,
+  closes: () => { problem(); return !works || works.abi >= 4; },
   wrap: (request) => {
     const wrong = problem(); if (wrong) throw new Error(wrong);
     if ((request.closed ?? []).length > 0 && works.abi < 4) throw new Error('this kernel cannot close the ports of an acceptance test (Linux 6.7 can): wait for the task under way to end, or "peer pause"');

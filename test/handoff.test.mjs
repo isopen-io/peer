@@ -39,7 +39,7 @@ test('a verdict counts for one commit, from a machine that may give it, and only
   assert.equal(read({ results: [ok('a'), { ...ok('b'), signatures: ['\u001b[2Jx'] }] }).results[1].signatures[0], '\\u001b[2Jx');
 });
 test('apart from the tasks only where no code can reach the application they test', () => {
-  assert.deepEqual([slotFor({}, true, 'macos'), slotFor({}, false, 'linux'), slotFor({}, true, 'linux')], [4, 4, 0]);
+  assert.deepEqual([slotFor({}, true, 'macos', true), slotFor({}, false, 'linux', true), slotFor({}, true, 'linux', true), slotFor({}, false, 'linux', false)], [4, 4, 0, 0]);
 });
 test('without a fleet nothing leaves, and a writer asks once a round for each project', async () => {
   const projects = { demo: {} }; const calls = []; const every = 5; const wait = () => new Promise((r) => setTimeout(r, 60));

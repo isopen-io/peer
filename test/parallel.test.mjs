@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const { announced, clash, HANDS, mayStart, nameIn, portsIn, taken, WRITERS } = await import('../src/slots.mjs');
 const { footprint, lanes, records, runHere, writersNow } = await import('../src/lanes.mjs');
+const { platform, use } = await import('../src/platform.mjs');
 const { statusText } = await import('../src/status.mjs');
 const { checkText, MACHINE_FILE } = await import('../src/config.mjs');
 const { PORTS } = host;
@@ -89,6 +90,8 @@ test('one writer unless you ask, and never more than the machine holds', async (
   const now = (writers, gb) => writersNow({ limits: { writers } }, tiers(gb));
   assert.deepEqual(await Promise.all([now(1, 128), now(3, 24), now(3, 48), now(3, 96), now(2, 128), now(3, 128)]), [1, 1, 1, 2, 2, 3]);
   assert.equal(await writersNow({ limits: { writers: 3 } }, async () => { throw new Error('no such file'); }), 1);
+  const before = use({ sandbox: { ...platform().sandbox, closes: () => false } });
+  try { assert.equal(await now(3, 128), 1, 'nothing would keep one task away from the application of another'); } finally { use(before); }
 });
 
 // --- the programs of the other slots ----------------------------------------------------------------

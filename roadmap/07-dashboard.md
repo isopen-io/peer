@@ -16,7 +16,8 @@ code of a paired person. `docs/peer-yaml.md#dashboard` says who may do what.
 - One task is shown under "Now". The page already takes a list, for `04-parallel-tasks.md`.
 
 Seen in Chromium at 390 and 1280 px, light and dark, with invented data. Not proven: Safari, a real phone, a real tunnel,
-a screen reader, a real loop with a real model. Until `14-remote-control.md` is joined nobody can be paired, so a tunnel only reads.
+a screen reader, a real loop with a real model. `peer remote pair` (`14-remote-control.md`) pairs a person; without one, a
+tunnel only reads.
 
 ## Today (measured, before this lot)
 

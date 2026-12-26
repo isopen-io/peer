@@ -135,6 +135,21 @@ test('an answer that could not be sent was not read', async () => {
   assert.match(await heard(`go r1 ${code()}`), /read it first/);
 });
 
+// One look, with a phone that nobody reaches when `down`.
+const beat = async (down = false) => { const said = []; await look(machine().remote, { failing, at: clock, doors: (name) => ({ poll: async () => [], send: async (to, text) => { said.push(text); if (down) throw new Error('down'); } }) }); return said; };
+test('an answer that could not be sent is sent later, three times at most', async () => {
+  origin('remote5'); await phone(`talk demo export ${code()}`); const ask = (question) => note('demo', 'r1', { type: 'asked', questions: [{ question, options: [] }], read: requestOf('demo', 'r1').events.length });
+  ask('Which format?'); assert.equal((await beat(true)).length, 1); assert.deepEqual(await beat(), [], 'not at once'); clock += 61_000;
+  assert.match((await beat()).join(), /Which format/); clock += 3_600_000; assert.deepEqual(await beat(), [], 'then never again');
+  note('demo', 'r1', { type: 'said', text: 'CSV' }); ask('Which columns?'); let tries = 0; for (let i = 0; i < 20; i += 1) { tries += (await beat(true)).length; clock += 600_000; } assert.equal(tries, 3);
+  assert.match(await heard('read r1'), /Which columns/, 'it can still be asked for');
+});
+test('a notice that could not be sent is sent later, to the one who missed it, within the hour', async () => {
+  settings(REMOTE.replace('notify: [ana]', 'notify: [ana, bob]')); paired(['ana', 'bob']); toPhones('demo #5 stopped');
+  const said = []; const one = (down) => look(machine().remote, { failing, at: clock, doors: () => ({ poll: async () => [], send: async (to, text) => { if (to === down) throw new Error('down'); said.push([to, text]); } }) });
+  await one(BOB); assert.deepEqual(said, [[ANA, 'demo #5 stopped']]); clock += 61_000; await one(); assert.deepEqual(said.at(-1), [BOB, 'demo #5 stopped']); clock += 61_000; await one(); assert.equal(said.length, 2);
+  toPhones('again'); let tries = 0; for (let i = 0; i < 60; i += 1) { tries += (await beat(true)).length; clock += 120_000; } assert.equal(tries, 10, 'five each'); assert.deepEqual(await beat(), []); assert.ok(!existsSync(join(home, 'remote/notices.json')));
+});
 test('a page is sent as it was searched: a hole is said, and there is none that is not', async () => {
   origin('remote6'); openRequest('demo', 'x'); const propose = (n, body) => note('demo', 'r1', { type: 'proposed', revision: n, title: 'T', body, read: requestOf('demo', 'r1').events.length });
   // Alone at the start of a page, the end of this word looks like a place on this machine.

@@ -129,6 +129,12 @@ test('a hub invited under another name is still "you" on its own page', async ()
   assert.deepEqual((await l(`/instances/nook/requests/api/${session.id}`)).by, { person: 'leo', hub: 'desk' }); assert.ok((await l('/sessions.json')).sessions.some((s) => s.instance === 'nook' && s.by.hub === 'desk'));
   assert.equal((await mini.as(mini.token)('/journal.json')).lines[0].hub, 'laptop', 'over there, the name that was given there');
 });
+test('a link for every repository pauses and resumes, lifts no pause but its own, and a hub named like the instance is refused', async () => {
+  await owner('/links/out/tower', { method: 'DELETE' }); await follow(tower, { may: ['read', 'talk', 'control'], projects: 'all' }); const file = join(tower.home, 'paused');
+  await owner('/instances/tower/pause', { body: {} }); assert.ok(existsSync(file)); assert.equal((await owner('/fleet.json')).instances.find((i) => i.name === 'tower').loop, 'paused'); await owner('/instances/tower/resume', { body: {} }); assert.ok(!existsSync(file));
+  await there('/pause', { body: {} }); await assert.rejects(owner('/instances/tower/resume', { body: {} }), refused(409, /not set through this link/)); assert.ok(existsSync(file)); await there('/resume', { body: {} });
+  await assert.rejects(there('/links/in', { body: { name: 'tower', may: ['talk'], projects: [] } }), refused(409));
+});
 test('an instance that stops slows nobody down, is said to be silent, and is back by itself', async () => {
   await owner('/fleet.json'); await tower.stop(); const stateOf = async () => (await owner('/fleet.json')).instances.find((i) => i.name === 'tower').link.state;
   const from = performance.now(); await owner('/fleet.json'); assert.ok(performance.now() - from < 3000); await sooner(async () => await stateOf() === 'unreachable', 'said to be silent');

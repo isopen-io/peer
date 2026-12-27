@@ -38,11 +38,13 @@ const kindsOf = (project) => {
   const { models, use } = policyFor(project); const makes = { film: 'video', music: 'music' };
   return ['software', ...Object.keys(KIND_WORDS).filter((k) => { const m = models[use[makes[k]]]; return m?.kind === makes[k] && (!m.run || present(m.run)); })];
 };
-const openable = (project, part, kind) => {
+export const openable = (project, part, kind) => {
   if (kind !== undefined && kind !== 'software' && !Object.hasOwn(KIND_WORDS, kind)) refuse(409, `kind: ${Object.keys(KIND_WORDS).join(' or ')}, or nothing for software`);
   const { parts } = policyFor(project); if (part !== undefined && !parts.some((p) => p.part === part)) refuse(409, `part: ${parts.map((p) => p.part).join(' or ') || `${project} has none`}`);
 };
 const reposHere = (name, projects) => ({ repos: projects.filter((p) => p.enabled).map((p) => ({ repo: p.repo, instances: [{ name, project: p.name, parts: p.parts, kinds: kindsOf(p.name) }] })) });
+// Who opened a session of this instance: whoever spends a code for one asks it. → undefined when there is none.
+export const openerOf = (project, id, self = selfName()) => { const r = requests(project).find((x) => x.number === id); return r && openedBy(r.events.find((e) => e.type === 'opened'), self); };
 // A request as this instance tells it, called `self` when it is asked.
 const telling = (self) => (r) => ({ ...told(r), by: openedBy(r.events.find((e) => e.type === 'opened'), self) });
 const sessionsHere = (instance, view, projects) => withAhead(projects.flatMap(({ name, repo }) => {
@@ -143,8 +145,9 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
   const writes = ({ settings }) => Boolean(settings().write);
   const codes = (caller, ground) => writes(ground) && asksCode(caller, 'accept');
   // Asked last, once everything else is known to be right: a code serves once.
-  const permit = (caller, what, by) => {
-    const person = asksCode(caller, what) ? caller.code(codeRight(caller, what, by)) : null;
+  // `by` and `me` as in `codeRight`: a change to a session never goes without who opened it.
+  const permit = (caller, what, by, me) => {
+    const person = asksCode(caller, what) ? caller.code(codeRight(caller, what, by, me)) : null;
     // Questions and answers are counted together: asking is what costs the model its time.
     caller.spend?.(['open', 'answer'].includes(what) ? 'talk' : what);
     return (instance, words) => note({ who: person ?? nameOfCaller(caller), hub: caller.hub, what: words, instance });
@@ -188,7 +191,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     const { why } = await bodyOf(request); const loop = await import('./loop.mjs');
     if (caller.kind === 'link' && what !== 'retry') no(pauseProblem(caller.hub, what));
     if (what === 'retry') { useProject(project); const t = readTask(number); if (!t.stopped && t.stage === 'ready' && !t.branch) refuse(409, `Peer does not know #${number}, or has not started it: there is nothing to try again`); }
-    const noted = permit(caller, what);
+    const noted = permit(caller, what, what === 'retry' ? openerOf(project, number, self()) : undefined);
     if (what === 'pause') { loop.pause(typeof why === 'string' ? plain(why).slice(0, 200) : ''); if (caller.kind === 'link') notePause(caller.hub); }
     else if (what === 'resume') loop.resume(); else { loop.retry(number); wake(); }
     ground.look.forget?.();
@@ -254,15 +257,21 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
       if (full || Date.now() - began < 500) await sleep(full ? 2000 : 500);
     }
   };
-  const wouldRefuse = async (link, caller, { what, project, id, mine, path, revision }, known) => {
+  // → who opened the session, as `codeRight` wants it.
+  const wouldRefuse = async (link, caller, { what, project, id, number, mine, path, revision }, known) => {
     if (known?.write === false) refuse(403, `${link.name} allows no change from the console: "peer config set dashboard.write true" there`);
     if (project !== undefined && known && !known.projects.some((p) => p.name === project)) refuse(404, `${link.name} has no project "${project}", or its link does not name it`);
     // A link for every repository says so in one word.
     if (['pause', 'resume'].includes(what) && Array.isArray(link.projects) && link.projects[0] !== 'all') refuse(403, `${link.name}: ${WHOLE}`);
-    if (id === undefined) return;
+    if (what === 'retry' && caller.kind === 'owner' && !/^\d+$/.test(number)) {
+      const a = await question(link.name, { path: `/own/requests/${enc(project)}/${enc(number)}` });
+      return a.status === 200 ? a.body?.by ?? null : null;
+    }
+    if (id === undefined) return undefined;
     const [, now] = answered(link.name, await question(link.name, { path: `${path.replace(/\/(messages|accept|cancel)$/, '')}${mine ? '?mine=1' : ''}`, person: caller.person }));
     if (mine && now.by?.person !== caller.person) refuse(403, 'this session is not one of yours');
     no(notNow(what, id, now, { revision }));
+    return now.by ?? null;
   };
   const there = async (request, url, caller, ground, link, act) => {
     const { what, project, id, number } = act; const mine = caller.kind === 'person' && (isChange(what) || !caller.may.includes('read'));
@@ -283,8 +292,8 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     if (['open', 'answer'].includes(what)) worded(body.text);
     // A code serves once: what that instance would refuse, as far as it can be known from here, is said before one is asked.
     const coded = asksCode(caller, what); const known = coded || what === 'retry' ? await watch.read(link, '/own/summary.json', 'summary', ground) : null;
-    if (coded) await wouldRefuse(link, caller, { ...act, mine, path, revision: body.revision }, known);
-    const noted = permit(caller, what);
+    const by = coded ? await wouldRefuse(link, caller, { ...act, mine, path, revision: body.revision }, known) : undefined;
+    const noted = permit(caller, what, by, link.me ?? self());
     const [status, done] = answered(link.name, await question(link.name, { method: 'POST', path: `${path}${mine && what !== 'open' ? '?mine=1' : ''}`, body, person }));
     watch.forget(link);
     noted(link.name, inWords({ what, id: id ?? (what === 'open' && typeof done.id === 'string' ? done.id : undefined), number }, typeof done.repo === 'string' ? done.repo : known?.projects.find((p) => p.name === project)?.repo ?? project));

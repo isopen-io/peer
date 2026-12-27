@@ -41,7 +41,7 @@ const OWNER = { kind: 'owner', from: 'here', may: ALL }; const person = (name, .
 const hub = (may, more = {}) => ({ kind: 'link', from: 'link', hub: 'desk', may, projects: ['me/demo'], ...more });
 // A followed instance, "tower", that answers through a real server; the others are made up by `also`.
 const linked = (port, { may = ['read', 'talk', 'control'], also = {}, projects = null } = {}) => ({
-  self: () => 'desk', patience: 150, followed: () => [{ name: 'tower', address: 'http://tower', may, projects, since: 1, fingerprint: 'f' }, ...Object.keys(also).map((name) => ({ name, address: `http://${name}`, may, projects: [], since: 1, fingerprint: 'f' }))],
+  self: () => 'desk', patience: 150, followed: () => [{ name: 'tower', me: 'desk', address: 'http://tower', may, projects, since: 1, fingerprint: 'f' }, ...Object.keys(also).map((name) => ({ name, address: `http://${name}`, may, projects: [], since: 1, fingerprint: 'f' }))],
   ask: async (name, { method = 'GET', path, body, person: who = null }) => {
     if (also[name]) return also[name]({ method, path, body });
     const a = await sent(port, method, path, { body, ...as(hub(may, { person: who, projects })) }); return { state: 'ok', status: a.code, body: a.body, ms: 3 };
@@ -283,5 +283,25 @@ test('through a tunnel, what somebody else opened goes on only with the code of 
     for (const id of ['r1', 'r2', 'r3']) { const a = await sent(port, 'POST', `/own/requests/demo/${id}/accept`, { body: { revision: 1 }, ...as(away, CODE) }); assert.equal(a.code, 200, a.text); }
     assert.deepEqual(asked, ['talk', 'admin', 'admin']);
   });
+});
+test('through a tunnel of the hub, what this hub\'s own key did not open there goes on only with the code of who administers', async () => {
+  fresh(); const asked = []; const away = { ...OWNER, from: 'tunnel' }; const by = [undefined, { person: 'ana', hub: null }, { owner: true, hub: null }, { person: 'ana', hub: 'desk' }, { owner: true, hub: 'atlas' }, { owner: true, hub: 'desk' }];
+  by.forEach((b, i) => { openRequest('demo', 'x', undefined, { by: b }); propose(`r${i + 1}`); });
+  await both({ asks: (r) => asked.push(r) }, async (send) => {
+    const rights = async (what, body) => { asked.length = 0; for (let i = 1; i <= by.length; i += 1) { const a = await send('POST', `/instances/tower/requests/demo/r${i}/${what}`, away, body, CODE); assert.equal(a.code, 200, a.text); } return [...asked]; };
+    const theirs = ['admin', 'admin', 'admin', 'admin', 'admin', 'talk'];
+    assert.deepEqual(await rights('accept', { revision: 1 }), theirs); assert.deepEqual(await rights('cancel', {}), theirs); asked.length = 0;
+    await send('POST', '/sessions', away, { repo: 'me/demo', text: 'x', instance: 'tower' }, CODE); assert.deepEqual(asked, ['talk'], 'a new one is its own');
+  });
+});
+test('to try again what a session started asks who opened it, here and through the hub; an issue belongs to nobody', async () => {
+  fresh(); const asked = []; const away = { ...OWNER, from: 'tunnel' }; const stopped = JSON.stringify({ stage: 'code', branch: 'x', stopped: { reason: 'no' } });
+  openRequest('demo', 'x', undefined, { by: { person: 'ana', hub: 'desk' } }); openRequest('demo', 'x', undefined, { by: { owner: true, hub: null } }); openRequest('demo', 'x', undefined, { by: { owner: true, hub: 'desk' } }); for (const n of ['r1', 'r2', 'r3', '7']) put(host.P.state, `${n}/task.json`, stopped);
+  const rights = async (send, at, caller) => { asked.length = 0; for (const n of ['r1', 'r2', 'r3', '7']) { const a = await send('POST', `/instances/${at}/retry/demo/${n}`, caller, {}, CODE); assert.equal(a.code, 200, a.text); } return [...asked]; };
+  await both({ asks: (r) => asked.push(r) }, async (send) => {
+    assert.deepEqual(await rights(send, 'desk', away), ['admin', 'control', 'admin', 'control']); assert.deepEqual(await rights(send, 'tower', away), ['admin', 'admin', 'control', 'control']);
+    assert.deepEqual(await rights(send, 'tower', person('bob', 'control')), Array(4).fill('control'), 'a person has their own right');
+  });
+  await both({ may: ['control'], asks: (r) => asked.push(r) }, async (send) => assert.deepEqual(await rights(send, 'tower', away), ['admin', 'admin', 'admin', 'control'], 'a link that does not tell its sessions'));
 });
 test('what the state holds is enough: an instance without a project answers too', () => { agents({}); return closing(served(consoleWith({ self: () => 'desk', followed: () => [] }), { state: async () => viewOf({ engine: 'off', loop: 'off', paused: false, hindrances: [], now: null, projects: [] }) }), async (port) => assert.deepEqual(fits('fleet', (await sent(port, 'GET', '/fleet.json', as(OWNER))).body), [])); });

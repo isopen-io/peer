@@ -9,7 +9,7 @@ A **session** is one [request](requests.md) of one instance, with who opened it 
 | Who | Sees | Changes |
 |---|---|---|
 | the owner, on the machine | everything | everything below |
-| the owner's key, through a tunnel | everything | the same, each change with the code of a paired person who has the right; what somebody else opened, with the code of a person who has `admin`. No invitation: that is made on the machine |
+| the owner's key, through a tunnel | everything | the same, each change with the code of a paired person who has the right; what somebody else opened, tried again included, with the code of a person who has `admin`. No invitation: that is made on the machine |
 | a person with `talk` | which repositories can be asked about, and their own sessions | opens and answers their own sessions; accepts or gives them up with a fresh code |
 | … with `read` | the fleet, each instance, everybody's sessions | nothing |
 | … with `control` | | pauses, resumes, retries, each with a fresh code |
@@ -18,6 +18,7 @@ A **session** is one [request](requests.md) of one instance, with who opened it 
 
 - Every change needs `dashboard.write` on the instance that changes. The page of a hub also changes nothing, anywhere, while the hub's own `dashboard.write` is off.
 - `read` shows somebody else's session; only who opened it, or the owner, goes on with it. A session belongs to the name of the person **and** to where they opened it: `by.hub` is the name of the hub, and `null` for the page of the instance itself. So no hub is taken for the people of the instance, whatever its name, and `peer link name` takes nobody's sessions away. Those opened before that was so hold the instance's name of that day: they are known while it keeps it.
+- On a hub, the key of the machine opened only what went through this hub with it: the sessions of the followed instance's own page or terminal are somebody else's.
 - A pause stops the whole machine. A hub lifts only a pause set through its own link; the page of the instance, or its terminal, lifts any.
 - A code serves once: it is asked last, when everything else is known to be right.
 - A session opened in a terminal or by [the API](requests.md#from-another-program) belongs to the owner.

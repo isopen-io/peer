@@ -40,7 +40,13 @@ export const asksCode = (caller, what) => isChange(what) && (caller.kind === 'ow
 
 // Through a tunnel the key of the machine is not yet its owner: the code says who is there. What somebody else opened goes on
 // with the code of a person who administers; what the key itself opened, with the code of anybody who has the right.
-export const codeRight = (caller, what, by) => (caller.kind === 'owner' && isMap(by) && !(by.owner === true && by.hub === null) ? 'admin' : rightFor(what));
+// `by`: who opened it, as the instance that holds it says; null, nobody it can name; undefined, no session is concerned.
+// `me`: what that instance calls the hub whose key this is; null when it is the key of the instance itself, whose terminal
+// names nobody.
+export const codeRight = (caller, what, by, me = null) => {
+  if (caller.kind !== 'owner' || by === undefined) return rightFor(what);
+  return (by === null ? me === null : by.owner === true && by.hub === me) ? rightFor(what) : 'admin';
+};
 
 export const nameOfCaller = (caller) => caller.person ?? 'owner';
 // `hub` is null at this instance's own page: no name given to a hub, or to this instance later, is ever that.

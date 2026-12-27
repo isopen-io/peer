@@ -240,7 +240,7 @@ Hooks belong to the machine only: a repository cannot grant itself one, and `hoo
 
 ## fleet
 
-Several machines may work on the same projects. Each has its own `peer.yaml`, with the same machines and its own `name`. They share git and GitHub, nothing else: a task belongs to whoever pushed its branch first, and the others take the next one. Without this section, a machine works alone.
+Several machines may work on the same projects. Each has its own `peer.yaml`, with the same machines and its own `name`. They share git and GitHub and, where their owner linked them, what `peer link invite` lists: a task belongs to whoever pushed its branch first, and the others take the next one. Without this section, a machine works alone.
 
 ```yaml
 fleet:
@@ -275,7 +275,7 @@ You are told of what needs you: a task that stopped, a question, a proposal, a f
 
 ## remote
 
-Who may command Peer by SMS or WhatsApp: `channels`, `people` and what each `may` do, `notify`, `approve` (`never`) and `poll_seconds` (20). Nobody by default. [Peer from a phone](remote.md) explains each, how to set it up, and what it costs in trust.
+Who may command Peer by SMS or WhatsApp: `channels`, `people` and what each `may` do (`read`, `control`, `talk`, `approve`, and `admin`, which only serves the console), `notify`, `approve` (`never`) and `poll_seconds` (20). Nobody by default. [Peer from a phone](remote.md) explains each, how to set it up, and what it costs in trust.
 
 ## When something is missing
 
@@ -307,6 +307,8 @@ The address holds your key after the `#`, the same as the [API](requests.md)'s: 
 When Peer stops, another program of this machine may take the port. So before each request the page asks for a proof that Peer is there, and shows its key only then; whatever answers without knowing the key is told nothing, and the page forgets the key. Do not load an old page again before you see Peer run: run `peer dashboard`. A fixed `port`, and the API's, are also closed to everything in the sandbox (on Linux, from 6.7 on).
 
 **From a phone.** Peer opens nothing to the network. Bring a tunnel: `tailscale serve`, or `ssh -L 8012:127.0.0.1:8012` (the same number on both sides, or the page refuses), and for the first one add its name to `hosts`. A request that arrives under such a name, or with the headers a relay adds, must give the 6-digit code of a person paired with `peer remote pair` for each change; a code opens once, and five wrong ones close this way for a quarter of an hour. `remote.people.<name>.may` needs `control` to pause and resume, `talk` for the requests. A tunnel that shows itself as `localhost` and adds no header, as `ssh -L` does, counts as this machine: whoever holds both it and the key needs no code. Do not use a plain port forward that others can reach.
+
+[The console](console.md) says what the page shows and does, [links](links.md) how it follows other instances, and [people of the console](console-people.md) how somebody else gets an address of their own.
 
 The page never approves native code, media, or a finished film, and never merges.
 

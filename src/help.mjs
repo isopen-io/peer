@@ -4,8 +4,8 @@ import { HOME, MACHINE_FILE } from './config.mjs';
 export const COMMANDS = {
   Daily: {
     status: ['[--watch]', 'What is being done right now and for how long, what holds Peer back, what waits for you, and the other tasks. --watch stays up to date'],
-    dashboard: ['', 'The same in a web page, on this machine only, until Ctrl-C. It prints the address, which holds your key: keep it to yourself. peer help config: port, write, hosts'],
-    'dashboard invite': ['<person>', 'Give a person of remote.people an address of their own, shown once; it pairs their authenticator app here if it is not yet. Each new one ends the one before'],
+    dashboard: ['', 'The same in a web page, on this machine only, until Ctrl-C. It prints the address, which holds your key: keep it to yourself. peer help config: port, write, hosts. docs/console.md shows each place'],
+    'dashboard invite': ['<person>', 'Give a person of remote.people an address of their own, shown once; it pairs their authenticator app here if it is not yet. Each new one ends the one before. docs/console-people.md says what each right gives'],
     'dashboard forget': ['<person>', 'Remove that address and end their sessions'],
     'dashboard --demo': ['[--port <n>]', 'The page on an invented fleet, in memory: every place and every state, nothing read from this machine and nothing written. peer help dashboard says the real one'],
     logs: ['[engine|loop|<issue>]', 'Follow a log; an issue number shows that task\'s last stage'],

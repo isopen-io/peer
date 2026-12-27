@@ -26,7 +26,8 @@ const bodyOf = async (q) => { let text = ''; for await (const piece of q) { text
 
 // What the token may change is a list of domains. A state that was saved is only shown.
 export const handler = (m, { token, allow = token ? ['devices'] : [], played, demo = false, run, room, now, up, guard, saved }) => {
-  const ctx = saved ? null : contextOf(m, { demo, played, run, room, now, up, guard, by: 'page' });
+  // Several servers may run on one machine, and each ends for its own page alone.
+  const server = randomBytes(6).toString('hex'); const ctx = saved ? null : contextOf(m, { demo, played, run, room, now, up, guard, by: 'page', server });
   // Every page that is open asks at its own time: they share one reading for a second.
   let kept = { at: -Infinity };
   const state = () => { if (saved) return saved; if (performance.now() - kept.at > 1000) kept = { value: stateOf(ctx, { allow }), at: performance.now() }; return kept.value; };
@@ -67,7 +68,7 @@ export const handler = (m, { token, allow = token ? ['devices'] : [], played, de
       return part && Object.hasOwn(all, part) ? say(200, all[part]) : say(404, { refused: [`nothing at ${path.slice(0, 80)}`] });
     } catch (e) { return r.headersSent ? r.end() : say(500, { refused: [`Sonde failed: ${e.message}`] }); }
   };
-  return Object.assign(answers, { tick });
+  return Object.assign(answers, { tick, leave: () => tick({ now: true, by: 'page', server }) });
 };
 
 // A terminal that is closed, or a session that is cut, ends it as a person does.
@@ -76,8 +77,9 @@ export const serve = (m, { port, allow = [], played, demo, run, room, guard, sav
   const token = allow.length > 0 ? randomBytes(18).toString('base64url') : null;
   const answers = handler(m, { token, allow, played, demo, run, room, guard, saved }); const server = createServer(answers);
   let code = 0; let beat;
-  // Whoever ends it can no longer answer "Keep it?" from the page: what was there comes back now.
-  const end = () => { clearInterval(beat); const r = answers.tick({ now: true }); server.close(); server.closeAllConnections(); if (r) print(settledText(r)); };
+  // Whoever ends it can no longer answer "Keep it?" from its page: what that page asked comes back now. What a terminal
+  // or the page of another server asked still has them to answer it.
+  const end = () => { clearInterval(beat); const r = answers.leave(); server.close(); server.closeAllConnections(); if (r) print(settledText(r)); };
   server.on('error', (e) => { clearInterval(beat); print(e.code === 'EADDRINUSE' ? `Port ${port} is taken: choose another one with --port` : e.message); code = 1; close(); done(code); });
   server.on('close', () => { ENDS.forEach((s) => process.off(s, end)); close(); done(code); });
   server.listen(port, '127.0.0.1', () => {

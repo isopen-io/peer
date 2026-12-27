@@ -1,7 +1,7 @@
 // The console's addresses: this instance and the ones it follows, for the owner, a person and a hub.
 import { agents, home, host, origin, put } from './scene.mjs';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createServer, request as call } from 'node:http';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -43,7 +43,7 @@ const OWNER = { kind: 'owner', from: 'here', may: ALL }; const person = (name, .
 const hub = (may, more = {}) => ({ kind: 'link', from: 'link', hub: 'desk', may, projects: ['me/demo'], ...more });
 // A followed instance, "tower", that answers through a real server; the others are made up by `also`.
 const linked = (port, { may = ['read', 'talk', 'control'], also = {}, projects = null } = {}) => ({
-  self: () => 'desk', patience: 1000, followed: () => [{ name: 'tower', address: 'http://tower', may, projects, since: 1, fingerprint: 'f' }, ...Object.keys(also).map((name) => ({ name, address: `http://${name}`, may, projects: [], since: 1, fingerprint: 'f' }))],
+  self: () => 'desk', patience: 1000, followed: () => [{ name: 'tower', me: 'desk', address: 'http://tower', may, projects, since: 1, fingerprint: 'f' }, ...Object.keys(also).map((name) => ({ name, address: `http://${name}`, may, projects: [], since: 1, fingerprint: 'f' }))],
   ask: async (name, { method = 'GET', path, body, person: who = null }) => {
     if (also[name]) return also[name]({ method, path, body });
     const a = await sent(port, method, path, { body, ...as(hub(may, { person: who, projects })) }); return { state: 'ok', status: a.code, body: a.body, ms: 3 };
@@ -92,7 +92,7 @@ test('a person who may only talk sees their own sessions, opens and answers with
     assert.deepEqual([await list(ana), await list(bob), await list(OWNER)], [['r2'], ['r1', 'r2', 'r3'], ['r1', 'r2', 'r3']]);
     const at = (id) => `/instances/desk/requests/demo/${id}`;
     assert.deepEqual((await send('GET', '/instances/desk/requests/demo', ana)).body.requests.map((r) => r.id), ['r2']);
-    assert.deepEqual([(await send('GET', at('r3'), ana)).code, (await send('GET', at('r2'), bob)).code, (await send('POST', `${at('r2')}/messages`, bob, { text: 'x' })).code, (await send('GET', at('r9'), ana)).code], [403, 200, 403, 404]);
+    assert.deepEqual([(await send('GET', at('r3'), ana)).code, (await send('GET', at('r2'), bob)).code, (await send('POST', `${at('r2')}/messages`, bob, { text: 'x' })).code, (await send('GET', at('r9'), ana)).code], [403, 200, 403, 403]);
     const more = await send('POST', `${at('r2')}/messages`, ana, { text: 'twice' }); assert.equal(more.code, 200); assert.equal(more.body.events.at(-1).person, 'ana'); propose('r2');
     assert.equal((await send('POST', `${at('r2')}/accept`, ana, { revision: 1 })).code, 401); assert.equal((await send('POST', `${at('r2')}/accept`, ana, { revision: 1 }, CODE)).body.status, 'accepted');
     for (const path of ['/fleet.json', '/journal.json', '/instances/desk/state.json', '/instances/desk/doctor.json', '/own/summary.json']) assert.equal((await send('GET', path, ana)).code, 403, path);
@@ -101,6 +101,18 @@ test('a person who may only talk sees their own sessions, opens and answers with
     assert.deepEqual((await send('GET', '/me', person('ana', 'talk', 'approve'))).body.may, ['talk'], 'a right of the remote control is not one of the console');
   });
   assert.deepEqual(said().map((l) => l[0]), ['ana', 'ana', 'bob', 'ana']);
+});
+test('who may only talk cannot count the sessions of others: one of somebody else and none at all are told alike', async () => {
+  fresh(); openRequest('demo', 'by bob', undefined, { by: { person: 'bob', hub: null } }); openRequest('demo', 'by bob, through the hub', undefined, { by: { person: 'bob', hub: 'desk' } }); const ana = person('ana', 'talk'); const reader = person('ana', 'read', 'talk');
+  await both({}, async (send, far) => {
+    const ways = [['GET', ''], ['GET', '?after=9&wait=1'], ['POST', '/messages', { text: 'x' }], ['POST', '/accept', { revision: 1 }], ['POST', '/cancel', {}]];
+    for (const at of ['desk', 'tower']) for (const [method, end, body] of ways) {
+      const [one, two, none] = await Promise.all(['r1', 'r2', 'r9'].map((id) => send(method, `/instances/${at}/requests/demo/${id}${end}`, ana, body, CODE)));
+      assert.equal(none.code, 403, none.text); assert.deepEqual([one.code, one.text, two.code, two.text], [403, none.text, 403, none.text], `${at} ${method} ${end}`);
+    }
+    assert.equal((await send('GET', '/instances/desk/requests/demo/r9', reader)).code, 404, 'who reads them all is told'); assert.equal((await send('GET', '/instances/tower/requests/demo/r9', reader)).code, 404); assert.equal((await send('GET', '/instances/desk/requests/demo/r9?mine=1', OWNER)).code, 404);
+    assert.equal((await sent(far, 'GET', '/own/requests/demo/r9', as(hub(['talk'])))).code, 404);
+  });
 });
 test('through a hub: opened without naming a machine, answered and accepted there, with who asked', async () => {
   fresh(); const ana = person('ana', 'talk'); const paused = async () => ({ ...await running(), paused: 'lunch' });
@@ -229,7 +241,7 @@ test('a code is asked only for what would be done with it, here and through the 
       const made = await send('POST', '/sessions', ana, { repo: 'me/demo', text: 'x', instance: at }); assert.equal(made.body.session.id, id); const path = `/instances/${at}/requests/demo/${id}`; codes = 0;
       const no = async (code, caller, where, body, words = /./) => { const a = await send('POST', where, caller, body, CODE); assert.equal(a.code, code, `${where} ${a.text}`); assert.match(a.body.error, words); assert.equal(codes, 0, `${where} took a code`); };
       await no(409, ana, `${path}/accept`, { revision: 1 }, /no proposal to accept yet: it is thinking/); propose(id); await no(409, ana, `${path}/accept`, { revision: 2 }, /read proposal 1 first/); await no(400, ana, `${path}/accept`, {});
-      await no(403, bob, `${path}/accept`, { revision: 1 }, /not one of yours/); await no(403, bob, `${path}/cancel`, {}); await no(404, ana, `/instances/${at}/requests/demo/r9/cancel`, {}); await no(404, ana, `/instances/${at}/retry/none/7`, {});
+      await no(403, bob, `${path}/accept`, { revision: 1 }, /not one of yours/); await no(403, bob, `${path}/cancel`, {}); await no(403, ana, `/instances/${at}/requests/demo/r9/cancel`, {}, /not one of yours/); await no(404, ana, `/instances/${at}/retry/none/7`, {});
       await no(409, away, `${path}/messages`, { text: ' ' }); await no(409, away, '/sessions', { repo: 'me/demo', text: 'x'.repeat(20_001), instance: at });
       assert.equal((await send('POST', `${path}/accept`, ana, { revision: 1 }, CODE)).body.status, 'accepted'); assert.equal(codes, 1); codes = 0; await no(409, away, `${path}/messages`, { text: 'more' }, /is accepted/);
       put(host.P.state, `${id}/task.json`, JSON.stringify({ stage: 'code', branch: 'x' })); await no(409, ana, `${path}/cancel`, {}, /has started/);
@@ -287,6 +299,69 @@ test('through a tunnel, what somebody else opened goes on only with the code of 
     const away = { ...OWNER, from: 'tunnel' };
     for (const id of ['r1', 'r2', 'r3']) { const a = await sent(port, 'POST', `/own/requests/demo/${id}/accept`, { body: { revision: 1 }, ...as(away, CODE) }); assert.equal(a.code, 200, a.text); }
     assert.deepEqual(asked, ['talk', 'admin', 'admin']);
+  });
+});
+test('through a tunnel of the hub, what this hub\'s own key did not open there goes on only with the code of who administers', async () => {
+  fresh(); const asked = []; const away = { ...OWNER, from: 'tunnel' }; const by = [undefined, { person: 'ana', hub: null }, { owner: true, hub: null }, { person: 'ana', hub: 'desk' }, { owner: true, hub: 'atlas' }, { owner: true, hub: 'desk' }];
+  by.forEach((b, i) => { openRequest('demo', 'x', undefined, { by: b }); propose(`r${i + 1}`); });
+  await both({ asks: (r) => asked.push(r) }, async (send) => {
+    const rights = async (what, body) => { asked.length = 0; for (let i = 1; i <= by.length; i += 1) { const a = await send('POST', `/instances/tower/requests/demo/r${i}/${what}`, away, body, CODE); assert.equal(a.code, 200, a.text); } return [...asked]; };
+    const theirs = ['admin', 'admin', 'admin', 'admin', 'admin', 'talk'];
+    assert.deepEqual(await rights('accept', { revision: 1 }), theirs); assert.deepEqual(await rights('cancel', {}), theirs); asked.length = 0;
+    assert.equal((await send('POST', '/instances/tower/requests/demo', away, { text: 'x' }, CODE)).code, 201); assert.deepEqual(asked, ['talk'], 'a new one is its own');
+  });
+});
+test('to try again what a session started asks who opened it, here and through the hub; an issue belongs to nobody', async () => {
+  fresh(); const asked = []; const away = { ...OWNER, from: 'tunnel' }; const stopped = JSON.stringify({ stage: 'code', branch: 'x', stopped: { reason: 'no' } });
+  openRequest('demo', 'x', undefined, { by: { person: 'ana', hub: 'desk' } }); openRequest('demo', 'x', undefined, { by: { owner: true, hub: null } }); openRequest('demo', 'x', undefined, { by: { owner: true, hub: 'desk' } }); for (const n of ['r1', 'r2', 'r3', '7']) put(host.P.state, `${n}/task.json`, stopped);
+  const rights = async (send, at, caller) => { asked.length = 0; for (const n of ['r1', 'r2', 'r3', '7']) { const a = await send('POST', `/instances/${at}/retry/demo/${n}`, caller, {}, CODE); assert.equal(a.code, 200, a.text); } return [...asked]; };
+  await both({ asks: (r) => asked.push(r) }, async (send) => {
+    assert.deepEqual(await rights(send, 'desk', away), ['admin', 'control', 'admin', 'control']); assert.deepEqual(await rights(send, 'tower', away), ['admin', 'admin', 'control', 'control']);
+    assert.deepEqual(await rights(send, 'tower', person('bob', 'control')), Array(4).fill('control'), 'a person has their own right');
+  });
+  await both({ may: ['control'], asks: (r) => asked.push(r) }, async (send) => assert.deepEqual(await rights(send, 'tower', away), ['admin', 'admin', 'admin', 'control'], 'a link that does not tell its sessions'));
+});
+test('to send back what a session started asks who opened it, as trying again does', async () => {
+  fresh(); const asked = []; const away = { ...OWNER, from: 'tunnel' }; const going = JSON.stringify({ stage: 'code', branch: 'x' });
+  openRequest('demo', 'x', undefined, { by: { person: 'ana', hub: 'desk' } }); openRequest('demo', 'x', undefined, { by: { owner: true, hub: null } }); openRequest('demo', 'x', undefined, { by: { owner: true, hub: 'desk' } }); for (const n of ['r1', 'r2', 'r3', '7']) put(host.P.state, `${n}/task.json`, going);
+  const rights = async (send, at, caller) => { asked.length = 0; for (const n of ['r1', 'r2', 'r3', '7']) { const a = await send('POST', `/instances/${at}/back/demo/${n}`, caller, { to: 'code', words: 'Use the local rate.' }, CODE); assert.equal(a.code, 200, a.text); } return [...asked]; };
+  await both({ asks: (r) => asked.push(r) }, async (send) => {
+    assert.deepEqual(await rights(send, 'desk', away), ['admin', 'control', 'admin', 'control']); assert.deepEqual(await rights(send, 'tower', away), ['admin', 'admin', 'control', 'control']);
+    assert.deepEqual(await rights(send, 'tower', person('bob', 'control')), Array(4).fill('control'), 'a person has their own right');
+  });
+});
+test('a word of a body that is not a string is refused at every address, before a code and before anything is written', async () => {
+  fresh(); let codes = 0; const away = { ...OWNER, from: 'tunnel' }; const odd = [['film'], ['software'], { film: 1 }, 7, null, true]; let forwarded = 0;
+  await closing(served(consoleWith({ self: () => 'tower', followed: () => [] })), (far) => {
+    const given = linked(far); const ask = (name, o) => { if (o.method === 'POST') forwarded += 1; return given.ask(name, o); };
+    return closing(served(consoleWith({ ...given, ask }), { asks: () => { codes += 1; } }), async (port) => {
+      for (const kind of odd) for (const [path, more] of [['/instances/desk/requests/demo', {}], ['/instances/tower/requests/demo', {}], ['/own/requests/demo', {}], ['/sessions', { repo: 'me/demo' }]]) for (const word of ['kind', 'part']) {
+        const a = await sent(port, 'POST', path, { body: { text: 'x', ...more, [word]: kind }, ...as(away, CODE) }); assert.ok([400, 409].includes(a.code), `${path} ${word} ${JSON.stringify(kind)} ${a.text}`);
+      }
+      for (const kind of odd) assert.equal((await sent(far, 'POST', '/own/requests/demo', { body: { text: 'x', kind }, ...as(hub(['talk'])) })).code, 409);
+    });
+  });
+  assert.deepEqual([codes, forwarded, existsSync(host.P.state) ? readdirSync(host.P.state).filter((n) => n.startsWith('r')) : []], [0, 0, []]);
+});
+test('a request that is wrong on disk is lost alone: its instance answers, and its hub shows the others', async () => {
+  fresh(); openRequest('demo', 'good'); const wrong = (id, opened) => put(host.P.state, `${id}/talk.jsonl`, [{ type: 'opened', at: 'x', ...opened }, { type: 'said', text: 'odd' }].map((e) => JSON.stringify(e)).join('\n'));
+  wrong('r2', { kind: ['film'] }); wrong('r3', { issue: 'seven' }); wrong('r4', { by: { person: 'ana' }, link: true }); wrong('r5', {}); put(host.P.state, 'r5/task.json', '{"stage":');
+  await both({}, async (send) => {
+    const { sessions, missing } = (await send('GET', '/sessions.json', OWNER)).body; assert.deepEqual(missing, []); assert.deepEqual(sessions.map((s) => [s.instance, s.id]).sort(), [['desk', 'r1'], ['tower', 'r1']]);
+    const { instances } = (await send('GET', '/fleet.json', OWNER)).body; assert.deepEqual(fits('[summary]', instances), []); assert.equal(instances[1].link.state, 'ok');
+    assert.equal((await send('POST', '/sessions', OWNER, { repo: 'me/demo', text: 'more', instance: 'tower' })).code, 201);
+  });
+});
+test('a hub loses one line that it cannot read, and says so of an instance that sends no other', async () => {
+  fresh(); openRequest('demo', 'x'); let bad = (all) => [...all, { ...all[0], id: 'r7', kind: ['film'] }, 'r8'];
+  await closing(served(consoleWith({ self: () => 'tower', followed: () => [] })), (far) => {
+    const given = linked(far); const ask = async (name, o) => { const a = await given.ask(name, o); return o.path.startsWith('/own/sessions.json') ? { ...a, body: { ...a.body, sessions: bad(a.body.sessions) } } : a; };
+    const read = () => closing(served(consoleWith({ ...given, ask })), async (port) => (await sent(port, 'GET', '/sessions.json', as(OWNER))).body);
+    return (async () => {
+      const some = await read(); assert.deepEqual(some.missing, []); assert.deepEqual(some.sessions.map((s) => s.id), ['r1', 'r1']);
+      bad = (all) => all.map((s) => ({ ...s, more: 1 })); assert.deepEqual((await read()).missing, ['tower'], 'another version, not an odd line');
+      bad = () => []; assert.deepEqual((await read()).missing, []);
+    })();
   });
 });
 test('what the state holds is enough: an instance without a project answers too', () => { agents({}); return closing(served(consoleWith({ self: () => 'desk', followed: () => [] }), { state: async () => viewOf({ engine: 'off', loop: 'off', paused: false, hindrances: [], now: null, projects: [] }) }), async (port) => assert.deepEqual(fits('fleet', (await sent(port, 'GET', '/fleet.json', as(OWNER))).body), [])); });

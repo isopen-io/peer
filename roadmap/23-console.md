@@ -285,9 +285,17 @@ reviewer who looked for ways in: sixteen defects, fifteen shown by a script. Eac
 before. What changed in this plan because of it: who invites, no address of the machine in an invitation, pause and
 resume through a link, `by.hub`, the order of the checks, the tunnel's wrong codes, what is told without `read`.
 
+A second independent review then read the corrections themselves and found five more things. Three were worth a
+correction on their own: a code of somebody who may only `talk` still went on with anybody's session through a tunnel, at
+the old addresses and through a hub; a `kind` that was a list made an instance unreadable for its hubs; waits at the old
+addresses were not counted. The two others: a hub could be made to call its own loopback address by an invitation that
+spelled it otherwise, and small differences in what a refusal writes or tells. Each is closed with a test that failed before.
+
 Known and left: through a hub, a code is still spent before the other instance refuses to lift a pause the hub did not
 set, or to retry a task it does not know. A tunnel that shows itself as `localhost` and adds no header, as `ssh -L`
-does, counts as the machine.
+does, counts as the machine. The changes a link makes in an hour are counted in memory: a restart of the instance empties
+the count. A request that a link may make and that the instance then refuses, such as giving up a session that does not
+exist, is counted and noted like a change.
 
 ## Done when
 
@@ -295,8 +303,23 @@ From one page, a person sees three instances, sends a request without naming a m
 answers its questions, accepts its proposal with a code, and follows it to its pull request; and an administrator
 adds and removes an instance without opening `peer.yaml`.
 
+## Tried for real
+
+On 27 December 2026, on one Linux, as two machines: two network stacks, each with its own loopback, host name and
+Peer home, joined by one cable, with a real `sshd` on one and `ssh -N -L` from the other. Nothing of the instance
+could be reached from the hub but through the tunnel. `peer link invite` on one and `peer link add --at` on the other
+made the link, with the same fingerprint on both sides; without `--at` the hub refused the invitation, which names no
+`https://` address. From the hub's page in a browser: the fleet, the instance and its check-up; a pause refused while
+the link named one repository, then made and lifted once it had them all; a pause set on the instance itself, which
+the hub could not lift; the tunnel closed ("does not answer", "last seen"), then open again; a request sent by the
+owner, then by an invited person on a page the size of a phone, signed in with codes from a program that shares
+nothing with Peer (RFC 6238 written apart). The journal of the instance named each of them, and the hub.
+
+It found two things the page said wrong, corrected since: a session shown as "Peer reads and thinks" on an instance
+whose loop is off, and "Nothing known yet" on an instance that was seen seconds before.
+
 ## Not proven
 
-A real tunnel between two machines, a real authenticator app, Safari, Firefox, a screen reader. Until then every link
-was two or three servers on one machine, every code came from the test's own clock, and the page was looked at in
-Chromium only.
+Two machines apart, with a network between them that loses and delays, and two clocks: the tunnel that was tried ran
+between two network stacks of one kernel. A real authenticator app on a real phone. Safari, Firefox, a screen reader.
+A request followed to its pull request through a link, which needs a model on the instance.

@@ -8,23 +8,41 @@ import { accessSync, constants } from 'node:fs';
 import { join } from 'node:path';
 import { bootOf, DOMAINS, survey } from './domains.mjs';
 import { backText, readValue, spoken, textsOf, valueOf } from './facts.mjs';
-import { HOLD, leftOf, starter, upNow } from './hold.mjs';
-import { actionsOf, carry, lastAction, note, whyOf, writeIn } from './journal.mjs';
-import { keptFor, planKeep, writeKept } from './keep.mjs';
+import { guard as guarding, HOLD, leftOf, upNow } from './hold.mjs';
+import { actionsOf, carry, lastAction, note, waitingIn, whyOf, writeIn } from './journal.mjs';
+import { FILES, keptFor, linesOf, planKeep, writeKept } from './keep.mjs';
 import { roomAt, runner } from './run.mjs';
 
 const refuse = (...reasons) => ({ refused: reasons });
 
 // What Sonde works with: the machine, the commands, the clocks, what a machine that is only files does by itself, and
-// what stands guard over a change that waits. The demo lives in this process alone, and so does what guards it.
-export const contextOf = (m, { demo = false, played, run, room, now = Date.now, up = upNow, guard = demo ? null : starter, by = 'terminal' } = {}) => ({ m, demo, played, now, up, guard, by, first: new Map(), run: run ?? runner({ root: m.base, demo }), room: room ?? roomAt({ root: m.base, demo }) });
+// what stands guard over a change that waits; `by` is where a person asks from, `server` which one when it is a page. The demo lives in this process alone, and so does what guards it.
+export const contextOf = (m, { demo = false, played, run, room, now = Date.now, up = upNow, guard = demo ? null : guarding, by = 'terminal', server } = {}) => ({ m, demo, played, now, up, guard, by, server, first: new Map(), run: run ?? runner({ root: m.base, demo }), room: room ?? roomAt({ root: m.base, demo }) });
 
 // --- the change that waits for an answer -----------------------------------------------------------------
-const waiting = (m) => actionsOf(m).findLast((a) => a.until && !a.answered && !a.undone && a.state !== 'failed') ?? null;
-export const heldId = ({ m }) => waiting(m)?.id ?? null;
+// The domain a line speaks of is judged from what it does, never from what it says.
+const actor = (verb) => DOMAINS.find((d) => d.acts && Object.hasOwn(d.acts, verb ?? '')) ?? null;
+const domainIn = (a) => (a.verb === 'set' ? (typeof a.setting === 'string' ? a.setting.split('.')[0] : null) : actor(a.verb)?.id ?? null);
+// Whether Sonde itself would ever hold it. A setting that is not there just now is not judged on that.
+const holdable = (ctx, a) => {
+  if (a.verb === 'service') return ['start', 'stop', 'enable', 'disable'].includes(a.do);
+  const id = a.verb === 'set' ? domainIn(a) : null; const found = id && survey(ctx, { only: id }).defs.get(a.setting);
+  return found ? Boolean(found.def.holds) : DOMAINS.some((d) => d.id === id);
+};
+// One waits at a time. Should two lines wait all the same, the oldest is asked about first, and each keeps its own time.
+const waiting = (ctx) => waitingIn(ctx.m).find((a) => holdable(ctx, a)) ?? null;
+const waits = (ctx, id) => waitingIn(ctx.m).some((a) => a.id === id);
+export const heldId = (ctx) => waiting(ctx)?.id ?? null;
 const leftFor = (ctx, a) => leftOf(a, { up: ctx.up(), now: ctx.now(), boot: bootOf(ctx.m) });
 // `until` is told by the clock of now, whatever it said when the change was made.
-export const heldOf = (ctx) => { const a = waiting(ctx.m); const left = a && leftFor(ctx, a); return a && left !== null ? { action: a.id, setting: a.setting, until: new Date(ctx.now() + left).toISOString(), by: a.by ?? null } : null; };
+export const heldOf = (ctx) => { const a = waitingIn(ctx.m).find((x) => leftFor(ctx, x) !== null && holdable(ctx, x)); return a ? { action: a.id, setting: a.setting, until: new Date(ctx.now() + leftFor(ctx, a)).toISOString(), by: a.by ?? null } : null; };
+const stillWaits = (a) => `${a.about ?? a.unit ?? 'another change'} still waits for "Keep it?": answer it first`;
+// Two commands may both have found that nothing waits. Lines are added one after the other, so their order settles it:
+// the first one waits, and whoever finds another before its own does nothing.
+const alone = (ctx, id) => {
+  const all = waitingIn(ctx.m); const mine = all.findIndex((a) => a.id === id); if (mine < 0) throw Object.assign(new Error('its line in the actions file is gone'), { own: true });
+  const first = all.slice(0, mine).find((a) => holdable(ctx, a)); if (first) throw Object.assign(new Error(stillWaits(first)), { own: 'said' });
+};
 
 // --- a setting -------------------------------------------------------------------------------------------
 const quote = (x) => JSON.stringify(typeof x === 'string' ? x.slice(0, 80) : x ?? '');
@@ -32,19 +50,24 @@ const quote = (x) => JSON.stringify(typeof x === 'string' ? x.slice(0, 80) : x ?
 const elsewhere = (m, file) => { const at = file.lastIndexOf('/'); const real = m.real(file); return real !== null && real === `${m.real(file.slice(0, at))}${file.slice(at)}` && /^(sys|proc\/sys)\//.test(real) ? null : `${file} leads elsewhere${real ? `, to ${real}` : ''}`; };
 
 // The line of a change that is undone goes, or the one it replaced comes back; not when another change wrote it since.
-const unkeep = (m, def, how, first) => { if (first.keep && keptFor(m, how)?.every((t, i) => t === first.texts[def.files[i]]?.now)) writeKept(m, how, first.keptWas ?? null); };
+const keptBy = (m, def, how, first) => Boolean(first.keep) && !how.never && Boolean(keptFor(m, how)?.every((t, i) => t === first.texts[def.files[i]]?.now));
+const unkeep = (m, def, how, first) => { if (keptBy(m, def, how, first)) writeKept(m, how, first.keptWas ?? null); };
 // "Kept" is only said when nothing else has the last word.
 const keptAs = (can) => ({ kept: can.file, ...(can.others.length > 0 ? { keptWhy: `${can.others[0]} has the last word when the machine starts` } : {}) });
 
 const planSet = (ctx, { setting, value, keep, knows, back }) => {
   const { m } = ctx; const domain = typeof setting === 'string' ? DOMAINS.find((d) => d.id === setting.split('.')[0]) : null;
   const found = domain && survey(ctx, { only: domain.id }).defs.get(setting);
-  if (!found) return refuse(`no setting ${quote(setting)}: "sonde settings" lists them`);
+  // On the way back, a file that cannot be read for a moment is not the end of it: whoever counts the time looks again.
+  if (!found) return { ...refuse(`no setting ${quote(setting)}: "sonde settings" lists them`), ...(back ? { later: true } : {}) };
   const { def, setting: s, how } = found; const no = (...reasons) => ({ ...refuse(...reasons), setting, name: s.name });
   const now = textsOf(m, def);
+  if (back?.about && back.about !== s.name) return no(`${setting} was ${back.about}, and is ${s.name} now: another one has its number`);
   if (back && (back.texts === null || typeof back.texts !== 'object' || Array.isArray(back.texts))) return no('its line in the actions file does not say what was there');
-  if (back && def.files.every((f, i) => back.texts[f]?.was === now[i]) && def.files.some((f, i) => back.texts[f].now !== now[i])) return { ...no(`it is already ${spoken(s.value)}, as it was before`), asWas: true };
-  if (back && !def.files.every((f, i) => back.texts[f]?.now === now[i])) return no(`${s.name} is ${spoken(s.value)} now, and not the ${spoken(back.now)} Sonde left: someone changed it since`);
+  // The value may be back by another way while the line Sonde kept is still there: undo then only takes the line away.
+  const unkeeps = Boolean(back) && !back.answers && keptBy(m, def, how, back);
+  if (back && !unkeeps && def.files.every((f, i) => back.texts[f]?.was === now[i]) && def.files.some((f, i) => back.texts[f].now !== now[i])) return { ...no(`it is already ${spoken(s.value)}, as it was before`), asWas: true };
+  if (back && !(unkeeps && def.files.every((f, i) => back.texts[f]?.was === now[i])) && !def.files.every((f, i) => back.texts[f]?.now === now[i])) return no(`${s.name} is ${spoken(s.value)} now, and not the ${spoken(back.now)} Sonde left: someone changed it since`);
   const read = def.files.map((f) => (back ? backText(def, back.texts[f]?.was) : readValue(def, value)));
   const wrong = read.find((r) => r.why); if (wrong) return no(wrong.why);
   if (s.why) return no(s.why);
@@ -79,28 +102,37 @@ const planSet = (ctx, { setting, value, keep, knows, back }) => {
   return {
     verb: 'set', setting, name: s.name, was: s.value, value: to, writes: same ? [] : def.files.map((f, i) => ({ file: `/${f}`, text: texts[i] })), command: null, leans, undoable, undoWhy, holding,
     lasts: keep && can.others.length === 0 ? 'kept' : 'until restart', keep: { asked: Boolean(keep), can: !can.why, why: can.why ?? null, file: can.file ?? null, lines: can.lines ?? [], others: can.others ?? [] },
+    ...(unkeeps && !holding ? { unkeeps: { file: `/${FILES[how.sysctl ? 'sysctl' : 'tmpfiles']}`, lines: linesOf(how, def.files.map((f) => back.texts[f].now)), again: back.keptWas ? linesOf(how, back.keptWas) : [] } } : {}),
     entry: { verb: 'set', domain: domain.id, setting, about: s.name, was: s.value, now: to, texts: Object.fromEntries(def.files.map((f, i) => [f, { was: now[i], now: texts[i] }])), ...(confirm ? { confirm } : {}), ...(undoable ? {} : { undoable: false }), ...(keep ? { keep: true, keptWas } : {}) },
     act: write, after: () => ({ now: valueOf(def, textsOf(m, def)) }),
   };
 };
 
 // --- undo, and the answer to "Keep it?" --------------------------------------------------------------------
-const planUndo = (ctx, { action, knows, forced }) => {
-  const a = action === undefined ? lastAction(ctx.m) : actionsOf(ctx.m).find((x) => x.id === action);
+// `forced` is Sonde's own, when the time is over: it skips one question, whether the change still waits, and no refusal.
+// `held` is what whoever asked remembers of it, for when the actions file does not say it any more.
+const NOT_OURS = 'it is not a change that waits for an answer, whatever its line in the actions file says';
+const planUndo = (ctx, { action, knows, forced, held }) => {
+  const a = action === undefined ? lastAction(ctx.m) : actionsOf(ctx.m).find((x) => x.id === action) ?? (forced ? held : undefined);
   if (!a) return { ...refuse(action === undefined ? 'nothing to undo' : `no action ${quote(action)}: "sonde actions" lists them`), none: true };
   const no = (why) => ({ ...refuse(why), undoes: a.id, setting: a.setting ?? null });
   if (a.undone) return no('it was undone already');
   if (a.state === 'failed') return no('it changed nothing');
   if (a.undoable === false) return no(`${a.unit ? `${a.do} ${a.unit}` : a.about ?? a.setting} cannot be undone`);
   // While it waits for its answer, an undo can itself be taken back.
-  if (a.undoes && !forced && waiting(ctx.m)?.id !== a.id) return no('it was itself an undo: ask for the change again');
-  // Going back while Sonde still asks "Keep it?" needs no name said again: that is what the question is for.
-  const domain = DOMAINS.find((d) => d.id === a.domain); const answers = waiting(ctx.m)?.id === a.id; const known = answers ? a.confirm : knows;
-  const p = a.verb === 'set' ? planSet(ctx, { setting: a.setting, knows: known, back: { ...a, answers } }) : domain?.backwards ? domain.acts[a.verb](ctx, domain.backwards(a, known)) : refuse('this Sonde does not know how to undo it');
+  const asked = forced || waits(ctx, a.id);
+  if (a.undoes && !asked) return no('it was itself an undo: ask for the change again');
+  const answers = asked && holdable(ctx, a); if (forced && !answers) return no(NOT_OURS);
+  const domain = actor(a.verb); const back = (name) => (a.verb === 'set' ? planSet(ctx, { setting: a.setting, knows: name, back: { ...a, answers } }) : domain?.backwards ? domain.acts[a.verb](ctx, domain.backwards(a, name)) : refuse('this Sonde does not know how to undo it'));
+  // Going back while Sonde still asks "Keep it?" needs no name said again: that is what the question is for. The name is
+  // the one the plan of now asks for, not the one the line gives.
+  let p = back(answers ? undefined : knows); if (answers && p.risky) p = back(p.confirm);
+  if (forced && a.verb !== 'set' && !p.refused && !p.holding) return no(NOT_OURS);
   return p.refused ? { ...p, undoes: a.id } : { ...p, undoes: a.id, holding: p.holding && !answers, entry: { ...p.entry, undoes: a.id } };
 };
-const planAnswer = ({ m }, { action }) => {
-  const a = waiting(m); if (!a || a.id !== action) return refuse(a ? `another change waits for its answer: ${a.id}` : 'no change waits for an answer');
+const planAnswer = (ctx, { action }) => {
+  const a = waitingIn(ctx.m).find((x) => x.id === action && holdable(ctx, x)); const other = a ? null : waiting(ctx);
+  if (!a) return refuse(other ? `another change waits for its answer: ${other.id}` : 'no change waits for an answer');
   return { verb: 'keep', setting: a.setting, name: a.about ?? a.unit, was: a.was, value: a.now, writes: [], command: null, leans: [], undoable: true, undoWhy: null, holding: false, lasts: a.lasts ?? 'until restart', answers: a };
 };
 const answer = (ctx, p) => {
@@ -109,8 +141,8 @@ const answer = (ctx, p) => {
   try { note(m, { answer: a.id, stays: true }, ctx.now); } catch (e) { return refuse(`the answer cannot be noted: ${whyOf(e)}`); }
   // Asked to last, it is only written now that a person said it works; and undone, its line only goes now.
   if (a.keep || first?.keep) {
-    const found = survey(ctx, { only: a.domain }).defs.get(a.setting); const texts = found && textsOf(m, found.def);
-    const can = !found ? { why: 'it is not there any more' } : a.keep ? planKeep(m, found.how, texts, found.def.setBy) : {};
+    const found = survey(ctx, { only: domainIn(a) }).defs.get(a.setting); const texts = found && textsOf(m, found.def);
+    const can = !found ? { why: 'it is not there any more' } : a.keep && found.setting.risk ? { why: 'it could cut you off again each time the machine starts, so it is not kept' } : a.keep ? planKeep(m, found.how, texts, found.def.setBy) : {};
     const why = can.why ?? (found.def.files.every((f, i) => a.texts?.[f]?.now === texts[i]) ? null : 'its value changed since');
     try { if (why) throw new Error(why); if (a.keep) { writeKept(m, found.how, texts); more = keptAs(can); } else unkeep(m, found.def, found.how, first); } catch (e) { more = a.keep ? { keptWhy: whyOf(e) } : { why: `its line for the next start is still there: ${whyOf(e)}` }; }
     if (Object.keys(more).length > 0) try { note(m, { answer: a.id, ...more }, ctx.now); } catch { /* the yes is noted, and an undo looks at the file itself */ }
@@ -120,10 +152,9 @@ const answer = (ctx, p) => {
 
 // --- the one plan and the one apply -------------------------------------------------------------------------
 export const plan = (ctx, asked) => {
-  const act = DOMAINS.find((d) => d.acts && Object.hasOwn(d.acts, asked.verb ?? ''))?.acts[asked.verb];
+  const act = actor(asked.verb)?.acts[asked.verb];
   const p = asked.verb === 'set' ? planSet(ctx, asked) : asked.verb === 'undo' ? planUndo(ctx, asked) : asked.verb === 'keep' ? planAnswer(ctx, asked) : act ? act(ctx, asked) : refuse(`"${asked.verb}" is not something Sonde does`);
-  const held = waiting(ctx.m);
-  if (!p.refused && p.holding && held && held.id !== p.undoes) return { ...refuse(`${held.about ?? held.unit ?? 'another change'} still waits for "Keep it?": answer it first`), setting: p.setting };
+  const held = !p.refused && p.holding ? waiting(ctx) : null; if (held) return { ...refuse(stillWaits(held)), setting: p.setting };
   return p;
 };
 export const apply = (ctx, asked) => {
@@ -131,31 +162,45 @@ export const apply = (ctx, asked) => {
   if (p.answers) return answer(ctx, p);
   // By the clock on the wall for a person, by the time the machine is up for Sonde.
   const from = () => (p.holding ? { until: new Date(ctx.now() + HOLD).toISOString(), up: ctx.up() } : {});
-  const entry = { ...p.entry, by: ctx.by, boot: bootOf(ctx.m), ...from() };
+  const entry = { ...p.entry, by: ctx.by, ...(ctx.server ? { server: ctx.server } : {}), boot: bootOf(ctx.m), ...from() };
   // A command may take a while: the minute starts when it is over. Its guard is there before anything is done.
-  const r = carry(ctx.m, entry, (id) => { if (p.holding) ctx.guard?.({ root: ctx.m.base, action: id }); return { ...p.act(), ...from() }; }, ctx.now, { anyway: asked.forced === true });
+  const r = carry(ctx.m, entry, (id) => { if (p.holding) { alone(ctx, id); ctx.guard?.({ root: ctx.m.base, action: id }); } return { ...p.act(), ...from() }; }, ctx.now, { anyway: asked.forced === true });
   return r.refused ? { ...r, setting: p.setting, unit: p.unit, device: p.device, undoes: p.undoes } : { ...p, action: r.action, kept: r.kept, keptWhy: r.keptWhy, ...p.after(), ...(r.state ? { state: r.state, why: r.why } : {}), ...(r.unnoted ? { unnoted: r.unnoted } : {}), held: heldOf(ctx) };
 };
 
+const TRIES_FOR = 3_600_000;
 // Nobody answered in time: what was there comes back, as an action of its own. Called by whoever looks at the clock.
-export const settle = (ctx, { now = false } = {}) => {
-  const a = waiting(ctx.m); if (!a) return null; const left = leftFor(ctx, a);
-  const over = (why) => { try { note(ctx.m, { answer: a.id, stays: true, why }, ctx.now); } catch { /* nothing can be noted: the next look tries again */ } };
-  if (left === null) { const why = 'the machine restarted since: nothing was put back'; over(why); return { refused: [why], undoes: a.id, name: a.about ?? a.unit, restarted: true }; }
-  if (!now && left > 0) return null;
-  const r = { name: a.about ?? a.unit, ...apply({ ...ctx, by: 'clock' }, { verb: 'undo', action: a.id, forced: true }) };
-  if (!r.refused || r.later) return r;
+const settleOne = (ctx, a, { mine, lost }) => {
+  const left = leftFor(ctx, a); const name = a.about ?? a.unit;
+  const over = (why) => { if (!lost) try { note(ctx.m, { answer: a.id, stays: true, unanswered: true, why }, ctx.now); } catch { /* nothing can be noted: the next look tries again */ } };
+  if (left === null) { const why = 'the machine restarted since: nothing was put back'; over(why); return { refused: [why], undoes: a.id, name, restarted: true }; }
+  if (!mine && left > 0) return null;
+  const r = { name, ...apply({ ...ctx, by: 'clock', server: undefined }, { verb: 'undo', action: a.id, forced: true, ...(lost ? { held: a } : {}) }) };
+  // What cannot go back yet is tried again for as long as its guard looks, an hour: then it stops waiting, and says why.
+  const late = typeof a.up === 'number' ? ctx.up() - a.up - HOLD : ctx.now() - Date.parse(a.until);
+  if (!r.refused || (r.later && late < TRIES_FOR)) return r;
   // Somebody else who counts the same time was first.
-  if (waiting(ctx.m)?.id !== a.id) return null;
+  if (!lost && !waits(ctx, a.id)) return null;
   // It cannot come back: someone changed it since, or it is back and could not be noted. It stops waiting, and says why.
-  over(r.asWas ? 'it is as it was before' : `not put back: ${r.refused[0]}`); return r;
+  const { later, ...last } = r; over(r.asWas ? 'it is as it was before' : `not put back: ${r.refused[0]}`); return last;
 };
+// Whoever can no longer be answered says so with `now`, and names what it asked itself, by its action or by where it was
+// asked from: the change of somebody else goes on to its own time. A page's line that names no server is one of an older
+// Sonde: any server answers for it. `held` is what the asker remembers of its action: without a line, it still goes back.
+// → every wait that ended here, or tried to. The latest goes back first: what it found there is what the other one left.
+export const settleAll = (ctx, { now = false, action, by, server, held } = {}) => {
+  const lost = Boolean(held) && !actionsOf(ctx.m).some((a) => a.id === held.id);
+  const all = lost ? [held] : waitingIn(ctx.m).toReversed().filter((a) => !held || a.id === held.id);
+  const mine = (a) => now && (action === undefined || a.id === action) && (by === undefined || a.by === by) && (server === undefined || a.server === undefined || a.server === server);
+  return all.map((a) => settleOne(ctx, a, { mine: mine(a), lost })).filter(Boolean);
+};
+export const settle = (ctx, more) => { const all = settleAll(ctx, more); return all.find((r) => !r.later) ?? all[0] ?? null; };
 
 // Which domain an action belongs to, without reading the machine: a token is judged on it first.
 export const domainOf = ({ m }, asked) => {
   if (asked.verb === 'set') return typeof asked.setting === 'string' ? asked.setting.split('.')[0] : null;
-  if (asked.verb === 'undo' || asked.verb === 'keep') return (asked.action === undefined ? lastAction(m) : actionsOf(m).find((a) => a.id === asked.action))?.domain ?? null;
-  return DOMAINS.find((d) => d.acts && Object.hasOwn(d.acts, asked.verb ?? ''))?.id ?? null;
+  if (asked.verb === 'undo' || asked.verb === 'keep') { const a = asked.action === undefined ? lastAction(m) : actionsOf(m).find((x) => x.id === asked.action); return a ? domainIn(a) : null; }
+  return actor(asked.verb)?.id ?? null;
 };
 
 // What a page or a program is told: the plan as it is, without what Sonde does it with. Files are named as the machine

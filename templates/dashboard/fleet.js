@@ -3,7 +3,7 @@ import { h, arrows } from './dom.js';
 import { icon } from './icons.js';
 import { age, empty, loading, pill, steps, stepWord, title, trouble } from './pieces.js';
 import { got, redraw, S, troubleWith } from './store.js';
-import { answers, counted, figuresOf, FILTERS, fleetLine, hashOf, inOrder, LINK_HELP, machineLine, many, restLine, sentence, stateOf } from './words.js';
+import { answers, counted, figuresOf, FILTERS, fleetLine, hashOf, inOrder, LINK_HELP, many, restLine, sentence, stateOf, underName } from './words.js';
 
 let filter = 'all';
 const figure = (n, word, tone) => h('li', { 'data-tone': n > 0 ? tone : undefined }, h('strong', {}, n), h('span', {}, word));
@@ -26,7 +26,7 @@ const quiet = (s) => h('div', { class: 'holds' }, h('p', {}, s.link.error && s.l
 const card = (s) => {
   const there = answers(s); const linked = s.self || s.link.state !== 'none';
   return h('li', { key: s.name }, h('article', { class: 'card', 'data-state': stateOf(s).key },
-    h('header', {}, h('h2', {}, linked ? h('a', { href: hashOf('fleet', s.name), class: 'card-link', 'data-entry': '' }, s.name) : s.name), pill(stateOf(s)), h('p', { class: 'soft small' }, machineLine(s) || (linked ? 'Nothing known yet' : 'Named in "fleet"'))),
+    h('header', {}, h('h2', {}, linked ? h('a', { href: hashOf('fleet', s.name), class: 'card-link', 'data-entry': '' }, s.name) : s.name), pill(stateOf(s)), underName(s) && h('p', { class: 'soft small' }, underName(s))),
     h('div', { class: 'card-body' }, !there ? quiet(s) : [s.now.length > 0 && doing(s), held(s), s.now.length === 0 && !held(s) && h('p', { class: 'soft' }, restLine(s))]),
     h('footer', {}, there && h('ul', { class: 'figures', role: 'list', 'aria-label': 'What waits' }, figuresOf(s).map((f) => figure(...f))), h('p', { class: 'health soft small' }, health(s)))));
 };

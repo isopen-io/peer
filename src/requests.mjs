@@ -49,7 +49,8 @@ export const unanswered = (project) => requests(project).filter((r) => r.status 
 const noPicture = (kind, files) => { if (kind === 'music' && files.length > 0) stop('a picture says nothing to a music model: describe what it makes you hear'); };
 // `by`: who asks and through which instance, for a request opened from the console. In a terminal, nobody is named.
 export const openRequest = (project, text, part, { files = [], issue, kind, by } = {}) => {
-  if (kind !== undefined && !Object.hasOwn(KIND_WORDS, kind)) stop(`kind: ${Object.keys(KIND_WORDS).join(' or ')}, or nothing for software`);
+  // A list of one word would pass for that word as a key, and be written as a list.
+  if (kind !== undefined && (typeof kind !== 'string' || !Object.hasOwn(KIND_WORDS, kind))) stop(`kind: ${Object.keys(KIND_WORDS).join(' or ')}, or nothing for software`);
   noPicture(kind, files);
   const words = worded(text); const pictures = readPictures(files); const state = stateOf(project);
   const { parts } = policyFor(project);

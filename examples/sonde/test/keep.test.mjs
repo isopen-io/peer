@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { main } from '../src/cli.mjs';
 import { survey } from '../src/domains.mjs';
 import { FILES, planKeep, writeKept } from '../src/keep.mjs';
 import { JOURNAL } from '../src/journal.mjs';
@@ -99,4 +100,14 @@ test('what protects less asks for its name, and never lasts, in one step or in t
 test('a service that sets a value of memory or of sleep when it starts is named, and "kept" is not said', (t) => {
   const { ctx, put } = world(t); for (const unit of ['tuned', 'tlp']) put(`run/systemd/units/invocation:${unit}.service`, '');
   for (const [id, value, by] of [['kernel.swappiness', 30, 'tuned'], ['kernel.dirty_ratio', 30, 'tuned'], ['kernel.dirty_background_ratio', 5, 'tuned'], ['kernel.cache_pressure', 50, 'tuned'], ['power.sleep', 's2idle', 'tlp']]) { assert.match(why(plan(ctx, keep(id, value))), new RegExp(`${by}\\.service runs and sets it itself`), id); assert.equal(of(ctx, id).keepable, false); }
+});
+
+test('a value that went back another way: undo still takes away the line Sonde kept, and says so', async (t) => {
+  const w = world(t); const { ctx, file, there, put } = w; const SWAP = 'proc/sys/vm/swappiness'; const run = async (...argv) => { const said = []; const code = await main([...argv, '--root', w.root], { print: (x) => said.push(x), env: {}, width: 160, guard: () => {} }); return { code, text: said.join('\n') }; };
+  apply(ctx, keep('kernel.swappiness', 30)); put(SWAP, '10');
+  const would = await run('undo'); assert.equal(would.code, 0); assert.match(would.text, /already 10[\s\S]*Would take away "vm\.swappiness = 30" from \/etc\/sysctl\.d\/90-sonde\.conf\nNothing was changed/); assert.equal(there(SYSCTL), true);
+  const done = await run('undo', '--apply'); assert.equal(done.code, 0); assert.match(done.text, /Taken away: "vm\.swappiness = 30", from \/etc\/sysctl\.d\/90-sonde\.conf\nIt was already 10: only the line for the next start changed\.$/); assert.deepEqual([there(SYSCTL), file(SWAP)], [false, '10']); assert.match((await run('undo', '--apply')).text, /Nothing to undo/);
+  // The line it replaced comes back, and a line that is not the one of this change is left alone.
+  apply(ctx, keep('kernel.swappiness', 30)); apply(ctx, keep('kernel.swappiness', 40)); put(SWAP, '30'); const back = await run('undo', '--apply'); assert.match(back.text, /Taken away: "vm\.swappiness = 40"[\s\S]*"vm\.swappiness = 30" is there again/); assert.deepEqual(lines(file(SYSCTL)), ['vm.swappiness = 30']);
+  put(SWAP, '10'); put(SYSCTL, '# Written by Sonde\nvm.swappiness = 55\n'); assert.match(why(apply(ctx, { verb: 'undo' })), /already 10, as it was before/); assert.deepEqual(lines(file(SYSCTL)), ['vm.swappiness = 55']);
 });

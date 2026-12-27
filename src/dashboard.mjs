@@ -12,9 +12,11 @@ import { join } from 'node:path';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { bodyOf, Refused, refuse, route, same, token } from './api.mjs';
 import { HOME, machine, Stop, stop } from './config.mjs';
-import { consoleRoute } from './console.mjs';
+import { consoleRoute, openable, openerOf } from './console.mjs';
 import { flowOf, link, oneLine } from './console-graph.mjs';
 import { note } from './console-journal.mjs';
+import { asked, codeRight } from './console-rules.mjs';
+import { waits } from './console-waits.mjs';
 import { HEADERS, pageFile } from './console-page.mjs';
 import { graphOf, moveWords } from './graph.mjs';
 import { say } from './host.mjs';
@@ -109,6 +111,14 @@ const wordsOf = (pathname) => {
   if (head !== 'requests') return head === 'pause' ? 'paused' : 'resumed';
   return id === undefined ? `opened a request in ${project}` : `${{ messages: 'answered', accept: 'accepted', cancel: 'gave up' }[action]} ${id} in ${project}`;
 };
+// → what is asked of a conversation at those addresses, and who opened it.
+const toChange = async (request, url) => {
+  const { method, what, project, id } = asked(request.method, url.pathname.split('/').slice(1).map((s) => { try { return decodeURIComponent(s); } catch { return refuse(400, 'unreadable address'); } }));
+  if (method) refuse(405, method);
+  if (!Object.hasOwn(machine().projects, project)) refuse(404, `unknown project "${project}"`);
+  if (what === 'open') { const { part, kind } = await bodyOf(request); openable(project, part, kind); return { what }; }
+  const by = openerOf(project, id); return by === undefined ? refuse(404, `no request "${id}"`) : { what, by };
+};
 const TALK = /^\/requests\/[^/]+(\/[^/]+(\/(messages|accept|cancel))?)?$/;
 const proof = (at, nonce) => createHmac('sha256', token()).update(`peer dashboard ${JSON.stringify([at, nonce])}`).digest('hex');
 // Never for another port of this machine: who holds that one could ask here, and pass for Peer there.
@@ -140,7 +150,9 @@ export const dashboardServer = ({ settings = () => machine().dashboard, state = 
     // Off, these addresses do not exist.
     if (!settings().write || !(loop || TALK.test(url.pathname))) refuse(404, 'no such address');
     if (request.method !== 'POST') refuse(405, 'POST');
-    const person = caller.code(loop ? 'control' : 'talk');
+    // What does not exist takes no code, and what somebody else opened takes the one of who administers.
+    const { what, by } = loop ? { what: url.pathname.slice(1) } : await toChange(request, url);
+    const person = caller.code(codeRight(caller, what, by));
     note({ who: person ?? 'owner', what: wordsOf(url.pathname) });
     if (!loop) return route(request, url, () => false).finally(look.forget);
     const { why } = await bodyOf(request);
@@ -152,7 +164,7 @@ export const dashboardServer = ({ settings = () => machine().dashboard, state = 
     if (caller.kind !== 'owner') refuse(404, 'no such address');
     const reading = request.method === 'GET'; const { write } = settings();
     if (reading && url.pathname === '/state.json') return [200, { ...await look(), write, code: write && caller.from === 'tunnel' }];
-    const [code, body] = reading && TALK.test(url.pathname) ? await route(request, url, () => response.destroyed) : await act(request, url, caller);
+    const [code, body] = reading && TALK.test(url.pathname) ? await waits(caller, Number(url.searchParams.get('wait')), () => route(request, url, () => response.destroyed)) : await act(request, url, caller);
     return [code, shown(body)];
   };
   return createServer(async (request, response) => {

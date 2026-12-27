@@ -2,7 +2,9 @@
 // order, which right each address asks, and where a followed instance may be (roadmap/23-console.md, point 2).
 
 import { createHash, createHmac } from 'node:crypto';
+import { BlockList, isIPv6 } from 'node:net';
 import { same } from './api.mjs';
+import { WHOLE } from './console-rules.mjs';
 
 const MINUTE = 60_000;
 export const INVITATION_LASTS = 15 * MINUTE;
@@ -110,6 +112,7 @@ const notGiven = (link, { method, pathname, person }, { repoOf, write }) => {
   const asks = asksFor(method, pathname);
   if (!asks) return no(403, 'never through a link: do it on the instance itself');
   if (asks.right !== 'any' && !link.may.includes(asks.right)) return no(403, `this link does not give "${asks.right}": invite this hub again, with --may`);
+  if (/^\/own\/(pause|resume)$/.test(pathname) && !isEvery(link.projects)) return no(403, WHOLE);
   // One answer for a project it does not name and for one that does not exist.
   if (asks.project !== null && !isEvery(link.projects) && !covers(link.projects, repoOf(asks.project))) return no(403, 'this link does not name that project: invite this hub again, with --projects');
   return isChange(method, pathname) && !write ? no(403, 'that instance is read-only: on it, peer config set dashboard.write true') : null;
@@ -134,11 +137,17 @@ export const judged = async (link, { method, target, pathname, headers, body }, 
 };
 
 // --- where a followed instance may be ---------------------------------------------------------------
+// Every address that reaches this machine by its loopback, `0.0.0.0` and `::` included: connecting there goes there too.
+const LOOPBACK = new BlockList(); LOOPBACK.addSubnet('127.0.0.0', 8, 'ipv4'); LOOPBACK.addSubnet('0.0.0.0', 8, 'ipv4'); LOOPBACK.addAddress('::1', 'ipv6'); LOOPBACK.addAddress('::', 'ipv6');
+export const isLoopback = (ip) => LOOPBACK.check(ip, isIPv6(ip) ? 'ipv6' : 'ipv4');
+// `0x7f000001` is 127.0.0.1 for whoever connects: a name is one only when it is read as it is written.
+const asWritten = (host) => { try { return new URL(`https://${host}`).hostname === host; } catch { return false; } };
 // → why this address is refused, null when it is good. `mine`: the ports and the names this instance answers under.
-export const addressProblem = (address, mine = { ports: [], hosts: [] }) => {
-  const [, local] = /^http:\/\/127\.0\.0\.1:([1-9]\d{0,4})$/.exec(address ?? '') ?? []; const [, host] = /^https:\/\/([^/:@?#]+)$/.exec(address ?? '') ?? [];
+export const addressProblem = (given, mine = { ports: [], hosts: [] }) => {
+  const address = typeof given === 'string' ? given : '';
+  const [, local] = /^http:\/\/127\.0\.0\.1:([1-9]\d{0,4})$/.exec(address) ?? []; const [, host] = /^https:\/\/([^/:@?#]+)$/.exec(address) ?? [];
   if (local && Number(local) <= 65_535) return mine.ports.includes(Number(local)) ? `${address} is this machine's own port: give the other end of your tunnel, on another port` : null;
-  if (host && HOST.test(host) && !/^[\d.]+$/.test(host) && !/(^|\.)localhost$/.test(host)) return mine.hosts.includes(host) ? `${host} is a name of this instance` : null;
+  if (host && HOST.test(host) && !/^[\d.]+$/.test(host) && !/(^|\.)localhost$/.test(host) && asWritten(host)) return mine.hosts.includes(host) ? `${host} is a name of this instance` : null;
   return 'an address is http://127.0.0.1:<port>, the end of your tunnel, or https://<name>';
 };
 export const localPort = (address) => (addressProblem(address) === null && address.startsWith('http:') ? Number(address.split(':')[2]) : null);

@@ -71,12 +71,16 @@ proof, and it needs real machines, in this order:
 4. **A second machine**, WSL2 or Linux (`03-fleet.md`, `13-windows-linux.md`).
 5. **Music and film**: 20 tracks and a 60 s film (`18-music-to-maturity.md`,
    `19-film-to-maturity.md`).
-6. **The console between two machines**: `peer link invite` on one,
-   "Follow an instance" on the other, through a real tunnel, with a real
-   authenticator app (`23-console.md`).
-7. **Sonde as root on a real Linux machine**: the governor from the page,
-   then a change of the network that is not answered, with the terminal
-   closed (`24-sonde-control-centre.md`).
+6. **The console between two machines apart**: on 27 December it went through
+   a real ssh tunnel between two network stacks of one Linux, with a person
+   signed in by codes computed apart. Left: two machines, a real
+   authenticator app on a phone, a request followed to its pull request
+   through a link (`23-console.md`).
+7. **Sonde on a laptop or a server**: on 27 December it ran as root on a
+   Linux virtual machine: kernel parameters set, kept and undone, and a
+   change of the network left unanswered with its terminal killed. Left: the
+   governor from the page, a service through a real systemd, a driver, a
+   radio (`24-sonde-control-centre.md`).
 
 A defect found there becomes an issue, before anything new is written.
 

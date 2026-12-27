@@ -132,6 +132,10 @@ test('the API holds the same conversation, for whoever has the token', async () 
   assert.equal((await send('GET', '/requests/demo')).requests[0].status, 'accepted');
   assert.doesNotMatch(JSON.stringify(await send('GET', '/requests/demo/r1')), /"key"/);
 });
+test('a kind that is not a word is refused, whoever asks: a list of one word would pass for that word and be written as a list', () => {
+  for (const kind of [['film'], { toString: () => 'film' }, 7, null]) assert.throws(() => openRequest('demo', 'a film of the shop', undefined, { kind }), /kind: /, JSON.stringify(kind));
+});
+
 test('a line cut by a power failure does not lose the conversation', () => {
   put(host.P.state, 'r9/talk.jsonl', '{"type":"opened","key":"a"}\n{"type":"said","text":"hi"}\n{"type":"sa');
   assert.equal(requestOf('demo', 'r9').status, 'thinking');

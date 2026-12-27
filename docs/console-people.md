@@ -2,7 +2,7 @@
 
 The address that `peer dashboard` prints holds the key of the machine: it is the owner's. Everybody else gets an address of their own, signs in with one code of an authenticator app, and does what `peer.yaml` lets them do.
 
-> Tested with a clock and codes that belong to the tests. No real authenticator app and no real tunnel has gone through it yet.
+> Tested with a clock and codes that belong to the tests, and once through a real ssh tunnel with codes computed by a program apart. No real authenticator app has gone through it yet.
 
 ## Invite a person
 
@@ -51,7 +51,7 @@ The owner's own address, opened through a tunnel, reads; each change takes the c
 
 - Each wrong code is noted in the journal. Five in a quarter of an hour close this way for a quarter of an hour, and the machine's screen says so.
 - Twenty in a day close it until you run `peer dashboard` on the machine. It says how many there were, and opens it again. If they were not yours, somebody holds the key: delete `~/.peer/api-token`, and Peer writes another.
-- A session that a person or a hub opened goes on, that way, only with the code of a person who has `admin`: the key alone does not say that its owner is there.
+- A session that a person, a hub or a followed instance opened goes on, that way, only with the code of a person who has `admin`, whatever the address: the key alone does not say that its owner is there.
 - The page opened on the machine, and everybody's own address, go on.
 
 ## With a phone

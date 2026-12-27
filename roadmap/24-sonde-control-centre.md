@@ -49,13 +49,22 @@ One way to change any of them, the one bind and unbind already follow:
 - `undo` is a new plan: the journal names the setting and the value that was there. The exact value that was noted
   comes back, even outside the range Sonde offers; whether it can is tried when the change is planned, not promised.
   It is refused when the value now is not the one that action wrote: someone changed it since, and Sonde does not
-  write last month's value over it. Undoing a change removes its kept line, once the undo itself is answered.
+  write last month's value over it. Undoing a change removes its kept line, once the undo itself is answered,
+  and also when the value is already as it was.
 - **The hold.** A change of the network, a radio or a service holds for 60 seconds: Sonde asks "Keep it?", and without
   an answer it writes back what was there, as a noted action. Whoever cut their own way to the machine gets it back.
   The 60 seconds belong to a small process of their own, started before the write and detached: it outlives the server,
-  the terminal and the ssh session, and counts by the machine's uptime, not by a clock that can be set. If it cannot
-  start, nothing is written. Every command settles what is overdue before anything else, `sonde keep [action]` answers
-  yes from a terminal, and after a restart a hold is over, with nothing written back, and Sonde says so.
+  the terminal and the ssh session, and counts by the machine's uptime, not by a clock that can be set. It signs
+  the action in the journal once it holds it: without that signature within a few seconds, nothing is written. It
+  remembers what it holds, so a journal that goes away is a look that failed, not an answer: it still puts back at its
+  time. It ends only when its own action is answered, undone or over. One change waits at a time: the order of the lines
+  in the journal settles it, and whoever finds another one before its own writes nothing. Every command settles what is overdue before anything else, `sonde keep [action]` answers
+  yes from a terminal, and after a restart a hold is over, with nothing written back, and Sonde says so. A terminal
+  that is closed, or a server that is ended, puts back at once what it asked itself and nothing else: a change asked
+  elsewhere goes on to its own time, and a terminal that asks stops asking once the answer was given elsewhere. Each
+  server has a name of its own in the journal, so that it answers for its own page only. What is said at the end comes
+  from what happened to that action. Only what Sonde itself would hold is held and settled, a name to repeat comes from
+  the plan of now and not from the line, and the way back skips no refusal a person would be given.
 - A setting that lowers a protection (`kptr_restrict`, `perf_event_paranoid`, `dmesg_restrict`, SysRq) asks for its
   name to be repeated, in that direction only, and is never kept. A command that did not answer in time ends as
   `unknown`: still held, still undoable.
@@ -202,9 +211,20 @@ choosing. Each is closed with a test. What changed in this plan because of it: t
 forwarding shown only, the exact old value on undo, the protections that ask for their name, the units refused,
 `unknown`, `sonde keep`.
 
+A second review read these corrections themselves and found ten more things. Seven were in the hold, the journal and the
+undo: two changes that both waited, a journal that goes away during a hold, "what was there is back" said when it was
+not, a made-up line carried out, a server ending another server's hold, a guard taken for running because it had a
+number, and a kept line that undo left behind. Three were in the services, the radios and the lists: one look at
+systemd that failed at second 60 ended the way back for good, an undo reached another radio once the kernel had
+numbered them the other way, and the lists of units and of what the machine leans on were shorter than this plan
+said. Each is closed with a test.
+
 Known and left: where logind ends every process of a session (`KillUserProcesses=yes`), the hold's process ends with
 it, and the next Sonde command settles the change. A write that fails while a value is put back is noted and not tried
-again.
+again. The lists of units are never whole: a service they do not know stops without its name being asked, and is held
+60 seconds like any other. A line kept after a restart still names a disk or an interface by the number the kernel
+gave it. A made-up line of the actions file that looks in every way like one of Sonde's own, for a setting Sonde
+holds, is carried out as `sonde undo` would: that file belongs to root.
 
 ## Done when
 
@@ -212,8 +232,22 @@ On the demo and on one real Linux machine, a person changes the CPU governor fro
 restarts nothing, and undoes it; `sonde scan` and the page say the same; and nothing was written that the journal
 does not hold.
 
+## Tried for real
+
+On 27 December 2026, as root on a Linux virtual machine (kernel 6.18, virtio devices, no systemd): `sonde scan`, every
+domain and the page read the machine as it is, and the page showed no error. A kernel parameter was changed from the
+terminal and from the page, kept after a restart in `/etc/sysctl.d/90-sonde.conf`, then undone: the value and the
+file went back. Every driver there but one lets nobody unbind a device by hand, and Sonde said so; the one left
+carries the network, and was refused. In a throwaway network namespace, on an interface made for it, a change of MTU
+was left unanswered: with its terminal killed, then with the page's server killed, the value came back between 60 and
+62 seconds later, written by the hold's own process, which then ended. A real terminal that was closed put its change
+back at once; a typed `yes`, `sonde keep` from another terminal and a second change during a hold did what this plan
+says.
+
+It found one defect, corrected since: a terminal that closed put back the change another terminal had just made.
+
 ## Not proven
 
-Until someone runs it as root on a real machine, every write was only seen on made-up trees, and every service only
-through a made-up `systemctl`. Closing a real terminal or a real ssh session during a hold was not tried either: the
-detached process was started for real only on made-up trees.
+A service through a real systemd, a driver unbound and bound again for real, a radio, a backlight, a CPU governor:
+the machine at hand had none of them to give, so they were seen on made-up trees only, and through a made-up
+`systemctl`. A restart of the machine during a hold. A real ssh session that drops. A laptop.

@@ -43,10 +43,17 @@ export const needsCode = (me, action) => me.code && (Boolean(me.as.owner) || !['
 
 // --- sessions ---------------------------------------------------------------------------------------
 export const TURNS = [
-  { turn: 'yours', title: 'Your turn' }, { turn: 'peer', title: 'Peer is thinking' }, { turn: 'work', title: 'At work' }, { turn: 'over', title: 'Over' },
+  { turn: 'yours', title: 'Your turn' }, { turn: 'peer', title: 'Peer is thinking' }, { turn: 'waits', title: 'Waiting for the loop' }, { turn: 'work', title: 'At work' }, { turn: 'over', title: 'Over' },
 ];
 export const keyOf = (s) => `${s.instance}/${s.project}/${s.id}`;
-export const groups = (sessions) => TURNS.map((t) => ({ ...t, sessions: sessions.filter((s) => s.turn === t.turn).sort((a, b) => (when(b.at) ?? 0) - (when(a.at) ?? 0)) })).filter((g) => g.sessions.length > 0);
+// Peer has to read this session, and nothing there does: → 'off', 'paused', or null when it reads, or when that is not known.
+// A task that ends before the pause still answers the sessions of its own project, between two steps.
+const waitOf = (s, instances) => {
+  const there = s.status === 'thinking' && instances?.find((i) => i.name === s.instance); if (!there || !answers(there)) return null;
+  return ['off', 'paused'].includes(there.loop) && !there.now.some((t) => t.project === s.project) ? there.loop : null;
+};
+export const waitLine = (s, instances) => ({ off: `${s.instance}’s loop is off: Peer reads this once "peer start" runs there.`, paused: `${s.instance} is paused: Peer reads this once somebody resumes it.` })[waitOf(s, instances)] ?? null;
+export const groups = (sessions, instances) => TURNS.map((t) => ({ ...t, sessions: sessions.filter((s) => (waitOf(s, instances) ? 'waits' : s.turn) === t.turn).sort((a, b) => (when(b.at) ?? 0) - (when(a.at) ?? 0)) })).filter((g) => g.sessions.length > 0);
 // The page a session was opened at. No hub: the instance's own page, or its terminal.
 const openedAt = (s) => s.by?.hub ?? s.instance;
 // What this very person opened, and nobody else: ana behind another hub, or the owner of another machine, is somebody else.
@@ -72,13 +79,14 @@ export const sieve = (sessions, { whose = 'all', text = '', me }) => {
   return sessions.filter((s) => (whose === 'all' || isMine(s, me)) && words.every((w) => `${s.title} ${s.repo} ${s.project} ${s.id} ${s.instance} ${s.by?.person ?? ''} ${s.by?.hub ?? ''}`.toLowerCase().includes(w)));
 };
 const KIND = { film: 'film', music: 'piece of music' };
-// Where one stands, in a few words. → { tone, icon, text }
-export const standing = (s) => {
-  const it = (tone, icon, text) => ({ tone, icon, text }); const { task: t, production: p } = s;
+// Where one stands, in a few words; `instances`: those of the fleet, when the page knows them. → { tone, icon, text }
+export const standing = (s, instances) => {
+  const it = (tone, icon, text) => ({ tone, icon, text }); const { task: t, production: p } = s; const wait = waitOf(s, instances);
   if (s.status === 'cancelled') return it('calm', 'close', 'Given up');
   if (s.status === 'asks') return it('you', 'question', 'Asks you');
   if (s.status === 'proposed') return it('you', 'doc', 'Proposal to read');
   if (s.status === 'failed') return it('bad', 'alert', 'No answer found');
+  if (wait) return it('calm', 'clock', wait === 'off' ? 'Waits for the loop' : 'Waits while paused');
   if (s.status === 'thinking') return it('think', 'dots', 'Peer reads and thinks');
   if (t?.stopped || p?.stopped) return it('bad', 'stopped', 'Stopped');
   if (p) return { studio: it('work', 'bolt', 'Being made'), finished: it('you', 'play', 'Ready to approve'), changed: it('you', 'alert', 'Changed since'), approved: it('good', 'done', 'Approved') }[p.step] ?? it('work', 'bolt', p.step);
@@ -164,6 +172,9 @@ export const fleetLine = (instances) => {
 export const inOrder = (instances) => { const rank = (s) => (s.self ? 0 : needsYou(s) ? 1 : answers(s) ? 2 : s.link.state === 'none' ? 4 : 3); return [...instances].sort((a, b) => rank(a) - rank(b) || (a.name < b.name ? -1 : 1)); };
 export const machineLine = (s) => [({ macos: 'macOS', linux: 'Linux', windows: 'Windows' })[s.os] ?? s.os, s.machine?.memory && `${s.machine.memory} GB`, s.version && `Peer ${s.version}`].filter(Boolean).join(' · ');
 
+// Under its name on the fleet's page. One that was seen before says when at the bottom of its card, so nothing here denies it.
+export const underName = (s) => machineLine(s) || (s.link?.state === 'none' ? 'Named in "fleet"' : s.link?.seen ? '' : 'Nothing known yet');
+
 // What a link lets through is all this page may say: without "read" there are two counts and one word for the loop.
 export const knowsState = (s) => s.self || s.may.includes('read');
 // The figures of a card, and none that its link does not give. → [number, word, tone]
@@ -207,9 +218,10 @@ export const placeHint = (place, summary, me) => [place.name === me.instance.nam
 export const whyLine = ({ instance, why }) => (why && ![instance, `it went to ${instance}`].includes(why) ? `${sentence(why)}.` : '');
 
 // --- what changed, said once to who does not see the screen -------------------------------------------
-export const news = (before, after) => {
+// `instances`: what the page knows of them now. A loop that starts or stops is no news of each of its sessions.
+export const news = (before, after, instances) => {
   const was = new Map((before?.sessions ?? []).map((s) => [keyOf(s), s])); const were = new Map((before?.instances ?? []).map((s) => [s.name, s]));
-  const said = (after.sessions ?? []).filter((s) => was.has(keyOf(s)) && standing(was.get(keyOf(s))).text !== standing(s).text).map((s) => `${s.title}: ${standing(s).text}`);
+  const said = (after.sessions ?? []).filter((s) => was.has(keyOf(s)) && standing(was.get(keyOf(s)), instances).text !== standing(s, instances).text).map((s) => `${s.title}: ${standing(s, instances).text}`);
   const seen = (after.instances ?? []).filter((s) => were.has(s.name) && answers(were.get(s.name)) !== answers(s)).map((s) => (answers(s) ? `${s.name} answers again` : `${s.name} stopped answering`));
   return [...seen, ...said].slice(0, 3).join('. ');
 };

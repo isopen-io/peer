@@ -40,4 +40,20 @@ export const attentionText = (domains, width) => { const own = domains.filter((d
 const change = (a) => (a.verb === 'set' ? `${spoken(a.was)} to ${spoken(a.now)}` : a.verb === 'service' ? `${a.was} to ${a.now}` : a.driver);
 export const actionsText = (list, width) => table(['WHEN', 'ACTION', 'ID', 'ON', 'WHAT', 'STATE'], list.map((a) => [a.at.slice(0, 19).replace('T', ' '), `${a.undoes ? 'undo: ' : ''}${a.do ?? a.verb}`, a.id.slice(0, 8), a.unit ?? a.setting ?? `${a.bus} ${a.device}`, change(a), `${a.state}${a.undone ? ', undone' : ''}${a.kept && !a.keptWhy ? ', kept' : ''}${a.why ? `: ${a.why}` : ''}`]), width).join('\n');
 // How the time to answer ended, for whoever looks next.
-export const settledText = (r) => { const it = r.name ?? r.unit ?? 'a change'; return r.later ? `${it} waited for "Keep it?" and nobody answered: it cannot go back yet, and Sonde tries again` : r.restarted ? `${it} waited for "Keep it?", and ${r.refused[0]}` : r.refused ? `${it} waited for "Keep it?" and nobody answered. It was not put back: ${r.refused[0]}` : `${it} waited for "Keep it?" and nobody answered: what was there was put back${r.unnoted ? `, though it could not be noted: ${r.unnoted}` : ''}`; };
+const unseen = (why) => `what was there was asked back, and Sonde did not see how it ended${why ? `: ${why}` : ''}`;
+const near = (now, was) => `it is ${spoken(now)} now, and was ${spoken(was)} before`;
+const unnoted = (r) => (r.unnoted ? `, though it could not be noted: ${r.unnoted}` : '');
+export const settledText = (r) => {
+  const it = `${r.name ?? r.unit ?? 'a change'} waited for "Keep it?"`; if (r.restarted) return `${it}, and ${r.refused[0]}`;
+  return `${it} and nobody answered${r.later ? ': it cannot go back yet, and Sonde tries again' : r.refused ? `. It was not put back: ${r.refused[0]}` : r.state === 'unknown' ? `: ${unseen(r.why)}` : r.now !== r.value ? `: ${near(r.now, r.value)}` : `: what was there was put back${unnoted(r)}`}`;
+};
+// The same for the terminal that asked, when it is the one that puts back.
+export const backText = (r) => (r.later ? `Not put back yet: ${r.refused[0]}. Sonde tries again until it can` : r.asWas ? 'No yes: it is as it was before' : r.refused ? `No yes, and not put back: ${r.refused[0]}` : `No yes: ${r.state === 'unknown' ? unseen(r.why) : r.now !== r.value ? near(r.now, r.value) : `what was there is back${unnoted(r)}`}`);
+// And when somebody else was first: what the actions file says became of it.
+export const fateText = ({ is, entry, back }) => {
+  if (is === 'answered') return 'It was answered elsewhere: it stays';
+  if (is === 'over') return `No yes: ${entry.why ?? 'it no longer waits'}`;
+  if (is === 'undone') return `No yes: ${back?.state === 'interrupted' ? 'what was there is being put back, and "sonde actions" says how it ends' : back?.state === 'unknown' ? unseen(back.why) : back && back.now !== entry.was ? near(back.now, entry.was) : 'what was there is back'}`;
+  if (is === 'failed') return 'It changed nothing';
+  return 'It is not said to stay: what was there comes back when the 60 seconds are over';
+};

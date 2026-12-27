@@ -37,6 +37,9 @@ const stateOf = (m, kind) => {
 // What Sonde keeps for these keys now: one value for each, or null.
 export const keptFor = (m, how) => { const s = stateOf(m, kindOf(how)); if (s.why) return null; const have = new Map(s.lines.map((l) => readLine(kindOf(how), l)).filter(Boolean)); const values = keysOf(how).map((k) => have.get(k)); return values.every((v) => v !== undefined) ? values : null; };
 
+// The lines that say these values, as a person reads them.
+export const linesOf = (how, texts) => keysOf(how).map((k, i) => lineOf(kindOf(how), k, texts[i]));
+
 const like = (pattern, key) => new RegExp(`^${pattern.replace(/[.+^${}()|\\[\]]/g, '\\$&').replaceAll('*', '.*').replaceAll('?', '.')}$`).test(key);
 // The other files of the system that have the last word on these keys. Files are read by name, whatever their folder, and
 // one in /etc stands for its namesakes. For sysctl the last one wins; for tmpfiles the first one, or both are played:

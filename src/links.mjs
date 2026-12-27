@@ -103,9 +103,9 @@ export const follow = async ({ invitation, as, at = null, person = null, port = 
   const key = helloKey(read.secret); const half = random(32).toString('hex'); const once = random(16); let failure;
   for (const address of good) {
     // One after the other: the first that proves to be the instance takes the invitation.
-    const a = await send({ address, key, me: read.hub }, { method: 'POST', path: '/link/hello', body: { nonce: half }, random: () => once });
+    const a = await send({ address, key, me: read.hub, given: Boolean(at) }, { method: 'POST', path: '/link/hello', body: { nonce: half }, random: () => once });
     if (a.state === 'ok' && a.status === 200 && isHalf(a.body?.nonce) && rightsProblem(a.body.may) === null && Array.isArray(a.body.projects)) {
-      const link = { address, me: read.hub, key: linkKey(read.secret, half, a.body.nonce), may: a.body.may, projects: isEvery(a.body.projects) ? EVERY : a.body.projects.filter(isRepo), since: now };
+      const link = { address, given: Boolean(at), me: read.hub, key: linkKey(read.secret, half, a.body.nonce), may: a.body.may, projects: isEvery(a.body.projects) ? EVERY : a.body.projects.filter(isRepo), since: now };
       try { await changeLinks((s) => { isFree(s, name); return { state: { ...s, out: { ...s.out, [name]: link } } }; }); } catch (e) { await leave(link); throw e; }
       note({ who: person ?? 'owner', what: `followed ${name}` });
       await ask(name, { path: '/own/hello', wait: 3000 });

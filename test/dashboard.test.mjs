@@ -10,6 +10,7 @@ import { test } from 'node:test';
 const { token } = await import('../src/api.mjs');
 const { checkText, MACHINE_FILE, setValue } = await import('../src/config.mjs');
 const { answerAll } = await import('../src/clarify.mjs');
+const { note, openRequest } = await import('../src/requests.mjs');
 const { addresses, cameFrom, dashboardServer, doctorLines, keep, listen, pairedPeople, recent, stateNow, viewOf } = await import('../src/dashboard.mjs');
 const { codeAt, stepAt } = await import('../src/totp.mjs');
 const { FILES } = await import('../src/console-page.mjs');
@@ -110,6 +111,33 @@ test('through a tunnel each change takes a new code, of somebody who may do it',
     at += 16 * 60_000; assert.equal((await send('POST', '/resume', { ...away, 'x-peer-code': code() })).code, 200);
   });
   await serving({ settings }, async (send) => assert.equal((await send('POST', '/pause', { ...away, 'x-peer-code': '123456' })).code, 403, 'nobody is paired'));
+});
+test('through a tunnel, the addresses of before the console ask for "admin" too, once somebody else opened the session', async () => {
+  origin('dashboard-theirs'); agents({}); let at = 1_810_000_000_000; const may = { ana: ['talk'], eve: ['talk', 'admin'] }; const secrets = { ana: SECRET, eve: 'MFRGGZDFMZTWQ2LKMFRGGZDFMZTWQ2LK' };
+  const people = () => Object.keys(may).map((name) => ({ name, secret: secrets[name], lastStep: -1, may: may[name] }));
+  openRequest('demo', 'by ana', undefined, { by: { person: 'ana', hub: null } }); openRequest('demo', 'from a terminal'); openRequest('demo', 'through a hub', undefined, { by: { owner: true, hub: 'atlas' } });
+  for (const id of ['r1', 'r2', 'r3']) note('demo', id, { type: 'proposed', revision: 1, title: 'Double', body: 'x', read: 99 });
+  await serving({ settings: () => ({ write: true, hosts: ['mac.example.net'] }), people, clock: () => at }, async (send) => {
+    const change = (who, path, body = {}) => { at += 60_000; return send('POST', path, { host: 'mac.example.net', body, 'x-peer-code': codeAt(secrets[who], stepAt(at)) }); };
+    for (const id of ['r1', 'r%31', 'r3']) for (const [what, body] of [['accept', { revision: 1 }], ['cancel'], ['messages', { text: 'x' }]]) { const no = await change('ana', `/requests/demo/${id}/${what}`, body); assert.equal(no.code, 403, `${id} ${what} ${no.text}`); }
+    assert.equal(JSON.parse((await send('GET', '/requests/demo/r1')).text).status, 'proposed');
+    assert.equal((await change('ana', '/requests/demo/r2/accept', { revision: 1 })).code, 200, 'what the machine itself opened'); assert.equal((await change('ana', '/requests/demo', { text: 'mine' })).code, 201);
+    assert.equal((await change('eve', '/requests/demo/r1/accept', { revision: 1 })).code, 200); assert.equal((await change('eve', '/requests/demo/r3/cancel')).code, 200);
+    const once = codeAt(SECRET, stepAt(at += 60_000)); const away = { host: 'mac.example.net', body: {}, 'x-peer-code': once };
+    assert.deepEqual([(await send('POST', '/requests/demo/r9/cancel', away)).code, (await send('POST', '/requests/none/r1/cancel', away)).code, (await send('POST', '/requests/demo/r2', away)).code], [404, 404, 405]); for (const word of ['kind', 'part']) assert.equal((await send('POST', '/requests/demo', { ...away, body: { text: 'x', [word]: ['film'] } })).code, 409, 'a list is not a word');
+    assert.equal((await send('POST', '/requests/demo', { ...away, body: { text: 'more' } })).code, 201, 'what does not exist takes no code');
+  });
+});
+test('a wait at an address of before the console takes one of the same four places', async () => {
+  origin('dashboard-waits'); agents({}); openRequest('demo', 'x'); let at = '127.0.0.1';
+  await serving({ settings: () => ({ write: true, hosts: ['mac.example.net'] }), state: stateNow }, async (send) => {
+    const { name } = JSON.parse((await send('GET', '/me')).text).instance; const old = '/requests/demo/r1?after=2&wait=60'; const ways = [old, `/instances/${name}${old}`, `/own${old}`];
+    const held = [old, old, ...ways.slice(1)].map((path) => send('GET', path, { host: at })); await new Promise((r) => setTimeout(r, 300)); at = 'mac.example.net';
+    for (const path of ways) { const no = await send('GET', path, { host: at }); assert.equal(no.code, 429, path); assert.match(no.error, /close one/); }
+    assert.equal((await send('GET', '/requests/demo/r1')).code, 200, 'reading without a wait goes on'); assert.equal((await send('GET', '/requests/demo/r1?wait=x')).code, 400);
+    note('demo', 'r1', { type: 'said', text: 'news' }); for (const a of await Promise.all(held)) assert.equal(a.code, 200);
+    note('demo', 'r1', { type: 'said', text: 'more' }); assert.equal((await send('GET', old)).code, 200, 'and the places are given back');
+  });
 });
 test('wrong codes with the machine\'s key are counted on disk, said, and twenty in a day close the tunnel until "peer dashboard" is run', async () => {
   let at = 1_900_000_000_000; const people = () => [{ name: 'ana', secret: SECRET, lastStep: -1, may: ['control'] }]; const file = join(home, 'console/tunnel.json'); for (const f of ['tunnel.json', 'journal.jsonl']) rmSync(join(home, 'console', f), { force: true });

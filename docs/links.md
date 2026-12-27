@@ -26,7 +26,7 @@ peer link add --as tower --at http://127.0.0.1:9012
 
 It asks for the invitation. It reads it from the terminal or from its input, never from its arguments, which stay in your shell's history. Both sides then show the same short fingerprint of the link's key: `peer link` shows it again.
 
-`--at` is the address *as the hub reaches it*: `http://127.0.0.1:<port>`, the end of a tunnel, or `https://<name>`, a name of `dashboard.hosts` on the instance. Without it, the hub tries the `https://` names that the invitation holds, those of `dashboard.hosts`. An invitation never holds a `127.0.0.1` address, and the hub never calls one that it reads there: on the hub, any program may hold that port. When the instance has no name, `peer link invite` prints the tunnel and the `peer link add --at …` to use. The hub refuses its own ports and names. `--as` is the name the instance has on this hub.
+`--at` is the address *as the hub reaches it*: `http://127.0.0.1:<port>`, the end of a tunnel, or `https://<name>`, a name of `dashboard.hosts` on the instance. Without it, the hub tries the `https://` names that the invitation holds, those of `dashboard.hosts`. An invitation never holds a `127.0.0.1` address, and the hub never calls one that it reads there, however it is written, nor a name that leads to the hub itself: on the hub, any program may hold that port. When the instance has no name, `peer link invite` prints the tunnel and the `peer link add --at …` to use. The hub refuses its own ports and names. `--as` is the name the instance has on this hub.
 
 **Only the owner invites, on the machine itself**: `peer link invite`, or the page opened there with the machine's key. A link outlives whoever made it, so neither a person, nor that key through a tunnel, nor a link gives one. A person with the right `admin` reads the links, ends one, and follows an instance by the names of its invitation; when that fails, they are told that it failed, and the reason is said to the owner only. Only the owner, on the machine, gives another address.
 
@@ -40,7 +40,7 @@ A hub cannot have the name of the instance it follows: its people would pass for
 | `talk` | the sessions: open, read, answer, accept, give up |
 | `control` | pause, resume, retry |
 
-`--projects` names the repositories it may see and talk about; none by default. `--projects all` gives every repository, the ones you add later too, and the link is shown as such. `talk` and `control` also need `dashboard.write: true` on the instance. A link makes 60 changes an hour at most.
+`--projects` names the repositories it may see and talk about; none by default. `--projects all` gives every repository, the ones you add later too, and the link is shown as such. `talk` and `control` also need `dashboard.write: true` on the instance. A link makes 60 changes an hour at most; the count is kept in memory, and a restart of the instance empties it.
 
 **Never through a link**: the links, the people, a setting, a command, an approval of any kind, a merge. A hub shows the instances it follows, not the ones they follow.
 
@@ -77,7 +77,7 @@ Nothing leaves while no page of the hub looks.
 
 ## How it holds
 
-- **Every request is signed** with the link's key: its address, its words, the moment and a number that serves once. The key itself never travels. A change made once cannot be made again by sending the same bytes, not even after a restart. What is refused writes nothing on the disk.
+- **Every request is signed** with the link's key: its address, its words, the moment and a number that serves once. The key itself never travels. A change made once cannot be made again by sending the same bytes, not even after a restart. What the link does not give, or a change too many, writes nothing on the disk.
 - **Every answer is proven.** The hub shows nothing of an answer without its proof, follows no redirect and reads 2 MB at most. It sends words only to an address that proved itself in the last 10 seconds: when Peer stops, another program may take its port.
 - **A link that is removed hears nothing more**, not even the answer to a question it had asked before.
 - **An invitation used twice ends the link.** One of the two was not your hub, and Peer cannot tell which. It says so on the instance's screen: invite the hub again. The very same hello, sent again by somebody who kept it, ends nothing.

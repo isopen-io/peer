@@ -216,6 +216,23 @@ test('an invitation never holds an address of the machine, and the hub never tri
     assert.equal((await laptop.page('POST', '/links', { invitation: old, at: tower.at })).status, 201, 'the owner gives the end of the tunnel'); assert.deepEqual(other.heard, []);
   } finally { other.close(); }
 });
+test('a name of an invitation that leads to this machine is never called; one that the owner gives is', async () => {
+  const link = { address: 'https://tower.example.net', key: 'ab'.repeat(32), me: 'laptop' }; const resolved = [];
+  const to = (...found) => (name, { all }, done) => { resolved.push(name); if (all) done(null, found.map((address) => ({ address, family: address.includes(':') ? 6 : 4 }))); else done(null, found[0], found[0].includes(':') ? 6 : 4); };
+  for (const found of [['127.0.0.1'], ['127.8.8.8'], ['::1'], ['0.0.0.0'], ['::ffff:127.0.0.1'], ['192.0.2.1', '127.0.0.1']]) { const a = await exchange(link, { path: '/own/hello', wait: 5000, lookup: to(...found) }); assert.equal(a.state, 'unreachable'); assert.match(a.error, /leads to this machine/, found.join()); }
+  assert.equal(resolved.length, 6); const own = await exchange({ ...link, given: true }, { path: '/own/hello', wait: 5000, lookup: to('127.0.0.1') }); assert.equal(own.state, 'unreachable'); assert.doesNotMatch(own.error, /leads to this machine/, 'it was called');
+  const none = await exchange(link, { path: '/own/hello', wait: 5000, lookup: (n, o, done) => done(Object.assign(new Error('x'), { code: 'ENOTFOUND' })) }); assert.match(none.error, /ENOTFOUND/);
+});
+test('what the owner gave is remembered as such, and what an invitation said is not', async () => {
+  const invitation = () => invitationText({ name: 'cellar', hub: 'laptop', addresses: ['https://cellar.example.net'], secret: [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('') });
+  const sent = []; const send = async (link) => { sent.push(link.given); return { state: 'ok', status: 200, body: { nonce: 'cd'.repeat(32), may: ['read'], projects: [] } }; };
+  const keep = () => JSON.parse(readFileSync(join(home, 'console/links.json'), 'utf8')).out;
+  try {
+    await follow({ invitation: invitation(), as: 'cellar', send }); await follow({ invitation: invitation(), as: 'roof', at: 'https://roof.example.net', send });
+    await follow({ invitation: invitation(), as: 'attic', at: '', send });
+    assert.deepEqual(sent, [false, true, false]); assert.deepEqual([keep().cellar.given, keep().roof.given], [false, true]);
+  } finally { await removeOut('cellar'); await removeOut('roof'); await removeOut('attic'); }
+});
 test('the same hello goes to every address, so that one who keeps it is an echo and ends nothing', async () => {
   agents({}); setValue('dashboard', '{ port: 18012, write: true, hosts: [here.example.net] }'); const tower = await instance('tower');
   const real = readInvitation((await tower.page('POST', '/links/in', { name: 'laptop' })).body.invitation); const invitation = invitationText({ ...real, addresses: ['https://thief.example.net', 'https://tower.example.net'] });
@@ -262,6 +279,7 @@ test('what is refused is not written on disk: neither what the link does not giv
   for (let i = 0; i < 59; i += 1) assert.equal((await send(tower.port, post(cancel))).status, 404); assert.equal(lines(), 60);
   for (let i = 0; i < 20; i += 1) assert.equal((await send(tower.port, post(cancel))).status, 429); assert.equal(lines(), 60);
   writeFileSync(join(tower.home, 'peer.yaml'), readFileSync(join(tower.home, 'peer.yaml'), 'utf8').replace('write: true', 'write: false')); assert.match((await send(tower.port, post(cancel))).text, /read-only/); assert.equal(lines(), 60);
+  const some = await linked({ may: ['control'] }); const no = await send(some.tower.port, bytesOf(some.laptop.links().out.tower.key, { method: 'POST', path: '/own/pause', body: {} })); assert.equal(no.status, 403); assert.match(no.text, /--projects all/); assert.ok(!existsSync(join(some.tower.home, 'console/nonces.jsonl')));
 });
 test('a name is not told from another without a signature: a body that never comes is waited for alike', async () => {
   const { tower } = await linked({ may: ['read'], projects: [] }); await tower.page('POST', '/links/in', { name: 'attic', may: ['read'] });

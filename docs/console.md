@@ -9,7 +9,7 @@ A **session** is one [request](requests.md) of one instance, with who opened it 
 | Who | Sees | Changes |
 |---|---|---|
 | the owner, on the machine | everything | everything below |
-| the owner's key, through a tunnel | everything | the same, each change with the code of a paired person who has the right; what somebody else opened, with the code of a person who has `admin`. No invitation: that is made on the machine |
+| the owner's key, through a tunnel | everything | the same, each change with the code of a paired person who has the right; what somebody else opened, tried again included, with the code of a person who has `admin`. No invitation: that is made on the machine |
 | a person with `talk` | which repositories can be asked about, and their own sessions | opens and answers their own sessions; accepts or gives them up with a fresh code |
 | … with `read` | the fleet, each instance, everybody's sessions | nothing |
 | … with `control` | | pauses, resumes, retries, each with a fresh code |
@@ -18,6 +18,8 @@ A **session** is one [request](requests.md) of one instance, with who opened it 
 
 - Every change needs `dashboard.write` on the instance that changes. The page of a hub also changes nothing, anywhere, while the hub's own `dashboard.write` is off.
 - `read` shows somebody else's session; only who opened it, or the owner, goes on with it. A session belongs to the name of the person **and** to where they opened it: `by.hub` is the name of the hub, and `null` for the page of the instance itself. So no hub is taken for the people of the instance, whatever its name, and `peer link name` takes nobody's sessions away. Those opened before that was so hold the instance's name of that day: they are known while it keeps it.
+- On a hub, the key of the machine opened only what went through this hub with it: the sessions of the followed instance's own page or terminal are somebody else's.
+- Who sees only their own sessions gets one answer for somebody else's and for one that does not exist.
 - A pause stops the whole machine. A hub lifts only a pause set through its own link; the page of the instance, or its terminal, lifts any.
 - A code serves once: it is asked last, when everything else is known to be right.
 - A session opened in a terminal or by [the API](requests.md#from-another-program) belongs to the owner.
@@ -53,7 +55,7 @@ POST /instances/<name>/pause | resume                      {"why":"…"} | {}
 POST /instances/<name>/retry/<project>/<number>            {}
 ```
 
-A wait lasts 30 seconds at most and ends when the page leaves; one caller holds four at the same time, a link counting as one whoever it names, and an instance holds sixty-four in all. When the link's four are taken, the hub looks every two seconds instead.
+A wait lasts 30 seconds at most and ends when the page leaves; one caller holds four at the same time, a link counting as one whoever it names, and an instance holds sixty-four in all. The addresses of before the console (`/requests/…`) count in the same places. When the link's four are taken, the hub looks every two seconds instead.
 
 What a hub asks of a followed instance is the same under `/own/…`, with `/own/summary.json`, `/own/sessions.json` and `/own/repos.json`. `?mine=1` keeps to the sessions of the person the hub names. Through a link without `read`, the summary holds what placing a session needs (its loop in one word, its repositories, how much waits) and neither the work, nor the reason of a pause, nor what holds the machine back.
 
@@ -64,6 +66,8 @@ What the page shows, for the repositories the link names, and nothing of the oth
 ## When an instance does not answer
 
 It keeps its name, with the state of its link: `late`, `unreachable`, `refused`, `unknown` (the link was removed, or another program answers there), `clock`, or `none` (in `fleet`, not linked). The others are shown without waiting for it, and it is asked less and less often: after 5, 10, 30, then 60 seconds. A request sent to one that answers too late is not sent again: look at its sessions first.
+
+One session that cannot be read, because its file was damaged for instance, is left out alone: its machine says which one, once, on its screen.
 
 ## Where a new session goes
 

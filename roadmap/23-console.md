@@ -285,9 +285,17 @@ reviewer who looked for ways in: sixteen defects, fifteen shown by a script. Eac
 before. What changed in this plan because of it: who invites, no address of the machine in an invitation, pause and
 resume through a link, `by.hub`, the order of the checks, the tunnel's wrong codes, what is told without `read`.
 
+A second independent review then read the corrections themselves and found five more things. Three were worth a
+correction on their own: a code of somebody who may only `talk` still went on with anybody's session through a tunnel, at
+the old addresses and through a hub; a `kind` that was a list made an instance unreadable for its hubs; waits at the old
+addresses were not counted. The two others: a hub could be made to call its own loopback address by an invitation that
+spelled it otherwise, and small differences in what a refusal writes or tells. Each is closed with a test that failed before.
+
 Known and left: through a hub, a code is still spent before the other instance refuses to lift a pause the hub did not
 set, or to retry a task it does not know. A tunnel that shows itself as `localhost` and adds no header, as `ssh -L`
-does, counts as the machine.
+does, counts as the machine. The changes a link makes in an hour are counted in memory: a restart of the instance empties
+the count. A request that a link may make and that the instance then refuses, such as giving up a session that does not
+exist, is counted and noted like a change.
 
 ## Done when
 

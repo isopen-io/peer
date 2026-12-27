@@ -8,12 +8,17 @@ import { join } from 'node:path';
 import { APP } from './host.mjs';
 
 const PAGE = join(APP, 'templates/dashboard');
-const FILES = { '/': ['index.html', 'text/html'], '/app.css': ['app.css', 'text/css'], '/app.js': ['app.js', 'text/javascript'], '/key.js': ['key.js', 'text/javascript'] };
+const NAMES = {
+  'text/css': ['app.css', 'parts.css', 'places.css'],
+  'text/javascript': ['app.js', 'key.js', 'store.js', 'words.js', 'dom.js', 'icons.js', 'pieces.js', 'boxes.js', 'gate.js', 'palette.js', 'sessions.js', 'compose.js', 'talk.js', 'fleet.js', 'instance.js', 'admin.js'],
+  'image/svg+xml': ['icon.svg'],
+};
+export const FILES = { '/': ['index.html', 'text/html'], ...Object.fromEntries(Object.entries(NAMES).flatMap(([type, names]) => names.map((n) => [`/${n}`, [n, type]]))) };
 
 // No inline script or style, no HTML built from text, nothing asked of another server.
 export const HEADERS = {
   'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin', 'cross-origin-opener-policy': 'same-origin',
-  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'",
+  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'",
 };
 
 // → { type, bytes } for a file of the page, null for any other address.

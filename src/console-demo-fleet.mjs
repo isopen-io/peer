@@ -1,0 +1,91 @@
+// THE INVENTED FLEET'S BEGINNING: machines, projects, sessions, links, people and a journal that show every state.
+//
+// Nobody and nothing here is real. src/console-demo.mjs makes it move.
+
+import { MACHINE_DEFAULTS } from './config.mjs';
+import { sequence } from './rules.mjs';
+
+const S = 1000; const M = 60 * S; const H = 60 * M; const D = 24 * H;
+const all = ['read', 'talk', 'control', 'admin'];
+export const PEOPLE = [
+  { name: 'ana', may: ['read', 'talk', 'control', 'admin'], paired: true, console: true, media: ['whatsapp'] },
+  { name: 'leo', may: ['talk'], paired: true, console: true, media: [] },
+  { name: 'noor', may: ['read', 'approve'], paired: false, console: false, media: ['sms'] },
+];
+export const ROLES = {
+  owner: { as: { owner: true }, from: 'here', may: all, code: false },
+  admin: { as: { person: 'ana' }, from: 'tunnel', may: all, code: true },
+  user: { as: { person: 'leo' }, from: 'tunnel', may: ['talk'], code: true },
+};
+
+const EXPORT = `## Context
+The cart lives in \`src/cart/store.ts\` and has no way out: people copy it by hand into an e-mail.
+
+## Done when
+- [ ] a button "Export" in the cart downloads a CSV with one line for each item
+- [ ] the file holds the name, the quantity, the price and the total, in the currency of the cart
+- [ ] an empty cart shows no button
+
+## Assumptions
+- CSV rather than PDF, since it opens everywhere. The alternative is a PDF made on the server.
+
+## Left out
+- Sending the file by e-mail: it would be a second request.`;
+
+// The events of a conversation, by how long ago each was. `read` says which message an answer read.
+const told = (at) => { const events = []; const put = (ago, e) => { events.push({ ...e, at: new Date(at - ago).toISOString() }); return api; }; let last = -1;
+  const api = { events, said: (ago, text, person) => { last = events.length; return put(ago, { type: 'said', text, ...(person ? { person } : {}) }); }, asked: (ago, ...questions) => put(ago, { type: 'asked', questions: questions.map(([question, ...options]) => ({ question, options })), read: last + 1 }), proposed: (ago, revision, title, body) => put(ago, { type: 'proposed', revision, title, body, read: last + 1 }), accepted: (ago, revision) => put(ago, { type: 'accepted', revision }), failed: (ago, text) => put(ago, { type: 'failed', text, read: last + 1 }), cancelled: (ago) => put(ago, { type: 'cancelled' }) };
+  return api; };
+const plain = (title) => `## Done when\n- [ ] ${title.toLowerCase()}, shown by a test that failed before\n- [ ] nothing else changes`;
+
+export const beginning = (at) => {
+  const by = (person) => (person ? { person, hub: 'desk' } : { owner: true, hub: 'desk' });
+  const session = (instance, project, id, who, ago, talk, more = {}) => { const events = [{ type: 'opened', key: 'demo', ...(more.kind ? { kind: more.kind } : {}), at: new Date(at - ago).toISOString() }]; const t = told(at); talk(t); return { instance, project, id, kind: 'software', by: who === null ? null : by(who), opened: at - ago, issue: null, task: null, production: null, slow: true, ...more, events: [...events, ...t.events.map((e) => (e.read === undefined ? e : { ...e, read: e.read + 1 }))] }; };
+  const done = (title, who, ago) => (t) => t.said(ago, title, who).proposed(ago - 8 * M, 1, title, plain(title)).accepted(ago - 15 * M, 1);
+  const task = (stage, more = {}) => ({ stage, url: null, stopped: null, ...more });
+  return {
+    at,
+    instances: [
+      { name: 'desk', os: 'macos', role: 'writer', write: true, machine: { tier: 48, memory: 48, sandbox: 'sandbox-exec' }, on: true, paused: false, held: [], link: null, move: { stage: 'code', since: at - 11 * M, every: 90 * S },
+        projects: [{ name: 'shop', repo: 'acme/shop', enabled: true, parts: ['web', 'server'] }, { name: 'handbook', repo: 'acme/handbook', enabled: true, parts: [] }], kinds: ['software'] },
+      { name: 'tower', os: 'linux', role: 'writer', write: true, machine: { tier: 128, memory: 128, sandbox: 'bubblewrap' }, on: true, paused: false, held: [], link: { state: 'ok', seen: at, ms: 38, error: null, may: ['read', 'talk', 'control'] },
+        projects: [{ name: 'storefront', repo: 'acme/shop', enabled: true, parts: ['web', 'server'] }, { name: 'api', repo: 'acme/api', enabled: true, parts: [] }], kinds: ['software', 'film', 'music'] },
+      { name: 'studio', os: 'macos', role: 'writer', write: true, machine: { tier: 96, memory: 96, sandbox: 'sandbox-exec' }, on: true, paused: 'a new disk goes in tonight', held: [{ text: '9 GB free on the disk, 20 are needed', remedy: 'Free some space: "peer clean" removes the old builds', since: at - 3 * H }], link: { state: 'ok', seen: at, ms: 112, error: null, may: ['read', 'talk', 'control'] },
+        projects: [{ name: 'lighthouse', repo: 'acme/lighthouse', enabled: true, parts: [] }], kinds: ['software', 'film', 'music'] },
+      { name: 'loft', os: null, role: null, write: false, machine: null, link: { state: 'unreachable', seen: at - 47 * M, ms: null, error: 'connection refused at 127.0.0.1:8015', may: ['read'] }, projects: [], kinds: [] },
+      { name: 'van', os: null, role: null, write: false, machine: null, link: { state: 'clock', seen: at - 2 * D, ms: null, error: 'its clock is 6 minutes behind this one', may: ['read', 'talk'] }, projects: [], kinds: [] },
+      { name: 'attic', os: null, role: null, write: false, machine: null, link: { state: 'none', seen: null, ms: null, error: null, may: [] }, projects: [], kinds: [] },
+    ],
+    sessions: [
+      session('desk', 'shop', 'r7', 'leo', 26 * M, (t) => t.said(26 * M, 'Tell people when something in their cart is sold out', 'leo').asked(4 * M, ['When should people learn that an item is sold out?', 'As soon as they open the cart', 'Only at the payment', 'By e-mail, at once'], ['What happens to the item?', 'It stays, greyed out', 'It leaves the cart, with a word about it'], ['Which stock counts: the shop’s own, or the warehouse’s?'])),
+      session('tower', 'storefront', 'r4', 'leo', 95 * M, (t) => t.said(95 * M, 'People want to keep their cart, or send it to someone. Can we have an export?', 'leo').asked(88 * M, ['Which file do they expect?', 'CSV', 'PDF']).said(71 * M, 'CSV', 'leo').proposed(60 * M, 1, 'The cart can be exported', '## Done when\n- [ ] a CSV of the cart can be downloaded').said(41 * M, 'No button when the cart is empty please', 'leo').proposed(9 * M, 2, 'People can export their cart as a file', EXPORT)),
+      session('tower', 'api', 'r9', 'ana', 3 * M, (t) => t.said(3 * M, 'The search endpoint is slow when the words are long', 'ana')),
+      session('desk', 'handbook', 'r3', undefined, 5 * H, (t) => t.said(5 * H, 'make the thing better').failed(4.8 * H, 'the model did not find what to change in this repository.')),
+      session('desk', 'shop', 'r5', 'leo', 3 * H, done('Prices show the currency of the reader', 'leo', 3 * H), { task: task('moving') }),
+      session('desk', 'shop', 'r6', 'ana', 2 * H, done('The empty cart says what to do next', 'ana', 2 * H)),
+      session('tower', 'storefront', 'r2', 'leo', 9 * H, done('The product page keeps its place when one goes back', 'leo', 9 * H), { task: task('open', { url: 'https://github.com/acme/shop/pull/214' }), issue: 198 }),
+      session('desk', 'handbook', 'r2', 'ana', 26 * H, done('Broken links are found before each release', 'ana', 26 * H), { task: task('review', { stopped: 'the reviewer refused three times: the new check also reads the archive, which is out of its zone' }) }),
+      session('studio', 'lighthouse', 'r1', 'ana', 2 * D, done('A lighthouse keeper finds a letter', 'ana', 2 * D), { kind: 'film', production: { step: 'studio', stopped: null } }),
+      session('studio', 'lighthouse', 'r2', undefined, 3 * D, done('Slow piano and rain, two minutes', undefined, 3 * D), { kind: 'music', production: { step: 'finished', stopped: null } }),
+      session('tower', 'api', 'r7', 'leo', 4 * D, done('Every error answers with the same shape', 'leo', 4 * D), { task: task('closed', { url: 'https://github.com/acme/api/pull/88' }) }),
+      session('tower', 'api', 'r5', null, 6 * D, done('Old tokens stop working after a month', undefined, 6 * D), { task: task('closed', { url: 'https://github.com/acme/api/pull/81' }) }),
+      session('desk', 'shop', 'r1', 'leo', 8 * D, (t) => t.said(8 * D, 'A dark theme for the shop', 'leo').cancelled(8 * D - H)),
+    ],
+    // Tasks that come from issues, beside the sessions.
+    issues: {
+      desk: { shop: [{ number: 212, stage: 'closed', branch: 'peer/212-search-accents', url: 'https://github.com/acme/shop/pull/213' }] },
+      tower: { api: [{ number: 91, stage: 'open', branch: 'peer/91-rate-limit', url: 'https://github.com/acme/api/pull/92' }, { number: 90, stage: 'open', branch: 'peer/90-openapi', url: 'https://github.com/acme/api/pull/93', merging: { waits: 'the CI' } }] },
+    },
+    links: {
+      out: [['tower', 41 * D, 'tower.example.net', 'b7f2-09ce', ['read', 'talk', 'control'], ['acme/shop', 'acme/api']], ['studio', 40 * D, null, '51d0-e3a8', ['read', 'talk', 'control'], ['acme/lighthouse']], ['loft', 12 * D, null, 'c94e-7716', ['read'], ['acme/api']], ['van', 5 * D, null, '20ab-f58d', ['read', 'talk'], ['acme/shop']]]
+        .map(([name, ago, host, fingerprint, may, projects], i) => ({ name, may, projects, since: at - ago, seen: null, state: 'ok', address: host ? `https://${host}` : `http://127.0.0.1:${8013 + i}`, fingerprint, expires: null })),
+      in: [
+        { name: 'atlas', may: ['read'], projects: ['acme/shop'], since: at - 18 * D, seen: at - 35 * M, state: null, address: null, fingerprint: '8e31-4bd2', expires: null },
+        { name: 'kiosk', may: ['read', 'talk'], projects: ['acme/handbook'], since: at - 3 * M, seen: null, state: null, address: null, fingerprint: null, expires: at + 12 * M },
+      ],
+    },
+    journal: [[3 * M, 'owner', null, 'invited kiosk', 'desk'], [3 * M, 'ana', null, 'opened r9 in acme/api', 'tower'], [9 * M, 'leo', null, 'answered r4 in acme/shop', 'tower'], [35 * M, 'owner', 'atlas', 'read the state', 'desk'], [2 * H, 'ana', null, 'accepted r6 in acme/shop', 'desk'], [3 * H, 'owner', null, 'paused', 'studio'], [3 * H, 'leo', null, 'accepted r5 in acme/shop', 'desk'], [26 * H, 'ana', null, 'retried r2 in acme/handbook', 'desk'], [5 * D, 'owner', null, 'followed van', 'desk'], [8 * D, 'leo', null, 'gave up r1 in acme/shop', 'desk']]
+      .map(([ago, who, hub, what, instance]) => ({ at: at - ago, who, hub, what, instance })),
+    stages: sequence(MACHINE_DEFAULTS.flow),
+  };
+};

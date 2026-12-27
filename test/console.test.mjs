@@ -1,7 +1,7 @@
 // The console's addresses: this instance and the ones it follows, for the owner, a person and a hub.
 import { agents, home, host, origin, put } from './scene.mjs';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createServer, request as call } from 'node:http';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -303,5 +303,39 @@ test('to try again what a session started asks who opened it, here and through t
     assert.deepEqual(await rights(send, 'tower', person('bob', 'control')), Array(4).fill('control'), 'a person has their own right');
   });
   await both({ may: ['control'], asks: (r) => asked.push(r) }, async (send) => assert.deepEqual(await rights(send, 'tower', away), ['admin', 'admin', 'admin', 'control'], 'a link that does not tell its sessions'));
+});
+test('a word of a body that is not a string is refused at every address, before a code and before anything is written', async () => {
+  fresh(); let codes = 0; const away = { ...OWNER, from: 'tunnel' }; const odd = [['film'], ['software'], { film: 1 }, 7, null, true]; let forwarded = 0;
+  await closing(served(consoleWith({ self: () => 'tower', followed: () => [] })), (far) => {
+    const given = linked(far); const ask = (name, o) => { if (o.method === 'POST') forwarded += 1; return given.ask(name, o); };
+    return closing(served(consoleWith({ ...given, ask }), { asks: () => { codes += 1; } }), async (port) => {
+      for (const kind of odd) for (const [path, more] of [['/instances/desk/requests/demo', {}], ['/instances/tower/requests/demo', {}], ['/own/requests/demo', {}], ['/sessions', { repo: 'me/demo' }]]) for (const word of ['kind', 'part']) {
+        const a = await sent(port, 'POST', path, { body: { text: 'x', ...more, [word]: kind }, ...as(away, CODE) }); assert.ok([400, 409].includes(a.code), `${path} ${word} ${JSON.stringify(kind)} ${a.text}`);
+      }
+      for (const kind of odd) assert.equal((await sent(far, 'POST', '/own/requests/demo', { body: { text: 'x', kind }, ...as(hub(['talk'])) })).code, 409);
+    });
+  });
+  assert.deepEqual([codes, forwarded, existsSync(host.P.state) ? readdirSync(host.P.state).filter((n) => n.startsWith('r')) : []], [0, 0, []]);
+});
+test('a request that is wrong on disk is lost alone: its instance answers, and its hub shows the others', async () => {
+  fresh(); openRequest('demo', 'good'); const wrong = (id, opened) => put(host.P.state, `${id}/talk.jsonl`, [{ type: 'opened', at: 'x', ...opened }, { type: 'said', text: 'odd' }].map((e) => JSON.stringify(e)).join('\n'));
+  wrong('r2', { kind: ['film'] }); wrong('r3', { issue: 'seven' }); wrong('r4', { by: { person: 'ana' }, link: true }); wrong('r5', {}); put(host.P.state, 'r5/task.json', '{"stage":');
+  await both({}, async (send) => {
+    const { sessions, missing } = (await send('GET', '/sessions.json', OWNER)).body; assert.deepEqual(missing, []); assert.deepEqual(sessions.map((s) => [s.instance, s.id]).sort(), [['desk', 'r1'], ['tower', 'r1']]);
+    const { instances } = (await send('GET', '/fleet.json', OWNER)).body; assert.deepEqual(fits('[summary]', instances), []); assert.equal(instances[1].link.state, 'ok');
+    assert.equal((await send('POST', '/sessions', OWNER, { repo: 'me/demo', text: 'more', instance: 'tower' })).code, 201);
+  });
+});
+test('a hub loses one line that it cannot read, and says so of an instance that sends no other', async () => {
+  fresh(); openRequest('demo', 'x'); let bad = (all) => [...all, { ...all[0], id: 'r7', kind: ['film'] }, 'r8'];
+  await closing(served(consoleWith({ self: () => 'tower', followed: () => [] })), (far) => {
+    const given = linked(far); const ask = async (name, o) => { const a = await given.ask(name, o); return o.path.startsWith('/own/sessions.json') ? { ...a, body: { ...a.body, sessions: bad(a.body.sessions) } } : a; };
+    const read = () => closing(served(consoleWith({ ...given, ask })), async (port) => (await sent(port, 'GET', '/sessions.json', as(OWNER))).body);
+    return (async () => {
+      const some = await read(); assert.deepEqual(some.missing, []); assert.deepEqual(some.sessions.map((s) => s.id), ['r1', 'r1']);
+      bad = (all) => all.map((s) => ({ ...s, more: 1 })); assert.deepEqual((await read()).missing, ['tower'], 'another version, not an odd line');
+      bad = () => []; assert.deepEqual((await read()).missing, []);
+    })();
+  });
 });
 test('what the state holds is enough: an instance without a project answers too', () => { agents({}); return closing(served(consoleWith({ self: () => 'desk', followed: () => [] }), { state: async () => viewOf({ engine: 'off', loop: 'off', paused: false, hindrances: [], now: null, projects: [] }) }), async (port) => assert.deepEqual(fits('fleet', (await sent(port, 'GET', '/fleet.json', as(OWNER))).body), [])); });

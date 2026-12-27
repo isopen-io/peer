@@ -49,6 +49,8 @@ export const codeRight = (caller, what, by, me = null) => {
 };
 
 export const nameOfCaller = (caller) => caller.person ?? 'owner';
+// What a body names is used as a key and written to disk: a list of one word reads as that word, and is not one.
+export const isKind = (v) => typeof v === 'string' && (v === 'software' || Object.hasOwn(KIND_WORDS, v));
 // `hub` is null at this instance's own page: no name given to a hub, or to this instance later, is ever that.
 export const byOf = (caller) => ({ ...(caller.person ? { person: caller.person } : { owner: true }), hub: caller.hub ?? null });
 // Before that, the instance wrote its own name there. What came through a link is marked by `openRequest` since.

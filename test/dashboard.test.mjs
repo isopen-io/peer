@@ -124,7 +124,8 @@ test('through a tunnel, the addresses of before the console ask for "admin" too,
     assert.equal((await change('ana', '/requests/demo/r2/accept', { revision: 1 })).code, 200, 'what the machine itself opened'); assert.equal((await change('ana', '/requests/demo', { text: 'mine' })).code, 201);
     assert.equal((await change('eve', '/requests/demo/r1/accept', { revision: 1 })).code, 200); assert.equal((await change('eve', '/requests/demo/r3/cancel')).code, 200);
     const once = codeAt(SECRET, stepAt(at += 60_000)); const away = { host: 'mac.example.net', body: {}, 'x-peer-code': once };
-    assert.deepEqual([(await send('POST', '/requests/demo/r9/cancel', away)).code, (await send('POST', '/requests/none/r1/cancel', away)).code, (await send('POST', '/requests/demo/r2', away)).code], [404, 404, 405]); assert.equal((await send('POST', '/requests/demo', { ...away, body: { text: 'more' } })).code, 201, 'what does not exist takes no code');
+    assert.deepEqual([(await send('POST', '/requests/demo/r9/cancel', away)).code, (await send('POST', '/requests/none/r1/cancel', away)).code, (await send('POST', '/requests/demo/r2', away)).code], [404, 404, 405]); for (const word of ['kind', 'part']) assert.equal((await send('POST', '/requests/demo', { ...away, body: { text: 'x', [word]: ['film'] } })).code, 409, 'a list is not a word');
+    assert.equal((await send('POST', '/requests/demo', { ...away, body: { text: 'more' } })).code, 201, 'what does not exist takes no code');
   });
 });
 test('a wait at an address of before the console takes one of the same four places', async () => {

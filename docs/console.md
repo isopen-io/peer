@@ -66,6 +66,8 @@ What the page shows, for the repositories the link names, and nothing of the oth
 
 It keeps its name, with the state of its link: `late`, `unreachable`, `refused`, `unknown` (the link was removed, or another program answers there), `clock`, or `none` (in `fleet`, not linked). The others are shown without waiting for it, and it is asked less and less often: after 5, 10, 30, then 60 seconds. A request sent to one that answers too late is not sent again: look at its sessions first.
 
+One session that cannot be read, because its file was damaged for instance, is left out alone: its machine says which one, once, on its screen.
+
 ## Where a new session goes
 
 Without `instance`, the fleet chooses. A repository is known by its name on GitHub, whatever each machine calls it. Only an instance that can take it counts: it answers, you may talk to it, it has the repository enabled, it takes tasks (no `fleet`, or the role `writer`), its `dashboard.write` is on, and it can make this kind (a film or music needs its generator installed there). Among those, in this order:

@@ -133,8 +133,9 @@ export const judged = async (link, { method, target, pathname, headers, body }, 
 
 // --- where a followed instance may be ---------------------------------------------------------------
 // → why this address is refused, null when it is good. `mine`: the ports and the names this instance answers under.
-export const addressProblem = (address, mine = { ports: [], hosts: [] }) => {
-  const [, local] = /^http:\/\/127\.0\.0\.1:([1-9]\d{0,4})$/.exec(address ?? '') ?? []; const [, host] = /^https:\/\/([^/:@?#]+)$/.exec(address ?? '') ?? [];
+export const addressProblem = (given, mine = { ports: [], hosts: [] }) => {
+  const address = typeof given === 'string' ? given : '';
+  const [, local] = /^http:\/\/127\.0\.0\.1:([1-9]\d{0,4})$/.exec(address) ?? []; const [, host] = /^https:\/\/([^/:@?#]+)$/.exec(address) ?? [];
   if (local && Number(local) <= 65_535) return mine.ports.includes(Number(local)) ? `${address} is this machine's own port: give the other end of your tunnel, on another port` : null;
   if (host && HOST.test(host) && !/^[\d.]+$/.test(host) && !/(^|\.)localhost$/.test(host)) return mine.hosts.includes(host) ? `${host} is a name of this instance` : null;
   return 'an address is http://127.0.0.1:<port>, the end of your tunnel, or https://<name>';

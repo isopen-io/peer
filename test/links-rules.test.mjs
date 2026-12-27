@@ -53,7 +53,7 @@ test('a followed instance is at the end of a tunnel or behind a name, never this
   const mine = { ports: [8010, 8012], hosts: ['mac.example.net'] };
   for (const good of ['http://127.0.0.1:9012', 'https://tower.example.net', 'https://tower']) assert.equal(addressProblem(good, mine), null, good);
   assert.match(addressProblem('http://127.0.0.1:8010', mine), /own port/); assert.match(addressProblem('https://mac.example.net', mine), /a name of this instance/);
-  for (const bad of ['', null, undefined, 'http://localhost:9012', 'http://127.0.0.1', 'http://127.0.0.1:0', 'http://127.0.0.1:08012', 'http://127.0.0.1:70000', 'http://127.0.0.1:9012/', 'http://192.168.1.2:9012', 'https://127.0.0.1', 'https://a.localhost', 'https://x@tower', 'https://tower:9000', 'https://tower/x', 'https://Tower', 'ftp://tower', 'http://tower', 'http://127.0.0.1:9012\n']) assert.ok(addressProblem(bad, mine), String(bad));
+  for (const bad of ['', null, undefined, 'http://localhost:9012', 'http://127.0.0.1', 'http://127.0.0.1:0', 'http://127.0.0.1:08012', 'http://127.0.0.1:70000', 'http://127.0.0.1:9012/', 'http://192.168.1.2:9012', 'https://127.0.0.1', 'https://a.localhost', 'https://x@tower', 'https://tower:9000', 'https://tower/x', 'https://Tower', 'ftp://tower', 'http://tower', 'http://127.0.0.1:9012\n', ['http://127.0.0.1:9012'], ['https://tower']]) assert.ok(addressProblem(bad, mine), String(bad));
   assert.equal(localPort('http://127.0.0.1:9012'), 9012); assert.equal(localPort('https://tower'), null);
 });
 test('a link never administers, and what it may do is one of three rights', () => {

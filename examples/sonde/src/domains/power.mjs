@@ -1,6 +1,6 @@
 // POWER AND HEAT. A fan, a thermal zone and sys/power/state are read or left alone: nothing here writes them.
 
-import { choices, fact, group, look, plain } from '../facts.mjs';
+import { choices, fact, group, look, placeOf, plain } from '../facts.mjs';
 import { temperaturesOf } from '../scan.mjs';
 
 const MANAGERS = ['power-profiles-daemon.service', 'tlp.service', 'tuned.service', 'auto-cpufreq.service'];
@@ -27,7 +27,7 @@ const thresholds = (m, b) => ['start', 'end'].map((side) => {
     check: (v) => (side === 'start' && b.end !== null && v >= b.end ? `it must stay under the end, ${b.end} %` : side === 'end' && b.start !== null && v <= b.start ? `it must stay above the start, ${b.start} %` : null),
     keep: { tmpfiles: [file] }, setBy: ['tlp.service'] };
 });
-const backlights = (m) => m.list('sys/class/backlight').filter(plain).map((l) => ({ id: `power.backlight.${l}`, name: `Brightness of the screen (${l})`, help: 'Never fully dark: 1 is the least.', kind: 'number', values: { min: 1, max: m.number(`sys/class/backlight/${l}/max_brightness`) ?? 1, step: 1, unit: null }, files: [`sys/class/backlight/${l}/brightness`], keep: { never: 'systemd gives the screen back its last brightness by itself (systemd-backlight)' } }));
+const backlights = (m) => m.list('sys/class/backlight').filter(plain).map((l) => ({ id: `power.backlight.${l}`, name: `Brightness of the screen (${l})`, help: 'Never fully dark: 1 is the least.', kind: 'number', values: { min: 1, max: m.number(`sys/class/backlight/${l}/max_brightness`) ?? 1, step: 1, unit: null }, files: [`${placeOf(m, `sys/class/backlight/${l}`)}/brightness`], source: `/sys/class/backlight/${l}/brightness`, keep: { never: 'systemd gives the screen back its last brightness by itself (systemd-backlight)' } }));
 const fans = (m) => m.list('sys/class/hwmon').flatMap((h) => m.list(`sys/class/hwmon/${h}`).map((f) => f.match(/^fan(\d+)_input$/)?.[1]).filter(Boolean).map((n) => fact(`fan.${h}.${n}`, m.shown(`sys/class/hwmon/${h}/fan${n}_label`) ?? `${m.shown(`sys/class/hwmon/${h}/name`) ?? h}, fan ${n}`, m.number(`sys/class/hwmon/${h}/fan${n}_input`), { unit: 'turns a minute', kind: 'gauge', max: m.number(`sys/class/hwmon/${h}/fan${n}_max`) })));
 
 export default {

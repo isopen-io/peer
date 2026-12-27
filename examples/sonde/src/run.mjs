@@ -11,9 +11,10 @@ const PLACES = ['/usr/bin', '/bin', '/usr/sbin', '/sbin', '/run/current-system/s
 const find = (name) => PLACES.map((p) => `${p}/${name}`).find((f) => { try { accessSync(f, constants.X_OK); return true; } catch { return false; } });
 
 // → ([program, ...words]) => { code, out, why }: code is null when nothing ran, or, with `pending`, when it did not end.
+// `apart` says that no command will ever run for this tree: there is nothing to try again.
 export const runner = ({ root = '/', demo = false, spawn = spawnSync, where = find } = {}) => ([program, ...words]) => {
   const no = (why) => ({ code: null, out: '', why });
-  if (demo || root !== '/') return no('commands run on the machine itself only, not on a copy or in the demo');
+  if (demo || root !== '/') return { ...no('commands run on the machine itself only, not on a copy or in the demo'), apart: true };
   if (!Object.hasOwn(PROGRAMS, program)) return no(`${program} is not a command Sonde runs`);
   if (!words.every((w) => typeof w === 'string' && !w.includes('\0'))) return no('a word of the command cannot be used');
   const file = where(program); if (!file) return no(`${program} is not installed here`);

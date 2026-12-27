@@ -12,7 +12,7 @@ const entries = () => {
     ...(me.write && me.may.includes('talk') ? [{ group: 'Do', label: 'Start a session', hint: 'ask the fleet for work', icon: 'plus', to: hashOf('sessions', 'new') }] : []),
     ...placesFor(me).map((p) => ({ group: 'Places', label: p.label, icon: p.icon, to: hashOf(p.id) })),
     ...(me.links > 0 ? fleet : []).map((s) => ({ group: 'Instances', label: s.name, hint: s.projects.map((p) => p.repo).join(' '), icon: 'machine', state: stateOf(s), to: hashOf('fleet', s.name) })),
-    ...(got('/sessions.json')?.sessions ?? []).map((s) => ({ group: 'Sessions', label: s.title, hint: `${s.repo} ${s.id} ${s.instance}`, icon: 'chat', state: standing(s), hidden: s.turn !== 'yours', to: hashOf('sessions', s.instance, s.project, s.id) })),
+    ...(got('/sessions.json')?.sessions ?? []).map((s) => ({ group: 'Sessions', label: s.title, hint: `${s.repo} ${s.id} ${s.instance}`, icon: 'chat', state: standing(s, fleet), hidden: s.turn !== 'yours', to: hashOf('sessions', s.instance, s.project, s.id) })),
   ];
 };
 let up = false;

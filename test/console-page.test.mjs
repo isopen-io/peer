@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { FILES, HEADERS, pageFile } from '../src/console-page.mjs';
 import { APP } from '../src/host.mjs';
-import { addressOf, answers, answerText, blocksOf, choices, counted, figuresOf, fleetLine, groups, hashFor, hashOf, inOrder, inviteSays, isMine, knowsState, mayGoOn, mayInvite, mayRead, nameLine, needsCode, news, ownerHere, placeHint, placesFor, rank, reposLine, restLine, routeOf, sieve, spent, standing, stateOf, track, upTo, when, whoOpened, whoSaid, whyLine } from '../templates/dashboard/words.js';
+import { addressOf, answers, answerText, blocksOf, choices, counted, figuresOf, fleetLine, groups, hashFor, hashOf, inOrder, inviteSays, isMine, knowsState, mayGoOn, mayInvite, mayRead, nameLine, needsCode, news, ownerHere, placeHint, placesFor, rank, reposLine, restLine, routeOf, sieve, spent, standing, stateOf, track, underName, upTo, waitLine, when, whoOpened, whoSaid, whyLine } from '../templates/dashboard/words.js';
 
 const read = (name) => pageFile(name).bytes.toString('utf8');
 const me = (more = {}) => ({ instance: { name: 'desk', version: '1', os: 'linux' }, as: { owner: true }, from: 'here', may: ['read', 'talk', 'control', 'admin'], write: true, code: false, links: 2, ...more });
@@ -163,4 +163,27 @@ test('a press that takes the button away puts the keyboard on what comes next', 
 });
 test('the button that confirms a long form stays in sight while the form scrolls', () => {
   assert.match(read('/parts.css'), /\.row\.stays \{ position: sticky;/); assert.match(read('/places.css'), /\n\.send-row \{[^}]*position: sticky/, 'at any width'); assert.match(read('/admin.js'), /class: 'row end stays'/);
+});
+test('a session that Peer has to read waits while the loop of its instance is off or paused, and the state says for what', () => {
+  const s = session('r1', { instance: 'tower', status: 'thinking', turn: 'peer' }); const with_ = (more) => [instance('desk', { self: true, loop: 'working' }), instance('tower', more)];
+  const says = (more) => { const { tone, icon, text } = standing(s, with_(more)); return [tone, icon, text]; }; const reads = ['think', 'dots', 'Peer reads and thinks'];
+  assert.deepEqual(says({ loop: 'off' }), ['calm', 'clock', 'Waits for the loop']); assert.deepEqual(says({ loop: 'paused', paused: 'a new disk' }), ['calm', 'clock', 'Waits while paused']); assert.deepEqual(says({ loop: 'paused', may: ['talk'] }), ['calm', 'clock', 'Waits while paused'], 'a link without "read" still says the word of the loop');
+  assert.equal(waitLine(s, with_({ loop: 'off' })), 'tower’s loop is off: Peer reads this once "peer start" runs there.'); assert.equal(waitLine(s, with_({ loop: 'paused' })), 'tower is paused: Peer reads this once somebody resumes it.');
+  for (const more of [{ loop: 'working' }, { loop: 'idle' }, { loop: null }, { loop: 'off', link: { state: 'late', seen: 1, ms: null, error: null, may: [] } }]) { assert.deepEqual(says(more), reads, JSON.stringify(more)); assert.equal(waitLine(s, with_(more)), null); }
+  for (const none of [undefined, null, []]) { assert.deepEqual(standing(s, none).text, reads[2], 'what is not known is not said'); assert.equal(waitLine(s, none), null); }
+  assert.equal(standing({ ...s, status: 'asks' }, with_({ loop: 'off' })).text, 'Asks you', 'only what Peer has to read waits for it'); assert.equal(waitLine({ ...s, status: 'asks' }, with_({ loop: 'off' })), null);
+  const now = (project) => with_({ loop: 'paused', now: [{ project }] }); assert.equal(standing(s, now('shop')).text, reads[2], 'the task that ends before the pause still answers its project between two steps'); assert.equal(standing(s, now('api')).text, 'Waits while paused');
+});
+test('no title and no news says that Peer thinks about a session that waits for the loop', () => {
+  const all = [session('r1', { instance: 'tower', status: 'thinking', turn: 'peer' }), session('r2', { status: 'thinking', turn: 'peer' }), session('r3')]; const fleet = [instance('desk', { self: true, link: null, loop: 'working' }), instance('tower', { loop: 'off' })];
+  assert.deepEqual(groups(all, fleet).map((g) => [g.title, g.sessions.map((s) => s.id)]), [['Your turn', ['r3']], ['Peer is thinking', ['r2']], ['Waiting for the loop', ['r1']]]); assert.deepEqual(groups(all).map((g) => g.title), ['Your turn', 'Peer is thinking']);
+  const before = { sessions: [session('r1', { instance: 'tower' })] }; const after = { sessions: [all[0]] }; assert.equal(news(before, after, fleet), 'Title r1: Waits for the loop'); assert.equal(news(after, after, fleet), '');
+});
+test('every place that shows where a session stands gives the instances it knows, and nothing moves while it waits', () => {
+  for (const name of ['/sessions.js', '/talk.js', '/palette.js']) { const calls = read(name).match(/standing\([^)]*\)?/g).filter((c) => !c.startsWith('standing()')); assert.ok(calls.length > 0, name); for (const c of calls) assert.match(c, /^standing\(s, /, name); }
+  assert.match(read('/sessions.js'), /groups\(shown, /); assert.match(read('/talk.js'), /waits \? h\('p', \{ class: 'mark-line'[^\n]*: h\('p', \{ class: 'thinking'/);
+});
+test('"Nothing known yet" is only under the name of an instance that never answered', () => {
+  const lost = (seen, state = 'unreachable') => instance('loft', { os: null, version: null, machine: null, loop: null, link: { state, seen, ms: null, error: 'x', may: [] } });
+  assert.equal(underName(lost(null)), 'Nothing known yet'); assert.equal(underName(lost(11)), '', 'it says below when it was seen'); assert.equal(underName({ ...lost(11), os: 'linux' }), 'Linux'); assert.equal(underName(lost(null, 'none')), 'Named in "fleet"'); assert.match(read('/fleet.js'), /underName\(s\)/);
 });

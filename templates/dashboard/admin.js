@@ -6,7 +6,7 @@ import { age, empty, exact, loading, pill, presser, title, trouble } from './pie
 import { change, GIVEN_UP, got, now, redraw, S, troubleWith, wrong } from './store.js';
 import { hashOf, LINK_HELP, spent, stateOf } from './words.js';
 
-const press = presser(() => redraw()); const enc = encodeURIComponent; const RIGHTS = [['read', 'Read', 'the state, the check-up, every session of the projects named'], ['talk', 'Talk', 'open, answer and accept sessions'], ['control', 'Control', 'pause, resume and retry']];
+const press = presser(() => redraw()); const enc = encodeURIComponent; const RIGHTS = [['read', 'Read', 'the state and the check-up'], ['talk', 'Talk', 'read, open, answer and accept the sessions of these repositories'], ['control', 'Control', 'pause, resume and retry']];
 const rights = (may) => h('span', { class: 'rights-line' }, may.length === 0 ? h('span', { class: 'soft' }, 'no right') : may.map((r) => h('span', { class: 'tag', key: r }, r)));
 const panel = (id, heading, text, action, ...inside) => h('section', { class: 'panel', key: id, 'data-panel': id, 'aria-labelledby': `a-${id}` }, h('header', {}, h('div', {}, h('h2', { id: `a-${id}` }, heading), text && h('p', { class: 'soft small' }, text)), action), inside);
 

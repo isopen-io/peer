@@ -74,7 +74,7 @@ test('an invitation, a hello, and the hub hears its instance: both sides show th
   assert.deepEqual([there.name, there.port, there.addresses, here.out[0].state], ['tower', tower.port, [tower.at], 'ok']);
   const { secret } = readInvitation(invitation);
   for (const i of [tower, laptop]) { assert.ok(!readFileSync(join(i.home, 'console/links.json'), 'utf8').includes(secret), 'forgotten on both sides'); assert.equal(statSync(join(i.home, 'console/links.json')).mode & 0o077, 0); assert.ok(!i.said.includes(secret)); assert.doesNotMatch(readFileSync(join(i.home, 'console/journal.jsonl'), 'utf8'), new RegExp(`${secret}|${invitation}`)); }
-  assert.deepEqual((await laptop.call('followed')).map((l) => Object.keys(l).sort()), [['address', 'fingerprint', 'may', 'name', 'projects', 'since']]); assert.deepEqual(fits('health', await laptop.call('healthOf', 'tower')), []);
+  assert.deepEqual((await laptop.call('followed')).map((l) => Object.keys(l).sort()), [['address', 'fingerprint', 'may', 'me', 'name', 'projects', 'since']]); assert.deepEqual(fits('health', await laptop.call('healthOf', 'tower')), []);
   assert.equal((await laptop.page('POST', '/links', { invitation, as: 'tower' })).status, 409, 'already followed'); assert.equal((await tower.page('POST', '/links/in', { name: 'laptop' })).status, 409);
 });
 test('before a good signature: a bare 401; after it: a refusal that carries its proof', async () => {

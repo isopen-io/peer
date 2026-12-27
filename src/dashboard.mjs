@@ -75,8 +75,8 @@ export const stateNow = async () => {
   const seen = picture();
   return viewOf(seen, { machine: profile(), flows: Object.fromEntries(seen.projects.map((p) => [p.name, sequence(policyFor(p.name).flow)])), journal: recent(seen.projects) });
 };
-// Several pages open at once ask the machine once.
-const kept = (work, ms = 1000) => { let last; return () => { if (!last || Date.now() - last.at > ms) { const mine = { at: Date.now(), value: work() }; last = mine; mine.value.catch(() => { if (last === mine) last = undefined; }); } return last.value; }; };
+// Several pages open at once ask the machine once. What was just changed is asked again: `forget`.
+const kept = (work, ms = 1000) => { let last; const ask = () => { if (!last || Date.now() - last.at > ms) { const mine = { at: Date.now(), value: work() }; last = mine; mine.value.catch(() => { if (last === mine) last = undefined; }); } return last.value; }; return Object.assign(ask, { forget: () => { last = undefined; } }); };
 
 // --- who may change something -----------------------------------------------------------------------
 const LOCAL = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/;
@@ -160,11 +160,11 @@ export const dashboardServer = ({ settings = () => machine().dashboard, state = 
     if (request.method !== 'POST') refuse(405, 'POST');
     const person = caller.code(loop ? 'control' : 'talk');
     note({ who: person ?? 'owner', what: wordsOf(url.pathname) });
-    if (!loop) return route(request, url, () => false);
+    if (!loop) return route(request, url, () => false).finally(look.forget);
     const { why } = await bodyOf(request);
     const { pause, resume } = await import('./loop.mjs');
     if (url.pathname === '/pause') pause(typeof why === 'string' ? plain(why).slice(0, 200) : ''); else resume();
-    return [200, { done: true }];
+    look.forget(); return [200, { done: true }];
   };
   const before = async (request, response, url, caller) => {
     if (caller.kind !== 'owner') refuse(404, 'no such address');

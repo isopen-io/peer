@@ -69,9 +69,10 @@ export const hello = async (request, url, { clock = Date.now, random = randomByt
   return answer(200, { name: selfName(), version: VERSION, nonce, may: link.may, projects: link.projects });
 };
 
+const invitationIn = (text) => readInvitation(text) ?? refuse(400, 'this is not an invitation: "peer link invite <hub>", on the instance to follow, prints one');
 // Follow an instance. `at`: an address other than the invitation's, which only the owner gives. → the name it has here
 export const follow = async ({ invitation, as, at = null, person = null, port = null, now = Date.now(), random = randomBytes }) => {
-  const read = readInvitation(invitation) ?? refuse(400, 'this is not an invitation: "peer link invite <hub>", on the instance to follow, prints one');
+  const read = invitationIn(invitation);
   const name = as ?? read.name;
   if (!isName(name)) refuse(400, 'a name is lower-case letters, digits, dots and dashes');
   const free = (s) => { if (own(s.out, name)) refuse(409, `${name} is already followed from here: give this one another name, or remove that one first`); };
@@ -87,7 +88,7 @@ export const follow = async ({ invitation, as, at = null, person = null, port = 
     if (a.state === 'ok' && a.status === 200 && isHalf(a.body?.nonce) && rightsProblem(a.body.may) === null && Array.isArray(a.body.projects)) {
       const link = { address, me: read.hub, key: linkKey(read.secret, half, a.body.nonce), may: a.body.may, projects: a.body.projects.filter((p) => typeof p === 'string' && /^[\w.-]{1,100}\/[\w.-]{1,100}$/.test(p)), since: now };
       try { await changeLinks((s) => { free(s); return { state: { ...s, out: { ...s.out, [name]: link } } }; }); } catch (e) { await leave(link); throw e; }
-      note({ who: person ?? 'owner', what: `followed ${name}`, instance: name });
+      note({ who: person ?? 'owner', what: `followed ${name}` });
       await ask(name, { path: '/own/hello', wait: 3000 });
       return name;
     }
@@ -105,7 +106,7 @@ const leave = async (link) => { const a = await exchange(link, { method: 'POST',
 export const removeOut = async (name, who = null) => {
   let link; await changeLinks((s) => { link = own(s.out, name); return { state: { ...s, out: without(s.out, name) } }; });
   if (!link) return { found: false };
-  forgotten(name); note({ who: who ?? 'owner', what: `no longer follows ${name}`, instance: name });
+  forgotten(name); note({ who: who ?? 'owner', what: `stopped following ${name}` });
   return { found: true, told: await leave(link), me: link.me };
 };
 export const removeIn = async (hub, who = null) => {
@@ -144,8 +145,8 @@ export const linkCaller = async (request, url, hub, { clock = Date.now, keeper =
 };
 
 // --- the addresses ----------------------------------------------------------------------------------
-// The instances this one follows. → [{ name, address, may, projects, since, fingerprint }]
-export const followed = () => Object.entries(linksNow().out).map(([name, { address, may, projects, since, key }]) => ({ name, address, may, projects, since, fingerprint: fingerprint(key) }));
+// The instances this one follows. → [{ name, me, address, may, projects, since, fingerprint }], `me`: what that instance calls this one
+export const followed = () => Object.entries(linksNow().out).map(([name, { me, address, may, projects, since, key }]) => ({ name, me, address, may, projects, since, fingerprint: fingerprint(key) }));
 // Who follows this one, and the invitations nobody has used yet.
 export const following = () => {
   const all = linksNow(); const line = { state: null, address: null };
@@ -154,7 +155,7 @@ export const following = () => {
     ...Object.entries(all.invites).filter(([, i]) => i.used === null).map(([name, { may, projects, since, expires }]) => ({ ...line, name, may, projects, since, seen: null, fingerprint: null, expires })),
   ];
 };
-const outLine = (l) => { const { state, seen } = healthOf(l.name); return { ...l, seen, state, expires: null }; };
+const outLine = ({ me, ...l }) => { const { state, seen } = healthOf(l.name); return { ...l, seen, state, expires: null }; };
 // Whoever does not answer at once is shown as it was: a slow machine never holds the page up.
 const soon = (work, ms = 1500) => { let t; return Promise.race([work, new Promise((r) => { t = setTimeout(r, ms); })]).finally(() => clearTimeout(t)); };
 const administers = async (caller, ground, change) => {
@@ -192,7 +193,12 @@ export const linksRoute = async (request, url, caller, ground) => {
   if (path === '/links' || path === '/links/in') {
     if (method !== 'POST') refuse(405, 'POST');
     // Read before the code is spent: a code serves once.
-    const body = await bodyOf(request); const who = await administers(caller, ground, true);
+    await administers(caller, ground, false); const body = await bodyOf(request);
+    if (path === '/links') {
+      if (body.at !== undefined && !(caller.kind === 'owner' && caller.from === 'here')) refuse(403, 'another address than the invitation\'s is given on the machine itself: peer link add --at <address>');
+      invitationIn(body.invitation);
+    }
+    const who = await administers(caller, ground, true);
     if (path === '/links/in') {
       const { name, may = ['read'], projects = [] } = body;
       const made = await invite(name, { may, projects, by: who, giver: caller.kind === 'owner' ? null : caller.may });
@@ -200,7 +206,6 @@ export const linksRoute = async (request, url, caller, ground) => {
       return [201, made];
     }
     const { invitation, as, at } = body;
-    if (at !== undefined && !(caller.kind === 'owner' && caller.from === 'here')) refuse(403, 'another address than the invitation\'s is given on the machine itself: peer link add --at <address>');
     const name = await follow({ invitation, as: as || undefined, at: at || null, person: who, port: request.socket.localPort });
     return [201, outLine(followed().find((l) => l.name === name) ?? refuse(409, `${name} was removed meanwhile`))];
   }

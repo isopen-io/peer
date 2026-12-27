@@ -68,6 +68,8 @@ export const standing = (s) => {
   if (t?.stage) return it('work', 'bolt', atStep(t.stage));
   return it('calm', 'clock', s.ahead > 0 ? `After ${many(s.ahead, 'other')}` : 'Starts next');
 };
+// A session of the list, as its conversation says it is by now.
+export const upTo = (session, read) => ({ ...session, status: read.status, title: read.proposal?.title ?? session.title, task: read.task ? { stages: [], ...session.task, ...read.task } : session.task });
 export const kindWord = (kind) => KIND[kind] ?? 'software';
 export const track = ({ stage, stages }) => {
   const at = ['open', 'closed'].includes(stage) ? stages.length : stages.indexOf(stage);
@@ -116,6 +118,9 @@ export const LINK_HELP = {
   none: 'It is one of the fleet’s machines, and no link reaches it. On that machine: "peer link invite", then follow it from here.',
 };
 export const answers = (s) => s.self || s.link?.state === 'ok' || s.link === null;
+// Whether it is worth asking an instance for its state: one that is silent, that no link reaches, or whose link does not
+// give this right would refuse each time. Until the fleet is known, it is asked.
+export const mayRead = (instances, name) => { if (!instances) return true; const s = instances.find((i) => i.name === name); return Boolean(s) && answers(s) && s.may.includes('read'); };
 export const stateOf = (s) => {
   const it = (key, tone, icon, text) => ({ key, tone, icon, text });
   if (!answers(s)) return it('silent', s.link.state === 'none' ? 'calm' : 'bad', { clock: 'clock', none: 'link', refused: 'lock' }[s.link.state] ?? 'silent', LOST[s.link.state]);

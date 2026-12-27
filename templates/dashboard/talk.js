@@ -7,7 +7,7 @@ import { icon } from './icons.js';
 import { Failed } from './key.js';
 import { age, exact, loading, note, pill, presser, steps, title, trouble } from './pieces.js';
 import { at, call, change, GIVEN_UP, redraw, S, wrong } from './store.js';
-import { answerText, blocksOf, hashOf, keyOf, kindWord, many, mayGoOn, sentence, standing } from './words.js';
+import { answerText, blocksOf, hashOf, keyOf, kindWord, many, mayGoOn, sentence, standing, upTo } from './words.js';
 
 let T = null; const drafts = {}; const press = presser(() => redraw());
 
@@ -92,8 +92,10 @@ const reply = (read) => h('form', { class: 'reply', onsubmit: send, key: 'reply'
   h('div', { class: 'reply-in' }, h('textarea', { id: 'answer', rows: 1, maxlength: 20000, value: drafts[keyOf(T)] ?? '', oninput: (e) => { drafts[keyOf(T)] = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.target.form.requestSubmit(); } } }), h('button', { class: read.status === 'proposed' ? 'round' : 'main round', 'aria-label': 'Send', disabled: press.busy !== null }, icon('send'))),
   read.status === 'proposed' && h('button', { type: 'button', class: 'main big', disabled: press.busy !== null, onclick: () => agree(read.proposal.revision) }, icon('check'), press.busy === 'accept' ? 'Accepting' : `Accept revision ${read.proposal.revision}`));
 
-export const drawTalk = (s) => {
-  if (!T) return loading(3); const { read, error } = T; const about = s ?? T; const mayAnswer = mayGoOn(read ?? {}, S.me); const going = read && !['accepted', 'cancelled'].includes(read.status); const went = placed.key === keyOf(T) ? placed : null;
+export const drawTalk = (listed) => {
+  if (!T) return loading(3); const { read, error } = T;
+  // The conversation is waited for, the list is read now and then: what the first says is newer.
+  const s = listed && read && listed.status !== read.status ? upTo(listed, read) : listed; const about = s ?? T; const mayAnswer = mayGoOn(read ?? {}, S.me); const going = read && !['accepted', 'cancelled'].includes(read.status); const went = placed.key === keyOf(T) ? placed : null;
   return h('div', { class: 'talk', key: keyOf(T) },
     h('header', { class: 'talk-head' }, h('a', { class: 'back quiet round button', href: hashOf('sessions'), 'aria-label': 'Back to the sessions' }, icon('back')),
       h('div', { class: 'talk-title' }, title(s?.title || `${T.project} ${T.id}`), h('p', { class: 'soft small' }, [s?.repo, S.me.links > 0 && `on ${T.instance}`, T.id].filter(Boolean).join(' · '))), s && pill(standing(s)),

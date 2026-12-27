@@ -3,6 +3,7 @@
 
 const CPU = 'sys/devices/system/cpu'; const DISK = 'sys/devices/pci0000:00/0000:00:06.0/0000:04:00.0/nvme/nvme0/nvme0n1';
 const WIFI = 'sys/devices/pci0000:00/0000:00:14.3'; const CABLE = 'sys/devices/pci0000:00/0000:00:1f.6/net/enp0s31f6'; const BOOT = '3f0c5a52-7f0e-4c1b-9d8e-5a0f1f3e2b10';
+const KEYBOARD = 'sys/devices/pci0000:00/0000:00:14.0/usb1/1-3/1-3:1.0/0003:046D:C33F.0001/input/input3';
 const folder = (at, files) => Object.fromEntries(Object.entries(files).map(([f, text]) => [`${at}/${f}`, String(text)]));
 
 const sysctl = {
@@ -36,6 +37,7 @@ export const settled = (l) => ({
     'proc/self/mountinfo': `${l.files['proc/self/mountinfo']}\n30 29 259:3 / /home rw,relatime shared:2 - ext4 /dev/nvme0n1p3 rw\n31 29 259:1 / /boot/efi rw,relatime shared:3 - vfat /dev/nvme0n1p1 rw`,
     [`${WIFI}/net/wlan0/mtu`]: '1500', ...folder(CABLE, { operstate: 'up', mtu: 1500, speed: 100, 'statistics/rx_bytes': 91_204_608, 'statistics/tx_bytes': 8_110_080, 'statistics/rx_errors': 1284, 'statistics/tx_errors': 0 }),
     ...folder(`${WIFI}/ieee80211/phy0/rfkill0`, { type: 'wlan', name: 'phy0', soft: 0, hard: 0, state: 1 }), ...folder('sys/devices/pci0000:00/0000:00:14.0/usb1/1-10/1-10:1.0/bluetooth/hci0/rfkill1', { type: 'bluetooth', name: 'hci0', soft: 1, hard: 0, state: 0 }),
+    ...folder(KEYBOARD, { name: 'Logitech G815 Keyboard', 'id/bustype': '0003', 'capabilities/key': '1000000000007 ff9f207ac14057ff febeffdfffefffff fffffffffffffffe' }),
     'proc/net/if_inet6': 'fe800000000000001234567890abcdef 03 40 20 80    wlan0', 'etc/resolv.conf': 'nameserver 10.0.0.1\nnameserver 2606:4700:4700::1111',
     ...folder('sys/class/dmi/id', { product_version: 'Gen 4', bios_vendor: 'Example Firmware', bios_version: 'N3AET82W (1.47)', bios_date: '07/15/2026' }), 'sys/firmware/efi/fw_platform_size': '64', 'sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c': '\u0006\u0000\u0000\u0000\u0000',
     'etc/os-release': 'NAME="Example Linux"\nPRETTY_NAME="Example Linux 42"', 'etc/timezone': 'Europe/Paris',
@@ -45,12 +47,12 @@ export const settled = (l) => ({
     'var/lib/sonde/actions.jsonl': past().map((x) => JSON.stringify(x)).join('\n'),
   },
   links: {
-    ...l.links, 'sys/dev/block/259:3': `${DISK}/nvme0n1p3`, 'sys/class/block/nvme0n1p3': `${DISK}/nvme0n1p3`, 'sys/dev/block/259:1': `${DISK}/nvme0n1p1`, 'sys/class/block/nvme0n1p1': `${DISK}/nvme0n1p1`, 'sys/class/net/enp0s31f6': CABLE,
+    ...l.links, 'sys/dev/block/259:3': `${DISK}/nvme0n1p3`, 'sys/class/block/nvme0n1p3': `${DISK}/nvme0n1p3`, 'sys/dev/block/259:1': `${DISK}/nvme0n1p1`, 'sys/class/block/nvme0n1p1': `${DISK}/nvme0n1p1`, 'sys/class/net/enp0s31f6': CABLE, 'sys/class/input/input3': KEYBOARD,
     'sys/class/rfkill/rfkill0': `${WIFI}/ieee80211/phy0/rfkill0`, 'sys/class/rfkill/rfkill1': 'sys/devices/pci0000:00/0000:00:14.0/usb1/1-10/1-10:1.0/bluetooth/hci0/rfkill1', [`${WIFI}/net/wlan0/phy80211`]: `${WIFI}/ieee80211/phy0`,
   },
 });
 
-// unit: [description, active, starts, type, id, whether it counts as running once it has run]
+// unit: [description, active, starts, type, id, whether it counts as running once it has run, what it comes before and what needs it]
 const UNITS = {
   'NetworkManager.service': ['Network Manager', 'active', 'enabled', 'dbus'], 'wpa_supplicant.service': ['WPA supplicant', 'active', 'disabled', 'dbus'], 'dbus.service': ['D-Bus System Message Bus', 'active', 'static', 'notify'], 'gdm.service': ['GNOME Display Manager', 'active', 'enabled', 'simple'],
   'sshd.service': ['OpenSSH server daemon', 'active', 'enabled', 'notify'], 'systemd-logind.service': ['User Login Management', 'active', 'static', 'notify'], 'firewalld.service': ['firewalld - dynamic firewall daemon', 'active', 'enabled', 'dbus'], 'getty@tty1.service': ['Getty on tty1', 'active', 'enabled', 'idle'], 'user@1000.service': ['User Manager for UID 1000', 'active', 'static', 'notify'],
@@ -60,14 +62,16 @@ const UNITS = {
 const no = (why) => ({ code: 1, out: '', why });
 // Answers as systemctl and ip do, and remembers. `heard`, when given, is a list that takes every command.
 export const madeUp = ({ units = UNITS, heard = [] } = {}) => {
-  const all = new Map(Object.entries(units).map(([u, [description, runs, starts, type = 'simple', id = u, remains = false]]) => [u, { description, runs, starts, type, id, remains }]));
+  const all = new Map(Object.entries(units).map(([u, [description, runs, starts, type = 'simple', id = u, remains = false, kind = {}]]) => [u, { description, runs, starts, type, id, remains, kind }]));
   const run = (words) => {
     heard.push(words); const [program, word] = words; const ok = (out) => ({ code: 0, out, why: null });
     if (program === 'ip') return ok(JSON.stringify([{ ifname: 'lo', addr_info: [{ local: '127.0.0.1', prefixlen: 8 }] }, { ifname: 'wlan0', max_mtu: 2304, addr_info: [{ local: '10.0.0.42', prefixlen: 24 }, { local: 'fe80::1234:5678:90ab:cdef', prefixlen: 64 }] }, { ifname: 'enp0s31f6', max_mtu: 9000, addr_info: [] }]));
     if (word === 'list-units') return ok([...all].map(([u, x]) => `${u} ${x.starts === 'masked' ? 'masked' : 'loaded'} ${x.runs} ${x.runs === 'active' ? 'running' : x.runs === 'failed' ? 'failed' : 'dead'} ${x.description}`).join('\n'));
     if (word === 'list-unit-files') return ok([...all].map(([u, x]) => `${u} ${x.starts} enabled`).concat('getty@.service enabled enabled').join('\n'));
+    const shown = (x) => `Id=${x.id}\nType=${x.type}\nRemainAfterExit=${x.remains ? 'yes' : 'no'}\nActiveState=${x.runs}\nRefuseManualStart=no\nRefuseManualStop=no${Object.entries(x.kind).map(([k, v]) => `\n${k}=${v}`).join('')}`;
+    const asked = words.slice(words.indexOf('--') + 1); if (word === 'show' && asked.length > 1) return ok(asked.map((u) => (all.has(u) ? shown(all.get(u)) : `Id=${u}\nActiveState=inactive`)).join('\n\n'));
     const unit = words.at(-1); const x = all.get(unit); if (!x) return no(`Unit ${unit} could not be found.`);
-    if (word === 'show') return ok(`Id=${x.id}\nType=${x.type}\nRemainAfterExit=${x.remains ? 'yes' : 'no'}\nActiveState=${x.runs}\nRefuseManualStart=no\nRefuseManualStop=no`);
+    if (word === 'show') return ok(shown(x));
     if (word === 'is-enabled') return { ...ok(x.starts), code: x.starts === 'enabled' ? 0 : 1 };
     if (word === 'start' || word === 'restart') x.runs = x.type === 'oneshot' && !x.remains ? 'inactive' : 'active'; else if (word === 'stop') x.runs = 'inactive'; else if (word === 'enable') x.starts = 'enabled'; else if (word === 'disable') x.starts = 'disabled'; else return no(`Unknown command verb ${word}.`);
     return ok('');

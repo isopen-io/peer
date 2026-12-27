@@ -37,7 +37,7 @@ test('a value is said with its unit, and each setting gets the control its kind 
 test('the search finds devices, settings, services and every parameter, the best name first', (t) => {
   const all = entriesOf(page(t).state()); const first = (text) => search(all, text)[0];
   assert.deepEqual([first('swap').row, first('swap').kind], ['kernel.swappiness', 'setting']); assert.equal(first('vm.swappiness').row, 'parameter.vm/swappiness'); assert.equal(first('cups').row, 'service.cups.service'); assert.equal(first('iwlwifi').row.split('.')[0], 'module');
-  assert.equal(first('card reader').row, 'device.pci.0000:08:00.0'); assert.equal(first('0000:08:00.0').domain, 'devices'); assert.equal(first('storage').kind, 'domain'); assert.equal(first('governor').row, 'power.governor'); assert.ok(search(all, 'ip_forward').some((e) => e.row === 'kernel.ipv4_forwarding'), 'by the file it writes');
+  assert.equal(first('card reader').row, 'device.pci.0000:08:00.0'); assert.equal(first('0000:08:00.0').domain, 'devices'); assert.equal(first('storage').kind, 'domain'); assert.equal(first('governor').row, 'power.governor'); assert.ok(search(all, 'ip_forward').some((e) => e.row === 'parameter.net/ipv4/ip_forward'));
   assert.deepEqual(search(all, 'no such thing at all'), []); assert.ok(search(all, '  ').every((e) => e.kind === 'domain')); assert.ok(search(all, 'e', { each: 3 }).filter((e) => e.kind === 'parameter').length <= 3); assert.equal(holds('intel 14', 'Intel Corporation', '0000:00:14.0'), true);
 });
 
@@ -86,4 +86,11 @@ test('what was done is said as the machine answered it, not as it was asked', (t
   const s = page(t).state(); const asked = set('kernel.swappiness', 30); const r = { verb: 'set', setting: 'kernel.swappiness', name: 'Swappiness', value: 30, now: 30 };
   assert.match(doneOf(asked, { ...r, now: 25 }, s), /is 25 now\. You asked for 30/); assert.match(doneOf(asked, { ...r, kept: true }, s), /kept after a restart$/); assert.match(doneOf(asked, { ...r, kept: false, keptWhy: 'another file wins' }, s), /It is not kept: another file wins/);
   assert.equal(doneOf({ verb: 'service' }, { verb: 'service', do: 'stop', name: 'CUPS', now: 'inactive' }, s), 'CUPS: stopped'); assert.match(doneOf({ verb: 'unbind' }, { verb: 'unbind', name: 'Reader', device: { id: 'x' }, now: null }, s), /no driver holds it/);
+});
+
+test('the page says what a plan says of its root, of a protection, and of an end nobody saw', (t) => {
+  const { ctx, base, state } = page(t); const s = state(); const under = (asked) => sheetOf(asked, JSON.parse(JSON.stringify(told(plan(ctx, asked), base))), s);
+  const m = under(set('power.governor', 'performance')); assert.equal(m.under, base); assert.match(m.writes[0].files[0], /^\/sys\/devices\//);
+  const low = under(set('kernel.perf_event_paranoid', 0)); assert.equal(low.confirm, 'kernel.perf_event_paranoid'); assert.match(low.loses, /easier for other people/); assert.equal(under(set('kernel.perf_event_paranoid', 0, { knows: low.confirm })).leansTitle, 'Be careful'); assert.match(under(set('network.mtu.wlan0', 1400)).loses, /lose this page/);
+  assert.equal(doneOf({ verb: 'service' }, { verb: 'service', do: 'stop', name: 'CUPS', now: 'deactivating', state: 'unknown' }, s), 'CUPS: systemd has not finished, and Sonde did not see how it ended');
 });

@@ -22,14 +22,16 @@ const heading = (asked, state) => {
   return {};
 };
 
+// The kernel's settings that ask for their name lower a protection; every other one that asks could cut the way here.
+const PROTECTS = (asked, state) => domainAsked(asked, state) === 'kernel';
 export const sheetOf = (asked, plan, state) => {
   const s = state.settings[plan.setting ?? asked.setting]; const head = { name: plan.name ?? nameOf(asked, state), undo: asked.verb === 'undo', ...heading(asked, state) };
-  if (plan.refused) return { ...head, refused: plan.refused, confirm: plan.confirm ?? null, risky: Boolean(plan.confirm) };
+  if (plan.refused) return { ...head, refused: plan.refused, confirm: plan.confirm ?? null, risky: Boolean(plan.confirm), loses: PROTECTS(asked, state) ? 'Until the machine restarts, or until you undo it, it is easier for other people and programs here to attack it. If you know it is right:' : 'You may lose this page, your files or your screen, and have to restart. If you know it is right:' };
   const change = plan.verb === 'set' && plan.was !== undefined ? { from: valueOf(s ?? {}, plan.was), to: valueOf(s ?? {}, plan.value) } : {};
   const keep = plan.verb === 'set' && asked.verb === 'set' && plan.keep ? { ...plan.keep, on: plan.keep.asked } : null;
   return {
     ...head, ...change, ...(asked.verb === 'undo' && plan.verb === 'service' ? { what: DOES[plan.do] } : {}), ...(asked.verb === 'undo' && ['bind', 'unbind'].includes(plan.verb) ? heading({ ...plan, device: plan.device?.id, bus: plan.device?.bus }, state) : {}),
-    writes: together(plan.writes), command: plan.command, leans: plan.leans ?? [], keep, holds: plan.holds ?? null, root: plan.needs === 'root',
+    writes: together(plan.writes), command: plan.command, leans: plan.leans ?? [], leansTitle: PROTECTS(asked, state) ? 'Be careful' : 'The machine leans on it', under: plan.root ?? null, keep, holds: plan.holds ?? null, root: plan.needs === 'root',
     undoable: plan.undoable !== false, undoWhy: plan.undoWhy ?? null, lasts: plan.lasts ?? 'until restart', refused: null,
   };
 };
@@ -37,7 +39,7 @@ export const sheetOf = (asked, plan, state) => {
 // Without the right to change, the server answers no plan: the page says what it knows, and where to read the rest.
 export const closedOf = (asked, state) => {
   const domain = domainAsked(asked, state); const s = state.settings[asked.setting]; const u = state.services.find((x) => x.unit === asked.unit); const d = deviceOf(asked, state);
-  const base = { name: nameOf(asked, state), undo: asked.verb === 'undo', ...heading(asked, state), leans: [], keep: null, holds: null, undoable: true, undoWhy: null, refused: null, lasts: 'until restart', writes: [], command: null };
+  const base = { name: nameOf(asked, state), undo: asked.verb === 'undo', ...heading(asked, state), leans: [], leansTitle: 'The machine leans on it', keep: null, holds: null, undoable: true, undoWhy: null, refused: null, lasts: 'until restart', writes: [], command: null };
   const closed = {
     domain, saved: Boolean(state.saved), command: typed(asked), allow: state.saved || !domain ? null : `sonde serve --allow ${allowing(state, domain)}`,
     why: state.saved ? 'This is a saved state: it can only be read. Change it on the machine itself.' : state.domains.some((x) => x.may) ? 'This page was not given the right to change this part.' : 'This page only reads.',
@@ -53,6 +55,7 @@ export const isClosed = (asked, state) => !mayChange(state, domainAsked(asked, s
 export const doneOf = (asked, r, state) => {
   const s = state.settings[r.setting]; const name = r.name ?? nameOf(asked, state);
   if (r.device) return r.now ? `${name}: the driver ${r.now} holds it` : `${name}: no driver holds it any more`;
+  if (r.state === 'unknown') return `${name}: systemd has not finished, and Sonde did not see how it ended`;
   if (r.verb === 'service') return r.do === 'restart' ? `${name} was restarted` : `${name}: ${({ active: 'running', inactive: 'stopped', enabled: 'starts with the machine', disabled: 'no longer starts with the machine' })[r.now] ?? r.now}`;
   const other = r.value !== undefined && r.now !== r.value ? `. You asked for ${valueOf(s ?? {}, r.value)}, and this is what the kernel took` : '';
   const kept = r.kept === true ? ', and kept after a restart' : r.keptWhy ? `. It is not kept: ${r.keptWhy}` : '';

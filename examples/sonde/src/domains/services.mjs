@@ -15,11 +15,12 @@ const ALL = ['--type=service', '--no-legend', '--full'];
 const NEVER = [
   [/^systemd-/, 'it is a part of systemd itself'], [/^(initrd|dracut)-/, 'it only works while the machine starts'], [/^modprobe@/, 'it loads a module, and Sonde never does'],
   [/^(debug-shell|emergency|rescue)\./, 'it opens a shell for whoever sits there'], [/getty(-static)?[@.]|^autovt@/, 'it is a console a person signs in on'], [/^user(-runtime-dir)?@/, 'it holds the session of a person'],
-  [/^(firewalld|ufw|nftables|iptables|ip6tables|shorewall6?|netfilter-persistent|ebtables|ferm|ipset)\./, 'it is a firewall'],
+  [/^(firewalld|firewall|ufw|nftables|iptables|ip6tables|shorewall[\w-]*|netfilter-persistent|ebtables|arptables|ferm|firehol|ipset|SuSEfirewall2[\w-]*|csf|lfd)[@.]/, 'it is a firewall'],
+  [/^(blk-availability|(open-)?iscsi[\w-]*|zfs(-[\w-]+)?|lvm2-[\w-]+|multipathd|mdmonitor[\w-]*|mdadm[\w-]*|dm-event|cryptdisks[\w-]*)[@.]/, 'disks stand on it, and Sonde never touches a mount'],
 ];
 const LEANS = [
-  [/^dbus(-broker)?\./, 'the bus every program speaks through'], [/^(NetworkManager|iwd|connman|dhcpcd|networking|network|netctl[\w-]*)\./, 'the network'], [/^wpa_supplicant[.@]/, 'the wireless network'],
-  [/^(tailscaled|zerotier-one|netbird)\./, 'a private network a person may have come through'], [/^(wg-quick|openvpn(-client|-server)?|strongswan[\w-]*|ipsec)[@.]/, 'a private network a person may have come through'],
+  [/^dbus(-broker)?\./, 'the bus every program speaks through'], [/^(NetworkManager[\w-]*|iwd|connman[\w-]*|dhcpcd[\w-]*|dhclient[\w-]*|networking|network|netctl[\w-]*|netplan[\w-]*|ifup[\w-]*|ifplugd|wicked[\w-]*|pppo?e?)[@.]/, 'the network'], [/^wpa_supplicant[.@]/, 'the wireless network'],
+  [/^(tailscaled|zerotier-one|netbird|mullvad[\w-]*|cloudflared|nebula|warp-svc|nordvpnd|protonvpn[\w-]*|expressvpn[\w-]*|openconnect|openfortivpn|vpnc|wireguard[\w-]*)[@.]/, 'a private network a person may have come through'], [/^(wg-quick|openvpn(-client|-server)?|strongswan[\w-]*|ipsec)[@.]/, 'a private network a person may have come through'],
   [/^(gdm3?|sddm|lightdm|lxdm|greetd|ly|xdm|display-manager)\./, 'the screen people sign in on'],
 ];
 const SHELL = /^(sshd?|dropbear)[@.]/;
@@ -32,6 +33,8 @@ const leansOn = (m) => {
   const screen = m.points('etc/systemd/system/display-manager.service')?.split('/').at(-1); const remote = cameIn(m); const own = ownUnit(m);
   return (unit) => (unit === own ? 'Sonde itself runs in it' : unit === screen ? 'the screen people sign in on' : SHELL.test(unit) && remote ? 'the remote shell someone is signed in through' : LEANS.find(([form]) => form.test(unit))?.[1] ?? null);
 };
+
+const MOVING = ['activating', 'deactivating', 'reloading'];
 
 const rows = (out) => out.split('\n').map((l) => l.trim()).filter(Boolean);
 export const unitsOf = ({ m, run }) => {
@@ -50,7 +53,7 @@ export const unitsOf = ({ m, run }) => {
   return { why: null, units };
 };
 
-const shows = (run, unit) => Object.fromEntries(rows(run(say('show', '--property=Id,Type,ActiveState,RefuseManualStart,RefuseManualStop', '--', unit)).out).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
+const shows = (run, unit) => Object.fromEntries(rows(run(say('show', '--property=Id,Type,RemainAfterExit,ActiveState,RefuseManualStart,RefuseManualStop', '--', unit)).out).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
 const startsNow = (run, unit) => run(say('is-enabled', '--', unit)).out.trim().split('\n')[0] || 'unknown';
 
 const act = (ctx, { unit, do: doing, knows, back: undone }) => {
@@ -62,25 +65,36 @@ const act = (ctx, { unit, do: doing, knows, back: undone }) => {
   const u = units.find((x) => x.unit === unit); if (!u) return no(`systemd lists no service ${JSON.stringify(unit.slice(0, 256))}: "sonde services" shows them, by their exact name`);
   const s = shows(run, unit); if (s.Id !== unit) return no(`${unit} is another name for ${s.Id || 'something else'}: use that one`);
   const kept = ['enable', 'disable'].includes(doing); const starts = kept ? startsNow(run, unit) : null; const runs = s.ActiveState;
-  if (undone && (kept ? starts : runs) !== undone.now) return no(`${unit} is ${kept ? starts : runs} now, and Sonde left it ${undone.now}: someone changed it since`);
+  // Sonde did not see how that change ended: going back is asked of systemd whatever is true now, once it can take it.
+  const unsure = ['unknown', 'interrupted'].includes(undone?.state);
+  if (unsure && doing === 'start' && runs === 'deactivating') return { ...no(`${unit} is still stopping: try again in a moment`), later: true };
+  if (undone && !unsure && (kept ? starts : runs) === undone.was) return { ...no(`${unit} is already ${undone.was}, as it was before`), asWas: true };
+  if (undone && !unsure && (kept ? starts : runs) !== undone.now) return no(`${unit} is ${kept ? starts : runs} now, and Sonde left it ${undone.now}: someone changed it since`);
   if (kept && !['enabled', 'disabled'].includes(starts)) return no(`${unit} is "${starts}": it does not start by being enabled`);
-  if (doing === (starts === 'enabled' ? 'enable' : starts === 'disabled' ? 'disable' : null)) return no(`${unit} is already ${starts}`);
-  if (!kept && !['active', 'inactive', 'failed'].includes(runs)) return no(`${unit} is "${runs}" just now: try again in a moment`);
-  if (doing === 'start' && runs === 'active') return no(`${unit} already runs`);
-  if (['stop', 'restart'].includes(doing) && runs !== 'active') return no(`${unit} does not run`);
+  if (!unsure && doing === (starts === 'enabled' ? 'enable' : starts === 'disabled' ? 'disable' : null)) return no(`${unit} is already ${starts}`);
+  if (!kept && !unsure && !['active', 'inactive', 'failed'].includes(runs)) return no(`${unit} is "${runs}" just now: try again in a moment`);
+  if (!unsure && doing === 'start' && runs === 'active') return no(`${unit} already runs`);
+  if (!unsure && ['stop', 'restart'].includes(doing) && runs !== 'active') return no(`${unit} does not run`);
   if (u.starts.startsWith('masked')) return no(`${unit} is masked: someone chose that it never runs`);
   if ((doing === 'start' && s.RefuseManualStart === 'yes') || (['stop', 'restart'].includes(doing) && s.RefuseManualStop === 'yes')) return no(`${unit} lets nobody ${doing} it by hand`);
   if (knows !== undefined && knows !== unit) return no(`you confirmed ${JSON.stringify(knows)}, and the service is ${unit}`);
   if (u.leans && ['stop', 'restart', 'disable'].includes(doing) && knows !== unit) return { ...no(`the machine leans on it: ${u.leans}`), risky: true, confirm: unit };
 
-  const once = !kept && s.Type === 'oneshot'; const undoable = doing !== 'restart' && !once;
+  // What runs once has no way back, unless systemd counts it as running afterwards: a VPN or a network is often that.
+  const once = !kept && s.Type === 'oneshot' && s.RemainAfterExit !== 'yes'; const undoable = doing !== 'restart' && !once;
   const setting = doing === 'restart' ? null : `service.${unit}.${kept ? 'starts' : 'runs'}`; const was = kept ? starts : runs; const now = { start: 'active', stop: 'inactive', restart: 'active', enable: 'enabled', disable: 'disabled' }[doing];
   const command = say(doing, '--', unit); const read = () => (kept ? startsNow(run, unit) : shows(run, unit).ActiveState);
   return {
     verb: 'service', do: doing, unit, setting, name: u.description || unit, was, value: now, writes: [], command: wordsOf(command), leans: u.leans ? [u.leans] : [],
     undoable, undoWhy: undoable ? null : doing === 'restart' ? 'a restart has no way back' : 'it runs once each time it starts: what it did is done', holding: undoable, lasts: kept ? 'kept' : 'until restart',
     entry: { verb: 'service', domain: 'services', setting, unit, do: doing, was, now, confirm: unit, ...(undoable ? {} : { undoable: false }) },
-    act: () => { const r = run(command); const got = read(); if (r.code !== 0 && (got !== now || doing === 'restart')) throw new Error(r.why); return got === now ? {} : { now: got }; },
+    act: () => {
+      const r = run(command); const got = read();
+      // No answer in time, or a state on its way to another: it may still happen, so it is held and can be undone.
+      if (got !== now && (r.pending || MOVING.includes(got))) return { state: 'unknown', why: r.why ?? `${unit} is still "${got}"` };
+      if (r.pending && doing === 'restart') return { state: 'unknown', why: r.why };
+      if (r.code !== 0 && (got !== now || doing === 'restart')) throw new Error(r.why); return got === now ? {} : { now: got };
+    },
     after: () => ({ now: read() }),
   };
 };

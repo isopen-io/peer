@@ -6,7 +6,7 @@ import { fact, group, look } from '../facts.mjs';
 const act = (ctx, asked) => {
   const p = plan(ctx.m, asked);
   if (p.refused) return { ...p, ...(p.risky ? { confirm: p.device.id } : {}) };
-  return { ...p, setting: null, name: p.device.name, writes: [p.write], leans: p.risks, undoable: true, entry: entryOf(p), act: () => play(p, ctx.played), after: () => ({ now: holder(ctx.m, p.device) }) };
+  return { ...p, setting: null, name: p.device.name, writes: [p.write], leans: p.risks, undoable: true, entry: entryOf(p), act: () => play(ctx.m, p, ctx.played), after: () => ({ now: holder(ctx.m, p.device) }) };
 };
 
 export default {

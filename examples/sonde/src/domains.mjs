@@ -32,9 +32,10 @@ export const describe = ({ m, first }, domain, group, def, starts) => {
   const texts = textsOf(m, def); if (texts.length === 0 || texts.includes(null)) return null;
   const value = valueOf(def, texts); const why = whyStuck(m, def); const risk = def.risk ?? null; const how = def.keep ?? { never: 'this one does not last by itself' };
   if (!first.has(def.id)) first.set(def.id, value);
-  const keepable = !risk && !how.never && !planKeep(m, how, texts, def.setBy).why; const kept = how.never ? null : keptFor(m, how); const held = Boolean(kept) && kept.every((t, i) => t === texts[i]);
+  const boot = starts.has(def.id) ? starts.get(def.id) : first.get(def.id);
+  const keepable = !risk && !how.never && !def.lowers?.(value, boot) && !planKeep(m, how, texts, def.setBy).why; const kept = how.never ? null : keptFor(m, how); const held = Boolean(kept) && kept.every((t, i) => t === texts[i]);
   const setting = {
-    id: def.id, domain, group, name: def.name, help: def.help, kind: def.kind, value, values: def.values, boot: starts.has(def.id) ? starts.get(def.id) : first.get(def.id), writable: why === null, why,
+    id: def.id, domain, group, name: def.name, help: def.help, kind: def.kind, value, values: def.values, boot, writable: why === null, why,
     lasts: held && !(def.setBy ?? []).some((u) => running(m, u)) && others(m, how).length === 0 ? 'kept' : 'until restart', keepable, risk, holds: Boolean(def.holds), source: def.source ?? `/${def.files[0]}`,
   };
   return { setting, def, texts, kept, how };

@@ -30,11 +30,13 @@ export const absent = () => h('div', { class: 'door' }, empty('bad', 'Sonde does
 
 // The question stays on the screen, whatever the place, and after the page is loaded again.
 const TURN = 100;
+// Who asked, and what brings it back when this page can no longer do it.
+const heldBy = (held, state) => `${held.by === 'terminal' ? 'Asked from a terminal' : 'Asked from the page'}. ${state.demo ? 'The demo itself puts it back.' : 'Sonde puts it back even if this page, its server or your connection is gone.'}`;
 export const heldCard = (state) => {
   const held = state && heldNow(state, at.ahead); if (!held) return null; const a = actionOf(held.entry ?? { verb: 'set', setting: held.setting }, state); const late = held.left === 0;
   return h('section', { class: 'held', 'aria-labelledby': 'held-title' },
     h('div', { class: 'count-down', role: 'timer', 'aria-label': `${held.left} seconds left` }, h('svg', { viewBox: '0 0 48 48', 'aria-hidden': 'true' }, h('circle', { cx: 24, cy: 24, r: 21, pathLength: TURN, class: 'ground' }), h('circle', { cx: 24, cy: 24, r: 21, pathLength: TURN, class: 'now', 'stroke-dasharray': `${(held.part * TURN).toFixed(1)} ${TURN}` })), h('strong', {}, held.left)),
-    h('div', { class: 'held-text' }, h('h2', { id: 'held-title' }, 'Keep it?'), h('p', {}, h('strong', {}, a.name), a.to ? ` is ${a.to} now. ` : a.does ? `: ${a.does.toLowerCase()}. ` : '. ', late ? 'Putting back what was there…' : a.from ? `Without an answer, ${a.from} comes back.` : 'Without an answer, what was there comes back.')),
+    h('div', { class: 'held-text' }, h('h2', { id: 'held-title' }, 'Keep it?'), h('p', {}, h('strong', {}, a.name), a.to ? ` is ${a.to} now. ` : a.does ? `: ${a.does.toLowerCase()}. ` : '. ', late ? 'Putting back what was there…' : a.from ? `Without an answer, ${a.from} comes back.` : 'Without an answer, what was there comes back.'), h('p', { class: 'soft small' }, heldBy(held, state))),
     h('div', { class: 'held-acts' }, button('Put back', () => answer(false), { disabled: at.answering || late }), button('Keep', () => answer(true), { kind: 'main', id: 'keep', disabled: at.answering || late })));
 };
 export const notices = () => at.notices.map((n) => h('div', { key: n.id, class: 'notice', 'data-notice': n.id, 'data-tone': n.tone }, icon(n.tone === 'bad' ? 'bad' : 'good'), h('p', {}, n.text), n.undo && button('Undo', () => { const { undo } = n; drop(n.id); ask({ verb: 'undo', action: undo }); }), h('button', { type: 'button', class: 'quiet round', 'aria-label': 'Dismiss', onclick: () => drop(n.id) }, icon('close'))));

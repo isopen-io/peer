@@ -4,9 +4,11 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { survey } from '../src/domains.mjs';
 import { FILES, planKeep, writeKept } from '../src/keep.mjs';
+import { JOURNAL } from '../src/journal.mjs';
 import { apply, heldOf, plan, settle, told } from '../src/settings.mjs';
 import { world } from './help.mjs';
 
+const MTU = 'network.mtu.enp0s31f6'; const CABLE = 'sys/class/net/enp0s31f6/mtu';
 const [SYSCTL, TMPFILES] = [FILES.sysctl, FILES.tmpfiles];
 const keep = (setting, value, more) => ({ verb: 'set', setting, value, keep: true, ...more });
 const why = (r) => r.refused?.join('; ') ?? 'accepted';
@@ -18,7 +20,7 @@ test('a kernel parameter and a value of /sys are each kept by one line of a file
   assert.deepEqual([p.keep, p.lasts, there(SYSCTL)], [{ asked: true, can: true, why: null, file: `/${SYSCTL}`, lines: ['vm.swappiness = 30'], others: [] }, 'kept', false]);
   const r = told(apply(ctx, keep('kernel.swappiness', 30))); assert.equal(r.kept, true); assert.match(file(SYSCTL), /^# Written by Sonde/); assert.deepEqual(lines(file(SYSCTL)), ['vm.swappiness = 30']); assert.equal(of(ctx, 'kernel.swappiness').lasts, 'kept');
   apply(ctx, keep('power.governor', 'performance')); assert.deepEqual(lines(file(TMPFILES)), [0, 4, 8].map((n) => `w /sys/devices/system/cpu/cpufreq/policy${n}/scaling_governor - - - - performance`));
-  apply(ctx, keep('kernel.swappiness', 40)); apply(ctx, keep('kernel.sysrq', 1)); assert.deepEqual(lines(file(SYSCTL)), ['vm.swappiness = 40', 'kernel.sysrq = 1'], 'one line for each key');
+  apply(ctx, keep('kernel.swappiness', 40)); apply(ctx, keep('kernel.sysrq', 0)); assert.deepEqual(lines(file(SYSCTL)), ['vm.swappiness = 40', 'kernel.sysrq = 0'], 'one line for each key');
   assert.deepEqual(readdirSync(join(root, 'etc/sysctl.d')), ['90-sonde.conf'], 'nothing is left beside it');
 });
 
@@ -63,9 +65,38 @@ test('where a running service sets the value itself, keeping is absent and names
 });
 
 test('one that can cut a person off is never kept, and one that waits is kept only once it is answered', (t) => {
-  const { ctx, clock, there, file, put } = world(t); assert.match(why(plan(ctx, keep('kernel.ipv6_forwarding', true))), /could cut you off again/); assert.match(why(plan(ctx, keep('network.radio.rfkill1', true))), /systemd-rfkill/); assert.match(why(plan(ctx, keep('network.mtu.wlan0', 1400, { knows: 'wlan0' }))), /could cut you off/);
-  apply(ctx, keep('kernel.ipv4_forwarding', true)); assert.equal(there(SYSCTL), false); clock.at += 60_000; settle(ctx); assert.deepEqual([there(SYSCTL), file('proc/sys/net/ipv4/ip_forward')], [false, '0']);
-  const r = apply(ctx, keep('kernel.ipv4_forwarding', true)); assert.equal(told(apply(ctx, { verb: 'keep', action: r.action })).kept, true); assert.deepEqual(lines(file(SYSCTL)), ['net.ipv4.ip_forward = 1']);
-  apply(ctx, { verb: 'undo', action: r.action }); assert.equal(there(SYSCTL), false); const undone = apply(ctx, { verb: 'keep', action: heldOf(ctx).action }); assert.equal(undone.refused, undefined);
-  put('etc/sysctl.d/99-x.conf', 'net.ipv4.ip_forward = 0'); const late = told(apply(ctx, { verb: 'keep', action: apply(ctx, keep('kernel.ipv4_forwarding', true)).action })); assert.deepEqual([late.kept, /99-x\.conf/.test(late.keptWhy)], [false, true]);
+  const { ctx, clock, there, file, put } = world(t); assert.match(why(plan(ctx, keep('network.radio.rfkill1', true))), /systemd-rfkill/); assert.match(why(plan(ctx, keep('network.mtu.wlan0', 1400, { knows: 'wlan0' }))), /could cut you off/);
+  apply(ctx, keep(MTU, 9000)); assert.equal(there(TMPFILES), false); clock.at += 60_000; settle(ctx); assert.deepEqual([there(TMPFILES), file(CABLE)], [false, '1500']);
+  const r = apply(ctx, keep(MTU, 9000)); assert.equal(told(apply(ctx, { verb: 'keep', action: r.action })).kept, true); assert.deepEqual(lines(file(TMPFILES)), [`w /${CABLE} - - - - 9000`]);
+  apply(ctx, { verb: 'undo', action: r.action }); const undone = apply(ctx, { verb: 'keep', action: heldOf(ctx).action }); assert.equal(undone.refused, undefined); assert.equal(there(TMPFILES), false);
+  put('etc/tmpfiles.d/x.conf', `w /${CABLE} - - - - 1500`); const late = told(apply(ctx, { verb: 'keep', action: apply(ctx, keep(MTU, 9000)).action })); assert.deepEqual([late.kept, /x\.conf/.test(late.keptWhy)], [false, true]);
+});
+
+test('undoing a kept change without an answer loses nothing: its line only goes with the answer', (t) => {
+  const { ctx, clock, there, file } = world(t); const r = apply(ctx, keep(MTU, 9000)); apply(ctx, { verb: 'keep', action: r.action }); const line = file(TMPFILES);
+  apply(ctx, { verb: 'undo', action: r.action }); assert.equal(file(CABLE), '1500'); assert.equal(file(TMPFILES), line); clock.at += 60_000; settle(ctx); assert.deepEqual([file(CABLE), file(TMPFILES)], ['9000', line]);
+  apply(ctx, { verb: 'undo', action: r.action }); apply(ctx, { verb: 'keep', action: heldOf(ctx).action }); assert.deepEqual([file(CABLE), there(TMPFILES)], ['1500', false]);
+});
+
+test('undoing a change that was cut before its end takes its line away too, but never a newer one', (t) => {
+  const cut = (w) => w.put(JOURNAL, `${w.file(JOURNAL).split('\n').slice(0, -1).join('\n')}\n`);
+  const w = world(t); apply(w.ctx, keep('kernel.swappiness', 30)); cut(w); assert.equal(apply(w.ctx, { verb: 'undo' }).now, 10); assert.equal(w.there(SYSCTL), false);
+  const n = world(t); apply(n.ctx, keep('kernel.swappiness', 30)); cut(n); n.put(SYSCTL, n.file(SYSCTL).replace('= 30', '= 45')); apply(n.ctx, { verb: 'undo' }); assert.deepEqual(lines(n.file(SYSCTL)), ['vm.swappiness = 45']);
+});
+
+test('what protects less asks for its name, and never lasts, in one step or in two; what protects more asks nothing', (t) => {
+  for (const [id, high, low, file] of [['kptr_restrict', 2, 0, 'kptr_restrict'], ['perf_event_paranoid', 2, -1, 'perf_event_paranoid'], ['dmesg_restrict', true, false, 'dmesg_restrict'], ['sysrq', 16, 1, 'sysrq'], ['sysrq', 16, 144, 'sysrq'], ['sysrq', 144, 24, 'sysrq']]) {
+    const w = world(t); const { ctx } = w; w.put(`proc/sys/kernel/${file}`, String(Number(high))); const setting = `kernel.${id}`; const asked = { verb: 'set', setting, value: low };
+    const no = plan(ctx, asked); assert.deepEqual([no.risky, no.confirm], [true, setting]); assert.match(no.refused[0], /it lowers a protection: /); assert.match(why(plan(ctx, { ...asked, keep: true, knows: setting })), /cannot be kept after a restart: it protects less/);
+    assert.equal(why(apply(ctx, { ...asked, knows: setting })), 'accepted'); assert.match(why(plan(ctx, keep(setting, low))), /cannot be kept/, 'nor afterwards'); assert.equal(of(ctx, setting).keepable, false); assert.equal(w.there(SYSCTL), false);
+    // Two sums that each allow something the other does not: each way asks.
+    if (high === 144) { assert.equal(plan(ctx, { verb: 'undo' }).confirm, setting); continue; }
+    const back = plan(ctx, { verb: 'undo' }); assert.deepEqual([back.refused, back.leans], [undefined, []]); apply(ctx, { verb: 'undo' });
+  }
+  const { ctx } = world(t); assert.equal(why(apply(ctx, keep('kernel.kptr_restrict', 2))), 'accepted'); assert.equal(why(plan(ctx, keep('kernel.sysrq', 0))), 'accepted'); assert.equal(plan(ctx, { verb: 'undo' }).confirm, 'kernel.kptr_restrict', 'an undo that protects less asks too');
+});
+
+test('a service that sets a value of memory or of sleep when it starts is named, and "kept" is not said', (t) => {
+  const { ctx, put } = world(t); for (const unit of ['tuned', 'tlp']) put(`run/systemd/units/invocation:${unit}.service`, '');
+  for (const [id, value, by] of [['kernel.swappiness', 30, 'tuned'], ['kernel.dirty_ratio', 30, 'tuned'], ['kernel.dirty_background_ratio', 5, 'tuned'], ['kernel.cache_pressure', 50, 'tuned'], ['power.sleep', 's2idle', 'tlp']]) { assert.match(why(plan(ctx, keep(id, value))), new RegExp(`${by}\\.service runs and sets it itself`), id); assert.equal(of(ctx, id).keepable, false); }
 });

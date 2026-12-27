@@ -49,7 +49,7 @@ export const lookCard = (state, domain) => domain.attention.length > 0 && h('sec
 const plain = (state, domain) => [heading(domain, { chips: domain.may ? pill('main', 'Can be changed', 'open') : null }), closedNote(state, domain), h('div', { class: 'split' }, h('div', { class: 'column' }, lookCard(state, domain), domain.groups.map((g) => groupCard(state, g))), domain.groups.length > 2 && aside(domain))];
 
 // --- history: a line of time ---
-const STATES = { done: null, failed: ['bad', 'Failed'], interrupted: ['warn', 'Cut before its end'] };
+const STATES = { done: null, failed: ['bad', 'Failed'], interrupted: ['warn', 'Cut before its end'], unknown: ['warn', 'End not seen'] };
 const step = (state, a) => {
   const x = actionOf(a, state); const waits = state.held?.action === a.id; const mark = STATES[a.state];
   return h('li', { key: a.id, 'data-row': `action.${a.id}`, class: 'step', 'data-gone': a.undone }, tile(a.domain), h('div', { class: 'step-what' },

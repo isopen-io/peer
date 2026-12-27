@@ -4,15 +4,26 @@
 // The lines of the first Sonde, which only knew bind and unbind, read the same way.
 
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, closeSync, constants, mkdirSync, openSync, writeSync } from 'node:fs';
+import { closeSync, constants, fstatSync, fsyncSync, mkdirSync, openSync, readSync, writeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 export const JOURNAL = 'var/lib/sonde/actions.jsonl';
 const KINDS = ['bind', 'unbind', 'set', 'service'];
-const WHY = { ENODEV: 'the driver does not take this device', EACCES: 'only root may do this: sudo', EPERM: 'only root may do this: sudo', EBUSY: 'the device is busy', EROFS: 'this system is read-only', EINVAL: 'it does not take this value', ENOENT: 'it is not there any more' };
+const WHY = { ENODEV: 'the driver does not take this device', EACCES: 'only root may do this: sudo', EPERM: 'only root may do this: sudo', EBUSY: 'the device is busy', EROFS: 'this system is read-only', EINVAL: 'it does not take this value', ENOENT: 'it is not there any more', ELOOP: 'it is a link, and Sonde writes through none', ENOSPC: 'the disk is full' };
 export const whyOf = (e) => WHY[e.code] ?? e.message;
 
-export const note = (m, entry, now = Date.now) => { const file = join(m.base, JOURNAL); mkdirSync(dirname(file), { recursive: true }); appendFileSync(file, `${JSON.stringify({ at: new Date(now()).toISOString(), ...entry })}\n`, { mode: 0o644 }); };
+const readAt = (f, from, length) => { const b = Buffer.alloc(length); return b.subarray(0, readSync(f, b, 0, length, from)).toString('utf8'); };
+// On the disk, whole, on a line of its own; or it throws. A line cut by a power failure does not swallow this one.
+export const note = (m, entry, now = Date.now) => {
+  dirname(JOURNAL).split('/').reduce((above, part) => { const at = above ? `${above}/${part}` : part; if (m.points(at) !== null) throw new Error(`/${at} is a link, and leads elsewhere`); return at; }, '');
+  const file = join(m.base, JOURNAL); mkdirSync(dirname(file), { recursive: true });
+  const f = openSync(file, constants.O_RDWR | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW, 0o644);
+  try {
+    const { size } = fstatSync(f); const line = `${JSON.stringify({ at: new Date(now()).toISOString(), ...entry })}\n`;
+    writeSync(f, `${size > 0 && readAt(f, size - 1, 1) !== '\n' ? '\n' : ''}${line}`); fsyncSync(f);
+    if (!readAt(f, size, fstatSync(f).size - size).includes(line)) throw new Error('the line does not read back');
+  } finally { closeSync(f); }
+};
 
 export const actionsOf = (m) => {
   const all = new Map();
@@ -35,13 +46,14 @@ export const writeIn = (file, text) => { const f = openSync(file, constants.O_WR
 // The last action that still stands. An undo is not undone: ask for the action itself again.
 export const lastAction = (m, verbs = KINDS) => actionsOf(m).findLast((a) => verbs.includes(a.verb) && a.state !== 'failed' && !a.undoes && !a.undone) ?? null;
 
-// Notes, does, notes how it ended. What `act` returns goes in the last line; what it throws is why it failed.
-export const carry = (m, entry, act, now = Date.now) => {
-  const id = randomUUID();
-  try { note(m, { id, ...entry }, now); } catch (e) { return { refused: [`the action cannot be noted, so nothing is done: ${whyOf(e)}`] }; }
-  let failed; let more = {};
-  try { more = act(id) ?? {}; } catch (e) { failed = whyOf(e); }
+// Notes, does, notes how it ended. What `act` returns goes in the last line, with a `state` when it is not simply done;
+// what it throws is why it failed. `anyway` is for the way back alone: the first line of the change already announced it.
+export const carry = (m, entry, act, now = Date.now, { anyway = false } = {}) => {
+  const id = randomUUID(); let unnoted;
+  try { note(m, { id, ...entry }, now); } catch (e) { unnoted = whyOf(e); if (!anyway) return { refused: [`the action cannot be noted, so nothing is done: ${unnoted}`] }; }
+  let failed; let own = false; let more = {};
+  try { more = act(id) ?? {}; } catch (e) { failed = whyOf(e); own = Boolean(e.own); }
   // Done, and the end cannot be noted: it stays "interrupted" in the list, and can still be undone.
-  try { note(m, { end: id, state: failed ? 'failed' : 'done', ...(failed ? { why: failed } : more) }, now); } catch { /* the first line is there */ }
-  return failed ? { refused: [`${entry.verb === 'service' ? 'systemd' : 'the kernel'} refused: ${failed}`] } : { action: id, ...more };
+  if (!unnoted) try { note(m, { end: id, state: failed ? 'failed' : 'done', ...(failed ? { why: failed } : more) }, now); } catch { /* the first line is there */ }
+  return failed ? { refused: [own ? `${failed}, so nothing is done` : `${entry.verb === 'service' ? 'systemd' : 'the kernel'} refused: ${failed}`] } : { action: id, ...more, ...(unnoted ? { unnoted } : {}) };
 };

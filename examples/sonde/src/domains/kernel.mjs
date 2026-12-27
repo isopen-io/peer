@@ -1,6 +1,6 @@
 // THE KERNEL: its version, its modules, and its parameters. All are shown; only the named ones below are ever written.
 
-import { choices, fact, group, look } from '../facts.mjs';
+import { choices, fact, group, look, words } from '../facts.mjs';
 import { once } from '../names.mjs';
 import { modulesOf } from '../scan.mjs';
 
@@ -22,6 +22,8 @@ const moduleFacts = (m) => {
 const sysctl = (id, name, help, key, kind, values, more = {}) => ({ id: `kernel.${id}`, name, help, kind, values, files: [`proc/sys/${key.replaceAll('.', '/')}`], keep: { sysctl: key }, ...more });
 const number = (min, max, step = 1, unit = null) => ({ min, max, step, unit });
 const TOGGLE = [false, true];
+// It writes the values of its profile over those of the files, each time it starts.
+const TUNERS = ['tuned.service'];
 
 // A ratio reads 0 when a number of bytes is used in its place, and writing it would drop that number for good.
 const ratio = (m, which) => ((m.number(`proc/sys/vm/${which}_bytes`) ?? 0) > 0 ? `vm.${which}_bytes is used in its place, and writing this would drop it` : null);
@@ -33,27 +35,34 @@ const disciplines = (m) => {
 };
 
 const memory = (m) => [
-  sysctl('swappiness', 'Swappiness', 'How willingly memory is moved to swap. A low value keeps programs in memory longer.', 'vm.swappiness', 'number', number(0, 200)),
-  sysctl('dirty_ratio', 'Unwritten data, at most', 'The part of memory that may hold data not yet on disk before a program that writes has to wait.', 'vm.dirty_ratio', 'number', number(1, 100, 1, '%'), { stuck: ratio(m, 'dirty') }),
-  sysctl('dirty_background_ratio', 'Unwritten data, before writing starts', 'The part of memory that may hold such data before the kernel writes it in the background.', 'vm.dirty_background_ratio', 'number', number(0, 100, 1, '%'), { stuck: ratio(m, 'dirty_background') }),
-  sysctl('cache_pressure', 'Cache pressure', 'How quickly the kernel forgets the names of files when it needs memory. 100 is its own choice.', 'vm.vfs_cache_pressure', 'number', number(1, 1000)),
+  sysctl('swappiness', 'Swappiness', 'How willingly memory is moved to swap. A low value keeps programs in memory longer.', 'vm.swappiness', 'number', number(0, 200), { setBy: TUNERS }),
+  sysctl('dirty_ratio', 'Unwritten data, at most', 'The part of memory that may hold data not yet on disk before a program that writes has to wait.', 'vm.dirty_ratio', 'number', number(1, 100, 1, '%'), { stuck: ratio(m, 'dirty'), setBy: [...TUNERS, 'laptop-mode.service'] }),
+  sysctl('dirty_background_ratio', 'Unwritten data, before writing starts', 'The part of memory that may hold such data before the kernel writes it in the background.', 'vm.dirty_background_ratio', 'number', number(0, 100, 1, '%'), { stuck: ratio(m, 'dirty_background'), setBy: [...TUNERS, 'laptop-mode.service'] }),
+  sysctl('cache_pressure', 'Cache pressure', 'How quickly the kernel forgets the names of files when it needs memory. 100 is its own choice.', 'vm.vfs_cache_pressure', 'number', number(1, 1000), { setBy: TUNERS }),
 ];
 const network = (m) => [
-  sysctl('ipv4_forwarding', 'Forward IPv4', 'This machine passes on what is not for it, as a router does. Containers and virtual machines need it.', 'net.ipv4.ip_forward', 'toggle', TOGGLE, { holds: true }),
-  sysctl('ipv6_forwarding', 'Forward IPv6', 'The same for IPv6. Turned on, the machine may stop taking its own way out from the router.', 'net.ipv6.conf.all.forwarding', 'toggle', TOGGLE, { holds: true, risk: 'careful' }),
   sysctl('congestion_control', 'Congestion control', 'How new connections find the speed the network can carry.', 'net.ipv4.tcp_congestion_control', 'choice', choices(m.shown('proc/sys/net/ipv4/tcp_available_congestion_control'))),
   sysctl('queue_discipline', 'Queue discipline', 'How packets wait their turn on interfaces that come up from now on.', 'net.core.default_qdisc', 'choice', disciplines(m)),
 ];
-const files = () => [
+// Shown, never written: turning it on and off again does not give back what the kernel changed on the way (redirects,
+// the forwarding of each interface, the routes learned from an IPv6 router).
+const forwarding = (m) => [['ipv4', 'IPv4', 'net/ipv4/ip_forward', 'Containers and virtual machines need it on.'], ['ipv6', 'IPv6', 'net/ipv6/conf/all/forwarding', 'On, the machine may stop taking its own way out from the router.']].map(([id, word, file, more]) => {
+  const n = m.shown(`proc/sys/${file}`); return n === null ? null : fact(`${id}_forwarding`, `Forward ${word}`, n === '0' ? 'off' : 'on', { kind: 'state', detail: `Whether this machine passes on what is not for it, as a router does. ${more} Shown only: the kernel does not give back all that changing it takes away.` });
+});
+// A limit under what is open now would refuse the next file to every program: a margin stays above it.
+const least = (m) => { const open = Number(words(m.shown('proc/sys/fs/file-nr'))[0] ?? 0) || 0; return Math.max(65_536, Math.ceil((open + Math.max(16_384, open / 4)) / 16_384) * 16_384); };
+const files = (m) => [
   sysctl('inotify_watches', 'Watched files, at most', 'How many files the programs of one person may watch. Editors and builds need many.', 'fs.inotify.max_user_watches', 'number', number(8192, 16_777_216)),
   sysctl('inotify_instances', 'Watchers, at most', 'How many programs of one person may watch files at once.', 'fs.inotify.max_user_instances', 'number', number(128, 65_536)),
-  sysctl('file_handles', 'Open files, at most', 'How many files the whole machine may hold open.', 'fs.file-max', 'number', number(65_536, Number.MAX_SAFE_INTEGER), { also: ['9223372036854775807'] }),
+  sysctl('file_handles', 'Open files, at most', 'How many files the whole machine may hold open.', 'fs.file-max', 'number', number(least(m), Number.MAX_SAFE_INTEGER), { also: ['9223372036854775807'] }),
 ];
+// What each value lets others do, compared with the one now. For SysRq, 1 allows all and any other number is a sum of marks.
+const keys = (n) => (n === 1 ? 511 : n); const falls = (loses) => ({ loses, lowers: (value, now) => now !== null && now !== undefined && value < now });
 const safety = () => [
-  sysctl('sysrq', 'SysRq keys', 'What the emergency keys may do: 0 nothing, 1 everything, or the sum of what is allowed.', 'kernel.sysrq', 'number', number(0, 511)),
-  sysctl('dmesg_restrict', 'Kernel messages for root only', 'Other people cannot read what the kernel says.', 'kernel.dmesg_restrict', 'toggle', TOGGLE),
-  sysctl('kptr_restrict', 'Hide the kernel\'s addresses', '0 shows them, 1 hides them from everyone but root, 2 hides them from all.', 'kernel.kptr_restrict', 'number', number(0, 2)),
-  sysctl('perf_event_paranoid', 'Limits on measuring', 'What a person who is not root may measure: -1 everything, 4 nothing where the kernel knows it.', 'kernel.perf_event_paranoid', 'number', number(-1, 4)),
+  sysctl('sysrq', 'SysRq keys', 'What the emergency keys may do: 0 nothing, 1 everything, or the sum of what is allowed.', 'kernel.sysrq', 'number', number(0, 511), { loses: 'whoever sits at the keyboard may ask more of the kernel', lowers: (value, now) => now !== null && now !== undefined && (keys(value) & ~keys(now)) !== 0 }),
+  sysctl('dmesg_restrict', 'Kernel messages for root only', 'Other people cannot read what the kernel says.', 'kernel.dmesg_restrict', 'toggle', TOGGLE, falls('every person and program here may read what the kernel says')),
+  sysctl('kptr_restrict', 'Hide the kernel\'s addresses', '0 shows them, 1 hides them from everyone but root, 2 hides them from all.', 'kernel.kptr_restrict', 'number', number(0, 2), falls('the kernel\'s addresses help whoever attacks it')),
+  sysctl('perf_event_paranoid', 'Limits on measuring', 'What a person who is not root may measure: -1 everything, 4 nothing where the kernel knows it.', 'kernel.perf_event_paranoid', 'number', number(-1, 4), falls('every person and program here may measure more, and learn what others do')),
 ];
 
 export default {
@@ -67,7 +76,7 @@ export default {
           fact('command_line', 'Boot command line', m.shown('proc/cmdline')),
           taint && fact('taint', 'Taint', taint.n === 0 ? 'none' : taint.why.join(', ') || `mark ${taint.n}`, { kind: 'state', state: taint.n === 0 ? 'good' : 'warn', detail: taint.n === 0 ? null : 'Kernel developers ask for a kernel without it before they read a report.' }),
         ]),
-        group('memory', 'Memory', [], memory(m)), group('network', 'Network', [], network(m)), group('files', 'Files', [], files()), group('safety', 'What others may see and do', [], safety()),
+        group('memory', 'Memory', [], memory(m)), group('network', 'Network', forwarding(m), network(m)), group('files', 'Files', [], files(m)), group('safety', 'What others may see and do', [], safety()),
         group('modules', 'Modules and their parameters', moduleFacts(m)),
         group('parameters', 'Every parameter', parameterFacts(m)),
       ],

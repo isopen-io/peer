@@ -1,30 +1,212 @@
 // LINKS: the right of one instance to read and instruct another, with a key of its own (roadmap/23-console.md, point 2).
 //
-// Rules without input or output live in src/link-rules.mjs: what is signed, what is checked and in which order.
+// Rules without input or output live in src/link-rules.mjs: what is signed, what is checked and in which order. What is
+// kept is in src/link-store.mjs, the command `peer link` in src/link-command.mjs, the request to another instance in
+// src/link-ask.mjs.
 
-import { refuse } from './api.mjs';
-import { stop } from './config.mjs';
+import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { bodyOf, rawOf, refuse } from './api.mjs';
+import { machine } from './config.mjs';
+import { note } from './console-journal.mjs';
+import { say } from './host.mjs';
+import { ask, exchange, forgotten, healthOf } from './link-ask.mjs';
+import { addressProblem, CHANGES_AN_HOUR, CLOCK, fingerprint, greeted, helloKey, INVITATION_LASTS, invitationText, isHalf, isName, judged, linkKey, own, readInvitation, rightsProblem, signAnswer, signedBy, without } from './link-rules.mjs';
+import { changeLinks, linksNow, nonceKeeper, selfName } from './link-store.mjs';
+
+export { ask, healthOf, selfName };
+export const linkCommand = async (args) => (await import('./link-command.mjs')).linkCommand(args);
+const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+const list = (names) => names.join(', ') || 'nothing';
+
+// The very bytes the dashboard sends: the proof covers them.
+const wire = (body) => `${JSON.stringify(body)}\n`;
+const sealing = (key, nonce) => (status, body) => ({ 'x-peer-proof': signAnswer(key, { nonce, status, body }) });
+// Before a good signature, one answer for everything: a link that ended and one that never was look the same.
+const bare = () => refuse(401, 'no such link');
+const bytesOf = async (request) => { try { return await rawOf(request); } catch { return bare(); } };
+const kept = (now) => { try { return linksNow({ now }); } catch (e) { console.error(e.message); return bare(); } };
+
+// --- making a link ----------------------------------------------------------------------------------
+// The names and ports this instance answers under: it never follows itself.
+const mine = (port) => { const { dashboard, api, engine } = machine(); return { ports: [dashboard.port, api.port, engine.port, port].filter(Boolean), hosts: dashboard.hosts }; };
+export const addressesHere = ({ port, hosts } = machine().dashboard) => (port ? [`http://127.0.0.1:${port}`, ...hosts.map((h) => `https://${h}`)] : []);
+
+// → { invitation, expires }: the only time the secret is shown. `giver`: the rights of the person who invites, null for the owner.
+export const invite = async (hub, { may = ['read'], projects = [], giver = null, by = null, now = Date.now(), random = randomBytes } = {}) => {
+  if (!isName(hub)) refuse(400, 'name the hub: lower-case letters, digits, dots and dashes');
+  const wrong = rightsProblem(may, giver); if (wrong) refuse(giver ? 403 : 400, wrong);
+  const known = Object.values(machine().projects).map((p) => p.repo);
+  const repos = Array.isArray(projects) ? projects.map((r) => known.find((k) => k.toLowerCase() === String(r).toLowerCase()) ?? refuse(400, `"${String(r).slice(0, 80)}" is not a repository of this machine: ${list(known)}`)) : refuse(400, '"projects" is a list of repositories');
+  const addresses = addressesHere(); if (addresses.length === 0) refuse(409, 'the page needs a port of its own first: peer config set dashboard.port 8012');
+  const secret = random(32).toString('hex'); const expires = now + INVITATION_LASTS;
+  await changeLinks((s) => {
+    if (own(s.in, hub)) refuse(409, `${hub} already follows this instance: peer link remove ${hub}, first`);
+    return { state: { ...s, invites: { ...s.invites, [hub]: { secret, hello: helloKey(secret), may: [...new Set(may)], projects: [...new Set(repos)], since: now, expires, used: null, by } } } };
+  }, { now });
+  return { invitation: invitationText({ name: selfName(), hub, addresses, secret }), expires };
+};
 
 // `POST /link/hello`: the one request an invitation's secret signs. → [status, body, headers]
-export const hello = async (request, url) => refuse(404, 'no such address');
+export const hello = async (request, url, { clock = Date.now, random = randomBytes } = {}) => {
+  const hub = /^PeerLink (\S+)$/.exec(request.headers.authorization ?? '')?.[1]; const now = clock();
+  const invitation = own(kept(now).invites, hub) ?? bare();
+  const said = signedBy(invitation.hello, { method: request.method, target: request.url, headers: request.headers, body: await bytesOf(request) }) ?? bare();
+  const answer = (status, body) => [status, body, sealing(invitation.hello, said.nonce)(status, wire(body))];
+  if (Math.abs(now - said.at) > CLOCK) return answer(401, { error: 'the clocks of the two machines are more than 90 seconds apart: set them right' });
+  let theirs; try { theirs = (await bodyOf(request)).nonce; } catch { /* said below */ }
+  if (request.method !== 'POST' || !isHalf(theirs)) return answer(400, { error: 'this is not a hello' });
+  const nonce = random(32).toString('hex');
+  const { gone, twice, cut, link } = await changeLinks((s) => greeted(s, hub, { hello: invitation.hello, nonce: said.nonce, fromHub: theirs, fromInstance: nonce, now }), { now });
+  if (gone) return bare();
+  if (twice) {
+    say(`the invitation for ${hub} was used a second time, and refused${cut ? `. One of the two was not ${hub}: its link is removed. Invite it again` : ''}`);
+    if (cut) note({ who: 'peer', hub, what: `link of ${hub} removed: its invitation was used twice` }, { at: now });
+    return answer(409, { error: 'this invitation was already used: ask for another one' });
+  }
+  say(`${hub} now follows this instance. Its link: ${fingerprint(link.key)}, the same on both sides. It may ${list(link.may)}, for ${list(link.projects)}`);
+  note({ who: invitation.by ?? 'owner', hub, what: `${hub} now follows this instance` }, { at: now });
+  return answer(200, { name: selfName(), version: VERSION, nonce, may: link.may, projects: link.projects });
+};
 
+// Follow an instance. `at`: an address other than the invitation's, which only the owner gives. → the name it has here
+export const follow = async ({ invitation, as, at = null, person = null, port = null, now = Date.now(), random = randomBytes }) => {
+  const read = readInvitation(invitation) ?? refuse(400, 'this is not an invitation: "peer link invite <hub>", on the instance to follow, prints one');
+  const name = as ?? read.name;
+  if (!isName(name)) refuse(400, 'a name is lower-case letters, digits, dots and dashes');
+  const free = (s) => { if (own(s.out, name)) refuse(409, `${name} is already followed from here: give this one another name, or remove that one first`); };
+  if (name === selfName()) refuse(409, `this instance is called ${name} too: give the other one another name, with --as`);
+  const now0 = linksNow({ now }); free(now0);
+  if (Object.values(now0.invites).some((i) => i.hello === helloKey(read.secret))) refuse(409, 'this invitation is this instance\'s own: give it to the hub');
+  const here = mine(port); const offered = at ? [at] : read.addresses; const good = offered.filter((a) => addressProblem(a, here) === null);
+  if (good.length === 0) refuse(400, `${addressProblem(offered[0], here)}. On this machine, the owner gives another with --at`);
+  const key = helloKey(read.secret); const half = random(32).toString('hex'); let failure;
+  for (const address of good) {
+    // One after the other: the first that proves to be the instance takes the invitation.
+    const a = await exchange({ address, key, me: read.hub }, { method: 'POST', path: '/link/hello', body: { nonce: half } });
+    if (a.state === 'ok' && a.status === 200 && isHalf(a.body?.nonce) && rightsProblem(a.body.may) === null && Array.isArray(a.body.projects)) {
+      const link = { address, me: read.hub, key: linkKey(read.secret, half, a.body.nonce), may: a.body.may, projects: a.body.projects.filter((p) => typeof p === 'string' && /^[\w.-]{1,100}\/[\w.-]{1,100}$/.test(p)), since: now };
+      try { await changeLinks((s) => { free(s); return { state: { ...s, out: { ...s.out, [name]: link } } }; }); } catch (e) { await leave(link); throw e; }
+      note({ who: person ?? 'owner', what: `followed ${name}`, instance: name });
+      await ask(name, { path: '/own/hello', wait: 3000 });
+      return name;
+    }
+    // Proven, or perhaps received: another try would be a second hello, which ends the link the first one made.
+    if (['ok', 'refused', 'clock', 'late'].includes(a.state)) refuse(409, `${address}: ${a.body?.error ?? a.error ?? 'an answer this version does not understand'}${a.state === 'late' ? '. Ask for another invitation' : ''}`);
+    failure ??= a.state === 'unknown' ? `what answers at ${address} does not know this invitation: it is older than 15 minutes, it was replaced, or another program is there` : `${address}: ${a.error}`;
+  }
+  return refuse(409, `${failure}. Is your tunnel open, and Peer's page served over there?`);
+};
+
+// --- ending one -------------------------------------------------------------------------------------
+// The other side is told when it can be. It learns it at the next request otherwise: the key is gone.
+const leave = async (link) => { const a = await exchange(link, { method: 'POST', path: '/own/leave', wait: 3000 }); return a.state === 'ok' && a.status === 200; };
+// → { found, told }
+export const removeOut = async (name, who = null) => {
+  let link; await changeLinks((s) => { link = own(s.out, name); return { state: { ...s, out: without(s.out, name) } }; });
+  if (!link) return { found: false };
+  forgotten(name); note({ who: who ?? 'owner', what: `no longer follows ${name}`, instance: name });
+  return { found: true, told: await leave(link), me: link.me };
+};
+export const removeIn = async (hub, who = null) => {
+  let found; await changeLinks((s) => { found = own(s.in, hub) !== null || own(s.invites, hub)?.used === null; return { state: { ...s, in: without(s.in, hub), invites: without(s.invites, hub) } }; });
+  if (found) note({ who: who ?? 'owner', hub, what: `${hub} no longer follows this instance` });
+  return { found };
+};
+
+// --- a hub calls ------------------------------------------------------------------------------------
+const seenIn = new Map(); const changes = new Map(); const fresh = nonceKeeper();
 // A request that says `authorization: PeerLink <hub>`. → the caller src/console.mjs describes, with `seal(status, body)`,
 // which gives the headers that prove the answer. It refuses with a bare 401 until the signature is good.
-export const linkCaller = async (request, url, hub) => refuse(401, 'no such link');
+// What is refused after that must carry its proof: the caller then has no right left and `refused`, which `linksRoute`
+// says first, and so does whatever else asks it for anything.
+export const linkCaller = async (request, url, hub, { clock = Date.now, keeper = fresh } = {}) => {
+  const now = clock(); const link = own(kept(now).in, hub) ?? bare(); const { method, headers } = request;
+  const { bare: unknown, said, refused } = await judged(link, { method, target: request.url, pathname: url.pathname, headers, body: await bytesOf(request) }, {
+    now, fresh: keeper, repoOf: (project) => own(machine().projects, project)?.repo ?? null,
+  });
+  if (unknown) bare();
+  const mark = fingerprint(link.key); seenIn.set(mark, now);
+  const no = () => { if (refused) refuse(refused.code, refused.words); };
+  let spent = false;
+  return {
+    kind: 'link', from: 'link', person: said.person, hub, link: mark, refused,
+    may: refused ? [] : [...link.may], projects: refused ? [] : [...link.projects], seal: sealing(link.key, said.nonce),
+    code: (right) => { no(); return link.may.includes(right) ? null : refuse(403, `this link does not give "${right}"`); },
+    // Counted once for each request, whoever asks first.
+    spend: () => {
+      no(); if (spent) return;
+      const lately = (changes.get(mark) ?? []).filter((t) => now - t < 3_600_000);
+      if (lately.length >= CHANGES_AN_HOUR) refuse(429, `this link has made ${CHANGES_AN_HOUR} changes in an hour: wait`);
+      changes.set(mark, [...lately, now]); spent = true;
+    },
+  };
+};
 
+// --- the addresses ----------------------------------------------------------------------------------
+// The instances this one follows. → [{ name, address, may, projects, since, fingerprint }]
+export const followed = () => Object.entries(linksNow().out).map(([name, { address, may, projects, since, key }]) => ({ name, address, may, projects, since, fingerprint: fingerprint(key) }));
+// Who follows this one, and the invitations nobody has used yet.
+export const following = () => {
+  const all = linksNow(); const line = { state: null, address: null };
+  return [
+    ...Object.entries(all.in).map(([name, { may, projects, since, key }]) => ({ ...line, name, may, projects, since, seen: seenIn.get(fingerprint(key)) ?? null, fingerprint: fingerprint(key), expires: null })),
+    ...Object.entries(all.invites).filter(([, i]) => i.used === null).map(([name, { may, projects, since, expires }]) => ({ ...line, name, may, projects, since, seen: null, fingerprint: null, expires })),
+  ];
+};
+const outLine = (l) => { const { state, seen } = healthOf(l.name); return { ...l, seen, state, expires: null }; };
+// Whoever does not answer at once is shown as it was: a slow machine never holds the page up.
+const soon = (work, ms = 1500) => { let t; return Promise.race([work, new Promise((r) => { t = setTimeout(r, ms); })]).finally(() => clearTimeout(t)); };
+const administers = async (caller, ground, change) => {
+  if (caller.kind === 'link' || !caller.may.includes('admin')) refuse(403, caller.kind === 'link' ? 'never through a link: do it on the instance itself' : 'this asks for the right "admin" (remote.people in peer.yaml)');
+  if (!change) return null;
+  if (!ground.settings().write) refuse(403, 'this page is read-only: peer config set dashboard.write true');
+  return await caller.code('admin') ?? caller.person;
+};
+const ofLink = async (request, url, caller, ground) => {
+  if (caller.refused) refuse(caller.refused.code, caller.refused.words);
+  if (request.method === 'GET') return url.pathname === '/own/hello' ? [200, { name: selfName(), version: VERSION, at: ground.clock() }] : null;
+  // To leave takes nothing but the link itself, and is never too much.
+  if (url.pathname === '/own/leave') {
+    await changeLinks((s) => { const link = own(s.in, caller.hub); return { state: link && fingerprint(link.key) === caller.link ? { ...s, in: without(s.in, caller.hub) } : s }; });
+    say(`${caller.hub} no longer follows this instance`); note({ who: caller.person ?? 'owner', hub: caller.hub, what: `${caller.hub} no longer follows this instance` });
+    return [200, { done: true }];
+  }
+  if (!ground.settings().write) refuse(403, 'that instance is read-only: on it, peer config set dashboard.write true');
+  caller.spend(); return null;
+};
 // The addresses of links: `/links.json`, `POST /links`, `POST /links/in`, `DELETE /links/out|in/<name>`, and `/own/hello`,
 // which a hub asks to see that the instance is there. → [status, body], null for any other address.
-export const linksRoute = async (request, url, caller, ground) => null;
-
-// This instance's name: chosen once, kept in ~/.peer/console/self.json.
-export const selfName = () => 'this-instance';
-
-// The instances this one follows. → [{ name, address, may, projects, since, fingerprint }]
-export const followed = () => [];
-
-// One signed request to a followed instance, and its proven answer.
-// → { state: 'ok', status, body, ms } | { state: 'late' | 'unreachable' | 'refused' | 'unknown' | 'clock', error }
-export const ask = async (name, { method = 'GET', path, body, person = null, wait = 10_000 }) => ({ state: 'unknown', error: 'links are not written yet' });
-
-// peer link [invite <hub> | add | remove <name> | name <name>]
-export const linkCommand = async (args) => stop('peer link is not written yet');
+export const linksRoute = async (request, url, caller, ground) => {
+  if (caller.kind === 'link') { const said = await ofLink(request, url, caller, ground); if (said) return said; }
+  const { method } = request; const path = url.pathname;
+  if (path === '/links.json') {
+    if (method !== 'GET') refuse(405, 'GET');
+    await administers(caller, ground, false);
+    await Promise.all(followed().map((l) => soon(ask(l.name, { path: '/own/hello' }))));
+    const { port, hosts } = ground.settings();
+    return [200, { name: selfName(), port, addresses: addressesHere({ port, hosts }), out: followed().map(outLine), in: following() }];
+  }
+  if (path !== '/links' && !path.startsWith('/links/')) return null;
+  const [, way, coded] = /^\/links\/(out|in)\/([^/]+)$/.exec(path) ?? [];
+  if (path === '/links' || path === '/links/in') {
+    if (method !== 'POST') refuse(405, 'POST');
+    // Read before the code is spent: a code serves once.
+    const body = await bodyOf(request); const who = await administers(caller, ground, true);
+    if (path === '/links/in') {
+      const { name, may = ['read'], projects = [] } = body;
+      const made = await invite(name, { may, projects, by: who, giver: caller.kind === 'owner' ? null : caller.may });
+      note({ who: who ?? 'owner', what: `invited ${name} to follow this instance` });
+      return [201, made];
+    }
+    const { invitation, as, at } = body;
+    if (at !== undefined && !(caller.kind === 'owner' && caller.from === 'here')) refuse(403, 'another address than the invitation\'s is given on the machine itself: peer link add --at <address>');
+    const name = await follow({ invitation, as: as || undefined, at: at || null, person: who, port: request.socket.localPort });
+    return [201, outLine(followed().find((l) => l.name === name) ?? refuse(409, `${name} was removed meanwhile`))];
+  }
+  if (!way) return refuse(404, 'no such address');
+  if (method !== 'DELETE') refuse(405, 'DELETE');
+  const who = await administers(caller, ground, true); let name; try { name = decodeURIComponent(coded); } catch { refuse(400, 'unreadable address'); }
+  const { found, told } = await (way === 'out' ? removeOut : removeIn)(name, who);
+  return found ? [200, { done: true, ...(way === 'out' ? { told } : {}) }] : refuse(404, `no link is called "${name.slice(0, 63)}"`);
+};

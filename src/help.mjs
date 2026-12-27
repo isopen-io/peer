@@ -53,6 +53,7 @@ export const COMMANDS = {
   },
   Setup: {
     fleet: ['', 'The machines that work on the same projects, what each does, and which one serves each model'],
+    link: ['[invite <hub> [--may read,talk,control] [--projects <repository>,…] | add [--as <name>] [--at <address>] | remove <name> | name <name>]', 'One page for several instances: let a hub read this one and instruct it, or follow another from here. Alone: both directions, each followed instance asked now. invite prints an invitation once; add reads it from the terminal, never as an argument. remove ends a link at once. name renames this instance'],
     init: ['<owner/name> [branch]', 'Add a project: clone it, write a starter description, create its label'],
     setup: ['', 'Install or repair the services and what each project needs'],
     doctor: ['', 'Check every part, change nothing'],
@@ -138,6 +139,20 @@ const TOPICS = {
 
   The programs run with your rights. The text model writes the plan; its words never become a command.
   docs/studio.md lists every key of production.yaml.`,
+  link: `The page of one instance, the hub, shows the instances it follows and asks them for work. Each link has its own key.
+
+    on the instance to follow    peer config set dashboard.port 8012
+                                 peer link invite laptop --may read,talk --projects me/shop
+    on the hub, laptop           ssh -N -L 9012:127.0.0.1:8012 tower
+                                 peer link add --as tower --at http://127.0.0.1:9012
+
+  may        read (the default): the state and the check-up · talk: the sessions, asking and accepting · control: pause, resume, retry
+             talk and control also need dashboard.write on the instance
+  projects   the repositories it may see and talk about; none by default
+  address    http://127.0.0.1:<port>, the end of your tunnel, or https://<name>. No instance listens to the network
+  Once       an invitation serves one hello, within 15 minutes. Used twice, it ends the link it made
+  Never      through a link: the links, the people, a setting, a command, an approval, a merge
+  peer link remove <name>, on either side, ends it at once. docs/links.md says what leaves this machine.`,
   together: `Several people, sessions and machines work at once. Nobody waits, nobody holds a lock.
 
   Peer

@@ -1,65 +1,137 @@
 // THE COMMAND LINE. 0: done, or shown. 1: refused. 2: the command itself is wrong.
 
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
-import { actionsOf, apply, lastAction, plan, reverse, VERBS } from './control.mjs';
-import { alive, kernel, makeDemo } from './demo.mjs';
-import { actionsText, driversText, scanText } from './print.mjs';
+import { alive, kernel, makeDemo, madeUp } from './demo.mjs';
+import { CHANGED, DOMAINS, survey } from './domains.mjs';
+import { spoken } from './facts.mjs';
+import { actionsOf, lastAction } from './journal.mjs';
+import { actionsText, attentionText, driversText, scanText, servicesText, settingsText, settingText } from './print.mjs';
 import { machineAt } from './root.mjs';
-import { scan } from './scan.mjs';
 import { serve } from './serve.mjs';
+import { apply, contextOf, HOLD, plan, settle, told } from './settings.mjs';
+import { savedState, stateOf } from './state.mjs';
 
-const HELP = `sonde: every device of this Linux machine, and the driver that holds it
+const HELP = `sonde: how this Linux machine is configured, its devices and their drivers, and a way back from every change
 
   sonde scan [--json]                       the machine, what to look at, its devices, temperatures, disks and networks
   sonde drivers [--json]                    each driver: its module, what it holds, what it could take
-  sonde bind <bus> <device> [driver]        what it would write, and nothing more; --apply does it
+  sonde settings [domain] [--json]          every setting, its value and what it may take
+  sonde get <setting> [--json]              one of them
+  sonde set <setting> <value> [--keep]      what it would write, and nothing more; --apply does it
+  sonde services [--json]                   the services of systemd: what runs, what starts with the machine
+  sonde service <do> <unit>                 the same; <do> is start, stop, restart, enable or disable
+  sonde bind <bus> <device> [driver]        the same
   sonde unbind <bus> <device> [driver]      the same, the other way
-  sonde undo                                the last action backwards; --apply does it
+  sonde undo [action]                       the last action backwards, or the one named; --apply does it
   sonde actions [--json]                    what was done here
-  sonde serve [--port 7333] [--allow-bind]  the same in a browser, on this machine only; read-only without --allow-bind
+  sonde serve [--port 7333]                 the same in a browser, on this machine only, and read-only
 
-  --i-know <device>   go on although the machine leans on that device: repeat its name
+  --apply             do it. A change of the network, a radio or a service then asks "Keep it?" for ${HOLD / 1000} seconds
+  --keep              keep the value after a restart, in a file Sonde owns
+  --i-know <name>     go on although the machine leans on it: repeat its name
+  --allow <domains>   what the page may change: ${CHANGED.join(', ')}, with commas
+  --allow-bind        the same as --allow devices
+  --state <file>      with serve: show what "sonde scan --json" saved, on this machine or another
   --root <folder>     read another tree than / (or SONDE_ROOT)
   --demo              a made-up laptop, in a temporary folder
 
   <bus> is pci, usb, virtio or platform; <device> is its name in "sonde scan".`;
 
-const options = { json: { type: 'boolean' }, apply: { type: 'boolean' }, 'i-know': { type: 'string' }, root: { type: 'string' }, demo: { type: 'boolean' }, port: { type: 'string' }, 'allow-bind': { type: 'boolean' }, help: { type: 'boolean', short: 'h' } };
-const told = (r, print) => { if (r.device) print(`${r.device.bus} ${r.device.id}: ${r.device.name}`); r.refused.forEach((x) => print(`Refused: ${x}.`)); if (r.risky) print(`To go on all the same: --i-know ${r.device.id}`); return 1; };
+const options = { json: { type: 'boolean' }, apply: { type: 'boolean' }, keep: { type: 'boolean' }, 'i-know': { type: 'string' }, root: { type: 'string' }, demo: { type: 'boolean' }, port: { type: 'string' }, allow: { type: 'string' }, 'allow-bind': { type: 'boolean' }, state: { type: 'string' }, help: { type: 'boolean', short: 'h' } };
+// How many words each command takes, at least and at most.
+const TAKES = { scan: [0, 0], drivers: [0, 0], settings: [0, 1], get: [1, 1], set: [2, 2], services: [0, 0], service: [2, 2], bind: [2, 3], unbind: [2, 3], undo: [0, 1], actions: [0, 0], serve: [0, 0] };
+// The options that only mean something to some commands: elsewhere they would be a promise not kept.
+const ONLY = { keep: ['set'], allow: ['serve'], 'allow-bind': ['serve'], state: ['serve'], apply: ['set', 'service', 'bind', 'unbind', 'undo'] };
 
-export const main = async (argv, { print = console.log, env = process.env, width = process.stdout.columns ?? 120 } = {}) => {
-  let given; try { given = parseArgs({ args: argv, options, allowPositionals: true }); } catch (e) { print(e.message); return 2; }
+// Yes within the time, or no. A terminal that goes away is a no at once: it may be the change that cut it.
+const inTerminal = ({ wait }) => new Promise((done) => {
+  const lines = createInterface({ input: process.stdin }); const signals = ['SIGHUP', 'SIGINT', 'SIGTERM'];
+  const end = (yes) => { clearTimeout(timer); signals.forEach((s) => process.off(s, no)); done(yes); lines.close(); process.stdin.pause(); };
+  const no = () => end(false); const timer = setTimeout(no, wait);
+  signals.forEach((s) => process.on(s, no)); lines.on('close', no); lines.on('line', (l) => end(/^\s*(y|yes|keep)\s*$/i.test(l)));
+});
+
+const titleOf = (r) => (r.device ? `${r.device.bus} ${r.device.id}: ${r.device.name}` : r.unit ? `${r.unit}${r.name && r.name !== r.unit ? `: ${r.name}` : ''}` : r.setting ? `${r.setting}${r.name ? `: ${r.name}` : ''}` : null);
+const refusedText = (r, print) => { const title = titleOf(r); if (title) print(title); r.refused.forEach((x) => print(`Refused: ${x}.`)); if (r.risky) print(`To go on all the same: --i-know ${r.confirm}`); return 1; };
+const isNow = (r) => (r.verb === 'set' ? `It is ${spoken(r.now)} now, and was ${spoken(r.was)}.` : r.verb === 'service' ? `It is ${r.now} now.` : r.now ? `Held by ${r.now} now.` : 'No driver holds it now.');
+
+const change = async (ctx, asked, { applies, print, ask }) => {
+  const r = told((applies ? apply : plan)(ctx, asked));
+  if (r.none || (r.refused && r.refused[0] === 'nothing to undo')) { print('Nothing to undo.'); return 0; }
+  if (r.refused) return refusedText(r, print);
+  print(titleOf(r)); r.leans.forEach((x) => print(`Careful: ${r.device ? 'it holds ' : ''}${x}.`));
+  if (r.undoable === false) print(`This cannot be undone: ${r.undoWhy}.`);
+  const k = r.keep?.asked ? r.keep : null;
+  if (!applies) {
+    if (r.verb === 'set') print(`From ${spoken(r.was)} to ${spoken(r.value)}.`);
+    r.writes.forEach((w) => print(`Would write "${w.text}" in ${w.file}`)); if (r.command) print(`Would run: ${r.command.join(' ')}`);
+    k?.lines.forEach((l) => print(`Would keep it after a restart: "${l}" in ${k.file}`)); k?.others.forEach((f) => print(`But ${f} has the last word when the machine starts.`));
+    if (r.holds) print(`It would then ask "Keep it?", and put back what was there after ${r.holds} seconds without an answer.`);
+    print('Nothing was changed. Add --apply to do it.'); return 0;
+  }
+  r.writes.forEach((w) => print(`Written "${w.text}" in ${w.file}`)); if (r.command) print(`Run: ${r.command.join(' ')}`);
+  if (r.held?.action === r.action) {
+    print(`${isNow(r)} Keep it? Type yes within ${HOLD / 1000} seconds, or what was there comes back.`);
+    if (!await ask({ wait: Math.max(0, Date.parse(r.held.until) - ctx.now()) })) { const back = settle(ctx, { now: true }); print(back?.refused ? `Not put back: ${back.refused[0]}.` : 'No yes: what was there is back.'); return 1; }
+    const kept = told(apply(ctx, { verb: 'keep', action: r.action })); if (kept.refused) return refusedText(kept, print);
+    if (k) print(kept.kept ? `Kept after a restart, in ${k.file}` : `Not kept after a restart: ${kept.keptWhy}.`);
+  } else if (k) print(r.kept ? `Kept after a restart, in ${k.file}` : `Not kept after a restart: ${r.keptWhy}.`);
+  print(`${isNow(r)}${r.undoable === false || r.undoes ? '' : ' To go back: sonde undo --apply'}`);
+  return 0;
+};
+
+const allowed = (v) => {
+  const list = [...(v.allow ?? '').split(',').map((x) => x.trim()).filter(Boolean), ...(v['allow-bind'] ? ['devices'] : [])]; const wrong = list.find((x) => !CHANGED.includes(x));
+  return wrong ? { why: `--allow: "${wrong}" is not one of ${CHANGED.join(', ')}` } : v.allow !== undefined && list.length === 0 ? { why: `--allow: name one or more of ${CHANGED.join(', ')}` } : { list: [...new Set(list)] };
+};
+
+export const main = async (argv, { print = console.log, env = process.env, width = process.stdout.columns ?? 120, ask = inTerminal } = {}) => {
+  // "-1" is a value here, not an option.
+  const at = argv.indexOf('set'); const words = at === 0 && /^-\d+$/.test(argv[2] ?? '') ? [...argv.slice(0, 2), ...argv.slice(3), '--', argv[2]] : argv;
+  let given; try { given = parseArgs({ args: words, options, allowPositionals: true }); } catch (e) { print(e.message); return 2; }
   const { values: v, positionals: [command, ...rest] } = given;
   if (v.help || !command || command === 'help') { print(HELP); return command || v.help ? 0 : 2; }
-  const most = VERBS.includes(command) ? 3 : 0;
-  if (![...VERBS, 'scan', 'drivers', 'undo', 'actions', 'serve'].includes(command) || rest.length > most || (most > 0 && rest.length < 2)) { print(`I do not know "${[command, ...rest].join(' ')}".\n\n${HELP}`); return 2; }
+  const takes = Object.hasOwn(TAKES, command) ? TAKES[command] : null;
+  if (!takes || rest.length < takes[0] || rest.length > takes[1]) { print(`I do not know "${[command, ...rest].join(' ')}".\n\n${HELP}`); return 2; }
+  const lost = Object.keys(ONLY).find((o) => v[o] !== undefined && !ONLY[o].includes(command)); if (lost) { print(`--${lost} goes with ${ONLY[lost].join(', ')}`); return 2; }
   if (v.demo && v.root) { print('--demo makes its own tree: leave out --root'); return 2; }
   const port = v.port ?? '7333';
   if (!/^\d{1,5}$/.test(port) || Number(port) > 65535) { print(`--port: "${port}" is not a port`); return 2; }
+  const allow = allowed(v); if (allow.why) { print(allow.why); return 2; }
+  if (command === 'settings' && rest[0] && !DOMAINS.some((d) => d.id === rest[0])) { print(`"${rest[0]}" is not one of ${DOMAINS.map((d) => d.id).join(', ')}`); return 2; }
 
+  if (v.state !== undefined) {
+    if (allow.list.length > 0 || v.demo || v.root) { print('--state shows what was saved, and changes nothing: leave out --allow, --demo and --root'); return 2; }
+    let saved; try { saved = savedState(readFileSync(v.state, 'utf8')); } catch (e) { print(`${v.state} cannot be shown: ${e.message}`); return 1; }
+    return serve(null, { port: Number(port), saved, print, close: () => {} });
+  }
   const demo = v.demo ? makeDemo() : null; const root = demo?.root ?? v.root ?? env.SONDE_ROOT ?? '/';
   if (!existsSync(join(root, 'sys/bus'))) { print(`${join(root, 'sys')} is missing: Sonde reads a Linux machine. To see it at work anywhere: sonde ${command} --demo`); return 1; }
-  const m = machineAt(root); const played = demo ? kernel(m.base) : undefined; const close = () => demo?.leave();
+  const m = machineAt(root); const close = () => demo?.leave();
+  const more = demo ? { demo: true, played: kernel(m.base), ...madeUp() } : {};
   if (command === 'serve') {
     const beat = demo ? setInterval(alive(m.base), 2000) : null;
-    return serve(m, { port: Number(port), allow: v['allow-bind'], played, demo: Boolean(demo), print, close: () => { clearInterval(beat); close(); } });
+    return serve(m, { port: Number(port), allow: allow.list, ...more, print, close: () => { clearInterval(beat); close(); } });
   }
+  const ctx = contextOf(m, more); const json = (x) => { print(JSON.stringify(x, null, 2)); return 0; };
   try {
-    if (command === 'scan') { const s = scan(m); print(v.json ? JSON.stringify(s, null, 2) : scanText(s, width)); return 0; }
-    if (command === 'drivers') { const s = scan(m); print(v.json ? JSON.stringify(s.drivers, null, 2) : driversText(s, width)); return 0; }
-    if (command === 'actions') { const list = actionsOf(m); print(v.json ? JSON.stringify(list, null, 2) : actionsText(list, width)); return 0; }
-    const back = command === 'undo' ? reverse(m, { knows: v['i-know'] }) : null;
-    if (command === 'undo' && !back) { print('Nothing to undo.'); return 0; }
-    if (back) { const a = lastAction(m); print(`Last action: ${a.verb} ${a.bus} ${a.device}, ${a.driver}, ${a.at.slice(0, 19).replace('T', ' ')}`); }
-    const asked = back?.asked ?? { verb: command, bus: rest[0], id: rest[1], driver: rest[2], knows: v['i-know'] };
-    const r = (v.apply ? apply : plan)(m, asked, { undoes: back?.undoes, played });
-    if (r.refused) return told(r, print);
-    print(`${r.device.bus} ${r.device.id}: ${r.device.name}`);
-    r.risks.forEach((x) => print(`Careful: it holds ${x}.`));
-    if (!v.apply) { print(`Would write "${r.write.text}" in ${r.write.file}\nNothing was changed. Add --apply to do it.`); return 0; }
-    print(`Written "${r.write.text}" in ${r.write.file}\n${r.now ? `Held by ${r.now} now.` : 'No driver holds it now.'} To go back: sonde undo --apply`);
-    return 0;
+    if (command === 'scan') { const s = stateOf(ctx); return v.json ? json(s) : (print([scanText(s, width), ...attentionText(s.domains, width)].join('\n')), 0); }
+    if (command === 'drivers') { const s = stateOf(ctx); return v.json ? json(s.drivers) : (print(driversText(s, width)), 0); }
+    if (command === 'actions') { const list = actionsOf(m); return v.json ? json(list) : (print(actionsText(list, width)), 0); }
+    if (command === 'settings') { const s = survey(ctx, { only: rest[0] }); return v.json ? json(s.settings) : (print(settingsText(s, width)), 0); }
+    if (command === 'get') { const s = survey(ctx, { only: rest[0].split('.')[0] }).settings; if (!Object.hasOwn(s, rest[0])) { print(`No setting "${rest[0]}": "sonde settings" lists them.`); return 1; } return v.json ? json(s[rest[0]]) : (print(settingText(s[rest[0]])), 0); }
+    if (command === 'services') { const s = survey(ctx, { only: 'services' }); if (v.json) return json(s.services); if (s.services.length === 0) { print(`systemd gives no list here: ${s.domains[0].groups[0]?.facts[0]?.detail ?? 'no answer'}`); return 1; } print(servicesText(s.services, width)); return 0; }
+    let action;
+    if (command === 'undo') {
+      const all = actionsOf(m); const those = rest[0] ? all.filter((a) => a.id.startsWith(rest[0])) : [];
+      if (rest[0] && (rest[0].length < 4 || those.length !== 1)) { print(`${those.length > 1 ? 'Several actions start' : 'No action starts'} with "${rest[0]}": "sonde actions" lists them, by at least 4 characters of their ID.`); return 1; }
+      const a = those[0] ?? lastAction(m); action = a?.id;
+      if (a) print(`${those[0] ? 'Action' : 'Last action'}: ${a.do ?? a.verb} ${a.unit ?? a.setting ?? `${a.bus} ${a.device}, ${a.driver}`}, ${a.at.slice(0, 19).replace('T', ' ')}`);
+    }
+    const asked = { verb: command, bus: rest[0], id: rest[1], driver: rest[2], setting: rest[0], value: rest[1], keep: v.keep === true, do: rest[0], unit: rest[1], action, knows: v['i-know'] };
+    return await change(ctx, asked, { applies: v.apply === true, print, ask });
   } finally { close(); }
 };

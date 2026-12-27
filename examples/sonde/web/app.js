@@ -86,13 +86,17 @@ const drawDevices = () => {
 const grid = (label, head, rows, none) => (rows.length === 0 ? h('p', { class: 'empty' }, none) : h('div', { class: 'scroll', tabindex: '0', role: 'region', 'aria-label': label }, h('table', {}, h('thead', {}, h('tr', {}, head.map(([t, c]) => h('th', { scope: 'col', class: c }, t)))), h('tbody', {}, rows))));
 const cell = (...c) => h('td', {}, ...c); const mono = (t) => h('span', { class: 'mono' }, t);
 const named = (list) => (list.length === 0 ? '—' : list.map((x) => mono(x)));
+// An action on a device, a setting or a service, in the same three cells.
+const onWhat = (a) => (a.device ? `${BUS[a.bus] ?? a.bus} ${a.device}` : a.unit ?? a.setting);
+const value = (v) => (v === true ? 'on' : v === false ? 'off' : v === null || v === undefined ? 'several values' : String(v));
+const toWhat = (a) => a.driver ?? `${value(a.was)} to ${value(a.now)}`;
 const drawLists = () => {
   draw('drivers', now.drivers, () => grid('Drivers', [['Driver'], ['Module'], ['Holds'], ['Could take']], now.drivers.map((d) => h('tr', {}, cell(mono(d.name), h('div', { class: 'calm' }, BUS[d.bus])), cell(d.module ? mono(d.module) : h('span', { class: 'calm' }, 'in the kernel')), cell(named(d.holds)), cell(named(d.could)))), 'No driver is there.'));
   draw('modules', now.modules, () => grid('Modules', [['Module'], ['Size', 'num'], ['Uses', 'num'], ['Used by'], ['Remark']], now.modules.map((m) => h('tr', {}, cell(mono(m.name)), h('td', { class: 'num' }, size(m.bytes)), h('td', { class: 'num' }, m.uses), cell(named(m.by)), cell([m.outside && 'from outside the kernel', m.closed && 'closed licence'].filter(Boolean).join(', ') || '—'))), 'No module is loaded: this kernel holds all its drivers.'));
   draw('actions', [now.actions, now.may], () => {
     const last = now.actions.find((a) => a.state !== 'failed' && !a.undoes && !a.undone);
-    return [last && h('div', { class: 'panel-act' }, h('button', { type: 'button', 'data-key': 'undo', onclick: () => openUndo(last) }, 'Undo the last one…'), h('span', {}, `${last.verb} ${last.device} (${last.driver})`)),
-      grid('Actions', [['When'], ['Action'], ['Device'], ['Driver'], ['Result']], now.actions.map((a) => h('tr', {}, cell(new Date(a.at).toLocaleString()), cell(a.undoes ? `undo: ${a.verb}` : a.verb), cell(mono(`${BUS[a.bus] ?? a.bus} ${a.device}`)), cell(mono(a.driver)), cell([a.state, a.undone && 'undone since', a.why].filter(Boolean).join(', ')))), 'Nothing was bound or unbound with Sonde yet.')].filter(Boolean);
+    return [last && h('div', { class: 'panel-act' }, h('button', { type: 'button', 'data-key': 'undo', onclick: () => openUndo(last) }, 'Undo the last one…'), h('span', {}, `${last.do ?? last.verb} ${onWhat(last)} (${toWhat(last)})`)),
+      grid('Actions', [['When'], ['Action'], ['On'], ['What'], ['Result']], now.actions.map((a) => h('tr', {}, cell(new Date(a.at).toLocaleString()), cell(`${a.undoes ? 'undo: ' : ''}${a.do ?? a.verb}`), cell(mono(onWhat(a))), cell(mono(toWhat(a))), cell([a.state, a.undone && 'undone since', a.why].filter(Boolean).join(', ')))), 'Nothing was changed with Sonde yet.')].filter(Boolean);
   });
 };
 
@@ -149,22 +153,22 @@ const ask = async (want) => {
   if (r.refused && !r.risky) { act(h('div', { class: 'box risk' }, h('strong', {}, 'Refused'), r.refused.map((x) => h('p', {}, `${x}.`)), h('div', { class: 'buttons' }, back))); return; }
   const go = async (e) => { e.currentTarget.disabled = true; done(want, await send({ ...want, knows: r.risky ? $('knows').value.trim() : undefined, apply: true })); };
   const button = h('button', { type: 'button', class: r.risky ? 'danger' : 'main', disabled: r.risky, onclick: go }, r.risky ? 'Do it all the same' : 'Do it now');
-  const typed = r.risky && h('input', { id: 'knows', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off', oninput: (e) => { button.disabled = e.target.value.trim() !== r.device.id; } });
+  const typed = r.risky && h('input', { id: 'knows', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off', oninput: (e) => { button.disabled = e.target.value.trim() !== r.confirm; } });
   act(h('div', { class: `box ${r.risky ? 'risk' : ''}` }, ...(r.risky
-    ? [h('strong', {}, 'The machine leans on this device'), ...r.refused.map((x) => h('p', {}, `${x[0].toUpperCase()}${x.slice(1)}.`)), h('p', {}, 'You may lose this page, your files or your screen, and have to restart.'), h('label', {}, `Type ${r.device.id} to go on`, typed)]
-    : [h('p', {}, 'This will be written:'), h('code', {}, r.write.text), h('p', {}, 'in'), h('code', {}, r.write.file)]), h('div', { class: 'buttons' }, button, back)));
+    ? [h('strong', {}, 'The machine leans on it'), ...r.refused.map((x) => h('p', {}, `${x[0].toUpperCase()}${x.slice(1)}.`)), h('p', {}, 'You may lose this page, your files or your screen, and have to restart.'), h('label', {}, `Type ${r.confirm} to go on`, typed)]
+    : [...r.writes.flatMap((w) => [h('p', {}, 'This will be written:'), h('code', {}, w.text), h('p', {}, 'in'), h('code', {}, w.file)]), r.command && h('p', {}, 'This will be run:'), r.command && h('code', {}, r.command.join(' '))]), h('div', { class: 'buttons' }, button, back)));
   (typed || button).focus();
 };
 const done = async (want, r) => {
   const next = h('button', { type: 'button', onclick: () => (looking ? offer() : sheet.close()) }, 'OK');
-  act(h('div', { class: `box ${r.refused ? 'risk' : ''}` }, h('strong', {}, r.refused ? 'Not done' : 'Done'), r.refused ? r.refused.map((x) => h('p', {}, `${x}.`)) : h('p', {}, r.now ? `${r.now} holds ${r.device.id} now.` : `No driver holds ${r.device.id} now.`), !r.refused && want.verb !== 'undo' && h('p', {}, 'The Actions list can undo it.'), h('div', { class: 'buttons' }, next)));
+  act(h('div', { class: `box ${r.refused ? 'risk' : ''}` }, h('strong', {}, r.refused ? 'Not done' : 'Done'), r.refused ? r.refused.map((x) => h('p', {}, `${x}.`)) : h('p', {}, !r.device ? `${r.name}: ${value(r.now)} now.` : r.now ? `${r.now} holds ${r.device.id} now.` : `No driver holds ${r.device.id} now.`), !r.refused && want.verb !== 'undo' && h('p', {}, 'The Actions list can undo it.'), r.held && h('p', {}, 'Keep it? Without an answer in a minute, what was there comes back.'), h('div', { class: 'buttons' }, r.held && h('button', { type: 'button', class: 'main', onclick: async () => done({ verb: 'undo' }, await send({ verb: 'keep', action: r.held.action, apply: true })) }, 'Keep it'), next)));
   next.focus(); await refresh();
 };
 const openSheet = (key) => { looking = key; drawn['sheet-body'] = null; drawSheet(); offer(); sheet.showModal(); $('sheet-title').focus(); };
 const openUndo = (a) => {
   looking = null; $('sheet-title').textContent = 'Undo the last action'; drawn['sheet-body'] = null;
-  $('sheet-body').replaceChildren(h('p', {}, `${a.verb === 'bind' ? 'Bound' : 'Unbound'} on ${new Date(a.at).toLocaleString()}: `, mono(`${BUS[a.bus]} ${a.device}`), ', driver ', mono(a.driver)));
-  if (now.may && token) ask({ verb: 'undo' }); else act(h('div', { class: 'box' }, h('p', {}, 'This page only reads. In a terminal:'), h('code', {}, 'sudo sonde undo')));
+  $('sheet-body').replaceChildren(h('p', {}, `${a.do ?? a.verb}, on ${new Date(a.at).toLocaleString()}: `, mono(onWhat(a)), ', ', mono(toWhat(a))));
+  if (token && now.domains.some((d) => d.id === a.domain && d.may)) ask({ verb: 'undo', action: a.id }); else act(h('div', { class: 'box' }, h('p', {}, 'This page only reads. In a terminal:'), h('code', {}, 'sudo sonde undo')));
   sheet.showModal(); $('sheet-title').focus();
 };
 $('sheet-close').addEventListener('click', () => sheet.close());
@@ -182,7 +186,9 @@ document.querySelector('.filters').addEventListener('submit', (e) => e.preventDe
 let heard = null;
 const refresh = async () => {
   try {
-    const r = await fetch('/api/state', { signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error(String(r.status));
+    const r = await fetch('/api/state', { headers: token ? { authorization: `Bearer ${token}` } : {}, signal: AbortSignal.timeout(8000) });
+    if (r.status === 401) { say('live', 'Open the address that "sonde serve" printed: it holds the token', 'bad'); return; }
+    if (!r.ok) throw new Error(String(r.status));
     now = await r.json(); heard = new Date();
   } catch { say('live', heard ? `No answer since ${heard.toLocaleTimeString()}` : 'Sonde does not answer', 'bad'); return; }
   say('live', 'Live', 'good'); show();

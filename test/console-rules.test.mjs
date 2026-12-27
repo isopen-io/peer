@@ -1,7 +1,7 @@
 // The console's rules, alone: who may do what, what a link shows, whose turn it is, and where a session goes.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { asked, asksCode, both, byOf, hasHole, isTheirs, leaving, nowhere, placeFor, received, refusal, reposOf, sessionOf, silent, summaryOf, turnOf, unlinked, viewFor, withAhead } from '../src/console-rules.mjs';
+import { asked, asksCode, both, byOf, hasHole, isTheirs, leaving, notNow, nowhere, openedBy, placeFor, received, refusal, reposOf, sessionOf, silent, summaryOf, turnOf, unlinked, viewFor, withAhead } from '../src/console-rules.mjs';
 import { fits } from '../src/console-shapes.mjs';
 
 const owner = { kind: 'owner', from: 'here', person: null, hub: null, may: ['read', 'talk', 'control', 'admin'], projects: null };
@@ -31,18 +31,26 @@ test('each right gives what the plan says, and no more', () => {
 test('somebody else\'s session is read with "read", and goes on with nobody but who opened it or the owner', () => {
   const others = { theirs: false };
   assert.deepEqual([code(person('talk'), 'conversation', others), code(person('read'), 'conversation', others), code(person('read', 'talk'), 'answer', others), code(person('read', 'talk'), 'accept', others), code(owner, 'accept')], [403, null, 403, 403, null]);
-  assert.deepEqual([byOf(owner, 'desk'), byOf(person(), 'desk'), byOf(link([], null, 'ana'), 'tower'), byOf(link([]), 'tower')], [{ owner: true, hub: 'desk' }, { person: 'ana', hub: 'desk' }, { person: 'ana', hub: 'desk' }, { owner: true, hub: 'desk' }]);
-  assert.ok(isTheirs(person(), { person: 'ana', hub: 'desk' }, 'desk')); assert.ok(isTheirs(link([], null, 'ana'), { person: 'ana', hub: 'desk' }, 'tower')); assert.ok(isTheirs(owner, null, 'desk'));
-  for (const by of [null, { owner: true, hub: 'desk' }, { person: 'bob', hub: 'desk' }, { person: 'ana', hub: 'elsewhere' }]) assert.ok(!isTheirs(person(), by, 'desk'), JSON.stringify(by));
+  assert.deepEqual([byOf(owner), byOf(person()), byOf(link([], null, 'ana')), byOf(link([]))], [{ owner: true, hub: null }, { person: 'ana', hub: null }, { person: 'ana', hub: 'desk' }, { owner: true, hub: 'desk' }]);
+  assert.ok(isTheirs(person(), { person: 'ana', hub: null })); assert.ok(isTheirs(link([], null, 'ana'), { person: 'ana', hub: 'desk' })); assert.ok(!isTheirs(link([], null, 'ana'), { person: 'ana', hub: null })); assert.ok(isTheirs(owner, null));
+  for (const by of [null, { owner: true, hub: null }, { person: 'bob', hub: null }, { person: 'ana', hub: 'desk' }]) assert.ok(!isTheirs(person(), by), JSON.stringify(by));
+  // Written before `null` said "here": the instance's own name of now is read as it; a link's never is.
+  assert.deepEqual([openedBy({ by: { person: 'ana', hub: 'desk' } }, 'desk'), openedBy({ by: { person: 'ana', hub: 'desk' }, link: true }, 'desk'), openedBy({ by: { person: 'ana', hub: 'desk' } }, 'tower'), openedBy({}, 'desk')], [{ person: 'ana', hub: null }, { person: 'ana', hub: 'desk' }, { person: 'ana', hub: 'desk' }, null]);
 });
 test('a link reaches only the repositories it names', () => {
   assert.equal(code(link(['talk']), 'open', { repo: 'ACME/shop' }), null); assert.equal(code(link(['talk']), 'open', { repo: 'acme/other' }), 403); assert.equal(code(link(['talk'], []), 'conversation', { repo: 'acme/shop' }), 403);
-  assert.equal(code(link(['talk'], null), 'open', { repo: 'acme/other' }), null, 'null: all of them'); assert.deepEqual(both(['read', 'talk', 'admin'], ['control', 'talk']), ['talk']);
+  assert.equal(code(link(['talk'], null), 'open', { repo: 'acme/other' }), null, 'null: all of them'); assert.deepEqual([code(link(['control'], null), 'pause'), code(link(['control']), 'pause'), code(link(['control']), 'resume'), code(link(['control']), 'retry', { repo: 'acme/shop' })], [null, 403, 403, null], 'a pause is about the whole machine'); assert.deepEqual(both(['read', 'talk', 'admin'], ['control', 'talk']), ['talk']);
 });
 test('a code is asked to start or stop work, not to ask or answer; of the owner, only through a tunnel', () => {
   const all = ['open', 'answer', 'accept', 'cancel', 'pause', 'resume', 'retry'];
   assert.deepEqual(all.filter((w) => asksCode(person('talk'), w)), all.slice(2)); assert.deepEqual(all.filter((w) => asksCode(owner, w)), []);
   assert.deepEqual(all.filter((w) => asksCode({ ...owner, from: 'tunnel' }, w)), all); assert.deepEqual(all.filter((w) => asksCode(link(['talk']), w)), [], 'the hub has asked for it'); assert.equal(asksCode({ ...owner, from: 'tunnel' }, 'state'), false);
+});
+test('a change that a conversation cannot take is known before it is made', () => {
+  const at = (status, more = {}) => ({ status, kind: 'software', proposal: { revision: 2 }, task: null, ...more }); const why = (...a) => notNow(...a)?.words ?? null;
+  assert.deepEqual([why('accept', 'r1', at('proposed'), { revision: 2 }), why('accept', 'r1', at('accepted'), { revision: 2 }), why('cancel', 'r1', at('accepted')), why('cancel', 'r1', at('accepted', { kind: 'film' })), why('answer', 'r1', at('failed'))], [null, null, null, null, null]);
+  assert.match(why('accept', 'r1', at('proposed'), { revision: 1 }), /read proposal 2 first/); assert.match(why('accept', 'r1', at('asks', { proposal: null }), { revision: 1 }), /it is asks/); assert.match(why('accept', 'r1', at('proposed'), { revision: 2, issue: 7 }), /peer go r1/); assert.equal(notNow('accept', 'r1', at('proposed'), {}).code, 400);
+  assert.match(why('cancel', 'r1', at('accepted', { task: { stage: 'code' } })), /has started/); assert.match(why('answer', 'r1', at('cancelled')), /is cancelled/);
 });
 test('whose turn a session is', () => {
   const turn = (status, more = {}, w) => turnOf({ status, kind: 'software', task: null, production: null, ...more }, w); const film = (production) => turn('accepted', { kind: 'film', production });

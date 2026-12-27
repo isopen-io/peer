@@ -39,15 +39,19 @@ export const rightFor = (what) => RIGHT[what] ?? 'read';
 export const asksCode = (caller, what) => isChange(what) && (caller.kind === 'owner' ? caller.from === 'tunnel' : caller.kind === 'person' && FRESH.includes(what));
 
 export const nameOfCaller = (caller) => caller.person ?? 'owner';
-export const byOf = (caller, self) => ({ ...(caller.person ? { person: caller.person } : { owner: true }), hub: caller.hub ?? self });
+// `hub` is null at this instance's own page: no name given to a hub, or to this instance later, is ever that.
+export const byOf = (caller) => ({ ...(caller.person ? { person: caller.person } : { owner: true }), hub: caller.hub ?? null });
+// Before that, the instance wrote its own name there. What came through a link is marked by `openRequest` since.
+export const openedBy = ({ by, link } = {}, self) => (!isMap(by) ? null : !link && by.hub === self ? { ...by, hub: null } : by);
 // A person with the same name behind another hub is somebody else.
-export const isTheirs = (caller, by, self) => {
+export const isTheirs = (caller, by) => {
   if (caller.kind === 'owner') return true;
-  const mine = byOf(caller, self);
+  const mine = byOf(caller);
   return isMap(by) && by.hub === mine.hub && (mine.owner ? by.owner === true : by.person === mine.person);
 };
 export const names = (projects, repo) => projects === null || projects.some((p) => same(p, repo));
 
+export const WHOLE = 'a pause stops the whole machine, and this link names only some of its repositories: invite this hub again there, with --projects all';
 // → null when it is allowed, or { code, words }. `repo`: what the address is about; `theirs`: whether they opened the session;
 // `write`: dashboard.write of the instance.
 const REMEDY = { owner: () => '', person: (c, r) => `: the owner adds "${r}" to remote.people.${c.person}.may in peer.yaml`, link: (c, r) => `: "peer link invite ${c.hub} --may …,${r}" on this machine gives a link that does` };
@@ -56,7 +60,7 @@ export const refusal = (caller, what, { repo, theirs = true, write = true } = {}
   const may = (r) => caller.may.includes(r);
   if (caller.kind === 'link' && what === 'journal') return { code: 404, words: 'no such address' };
   if (what === 'journal') return may('admin') ? null : lacks(caller, 'admin');
-  // A hub that may talk needs to know where a session would go, whatever else its link shows.
+  // A hub that may talk needs to know where a session would go: `bareSummary` is all it gets without "read".
   if (what === 'repos' || (what === 'summary' && caller.kind === 'link') || (what === 'sessions' && caller.kind !== 'link')) return may('talk') || may('read') ? null : lacks(caller, 'talk');
   if (repo !== undefined && !names(caller.projects, repo)) return { code: 403, words: 'this link does not name this repository: only the ones of its invitation can be asked about' };
   if (['list', 'conversation', 'sessions'].includes(what)) {
@@ -66,9 +70,23 @@ export const refusal = (caller, what, { repo, theirs = true, write = true } = {}
   }
   const right = rightFor(what);
   if (!may(right)) return lacks(caller, right);
+  if (caller.kind === 'link' && caller.projects !== null && ['pause', 'resume'].includes(what)) return { code: 403, words: WHOLE };
   if (!isChange(what)) return null;
   if (!write) return { code: 403, words: 'nothing can be changed from here: on this machine, "peer config set dashboard.write true" allows it' };
   return theirs ? null : { code: 403, words: 'this session is not one of yours: only who opened it, or the owner, goes on with it' };
+};
+// Why a conversation cannot take this change as it stands, null when it can: said before a code is asked, which serves once.
+// `told`: the conversation, of this instance or of another one.
+export const notNow = (what, id, { status, kind, proposal, task }, { revision, issue = null } = {}) => {
+  const no = (words) => ({ code: 409, words });
+  if (what === 'answer') return ['accepted', 'cancelled'].includes(status) ? no(`${id} is ${status}: make another request`) : null;
+  if (what === 'cancel') return kind === 'software' && task ? no(`${id} has started: close its pull request instead`) : null;
+  if (what !== 'accept') return null;
+  if (!Number.isInteger(revision)) return { code: 400, words: 'give the "revision" of the proposal you have read' };
+  if (issue !== null) return no(`${id} makes issue #${issue} clear: accept it with "peer go ${id}"`);
+  const read = proposal?.revision === revision; if (status === 'accepted' && read) return null;
+  if (status !== 'proposed') return no(`${id} has no proposal to accept yet: it is ${status}`);
+  return read ? null : no(`${id} has changed: read proposal ${proposal?.revision} first`);
 };
 export const both = (mine, others) => RIGHTS.filter((r) => mine.includes(r) && others.includes(r));
 
@@ -155,6 +173,8 @@ export const summaryOf = ({ name, self = true, view, sessions, projects, os, ver
   sessions: { yours: sessions.filter((s) => s.turn === 'yours').length, thinking: sessions.filter((s) => s.turn === 'peer').length, accepted: sessions.filter((s) => s.turn === 'work').length },
   projects,
 });
+// Without `read`: what placing a session needs, and nothing of what the machine does, why it is paused or what holds it back.
+export const bareSummary = (s) => ({ ...s, machine: null, paused: s.paused !== false, now: [], held: [], stopped: 0 });
 // One that does not answer keeps its name and its link: what it said before would mislead.
 export const silent = ({ name, link, os = null, role = null }) => ({
   name, self: false, at: null, link, os, version: null, role, write: false, may: [], machine: null, loop: null, paused: false, now: [], held: [], waiting: 0, stopped: 0,

@@ -12,7 +12,7 @@ import { conversationOf, formatOf, isMedia, isRequest, KIND_WORDS } from './rule
 const stateOf = (project) => join(HOME, 'projects', Object.hasOwn(machine().projects, project) ? project : stop(`unknown project "${project}"`), 'state');
 const file = (project, id) => join(stateOf(project), id, 'talk.jsonl');
 const MOST = 20_000;
-const worded = (text) => {
+export const worded = (text) => {
   if (typeof text !== 'string' || text.trim() === '') stop('the message is empty');
   return text.length > MOST ? stop(`the message is longer than ${MOST} characters`) : text.trim();
 };
@@ -59,7 +59,7 @@ export const openRequest = (project, text, part, { files = [], issue, kind, by }
   const last = Math.max(0, ...readdirSync(state).filter(isRequest).map((n) => Number(n.slice(1))));
   for (let n = last + 1; ; n += 1) {
     try { mkdirSync(join(state, `r${n}`)); } catch (e) { if (e.code === 'EEXIST') continue; throw e; }
-    note(project, `r${n}`, { type: 'opened', key: randomBytes(3).toString('hex'), ...(part === undefined ? {} : { part }), ...(issue === undefined ? {} : { issue }), ...(kind === undefined ? {} : { kind }), ...(by ? { by } : {}) });
+    note(project, `r${n}`, { type: 'opened', key: randomBytes(3).toString('hex'), ...(part === undefined ? {} : { part }), ...(issue === undefined ? {} : { issue }), ...(kind === undefined ? {} : { kind }), ...(by ? { by, ...(by.hub ? { link: true } : {}) } : {}) });
     note(project, `r${n}`, { type: 'said', text: words, pictures: keepPictures(project, `r${n}`, pictures) });
     wake();
     return requestOf(project, `r${n}`);

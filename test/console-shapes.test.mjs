@@ -33,6 +33,7 @@ test('who opened a session is the owner or a person, through a hub', () => {
   assert.deepEqual(fits('by?', null), []);
   assert.deepEqual(fits('by', { owner: true, hub: 'desk' }), []);
   assert.deepEqual(fits('by', { person: 'ana', hub: 'desk' }), []);
+  assert.deepEqual(fits('by', { person: 'ana', hub: null }), [], 'at the page of the instance itself');
   assert.equal(fits('by', { person: 'ana' }).length, 1);
 });
 

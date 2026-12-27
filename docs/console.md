@@ -13,11 +13,13 @@ A **session** is one [request](requests.md) of one instance, with who opened it 
 | a person with `talk` | which repositories can be asked about, and their own sessions | opens and answers their own sessions; accepts or gives them up with a fresh code |
 | … with `read` | the fleet, each instance, everybody's sessions | nothing |
 | … with `control` | | pauses, resumes, retries, each with a fresh code |
-| … with `admin` | links, people, the journal | links and invitations, each with a fresh code |
-| a hub, through its link | what its link says, for the repositories it names | the same; the hub has asked for the code |
+| … with `admin` | links, people, the journal | follows an instance, removes a link, each with a fresh code |
+| a hub, through its link | what its link says, for the repositories it names | the same; the hub has asked for the code. Pause and resume: only through a link for every repository |
 
 - Every change needs `dashboard.write` on the instance that changes. The page of a hub also changes nothing, anywhere, while the hub's own `dashboard.write` is off.
-- `read` shows somebody else's session; only who opened it, or the owner, goes on with it. A session belongs to the name of the person **and** of the hub: after `peer link name`, the owner still sees the earlier ones, and a person who may only `talk` no longer does.
+- `read` shows somebody else's session; only who opened it, or the owner, goes on with it. A session belongs to the name of the person **and** to where they opened it: `by.hub` is the name of the hub, and `null` for the page of the instance itself. So no hub is taken for the people of the instance, whatever its name, and `peer link name` takes nobody's sessions away. Those opened before that was so hold the instance's name of that day: they are known while it keeps it.
+- A pause stops the whole machine. A hub lifts only a pause set through its own link; the page of the instance, or its terminal, lifts any.
+- A code serves once: it is asked last, when everything else is known to be right.
 - A session opened in a terminal or by [the API](requests.md#from-another-program) belongs to the owner.
 - Nothing is approved here: neither native code, nor a film, nor a merge.
 
@@ -34,7 +36,7 @@ POST /sessions              {"repo":"acme/shop","text":"…","kind":"film","part
 GET  /journal.json          each change made through the page or a link: who, what, when, never the words
 ```
 
-`kind`, `part` and `instance` may be left out. The answer says where it went, under which project, and why.
+`kind`, `part` and `instance` may be left out. The answer says where it went, under which project, and why; without `read`, only where, or that no instance can take it.
 
 One instance, this one or a followed one:
 
@@ -51,9 +53,9 @@ POST /instances/<name>/pause | resume                      {"why":"…"} | {}
 POST /instances/<name>/retry/<project>/<number>            {}
 ```
 
-A wait lasts 30 seconds at most and ends when the page leaves; one caller holds four at the same time.
+A wait lasts 30 seconds at most and ends when the page leaves; one caller holds four at the same time, a link counting as one whoever it names, and an instance holds sixty-four in all. When the link's four are taken, the hub looks every two seconds instead.
 
-What a hub asks of a followed instance is the same under `/own/…`, with `/own/summary.json`, `/own/sessions.json` and `/own/repos.json`. `?mine=1` keeps to the sessions of the person the hub names.
+What a hub asks of a followed instance is the same under `/own/…`, with `/own/summary.json`, `/own/sessions.json` and `/own/repos.json`. `?mine=1` keeps to the sessions of the person the hub names. Through a link without `read`, the summary holds what placing a session needs (its loop in one word, its repositories, how much waits) and neither the work, nor the reason of a pause, nor what holds the machine back.
 
 ## What leaves through a link
 
@@ -73,4 +75,4 @@ Without `instance`, the fleet chooses. A repository is known by its name on GitH
 4. this instance;
 5. the first by name.
 
-If none can take it, nothing is opened, and the answer says what each one lacks.
+If none can take it, nothing is opened, and the answer says what each one lacks to who may `read`.

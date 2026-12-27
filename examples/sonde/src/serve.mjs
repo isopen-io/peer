@@ -76,8 +76,9 @@ export const serve = (m, { port, allow = [], played, demo, run, room, guard, sav
   const token = allow.length > 0 ? randomBytes(18).toString('base64url') : null;
   const answers = handler(m, { token, allow, played, demo, run, room, guard, saved }); const server = createServer(answers);
   let code = 0; let beat;
-  // Whoever ends it can no longer answer "Keep it?" from the page: what was there comes back now.
-  const end = () => { clearInterval(beat); const r = answers.tick({ now: true }); server.close(); server.closeAllConnections(); if (r) print(settledText(r)); };
+  // Whoever ends it can no longer answer "Keep it?" from the page: what the page asked comes back now. What a terminal
+  // asked still has that terminal to answer it.
+  const end = () => { clearInterval(beat); const r = answers.tick({ now: true, by: 'page' }); server.close(); server.closeAllConnections(); if (r) print(settledText(r)); };
   server.on('error', (e) => { clearInterval(beat); print(e.code === 'EADDRINUSE' ? `Port ${port} is taken: choose another one with --port` : e.message); code = 1; close(); done(code); });
   server.on('close', () => { ENDS.forEach((s) => process.off(s, end)); close(); done(code); });
   server.listen(port, '127.0.0.1', () => {

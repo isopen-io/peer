@@ -1,6 +1,6 @@
 // The 60 seconds of "Keep it?": who counts them, how, and what happens when the server, the terminal or the disk goes away.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { renameSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -72,6 +72,33 @@ test('"sonde keep" answers yes from a terminal, to the change that waits or to t
 test('answered elsewhere while a terminal asks, it is not said to be back', async (t) => {
   const w = world(t); const ctx = contextOf(w.m, { guard: () => {} }); const r = await run(w, ['set', MTU, '9000', '--apply'], { ask: async () => { apply(ctx, { verb: 'keep', action: heldOf(ctx).action }); return false; } });
   assert.equal(r.code, 0); assert.match(r.text, /answered elsewhere: it stays/); assert.equal(w.file(CABLE), '9000');
+});
+
+test('whoever stops asking ends its own wait, never the one of a change made since', async (t) => {
+  // Found on a real machine: a terminal whose change was kept elsewhere closed, and put back the change another one had just made.
+  const w = world(t); const ctx = contextOf(w.m, { guard: () => {} });
+  const r = await run(w, ['set', MTU, '9000', '--apply'], { ask: async () => { apply(ctx, { verb: 'keep', action: heldOf(ctx).action }); apply(ctx, set(1400)); return false; } });
+  assert.equal(r.code, 0); assert.match(r.text, /answered elsewhere: it stays/); assert.equal(w.file(CABLE), '1400'); const other = heldOf(ctx).action;
+  assert.equal(settle(ctx, { now: true, action: 'another one' }), null); assert.equal(settle(ctx, { now: true, by: 'page' }), null); assert.equal(heldOf(ctx).action, other, 'it goes on to its own time');
+  assert.equal(settle(ctx, { now: true, action: other, by: 'terminal' }).now, 9000); assert.equal(w.file(CABLE), '9000');
+});
+
+test('a real terminal that asks learns within seconds that the answer was given elsewhere, and stops asking', async (t) => {
+  const w = world(t); const ctx = contextOf(w.m, { guard: () => {} }); let said = '';
+  const asks = spawn(process.execPath, [fileURLToPath(new URL('../bin/sonde.mjs', import.meta.url)), 'set', MTU, '9000', '--apply', '--root', w.root], { stdio: ['pipe', 'pipe', 'inherit'] });
+  t.after(() => asks.kill('SIGKILL')); asks.stdout.on('data', (d) => { said += d; }); const ended = new Promise((r) => { asks.on('exit', r); });
+  while (!/Keep it\?/.test(said)) await new Promise((r) => setTimeout(r, 20));
+  const started = Date.now(); apply(ctx, { verb: 'keep', action: heldOf(ctx).action }); assert.equal(await ended, 0); assert.ok(Date.now() - started < 10_000);
+  assert.match(said, /answered elsewhere: it stays/); assert.equal(w.file(CABLE), '9000');
+});
+
+test('a server that ends puts back what its page asked, and leaves to its own time what a terminal asked', async (t) => {
+  const w = world(t); const ctx = contextOf(w.m, { guard: () => {} }); const page = contextOf(w.m, { guard: () => {}, by: 'page' });
+  const served = () => { const said = []; let up; const ready = new Promise((r) => { up = r; }); return { said, ready, ended: serve(w.m, { port: 0, allow: ['network'], played: kernel(w.base), ...madeUp(), guard: () => {}, close: () => {}, print: (x) => { said.push(x); if (/Ctrl/.test(x)) up(); } }) }; };
+  const first = served(); await first.ready; apply(ctx, set(9000)); process.emit('SIGTERM'); assert.equal(await first.ended, 0);
+  assert.equal(w.file(CABLE), '9000'); assert.notEqual(heldOf(ctx), null); assert.doesNotMatch(first.said.join('\n'), /was put back/);
+  apply(ctx, { verb: 'keep', action: heldOf(ctx).action }); const second = served(); await second.ready; apply(page, set(1400)); process.emit('SIGTERM'); assert.equal(await second.ended, 0);
+  assert.equal(w.file(CABLE), '9000', 'what the page asked is back with its server'); assert.equal(heldOf(ctx), null); assert.match(second.said.join('\n'), /was put back/);
 });
 
 test('the time that passes is what counts, wherever the clock on the wall jumps', (t) => {

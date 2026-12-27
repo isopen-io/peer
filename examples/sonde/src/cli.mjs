@@ -50,10 +50,12 @@ const TAKES = { scan: [0, 0], drivers: [0, 0], settings: [0, 1], get: [1, 1], se
 const ONLY = { keep: ['set'], allow: ['serve'], 'allow-bind': ['serve'], state: ['serve'], apply: ['set', 'service', 'bind', 'unbind', 'undo'] };
 
 // Yes within the time, or no. A terminal that goes away is a no at once: it may be the change that cut it.
-const inTerminal = ({ wait }) => new Promise((done) => {
+const inTerminal = ({ wait, elsewhere }) => new Promise((done) => {
   const lines = createInterface({ input: process.stdin }); const signals = ['SIGHUP', 'SIGINT', 'SIGTERM'];
-  const end = (yes) => { clearTimeout(timer); signals.forEach((s) => process.off(s, no)); done(yes); lines.close(); process.stdin.pause(); };
+  const end = (yes) => { clearTimeout(timer); clearInterval(look); signals.forEach((s) => process.off(s, no)); done(yes); lines.close(); process.stdin.pause(); };
   const no = () => end(false); const timer = setTimeout(no, wait);
+  // Answered from the page or from another terminal: this one stops asking within a second.
+  const look = setInterval(() => { let gone = false; try { gone = elsewhere?.() === true; } catch { /* the next look */ } if (gone) no(); }, 1000);
   signals.forEach((s) => process.on(s, no)); lines.on('close', no); lines.on('line', (l) => end(/^\s*(y|yes|keep)\s*$/i.test(l)));
 });
 
@@ -79,8 +81,8 @@ const change = async (ctx, asked, { applies, print, ask }) => {
   if (r.state === 'unknown') print(`Sonde did not see how it ended: ${r.why}.`);
   if (r.held?.action === r.action) {
     print(`${isNow(r)} Keep it? Type yes within ${HOLD / 1000} seconds, or what was there comes back.`);
-    if (!await ask({ wait: Math.max(0, Date.parse(r.held.until) - ctx.now()) })) { 
-      const back = settle(ctx, { now: true });
+    if (!await ask({ wait: Math.max(0, Date.parse(r.held.until) - ctx.now()), elsewhere: () => heldId(ctx) !== r.action })) {
+      const back = settle(ctx, { now: true, action: r.action });
       // Answered from the page or another terminal while this one asked.
       if (!back && actionsOf(ctx.m).some((a) => a.id === r.action && a.answered && !a.undone && !a.why)) { print('It was answered elsewhere: it stays.'); return 0; }
       print(back?.later ? `Not put back yet: ${back.refused[0]}. Sonde tries again until it can.` : back?.refused ? `Not put back: ${back.refused[0]}.` : `No yes: what was there is back${back?.unnoted ? `, though it could not be noted: ${back.unnoted}` : ''}.`); return 1;

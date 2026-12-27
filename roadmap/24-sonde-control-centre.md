@@ -55,7 +55,9 @@ One way to change any of them, the one bind and unbind already follow:
   The 60 seconds belong to a small process of their own, started before the write and detached: it outlives the server,
   the terminal and the ssh session, and counts by the machine's uptime, not by a clock that can be set. If it cannot
   start, nothing is written. Every command settles what is overdue before anything else, `sonde keep [action]` answers
-  yes from a terminal, and after a restart a hold is over, with nothing written back, and Sonde says so.
+  yes from a terminal, and after a restart a hold is over, with nothing written back, and Sonde says so. A terminal
+  that is closed, or a server that is ended, puts back at once what it asked itself and nothing else: a change asked
+  elsewhere goes on to its own time, and a terminal that asks stops asking once the answer was given elsewhere.
 - A setting that lowers a protection (`kptr_restrict`, `perf_event_paranoid`, `dmesg_restrict`, SysRq) asks for its
   name to be repeated, in that direction only, and is never kept. A command that did not answer in time ends as
   `unknown`: still held, still undoable.

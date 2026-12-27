@@ -138,11 +138,14 @@ export const apply = (ctx, asked) => {
 };
 
 // Nobody answered in time: what was there comes back, as an action of its own. Called by whoever looks at the clock.
-export const settle = (ctx, { now = false } = {}) => {
+// Whoever can no longer be answered says so with `now`, and names what it asked itself, by its action or by where it
+// was asked from: the change of somebody else goes on to its own time.
+export const settle = (ctx, { now = false, action, by } = {}) => {
   const a = waiting(ctx.m); if (!a) return null; const left = leftFor(ctx, a);
+  const mine = now && (action === undefined || a.id === action) && (by === undefined || a.by === by);
   const over = (why) => { try { note(ctx.m, { answer: a.id, stays: true, why }, ctx.now); } catch { /* nothing can be noted: the next look tries again */ } };
   if (left === null) { const why = 'the machine restarted since: nothing was put back'; over(why); return { refused: [why], undoes: a.id, name: a.about ?? a.unit, restarted: true }; }
-  if (!now && left > 0) return null;
+  if (!mine && left > 0) return null;
   const r = { name: a.about ?? a.unit, ...apply({ ...ctx, by: 'clock' }, { verb: 'undo', action: a.id, forced: true }) };
   if (!r.refused || r.later) return r;
   // Somebody else who counts the same time was first.

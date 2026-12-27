@@ -47,7 +47,8 @@ export const requests = (project) => {
 export const unanswered = (project) => requests(project).filter((r) => r.status === 'thinking' && r.last >= 0);
 
 const noPicture = (kind, files) => { if (kind === 'music' && files.length > 0) stop('a picture says nothing to a music model: describe what it makes you hear'); };
-export const openRequest = (project, text, part, { files = [], issue, kind } = {}) => {
+// `by`: who asks and through which instance, for a request opened from the console. In a terminal, nobody is named.
+export const openRequest = (project, text, part, { files = [], issue, kind, by } = {}) => {
   if (kind !== undefined && !Object.hasOwn(KIND_WORDS, kind)) stop(`kind: ${Object.keys(KIND_WORDS).join(' or ')}, or nothing for software`);
   noPicture(kind, files);
   const words = worded(text); const pictures = readPictures(files); const state = stateOf(project);
@@ -58,19 +59,19 @@ export const openRequest = (project, text, part, { files = [], issue, kind } = {
   const last = Math.max(0, ...readdirSync(state).filter(isRequest).map((n) => Number(n.slice(1))));
   for (let n = last + 1; ; n += 1) {
     try { mkdirSync(join(state, `r${n}`)); } catch (e) { if (e.code === 'EEXIST') continue; throw e; }
-    note(project, `r${n}`, { type: 'opened', key: randomBytes(3).toString('hex'), ...(part === undefined ? {} : { part }), ...(issue === undefined ? {} : { issue }), ...(kind === undefined ? {} : { kind }) });
+    note(project, `r${n}`, { type: 'opened', key: randomBytes(3).toString('hex'), ...(part === undefined ? {} : { part }), ...(issue === undefined ? {} : { issue }), ...(kind === undefined ? {} : { kind }), ...(by ? { by } : {}) });
     note(project, `r${n}`, { type: 'said', text: words, pictures: keepPictures(project, `r${n}`, pictures) });
     wake();
     return requestOf(project, `r${n}`);
   }
 };
 const started = (project, id) => existsSync(join(stateOf(project), id, 'task.json'));
-export const answer = (project, id, text, { files = [] } = {}) => {
+export const answer = (project, id, text, { files = [], person } = {}) => {
   const pictures = readPictures(files);
   const { status, kind } = requestOf(project, id); const words = worded(text);
   noPicture(kind, files);
   if (['accepted', 'cancelled'].includes(status)) stop(`${id} is ${status}: make another request`);
-  note(project, id, { type: 'said', text: words, pictures: keepPictures(project, id, pictures) });
+  note(project, id, { type: 'said', text: words, pictures: keepPictures(project, id, pictures), ...(person ? { person } : {}) });
   wake();
   return requestOf(project, id);
 };

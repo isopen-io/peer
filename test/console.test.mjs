@@ -1,0 +1,194 @@
+// The console's addresses: this instance and the ones it follows, for the owner, a person and a hub.
+import { agents, home, host, origin, put } from './scene.mjs';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { createServer, request as call } from 'node:http';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+const { Refused, refuse, token } = await import('../src/api.mjs');
+const { setValue, Stop } = await import('../src/config.mjs');
+const { consoleWith } = await import('../src/console.mjs');
+const { fits } = await import('../src/console-shapes.mjs');
+const { journal } = await import('../src/console-journal.mjs');
+const { dashboardServer, listen, stateNow, viewOf } = await import('../src/dashboard.mjs');
+const { note, openRequest } = await import('../src/requests.mjs');
+
+const ON = { port: 0, write: true, hosts: ['desk.example.net'] };
+const ALL = ['read', 'talk', 'control', 'admin'];
+const running = async () => ({ ...await stateNow(), loop: 'running' });
+const sent = (port, method, path, { body, headers = {} } = {}) => new Promise((done, fail) => {
+  const r = call({ host: '127.0.0.1', port, method, path, headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...headers } }, (a) => { let text = ''; a.on('data', (b) => { text += b; }); a.on('end', () => done({ code: a.statusCode, body: JSON.parse(text), text })); });
+  r.on('error', fail); r.end(body && JSON.stringify(body));
+});
+const closing = async (server, work) => { const port = await listen(server, 0); try { return await work(port); } finally { server.close(); server.closeAllConnections(); } };
+
+// What src/dashboard.mjs does around the console, with a caller that the test names instead of proving it.
+const CODE = '123456';
+const served = (route, { settings = () => ON, state = running, clock = Date.now } = {}) => createServer(async (request, response) => {
+  const send = (code, body) => { if (response.destroyed) return; response.writeHead(code, { 'content-type': 'application/json' }); response.end(JSON.stringify(body)); };
+  const caller = { person: null, hub: null, projects: null, ...JSON.parse(request.headers['x-caller']) };
+  caller.code = (right) => { if (request.headers['x-peer-code'] !== CODE) refuse(401, 'a code'); return caller.may.includes(right) ? caller.person ?? 'eve' : refuse(403, 'no'); };
+  if (caller.kind !== 'owner') caller.spend = (what) => { (caller.left ?? 1) > 0 || what !== 'talk' || refuse(429, `no more ${what}`); };
+  try { send(...await route(request, new URL(request.url, 'http://localhost'), caller, { settings, look: state, gone: () => response.destroyed, clock }) ?? [404, { error: 'no such address' }]); } catch (e) {
+    if (e instanceof Refused || e instanceof Stop) return send(e.code ?? 409, { error: e.message });
+    console.error(e); return send(500, { error: e.message });
+  }
+  return undefined;
+});
+const as = (caller, code) => ({ headers: { 'x-caller': JSON.stringify(caller), ...(code ? { 'x-peer-code': code } : {}) } });
+const OWNER = { kind: 'owner', from: 'here', may: ALL }; const person = (name, ...may) => ({ kind: 'person', from: 'tunnel', person: name, may });
+const hub = (may, more = {}) => ({ kind: 'link', from: 'link', hub: 'desk', may, projects: ['me/demo'], ...more });
+// A followed instance, "tower", that answers through a real server; the others are made up by `also`.
+const linked = (port, { may = ['read', 'talk', 'control'], also = {} } = {}) => ({
+  self: () => 'desk', patience: 150, followed: () => [{ name: 'tower', address: 'http://tower', may, projects: ['me/demo'], since: 1, fingerprint: 'f' }, ...Object.keys(also).map((name) => ({ name, address: `http://${name}`, may, projects: [], since: 1, fingerprint: 'f' }))],
+  ask: async (name, { method = 'GET', path, body, person: who = null }) => {
+    if (also[name]) return also[name]({ method, path, body });
+    const a = await sent(port, method, path, { body, ...as(hub(may, { person: who })) }); return { state: 'ok', status: a.code, body: a.body, ms: 3 };
+  },
+});
+const both = (options, work, tower = {}) => closing(served(consoleWith({ self: () => 'tower', followed: () => [] }), tower), (far) => closing(served(consoleWith(linked(far, options)), options), (port) => work((method, path, caller, body, code) => sent(port, method, path, { body, ...as(caller, code) }), far)));
+const propose = (id, body = '## Context\nsrc/double.mjs returns 0') => note('demo', id, { type: 'proposed', revision: 1, title: 'Double', body, read: 99 });
+const fresh = () => { agents({}); origin(`console-${Math.random()}`); rmSync(join(home, 'console'), { recursive: true, force: true }); };
+const said = () => journal().lines.map((l) => [l.who, l.hub, l.what, l.instance]);
+
+test('on a real server, every address answers the owner with its shape, and the old ones still answer', async () => {
+  fresh(); openRequest('demo', 'double', undefined, {});
+  const key = { headers: { authorization: `Bearer ${token()}` } };
+  await closing(dashboardServer({ settings: () => ON, state: stateNow, people: () => [] }), async (port) => {
+    const get = async (path) => { const a = await sent(port, 'GET', path, key); assert.equal(a.code, 200, `${path} ${a.text}`); return a.body; };
+    const me = await get('/me'); assert.deepEqual(fits('me', me), []); assert.deepEqual([me.as, me.from, me.write, me.code, me.may], [{ owner: true }, 'here', true, false, ALL]); const { name } = me.instance;
+    for (const [path, shape] of [['/fleet.json', 'fleet'], ['/sessions.json', 'sessions'], ['/repos.json', 'repos'], ['/journal.json', 'journal'], [`/instances/${name}/doctor.json`, 'doctor'], ['/own/summary.json', 'summary'], ['/own/sessions.json', 'sessions'], ['/own/doctor.json', 'doctor'], ['/own/repos.json', 'repos']]) assert.deepEqual(fits(shape, await get(path)), [], path);
+    const [session] = (await get('/sessions.json')).sessions; assert.deepEqual([session.id, session.by, session.turn, session.repo, session.title], ['r1', null, 'peer', 'me/demo', 'double']);
+    assert.equal((await get('/fleet.json')).instances[0].loop, 'off'); assert.ok((await get('/repos.json')).repos[0].instances[0].kinds.includes('software'));
+    const placed = await sent(port, 'POST', '/sessions', { ...key, body: { repo: 'me/demo', text: 'halve' } }); assert.equal(placed.code, 201, placed.text); assert.deepEqual(fits('placed', placed.body), []); assert.deepEqual(placed.body.session.by, { owner: true, hub: name }); assert.match(placed.body.why, /only instance; its loop is off/);
+    const talk = `/instances/${name}/requests/demo/r2`; assert.equal((await get(talk)).by.owner, true); propose('r2');
+    const state = await get(`/instances/${name}/state.json`); const old = await get('/state.json'); assert.deepEqual(Object.keys(state).sort(), Object.keys(old).sort()); assert.deepEqual([old.write, old.code], [true, false]);
+    assert.equal((await sent(port, 'POST', `${talk}/accept`, { ...key, body: { revision: 1 } })).body.status, 'accepted');
+    assert.equal((await get('/requests/demo')).requests.length, 2); assert.equal((await get('/requests/demo/r1')).by, null);
+    assert.equal((await sent(port, 'POST', '/requests/demo/r1/messages', { ...key, body: { text: 'more' } })).code, 200); assert.equal((await sent(port, 'POST', '/pause', { ...key, body: {} })).code, 200); assert.ok(existsSync(host.PAUSE_FILE)); await sent(port, 'POST', '/resume', { ...key, body: {} });
+    for (const path of ['/me', '/fleet.json', '/own/state.json']) assert.equal((await sent(port, 'GET', path)).code, 401);
+    assert.equal((await sent(port, 'GET', '/nothing.json', key)).code, 404); assert.equal((await sent(port, 'GET', '/sessions', key)).code, 405); assert.equal((await sent(port, 'POST', '/own/requests/demo/r1/approve', { ...key, body: {} })).code, 404);
+    assert.equal((await sent(port, 'GET', `/instances/${name}/summary.json`, key)).code, 404); assert.equal((await sent(port, 'GET', '/instances/nobody/state.json', key)).code, 404); assert.equal((await sent(port, 'GET', '/own/%ff', key)).code, 400);
+  });
+  assert.deepEqual(said().map((l) => l[2]), ['accepted r2 in me/demo', 'opened r2 in me/demo'], 'never the words');
+});
+test('the check-up of a page asks nothing twice in a minute', async () => {
+  fresh(); let at = Date.now() + 3_600_000; const route = consoleWith({ self: () => 'desk', followed: () => [] });
+  await closing(served(route, { clock: () => at }), async (port) => {
+    const ask = async () => (await sent(port, 'GET', '/own/doctor.json', as(OWNER))).body; const first = await ask(); assert.ok(first.lines.some((l) => /demo: its description is valid/.test(l.text))); assert.doesNotMatch(JSON.stringify(first), /generates|sees pictures|GitHub: /);
+    setValue('projects.other', '{ repo: me/other }'); at += 30_000; assert.deepEqual(await ask(), first); at += 31_000; assert.ok((await ask()).lines.some((l) => /other/.test(l.text)));
+    const seen = await sent(port, 'GET', '/own/doctor.json', as(hub(['read']))); assert.doesNotMatch(seen.text, /\bother\b/, 'a project the link does not name'); assert.ok(!seen.text.includes(home));
+  });
+});
+test('a person who may only talk sees their own sessions, opens and answers without a code, and gives one to accept', async () => {
+  fresh(); const ana = person('ana', 'talk'); const bob = person('bob', 'read', 'talk'); openRequest('demo', 'from a terminal');
+  await both({}, async (send) => {
+    const made = await send('POST', '/sessions', ana, { repo: 'ME/demo', text: 'double', instance: 'desk' }); assert.equal(made.code, 201, made.text); assert.deepEqual([made.body.instance, made.body.why, made.body.session.by], ['desk', 'you chose it', { person: 'ana', hub: 'desk' }]);
+    assert.equal((await send('POST', '/sessions', bob, { repo: 'me/demo', text: 'halve', instance: 'desk' })).body.session.id, 'r3');
+    const list = async (who) => { const a = await send('GET', '/sessions.json', who); assert.deepEqual(fits('sessions', a.body), []); assert.deepEqual(a.body.missing, []); return a.body.sessions.filter((s) => s.instance === 'desk').map((s) => s.id).sort(); };
+    assert.deepEqual([await list(ana), await list(bob), await list(OWNER)], [['r2'], ['r1', 'r2', 'r3'], ['r1', 'r2', 'r3']]);
+    const at = (id) => `/instances/desk/requests/demo/${id}`;
+    assert.deepEqual((await send('GET', '/instances/desk/requests/demo', ana)).body.requests.map((r) => r.id), ['r2']);
+    assert.deepEqual([(await send('GET', at('r3'), ana)).code, (await send('GET', at('r2'), bob)).code, (await send('POST', `${at('r2')}/messages`, bob, { text: 'x' })).code, (await send('GET', at('r9'), ana)).code], [403, 200, 403, 404]);
+    const more = await send('POST', `${at('r2')}/messages`, ana, { text: 'twice' }); assert.equal(more.code, 200); assert.equal(more.body.events.at(-1).person, 'ana'); propose('r2');
+    assert.equal((await send('POST', `${at('r2')}/accept`, ana, { revision: 1 })).code, 401); assert.equal((await send('POST', `${at('r2')}/accept`, ana, { revision: 1 }, CODE)).body.status, 'accepted');
+    for (const path of ['/fleet.json', '/journal.json', '/instances/desk/state.json', '/instances/desk/doctor.json', '/own/summary.json']) assert.equal((await send('GET', path, ana)).code, 403, path);
+    assert.deepEqual([(await send('POST', '/instances/desk/pause', ana, {}, CODE)).code, (await send('GET', '/repos.json', ana)).code, (await send('GET', '/sessions.json', person('eve', 'control'))).code], [403, 200, 403]);
+    assert.equal((await send('POST', '/sessions', { ...ana, left: 0 }, { repo: 'me/demo', text: 'x' })).code, 429);
+    assert.deepEqual((await send('GET', '/me', person('ana', 'talk', 'approve'))).body.may, ['talk'], 'a right of the remote control is not one of the console');
+  });
+  assert.deepEqual(said().map((l) => l[0]), ['ana', 'ana', 'bob', 'ana']);
+});
+test('through a hub: opened without naming a machine, answered and accepted there, with who asked', async () => {
+  fresh(); const ana = person('ana', 'talk'); const paused = async () => ({ ...await running(), paused: 'lunch' });
+  await both({ state: paused }, async (send) => {
+    const made = await send('POST', '/sessions', ana, { repo: 'me/demo', text: 'double' }); assert.equal(made.code, 201, made.text); assert.deepEqual(fits('placed', made.body), []);
+    assert.deepEqual([made.body.instance, made.body.project, made.body.why, made.body.session.by], ['tower', 'demo', 'its loop runs, and that of desk is paused', { person: 'ana', hub: 'desk' }]);
+    const at = '/instances/tower/requests/demo/r1'; assert.equal((await send('GET', at, ana)).body.by.person, 'ana'); assert.equal((await send('GET', at, person('bob', 'talk'))).code, 403);
+    assert.equal((await send('POST', `${at}/messages`, ana, { text: 'twice', person: 'bob' })).body.events.at(-1).person, 'ana'); assert.equal((await send('POST', `${at}/messages`, person('bob', 'read', 'talk'), { text: 'mine' })).code, 403);
+    propose('r1'); assert.equal((await send('POST', `${at}/accept`, ana, { revision: 1 })).code, 401); assert.equal((await send('POST', `${at}/accept`, ana, { revision: 2 }, CODE)).code, 409); assert.equal((await send('POST', `${at}/accept`, ana, { revision: 1 }, CODE)).body.status, 'accepted');
+    const mine = (await send('GET', '/sessions.json', ana)).body; // Both servers of this test share one home: the same request is there twice.
+    assert.deepEqual(mine.sessions.filter((s) => s.instance === 'tower').map((s) => [s.id, s.turn]), [['r1', 'work']]); assert.deepEqual((await send('GET', '/sessions.json', person('bob', 'talk'))).body.sessions, []);
+    assert.equal((await send('POST', '/instances/tower/pause', OWNER, { why: 'lunch' })).code, 200); assert.equal(readFileSync(host.PAUSE_FILE, 'utf8'), 'lunch'); assert.equal((await send('POST', '/instances/tower/resume', OWNER, {})).code, 200);
+    put(host.P.state, '7/task.json', JSON.stringify({ stage: 'code', branch: 'x', stopped: { reason: 'no' }, retries: 2 })); assert.equal((await send('POST', '/instances/tower/retry/demo/7', OWNER, {})).code, 200); assert.equal(JSON.parse(readFileSync(join(host.P.state, '7/task.json'), 'utf8')).stopped, undefined);
+    assert.equal((await send('POST', '/instances/tower/retry/demo/8', OWNER, {})).code, 409); assert.equal((await send('POST', '/instances/tower/retry/demo/..%2f7', OWNER, {})).code, 404);
+    assert.equal((await send('GET', '/instances/tower/state.json', OWNER)).body.projects[0].name, 'demo'); assert.deepEqual(fits('doctor', (await send('GET', '/instances/tower/doctor.json', OWNER)).body), []);
+  });
+  const lines = said(); assert.ok(lines.some((l) => l.join() === 'ana,desk,opened r1 in me/demo,tower'), 'kept by the instance'); assert.ok(lines.some((l) => l.join() === 'ana,,opened r1 in me/demo,tower'), 'and by the hub'); assert.ok(lines.some((l) => l[2] === 'retried #7 in demo'));
+});
+test('one instance answers, one is late, one refuses, one is not Peer: none holds up the others, and each says what it is', async () => {
+  fresh(); let asks = 0; let at = Date.now();
+  const also = { slow: () => { asks += 1; return new Promise(() => {}); }, gone: () => { asks += 1; return { state: 'unreachable', error: 'connection refused' }; }, shut: () => ({ state: 'refused', status: 403, body: { error: 'no' }, error: 'no' }), odd: () => ({ state: 'ok', status: 200, body: { hello: '<b>' }, ms: 1 }) };
+  setValue('fleet', '{ name: desk, machines: { desk: { role: writer }, tower: { role: writer }, big: { role: bench } } }');
+  await both({ also, clock: () => at }, async (send) => {
+    const start = Date.now(); const { instances } = (await send('GET', '/fleet.json', OWNER)).body; assert.ok(Date.now() - start < 3000);
+    assert.deepEqual(fits('[summary]', instances), []); assert.deepEqual(instances.map((i) => [i.name, i.self, i.link?.state]), [['desk', true, undefined], ['tower', false, 'ok'], ['slow', false, 'late'], ['gone', false, 'unreachable'], ['shut', false, 'refused'], ['odd', false, 'unknown'], ['big', false, 'none']]);
+    assert.deepEqual([instances[1].loop, instances[1].projects.map((p) => p.repo), instances[1].may], ['idle', ['me/demo'], ['read', 'talk', 'control']]); assert.match(instances[5].link.error, /not one this Peer reads/);
+    const all = (await send('GET', '/sessions.json', OWNER)).body; assert.deepEqual(all.missing, ['slow', 'gone', 'shut', 'odd']);
+    const before = asks; at += 2000; await send('GET', '/fleet.json', OWNER); assert.equal(asks, before, 'one that fails rests'); at += 4000; await send('GET', '/fleet.json', OWNER); assert.equal(asks, before + 1, 'then is asked again; the slow one is still being asked');
+    const no = await send('POST', '/sessions', OWNER, { repo: 'me/other', text: 'x' }); assert.equal(no.code, 409); assert.match(no.body.error, /desk does not work on it.*slow has not answered in time.*gone cannot be reached.*big is not linked/);
+    assert.equal((await send('GET', '/instances/gone/state.json', OWNER)).code, 502); assert.equal((await send('GET', '/instances/odd/requests/demo/r1', OWNER)).code, 502); assert.equal((await send('GET', '/instances/shut/state.json', OWNER)).code, 403);
+  });
+  await both({ also: { lost: () => ({ state: 'ok', status: 401, body: {} }) } }, async (send) => assert.equal((await send('GET', '/instances/lost/state.json', OWNER)).code, 502, 'a 401 of another machine is not about this key'));
+});
+test('an answer that comes too late to an opening is said, and nothing is opened twice', async () => {
+  fresh(); let slow = false; let opened = 0;
+  await closing(served(consoleWith({ self: () => 'tower', followed: () => [] })), (far) => {
+    const given = linked(far); const ask = async (name, o) => { if (o.method === 'POST') { opened += 1; return { state: 'late', error: 'nothing in 10 s' }; } return given.ask(name, o); };
+    return closing(served(consoleWith({ ...given, ask }), { state: async () => { slow = true; return { ...await stateNow(), loop: 'off' }; } }), async (port) => {
+      const a = await sent(port, 'POST', '/sessions', { body: { repo: 'me/demo', text: 'x' }, ...as(OWNER) }); assert.equal(a.code, 504); assert.match(a.body.error, /may have opened it: look at its sessions/); assert.equal(opened, 1); assert.ok(slow);
+    });
+  });
+  assert.deepEqual(said(), []);
+});
+test('a link reaches its repositories alone, never a folder, and accepts nothing with a hole in it', async () => {
+  fresh(); setValue('projects.bank', '{ repo: me/bank }'); openRequest('bank', 'the vault'); openRequest('demo', `see ${home}/x and /home/me/y`); propose('r1', `## Context\nread ${home}/secret`);
+  await closing(served(consoleWith({ self: () => 'tower', followed: () => [] })), async (port) => {
+    const send = (method, path, caller, body) => sent(port, method, path, { body, ...as(caller) }); const desk = hub(['read', 'talk', 'control']);
+    for (const path of ['/own/state.json', '/own/summary.json', '/own/sessions.json', '/own/repos.json', '/own/doctor.json', '/own/requests/demo/r1']) { const a = await send('GET', path, desk); assert.equal(a.code, 200, a.text); assert.doesNotMatch(a.text, /bank|vault/, path); assert.ok(!a.text.includes(home) && !a.text.includes('/home/me'), path); }
+    assert.deepEqual([(await send('GET', '/own/requests/bank/r1', desk)).code, (await send('POST', '/own/requests/bank', desk, { text: 'x' })).code, (await send('POST', '/own/retry/bank/7', desk, {})).code], [403, 403, 403]);
+    assert.equal((await send('GET', '/own/requests/none', desk)).body.error.replace('none', 'bank'), 'no project "bank" here for you', 'whether it exists is not said');
+    const hole = await send('POST', '/own/requests/demo/r1/accept', desk, { revision: 1 }); assert.equal(hole.code, 409); assert.match(hole.body.error, /held back/);
+    assert.deepEqual([(await send('GET', '/own/requests/demo/r1', hub(['read']))).code, (await send('POST', '/own/pause', hub(['read', 'talk']), {})).code, (await send('GET', '/own/sessions.json', hub([]))).code], [403, 403, 403]);
+    for (const path of ['/me', '/fleet.json', '/sessions.json', '/repos.json', '/journal.json', '/instances/tower/state.json']) assert.equal((await send('GET', path, desk)).code, 404, path); assert.equal((await send('POST', '/sessions', desk, { repo: 'me/demo', text: 'x' })).code, 404);
+    assert.equal((await send('POST', '/own/requests/demo', { ...desk, left: 0 }, { text: 'x' })).code, 429);
+  });
+});
+test('with dashboard.write off nothing changes, here or through the hub, on either side', async () => {
+  fresh(); openRequest('demo', 'x'); const off = () => ({ ...ON, write: false });
+  const changes = [['/sessions', { repo: 'me/demo', text: 'x' }], ...['desk', 'tower'].flatMap((n) => [[`/instances/${n}/requests/demo`, { text: 'x' }], [`/instances/${n}/requests/demo/r1/messages`, { text: 'x' }], [`/instances/${n}/requests/demo/r1/accept`, { revision: 1 }], [`/instances/${n}/requests/demo/r1/cancel`, {}], [`/instances/${n}/pause`, {}], [`/instances/${n}/resume`, {}], [`/instances/${n}/retry/demo/7`, {}]])];
+  await both({ settings: off }, async (send) => { for (const [path, body] of changes) assert.equal((await send('POST', path, OWNER, body)).code, 403, path); assert.equal((await send('GET', '/me', OWNER)).body.write, false); assert.ok((await send('GET', '/fleet.json', OWNER)).body.instances.every((i) => !i.write)); });
+  await both({}, async (send) => { for (const [path, body] of changes.slice(8)) assert.equal((await send('POST', path, OWNER, body)).code, 403, path); assert.equal((await send('POST', '/sessions', OWNER, { repo: 'me/demo', text: 'x', instance: 'tower' })).code, 409); }, { settings: off });
+  assert.equal(existsSync(host.PAUSE_FILE), false); assert.deepEqual(said(), []);
+});
+test('a wait ends with news, with the page, and four at most are held for one caller', async () => {
+  fresh(); openRequest('demo', 'x');
+  await both({}, async (send) => {
+    const at = (n) => `/instances/${n}/requests/demo/r1?after=2&wait=30`; const start = Date.now(); const held = ['tower', 'tower', 'desk', 'desk'].map((n) => send('GET', at(n), OWNER)); await new Promise((r) => setTimeout(r, 200));
+    assert.equal((await send('GET', at('tower'), OWNER)).code, 429); assert.equal((await send('GET', '/instances/tower/requests/demo/r1', OWNER)).code, 200, 'reading without a wait goes on'); assert.equal((await send('GET', '/instances/tower/requests/demo/r1?wait=x', OWNER)).code, 400);
+    propose('r1'); for (const a of await Promise.all(held)) assert.equal(a.body.status, 'proposed'); assert.ok(Date.now() - start < 5000);
+    assert.equal((await send('GET', '/instances/tower/requests/demo/r1?after=3&wait=0.2', OWNER)).code, 200, 'the places are free again');
+  });
+  let asks = 0; const also = { still: () => { asks += 1; return { state: 'ok', status: 200, body: { status: 'thinking', events: [], count: 1 }, ms: 1 }; } };
+  await closing(served(consoleWith(linked(0, { also }))), async (port) => {
+    const r = call({ host: '127.0.0.1', port, path: '/instances/still/requests/a/r1?after=1&wait=30', ...as(OWNER) }); r.on('error', () => {}); r.end(); await new Promise((d) => setTimeout(d, 700)); r.destroy(); await new Promise((d) => setTimeout(d, 700)); const then = asks; await new Promise((d) => setTimeout(d, 800)); assert.equal(asks, then, 'the page left'); assert.ok(asks <= 4, 'one that answers at once is not asked a thousand times');
+  });
+});
+test('one that refuses to say what it can make is still asked for software, and what a link does not give is not asked', async () => {
+  fresh(); const paths = [];
+  await closing(served(consoleWith({ self: () => 'tower', followed: () => [] })), (far) => {
+    const given = (may) => { const g = linked(far, { may }); return { ...g, ask: async (name, o) => { paths.push(o.path); return o.path === '/own/repos.json' ? { state: 'refused', status: 403, body: { error: 'never' }, error: 'never' } : g.ask(name, o); } }; };
+    const get = (route, path) => closing(served(route), async (port) => (await sent(port, 'GET', path, as(OWNER))).body);
+    return (async () => {
+      const [{ instances }] = (await get(consoleWith(given(['read', 'talk'])), '/repos.json')).repos; assert.deepEqual(instances.map((i) => [i.name, i.kinds]).at(-1), ['tower', ['software']]);
+      const route = consoleWith(given(['read', 'talk'])); await get(route, '/repos.json'); assert.equal((await get(route, '/fleet.json')).instances[1].link.state, 'ok');
+      paths.length = 0; const seen = await get(consoleWith(given(['read'])), '/sessions.json'); assert.deepEqual([seen.missing, paths], [[], []]);
+    })();
+  });
+});
+test('through a tunnel, the owner\'s key gives a code for each change', () => { fresh(); return both({}, async (send) => {
+  const away = { ...OWNER, from: 'tunnel' }; const body = { repo: 'me/demo', text: 'x', instance: 'desk' };
+  assert.equal((await send('GET', '/me', away)).body.code, true); assert.equal((await send('POST', '/sessions', away, body)).code, 401); assert.equal((await send('POST', '/sessions', away, body, CODE)).code, 201); assert.equal(said()[0][0], 'eve', 'the journal names who gave the code');
+}); });
+test('what the state holds is enough: an instance without a project answers too', () => { agents({}); return closing(served(consoleWith({ self: () => 'desk', followed: () => [] }), { state: async () => viewOf({ engine: 'off', loop: 'off', paused: false, hindrances: [], now: null, projects: [] }) }), async (port) => assert.deepEqual(fits('fleet', (await sent(port, 'GET', '/fleet.json', as(OWNER))).body), [])); });

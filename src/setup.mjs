@@ -10,7 +10,7 @@ import { agentNamed, APP, callAgent, cannotRefuse, engineReady, ensureWorkTree, 
 import { OS, platform } from './platform.mjs';
 import { which } from './platform/common.mjs';
 import { plainPicture } from './rules.mjs';
-import { allDoctorLines } from './seams.mjs';
+import { allDoctorLines, DOCTORS } from './seams.mjs';
 import { installServices, serviceState, startService } from './services.mjs';
 
 export const ensureMachineFile = () => {
@@ -122,6 +122,23 @@ export const doctor = async () => {
   }
   if (missing > 0) stop(`${missing} point(s) to settle`);
   console.log('\nEverything is ready.');
+};
+// The part of the check-up that asks nothing of the model, the network or GitHub: a page may ask for it again and again.
+// The fleet's part is left out, since it asks the other machines. → [{ ok, text }]
+export const quickCheck = async () => {
+  const m = machine();
+  const line = (ok, good, bad = good) => ({ ok: Boolean(ok), text: ok ? good : bad });
+  const each = await allDoctorLines(DOCTORS.filter((f) => f !== './fleet.mjs'));
+  return [
+    line(true, 'peer.yaml is valid'),
+    ...['git', 'gh', ...platform().needs, m.engine.serve.split(' ')[0]].map((t) => line(which(t) !== null, t, `${t} is missing`)),
+    ...[['engine', 'the model server'], ['loop', 'the loop']].map(([name, words]) => line(serviceState(name) === 'running', `${words} runs`, `${words} is off: "peer start"`)),
+    ...each.map((l) => line(l.ok, l.good, l.bad)),
+    ...Object.keys(m.projects).map((name) => {
+      useProject(name);
+      try { return line(Object.keys(project().zones).length > 0, `${name}: its description is valid`, `${name}: no zone described: Peer would check nothing, so it refuses to work`); } catch (e) { return line(false, '', `${name}: ${e.message}`); }
+    }),
+  ];
 };
 
 // Each agent of the flow writes a file, runs a command and gives its answer.

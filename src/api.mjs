@@ -36,22 +36,23 @@ export const bodyOf = async (request) => {
   return read !== null && typeof read === 'object' && !Array.isArray(read) ? read : refuse(400, 'expected a JSON object');
 };
 const taskOf = (project, id) => { const f = join(HOME, 'projects', project, 'state', id, 'task.json'); if (!existsSync(f)) return null; const { stage, url, stopped } = JSON.parse(readFileSync(f, 'utf8')); return { stage, url: url ?? null, stopped: stopped?.reason ?? null }; };
-const told = ({ number, project, status, questions, proposal, why, events, kind, pictures }) => ({
-  id: number, project, kind: kind ?? 'software', status, questions, proposal, why: status === 'failed' ? why : null, ...(kind ? { production: productionOf(project, { number, kind, status, proposal, pictures }) } : { task: taskOf(project, number) }), count: events.length,
+// `by` is null for a request opened in a terminal or by this API.
+export const told = ({ number, project, status, questions, proposal, why, events, kind, pictures }) => ({
+  id: number, project, repo: machine().projects[project]?.repo ?? null, by: events.find((e) => e.type === 'opened')?.by ?? null, kind: kind ?? 'software', status, questions, proposal, why: status === 'failed' ? why : null, ...(kind ? { production: productionOf(project, { number, kind, status, proposal, pictures }) } : { task: taskOf(project, number) }), count: events.length,
   events: events.map(({ key, read, ...e }) => e),
 });
 const brief = (r) => { const { events, ...rest } = told(r); return rest; };
 
 const known = (project) => (Object.hasOwn(machine().projects, project) ? project : refuse(404, `unknown project "${project}"`));
-// The dashboard answers these addresses too, behind its own checks.
-export const route = async (request, url, gone) => {
+// The dashboard answers these addresses too, behind its own checks; the console says who asks (`by`).
+export const route = async (request, url, gone, by) => {
   const [head, project, id, action, ...rest] = url.pathname.split('/').slice(1).map((s) => { try { return decodeURIComponent(s); } catch { return refuse(400, 'unreadable address'); } });
   const { method } = request;
-  if (head === 'projects' && project === undefined && method === 'GET') return [200, { paused: existsSync(PAUSE_FILE), projects: Object.entries(machine().projects).map(([name, p]) => ({ name, parts: (p.parts ?? []).map((x) => x.part), enabled: p.enabled !== false })) }];
+  if (head === 'projects' && project === undefined && method === 'GET') return [200, { paused: existsSync(PAUSE_FILE), projects: Object.entries(machine().projects).map(([name, p]) => ({ name, repo: p.repo, parts: (p.parts ?? []).map((x) => x.part), enabled: p.enabled !== false })) }];
   if (head !== 'requests' || project === undefined || rest.length > 0) return refuse(404, 'no such address: "peer api" lists them');
   known(project);
   if (id === undefined && method === 'GET') return [200, { requests: requests(project).map(brief) }];
-  if (id === undefined && method === 'POST') { const { text, part, kind } = await bodyOf(request); return [201, told(openRequest(project, text, part, { kind: kind === 'software' ? undefined : kind }))]; }
+  if (id === undefined && method === 'POST') { const { text, part, kind } = await bodyOf(request); return [201, told(openRequest(project, text, part, { kind: kind === 'software' ? undefined : kind, by }))]; }
   if (id === undefined) return refuse(405, 'GET or POST');
   if (!requests(project).some((r) => r.number === id)) refuse(404, `no request "${id}"`);
   if (action === undefined && method === 'GET') {
@@ -63,7 +64,7 @@ export const route = async (request, url, gone) => {
   }
   if (method !== 'POST') return refuse(405, 'POST');
   const body = await bodyOf(request);
-  if (action === 'messages') return [200, told(answer(project, id, body.text))];
+  if (action === 'messages') return [200, told(answer(project, id, body.text, { person: by?.person }))];
   if (action === 'accept') return [200, told(accept(project, id, Number.isInteger(body.revision) ? body.revision : refuse(400, 'give the "revision" of the proposal you have read')))];
   if (action === 'approve') {
     // Like a proposal, the file is named: what was finished since is another one.

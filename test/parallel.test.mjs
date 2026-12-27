@@ -162,10 +162,12 @@ test('two tasks of different zones are coded at the same minute, each in its own
 });
 test('two tasks of the same zone are never written at the same minute, and the second one ends too', { timeout: 240_000 }, async () => {
   const from = world('shared', 'one'); let said = '';
+  // Read after the wait: "said += await …" reads it before, and each slot would erase what the other said meanwhile.
+  const turn = async (slot) => { const { text } = await turnIn(slot); said += text; };
   // Slot 1 comes back as its lane would.
   let over = false;
-  const main = (async () => { for (let i = 0; i < 6 && [1, 2].some((n) => host.readTask(n).stage !== 'open'); i += 1) said += (await turnIn(0)).text; over = true; })();
-  while (!over) { said += (await turnIn(1)).text; await new Promise((r) => setTimeout(r, 300)); }
+  const main = (async () => { for (let i = 0; i < 6 && [1, 2].some((n) => host.readTask(n).stage !== 'open'); i += 1) await turn(0); over = true; })();
+  while (!over) { await turn(1); await new Promise((r) => setTimeout(r, 300)); }
   await main;
   assert.deepEqual([done(from, 1), done(from, 2)], [['one/t1.test.mjs', 'one/v.mjs'], ['one/t2.test.mjs', 'one/v.mjs']], said);
   const [a, b, c, d] = log(); assert.equal(log().length, 4, log().join()); assert.deepEqual([b, d], [a.replace('begin', 'end'), c.replace('begin', 'end')]);

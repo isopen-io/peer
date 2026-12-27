@@ -78,6 +78,12 @@ export const beginning = (at) => {
       session('desk', 'handbook', 'r4', '@atlas', 7 * H, (t) => t.said(7 * H, 'Say how a hub is invited').asked(6.9 * H, ['Who reads it?', 'Administrators', 'Everybody'])),
       session('desk', 'shop', 'r1', 'leo', 8 * D, (t) => t.said(8 * D, 'A dark theme for the shop', 'leo').cancelled(8 * D - H)),
     ],
+    // The open issues, and what holds what among them.
+    map: { desk: { shop: [
+      { number: 220, title: 'Prices are kept in one place', body: '' }, { number: 221, title: 'A price can have an end date', body: 'Depends on: #220' }, { number: 224, title: 'A sale starts by itself at midnight', body: 'Depends on: #221' },
+      { number: 222, title: 'The invoice shows the price of the day', body: 'Depends on: #220' }, { number: 217, title: 'The search forgives one wrong letter', body: '' },
+      { number: 230, title: 'Pay in several times', body: 'Depends on: #231' }, { number: 231, title: 'Choose the bank of the payment', body: 'Depends on: #230' },
+    ] } },
     // Tasks that come from issues, beside the sessions.
     issues: {
       desk: { shop: [{ number: 212, stage: 'closed', branch: 'peer/212-search-accents', url: 'https://github.com/acme/shop/pull/213' }] },

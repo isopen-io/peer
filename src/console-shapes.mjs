@@ -55,6 +55,16 @@ export const SHAPES = {
   repo: { repo: 'string', instances: '[place]' },
   place: { name: 'string', project: 'string', parts: '[string]', kinds: '[string]' },
 
+  // One task on the graph of its steps: `graph` and `walk` are what `graphOf` and `walkOf` of src/graph.mjs give.
+  way: {
+    project: 'string', number: 'string', name: 'string', title: 'string', stage: 'string', url: 'string?', stopped: '[string]?', graph: { nodes: '[object]', edges: '[object]' },
+    walk: { steps: 'object', moves: '[move]', seconds: 'number', again: 'number', returns: 'number' }, ways: '[string]', retry: 'boolean', approval: 'boolean', sent: 'boolean',
+  },
+  move: { from: 'string', to: 'string', by: 'string', times: 'number' },
+  // The open issues of a project, as its loop last read them; `wave` is null for one that a circle holds.
+  map: { at: 'number?', issues: '[issue]', longest: '[number]', circles: '[number]' },
+  issue: { number: 'number', title: 'string', needs: '[number]', wave: 'number?', chain: 'number', behind: 'number' },
+
   doctor: { at: 'number', lines: '[line]' },
   line: { ok: 'boolean', text: 'string' },
 
@@ -73,7 +83,7 @@ export const SHAPES = {
 // `viewOf` of src/dashboard.mjs builds, a conversation is what `told` of src/api.mjs builds, with `by`.
 export const ANSWERS = {
   'GET /me': 'me', 'GET /who': 'proof', 'POST /signin': 'signin', 'GET /fleet.json': 'fleet', 'GET /sessions.json': 'sessions', 'POST /sessions': 'placed', 'GET /repos.json': 'repos',
-  'GET /instances/:name/doctor.json': 'doctor', 'GET /links.json': 'links', 'POST /links/in': 'invited', 'GET /people.json': 'people', 'GET /journal.json': 'journal',
+  'GET /instances/:name/doctor.json': 'doctor', 'GET /instances/:name/graphs/:project': 'map', 'GET /instances/:name/graphs/:project/:number': 'way', 'GET /links.json': 'links', 'POST /links/in': 'invited', 'GET /people.json': 'people', 'GET /journal.json': 'journal',
 };
 
 // → what is wrong with this value, one line for each fault; an empty list when it fits.

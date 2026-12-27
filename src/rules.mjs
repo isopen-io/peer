@@ -192,7 +192,8 @@ export const branchName = ({ number, title }) => {
 const DEPENDS = /^[ \t]*(?:[-*][ \t]+)?\**depends on\**[ \t]*:?\**[ \t]*(.*)$/gim;
 export const dependsOn = (body) => [...new Set([...(body ?? '').matchAll(DEPENDS)].flatMap(([, rest]) => [...rest.matchAll(/#(\d+)\b/g)].map((m) => Number(m[1]))))];
 
-export const taskOrder = (issues, { pick, native, seen, issues: rules, selection, sensitive }) => {
+// `chain`: how long a row of issues each one holds up. The one that frees the most goes first, at equal rank.
+export const taskOrder = (issues, { pick, native, seen, issues: rules, selection, sensitive, chain = new Map() }) => {
   const labels = (i) => i.labels.map((l) => l.name);
   const chosen = (i) => labels(i).includes(rules.priority_label);
   const isNative = (i) => matches(i.title, selection.native_titles) || labels(i).some((l) => matches(l, selection.native_labels));
@@ -203,7 +204,7 @@ export const taskOrder = (issues, { pick, native, seen, issues: rules, selection
     .filter((i) => !dependsOn(i.body).some((n) => n !== i.number && open.has(n)))
     .filter((i) => !seen.has(i.number) && notReady(i, rules).length === 0 && (chosen(i) || (pick === 'auto' && alone(i))))
     .sort((a, b) => Number(chosen(b)) - Number(chosen(a))
-      || (a.milestone?.dueOn ?? '9').localeCompare(b.milestone?.dueOn ?? '9') || a.number - b.number);
+      || (a.milestone?.dueOn ?? '9').localeCompare(b.milestone?.dueOn ?? '9') || (chain.get(b.number) ?? 0) - (chain.get(a.number) ?? 0) || a.number - b.number);
 };
 
 // A native suite runs outside the sandbox. What these added lines name has no place in an app:
@@ -437,8 +438,10 @@ export const journalProblems = (entries = []) => entries.flatMap((entry, i) => {
     ...(entry.hash !== recomputed ? [`entry ${i}: hash does not match its facts`] : []),
   ];
 });
+// A step that sent the work back is said as such: "done" would tell the next session that it agreed.
+const finishedSteps = (entries) => entries.filter((e) => e.type === 'step-done' && e.facts?.step).map(({ facts: f }) => (f.refused || ['back', 'restart', 'replan'].includes(f.by) ? `${f.step} (${f.refused ? 'refused' : 'sent back'})` : f.step));
 export const resumeBrief = (entries = [], task = {}) => {
-  const done = entries.filter((e) => e.type === 'step-done').map((e) => e.facts?.step).filter(Boolean);
+  const done = finishedSteps(entries);
   const cuts = entries.filter((e) => e.type === 'cut').map((e) => e.facts?.step).filter(Boolean);
   const notes = entries.filter((e) => e.type === 'stage-notes' && Array.isArray(e.facts?.notes));
   const latest = new Map(notes.map((e) => [e.facts.step, e.facts.notes]));
@@ -476,7 +479,7 @@ export const stageNotes = (output = '') => {
 // A living brief rebuilt from journal facts and the diff stat: deterministic, no model call, no transcript.
 // It is the body of the journal section inside plan.md: goal, done, decided, rejected, next, changed.
 export const compactPlan = ({ number, stage, branch, goal = '', entries = [], diffStat = '' } = {}) => {
-  const done = entries.filter((e) => e.type === 'step-done').map((e) => e.facts?.step).filter(Boolean);
+  const done = finishedSteps(entries);
   const latest = new Map(entries.filter((e) => e.type === 'stage-notes').map((e) => [e.facts.step, e.facts.notes]));
   return [
     `- now: ${stage ?? 'unknown'} — branch ${branch ?? 'unknown'}${goal ? ` — goal: ${goal}` : ''}`,

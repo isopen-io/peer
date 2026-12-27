@@ -38,7 +38,7 @@ A hub cannot have the name of the instance it follows: its people would pass for
 |---|---|
 | `read` (the default) | the state and the check-up |
 | `talk` | the sessions: open, read, answer, accept, give up |
-| `control` | pause, resume, retry |
+| `control` | pause, resume, retry, send a task back to a step |
 
 `--projects` names the repositories it may see and talk about; none by default. `--projects all` gives every repository, the ones you add later too, and the link is shown as such. `talk` and `control` also need `dashboard.write: true` on the instance. A link makes 60 changes an hour at most; the count is kept in memory, and a restart of the instance empties it.
 

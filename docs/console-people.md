@@ -24,7 +24,7 @@ Peer keeps the SHA-256 of the key that is in this address, never the key. A lost
 |---|---|
 | `talk` | ask, read and answer their own requests |
 | `read` | see the instances and everybody's requests |
-| `control` | pause, resume, retry |
+| `control` | pause, resume, retry, send a task back to a step |
 | `admin` | the links (read, end, follow an instance; [only the owner invites](links.md#make-one)), the people and the journal. By SMS or WhatsApp it gives nothing |
 
 Without `may`: read only. `approve` belongs to the [phone](remote.md), and gives nothing here. A change in `peer.yaml` counts at the next request.
@@ -34,7 +34,7 @@ Without `may`: read only. `approve` belongs to the [phone](remote.md), and gives
 The page opens with a code, which gives a session of 12 hours. The session lives in the memory of the server and in that tab, and is good only under the name the page was opened at.
 
 - **No code** to read, to ask or to answer: 20 questions and answers an hour for each person.
-- **A fresh code each time** to accept a proposal, give a request up, pause, resume, retry, and change anything in the Administration place. On the machine itself too.
+- **A fresh code each time** to accept a proposal, give a request up, pause, resume, retry, send a task back, and change anything in the Administration place. On the machine itself too.
 
 A code serves once, here and by phone: for a second change, wait for the next one.
 

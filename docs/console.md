@@ -9,7 +9,7 @@ A **session** is one [request](requests.md) of one instance, with who opened it 
 | Who | Sees | Changes |
 |---|---|---|
 | the owner, on the machine | everything | everything below |
-| the owner's key, through a tunnel | everything | the same, each change with the code of a paired person who has the right; what somebody else opened, tried again included, with the code of a person who has `admin`. No invitation: that is made on the machine |
+| the owner's key, through a tunnel | everything | the same, each change with the code of a paired person who has the right; what somebody else opened, tried again or sent back included, with the code of a person who has `admin`. No invitation: that is made on the machine |
 | a person with `talk` | which repositories can be asked about, and their own sessions | opens and answers their own sessions; accepts or gives them up with a fresh code |
 | … with `read` | the fleet, each instance, everybody's sessions | nothing |
 | … with `control` | | pauses, resumes, retries, each with a fresh code |
@@ -52,7 +52,10 @@ POST /instances/<name>/requests/<project>/<id>/messages    {"text":"…"}
 POST /instances/<name>/requests/<project>/<id>/accept      {"revision":1}
 POST /instances/<name>/requests/<project>/<id>/cancel      {}
 POST /instances/<name>/pause | resume                      {"why":"…"} | {}
+GET  /instances/<name>/graphs/<project>                    its open issues, and what holds what
+GET  /instances/<name>/graphs/<project>/<number>           one task on the graph of its steps
 POST /instances/<name>/retry/<project>/<number>            {}
+POST /instances/<name>/back/<project>/<number>             { to, words }
 ```
 
 A wait lasts 30 seconds at most and ends when the page leaves; one caller holds four at the same time, a link counting as one whoever it names, and an instance holds sixty-four in all. The addresses of before the console (`/requests/…`) count in the same places. When the link's four are taken, the hub looks every two seconds instead.

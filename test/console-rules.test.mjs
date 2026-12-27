@@ -17,12 +17,12 @@ test('an address is known by its words and its method, and nothing is approved b
   for (const parts of [[], ['requests', 'shop', 'r1', 'approve'], ['requests', 'shop', 'r1', 'accept', 'x'], ['links.json'], ['constructor'], ['retry', 'shop'], ['pause', 'x'], ['requests', '']]) assert.equal(asked('POST', parts), null, parts.join('/'));
 });
 test('each right gives what the plan says, and no more', () => {
-  const all = ['state', 'doctor', 'summary', 'sessions', 'repos', 'conversation', 'open', 'answer', 'accept', 'cancel', 'pause', 'resume', 'retry', 'journal'];
+  const all = ['state', 'doctor', 'summary', 'sessions', 'repos', 'conversation', 'open', 'answer', 'accept', 'cancel', 'pause', 'resume', 'retry', 'back', 'journal'];
   const may = (caller, more) => all.filter((w) => refusal(caller, w, more) === null);
   assert.deepEqual(may(owner), all);
   assert.deepEqual(may(person('talk')), ['sessions', 'repos', 'conversation', 'open', 'answer', 'accept', 'cancel']);
   assert.deepEqual(may(person('read')), ['state', 'doctor', 'summary', 'sessions', 'repos', 'conversation']);
-  assert.deepEqual(may(person('control')), ['pause', 'resume', 'retry']); assert.deepEqual(may(person('admin')), ['journal']); assert.deepEqual(may(person('approve')), []);
+  assert.deepEqual(may(person('control')), ['pause', 'resume', 'retry', 'back']); assert.deepEqual(may(person('admin')), ['journal']); assert.deepEqual(may(person('approve')), []);
   assert.deepEqual(may(link(['read'])), ['state', 'doctor', 'summary', 'repos']); assert.deepEqual(may(link(['talk'])), ['summary', 'sessions', 'repos', 'conversation', 'open', 'answer', 'accept', 'cancel']);
   assert.ok(!may(link(['read', 'talk', 'control', 'admin'])).includes('journal'));
   assert.deepEqual(may(owner, { write: false }), ['state', 'doctor', 'summary', 'sessions', 'repos', 'conversation', 'journal'], 'dashboard.write off: nothing changes');

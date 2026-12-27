@@ -20,10 +20,12 @@ import { answerAll } from './clarify.mjs';
 import { freed, hindered, hindrances, missed, modelRemedy, modelRestarted, networkDown, noted, observed, paused } from './hindrance.mjs';
 import { keepTold, notices, reminderFile, tell, waitingFor } from './notify.mjs';
 import { toPhones } from './outbox.mjs';
-import { closeTask, tidy } from './pipeline.mjs';
+import { closeTask, reopened, tidy } from './pipeline.mjs';
 import { requests, unanswered } from './requests.mjs';
 import { advanceProduction, nextProduction, productionOf } from './productions.mjs';
 import { latestEngine, refreshEngine, restart, serviceState } from './services.mjs';
+import { issueGraph } from './graph.mjs';
+import { keepIssues } from './steer.mjs';
 import { isRequest, nameOf, taskOrder, taskToResume } from './rules.mjs';
 import { crowded, nameIn, SLOT, WRITERS } from './slots.mjs';
 import { plain, statusText } from './status.mjs';
@@ -58,7 +60,9 @@ const LEFT = 6 * 3_600_000;
 const elsewhere = () => (machine().fleet && existsSync(P.state) ? readdirSync(P.state) : []).filter((n) => /^[1-9]\d*$/.test(n) && Date.now() - (readable(n).taken ?? 0) < LEFT).map(Number);
 export const candidates = async () => {
   const p = project(); const { pick, native } = policy();
-  return taskOrder(await openIssues(), { pick, native, seen: new Set([...tasks().map((t) => t.number), ...elsewhere()]), issues: p.issues, selection: p.selection, sensitive: p.sensitive });
+  const open = await openIssues(); const { nodes } = issueGraph(open);
+  keepIssues(open);
+  return taskOrder(open, { chain: new Map(nodes.map((n) => [n.number, n.chain])), pick, native, seen: new Set([...tasks().map((t) => t.number), ...elsewhere()]), issues: p.issues, selection: p.selection, sensitive: p.sensitive });
 };
 
 // Nobody edits the clone: it always moves straight ahead.
@@ -153,6 +157,8 @@ const NEEDS_GITHUB = ['merge', 'pr'];
 const online = () => { if (networkDown()) return false; try { syncClone(); return true; } catch (e) { if (e instanceof Offline && networkDown()) return false; throw e; } };
 // A pull request that GitHub refuses to read does not stop the others.
 const followPulls = (known) => known.filter((t) => t.stage === 'open').forEach((t) => { try { closeTask(t.number, { quiet: true }); finished(t.number); } catch (e) { say(`${nameOf(t.number)}: not followed, ${e.message.slice(0, 200)}`); } });
+// Sent back by a person: a stopped task starts again, and an open pull request goes back to work.
+const heardAll = () => tasks().forEach((t) => { try { reopened(t.number); } catch (e) { if (e instanceof BadSettings) throw e; say(`${nameOf(t.number)}: not sent back, ${e.message.slice(0, 200)}`); } });
 const stillOpen = (known) => known.filter((t) => t.stage === 'open' && readTask(t.number).stage === 'open').length;
 const askedFor = (known) => requests(P.name).filter((r) => r.status === 'accepted' && !r.kind && !known.some((t) => t.number === r.number));
 // Follow the pull requests, then carry one task as far as it goes. Without the network, what is on this machine goes on.
@@ -163,6 +169,7 @@ const softwareTurn = async () => {
   const { limits } = policy();
   if (!(await modelAnswers())) return NO_MODEL;
   if (unanswered(P.name).length > 0) await alone(answerAll, { wait: true });
+  heardAll();
   const known = tasks();
   if (connected) followPulls(known);
   const current = taskToResume(known, existsSync(P.work) ? tryGit('symbolic-ref', '-q', '--short', 'HEAD').text : '');
@@ -202,6 +209,7 @@ const takeOne = async () => {
     const connected = SLOT === 0 ? online() : !networkDown();
     if (!connected) say(noted().network?.text ?? 'network down');
     if (SLOT === 0) await answerAll();
+    if (SLOT === 0) heardAll();
     if (SLOT === 0 && connected) followPulls(tasks());
     const picked = await pick(connected);
     if (picked.code !== undefined) return picked.code;

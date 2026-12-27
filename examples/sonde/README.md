@@ -55,7 +55,13 @@ It does not know everything: the only keyboard, a disk in use without being moun
 
 ## The dashboard
 
-It listens on `127.0.0.1` only, loads nothing from elsewhere, and only reads. With `--allow` and one or more of `devices`, `kernel`, `power`, `storage`, `network` and `services`, it prints an address that holds a token: whoever has the address may change those, and nobody reads without it. `--allow-bind` is `--allow devices`. `--state <file>` shows what `sonde scan --json` saved, on this machine or another. The page of today shows devices, and undoes any change; the settings and the services are in the terminal and the API until it is redrawn. From another machine, use a tunnel: `ssh -L 7333:127.0.0.1:7333 machine`.
+It listens on `127.0.0.1` only, loads nothing from elsewhere, and only reads. With `--allow` and one or more of `devices`, `kernel`, `power`, `storage`, `network` and `services`, it prints an address that holds a token: whoever has the address may change those, and nobody reads without it. `--allow-bind` is `--allow devices`. `--state <file>` shows what `sonde scan --json` saved, on this machine or another. From another machine, use a tunnel: `ssh -L 7333:127.0.0.1:7333 machine`.
+
+The overview says what to look at first, then shows the gauges that move. Each part of the machine has its place: its facts, its settings with the control each calls for, and a mark on what is no longer as it was at startup. `Ctrl+K` (or `Cmd+K`) searches devices, settings, services and every parameter of the kernel.
+
+Nothing is written at the press of a control. A sheet first says what Sonde will do: the file and the text, or the command, what leans on it, whether it lasts and whether it can be undone. Only then is there an Apply, and after it a notice with Undo. A change that waits for its answer stays on the screen with its count-down, wherever you go in the page and after it is loaded again. Read-only, the same sheet says what the page knows of the change, the address to start it with, and the command that shows the whole plan. History keeps every change, with who made it and the way back.
+
+`web/` is made of plain modules, with no framework and no build step. What it computes (`words.js`, `watch.js`, `find.js`, `plan.js`) touches no page, so its tests need no browser.
 
 `GET /api/state` gives everything; `/api/devices`, `/api/drivers`, `/api/modules`, `/api/temperatures`, `/api/disks`, `/api/networks`, `/api/findings`, `/api/machine`, `/api/actions`, `/api/domains`, `/api/settings`, `/api/services` and `/api/held` (the change that waits for "Keep it?") give one part.
 

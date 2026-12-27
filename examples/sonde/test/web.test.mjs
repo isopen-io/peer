@@ -87,3 +87,10 @@ test('what was done is said as the machine answered it, not as it was asked', (t
   assert.match(doneOf(asked, { ...r, now: 25 }, s), /is 25 now\. You asked for 30/); assert.match(doneOf(asked, { ...r, kept: true }, s), /kept after a restart$/); assert.match(doneOf(asked, { ...r, kept: false, keptWhy: 'another file wins' }, s), /It is not kept: another file wins/);
   assert.equal(doneOf({ verb: 'service' }, { verb: 'service', do: 'stop', name: 'CUPS', now: 'inactive' }, s), 'CUPS: stopped'); assert.match(doneOf({ verb: 'unbind' }, { verb: 'unbind', name: 'Reader', device: { id: 'x' }, now: null }, s), /no driver holds it/);
 });
+
+test('the page says what a plan says of its root, of a protection, and of an end nobody saw', (t) => {
+  const { ctx, base, state } = page(t); const s = state(); const under = (asked) => sheetOf(asked, JSON.parse(JSON.stringify(told(plan(ctx, asked), base))), s);
+  const m = under(set('power.governor', 'performance')); assert.equal(m.under, base); assert.match(m.writes[0].files[0], /^\/sys\/devices\//);
+  const low = under(set('kernel.perf_event_paranoid', 0)); assert.equal(low.confirm, 'kernel.perf_event_paranoid'); assert.match(low.loses, /easier for other people/); assert.equal(under(set('kernel.perf_event_paranoid', 0, { knows: low.confirm })).leansTitle, 'Be careful'); assert.match(under(set('network.mtu.wlan0', 1400)).loses, /lose this page/);
+  assert.equal(doneOf({ verb: 'service' }, { verb: 'service', do: 'stop', name: 'CUPS', now: 'deactivating', state: 'unknown' }, s), 'CUPS: systemd has not finished, and Sonde did not see how it ended');
+});

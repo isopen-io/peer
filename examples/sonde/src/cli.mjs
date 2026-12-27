@@ -31,9 +31,10 @@ const HELP = `sonde: how this Linux machine is configured, its devices and their
   sonde actions [--json]                    what was done here
   sonde serve [--port 7333]                 the same in a browser, on this machine only, and read-only
 
-  --apply             do it. A change of the network, a radio or a service then asks "Keep it?" for ${HOLD / 1000} seconds
+  --apply             do it. A change of the network, a radio or a service then asks "Keep it?" for ${HOLD / 1000} seconds,
+                      and what was there comes back without an answer, even if this terminal is gone
   --keep              keep the value after a restart, in a file Sonde owns
-  --i-know <name>     go on although the machine leans on it: repeat its name
+  --i-know <name>     go on although the machine leans on it, or the value protects less: repeat its name
   --allow <domains>   what the page may change: ${CHANGED.join(', ')}, with commas
   --allow-bind        the same as --allow devices
   --state <file>      with serve: show what "sonde scan --json" saved, on this machine or another

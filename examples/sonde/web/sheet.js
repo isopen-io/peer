@@ -19,16 +19,17 @@ const undoPart = (m) => (m.undo ? null : part('undo', m.undoable ? 'It can be un
 
 const refusal = (m, mine) => [
   note('bad', m.confirm ? 'leans' : 'bad', h('p', {}, h('strong', {}, m.confirm ? 'Sonde would rather not' : 'Sonde refuses')), m.refused.map((r) => h('p', { key: r }, ended(upper(r))))),
-  m.confirm && h('div', { class: 'confirm' }, h('p', { class: 'soft' }, 'You may lose this page, your files or your screen, and have to restart. If you know it is right:'),
+  m.confirm && h('div', { class: 'confirm' }, h('p', { class: 'soft' }, m.loses),
     h('label', { for: 'knows' }, 'Type ', code(m.confirm), ' to go on'), h('input', { id: 'knows', type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', value: mine.name, oninput: (e) => { mine.name = e.target.value; redraw(); }, onkeydown: (e) => { if (e.key === 'Enter') goOn(); } })),
 ];
 const planned = (m) => {
   const { closed } = m;
   return [
     m.command && part('command', 'It runs', h('p', { class: 'written' }, code(m.command.join(' ')))), m.writes.map((w) => part('file', 'It writes', filesOf(w))),
+    m.under && m.writes.length > 0 && h('p', { class: 'soft small', key: 'under' }, 'These files are not this machine\'s own: they are under ', path(m.under)),
     m.into && part('file', 'It writes', h('p', { class: 'written' }, code(m.to)), h('p', { class: 'soft small' }, 'in'), h('p', { class: 'files' }, path(m.into))),
     !m.command && !m.into && m.writes.length === 0 && part('file', 'It writes nothing now', h('p', { class: 'soft' }, 'The value is already this one. Keeping it adds the line below.')),
-    m.leans.length > 0 && note('warn', 'leans', h('p', {}, h('strong', {}, 'The machine leans on it')), m.leans.map((l) => h('p', { key: l }, ended(upper(l))))),
+    m.leans.length > 0 && note('warn', 'leans', h('p', {}, h('strong', {}, m.leansTitle)), m.leans.map((l) => h('p', { key: l }, ended(upper(l))))),
     m.holds && part('clock', 'It asks “Keep it?”', h('p', { class: 'soft' }, `Without an answer in ${m.holds} seconds, Sonde puts back what was there.`)),
     keepPart(m, closed), undoPart(m), m.root && !closed && note('warn', 'lock', h('p', {}, 'Only root may write this: start it with ', code('sudo sonde serve'), '. Here it will be refused.')),
     closed && note('main', 'lock', h('p', {}, closed.why), closed.allow && h('p', {}, 'To change it from here, start it again with ', code(closed.allow)), h('p', {}, 'In a terminal, this shows the whole plan, and ', code('--apply'), ' does it: ', code(closed.command))),

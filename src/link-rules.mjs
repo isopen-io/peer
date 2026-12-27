@@ -99,22 +99,35 @@ export const asksFor = (method, pathname) => {
 };
 export const covers = (projects, repo) => typeof repo === 'string' && projects.some((p) => p.toLowerCase() === repo.toLowerCase());
 
-// The checks on a request, in their order: the link, the signature, the clock, the nonce, the right, the project.
-// `fresh(nonce, change)` → null, or why not; `repoOf(project)` → its repository.
+// To leave takes nothing but the link itself, and is never too much.
+const isChange = (method, pathname) => method !== 'GET' && pathname !== '/own/leave';
+// Why this link does not give what is asked, null when it does.
+const notGiven = (link, { method, pathname, person }, { repoOf, write }) => {
+  const no = (code, words) => ({ code, words });
+  if (person !== null && !/^[a-z0-9][a-z0-9-]{0,62}$/.test(person)) return no(400, 'this is not the name of a person');
+  const asks = asksFor(method, pathname);
+  if (!asks) return no(403, 'never through a link: do it on the instance itself');
+  if (asks.right !== 'any' && !link.may.includes(asks.right)) return no(403, `this link does not give "${asks.right}": invite this hub again, with --may`);
+  // One answer for a project it does not name and for one that does not exist.
+  if (asks.project !== null && !isEvery(link.projects) && !covers(link.projects, repoOf(asks.project))) return no(403, 'this link does not name that project: invite this hub again, with --projects');
+  return isChange(method, pathname) && !write ? no(403, 'that instance is read-only: on it, peer config set dashboard.write true') : null;
+};
+// The checks on a request, in their order: the link, the signature, the clock, the right, the project, the changes of the
+// hour, the nonce. Only a change that is allowed is noted on disk: whatever is refused costs the machine nothing there.
+// `fresh(nonce, change)` → null, or why not; `repoOf(project)` → its repository; `write`: whether anything is changed from
+// here; `hourly`: `take()` → null, or why not, and `back()`, for a change that was not one.
 // → { bare } before a good signature, then { said, refused: null | { code, words } }.
-export const judged = async (link, { method, target, pathname, headers, body }, { now, fresh, repoOf }) => {
+export const judged = async (link, { method, target, pathname, headers, body }, { now, fresh, repoOf, write = true, hourly = { take: () => null, back: () => {} } }) => {
   if (!link) return { bare: true };
   const said = signedBy(link.key, { method, target, headers, body: body ?? '' });
   if (!said) return { bare: true };
   const refused = (code, words) => ({ said, refused: { code, words } });
   if (Math.abs(now - said.at) > CLOCK) return refused(401, 'the clocks of the two machines are more than 90 seconds apart: set them right');
-  const why = await fresh(said.nonce, method !== 'GET'); if (why) return refused(why.code, why.words);
-  if (said.person !== null && !/^[a-z0-9][a-z0-9-]{0,62}$/.test(said.person)) return refused(400, 'this is not the name of a person');
-  const asks = asksFor(method, pathname);
-  if (!asks) return refused(403, 'never through a link: do it on the instance itself');
-  if (asks.right !== 'any' && !link.may.includes(asks.right)) return refused(403, `this link does not give "${asks.right}": invite this hub again, with --may`);
-  // One answer for a project it does not name and for one that does not exist.
-  if (asks.project !== null && !isEvery(link.projects) && !covers(link.projects, repoOf(asks.project))) return refused(403, 'this link does not name that project: invite this hub again, with --projects');
+  const change = isChange(method, pathname); let why = notGiven(link, { method, pathname, person: said.person }, { repoOf, write }); let taken = false;
+  if (!why && change) { why = hourly.take(); taken = !why; }
+  const again = await fresh(said.nonce, change && !why);
+  if (again && taken) hourly.back();
+  if (again ?? why) return refused((again ?? why).code, (again ?? why).words);
   return { said, refused: null };
 };
 

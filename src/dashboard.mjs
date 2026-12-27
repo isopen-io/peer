@@ -141,9 +141,9 @@ const who = (url, port) => {
 // Who is calling: the owner with the machine's key, a person with their session, or a hub with its link.
 // → the caller that src/console.mjs describes.
 const OWNER = ['read', 'talk', 'control', 'admin'];
-const callerOf = async (request, url, { from, allowed, clock }) => {
+const callerOf = async (request, url, { from, allowed, clock, settings }) => {
   const [, scheme, given] = /^(\w+) (.+)$/.exec(request.headers.authorization ?? '') ?? [];
-  if (scheme === 'PeerLink') return linkCaller(request, url, given);
+  if (scheme === 'PeerLink') return linkCaller(request, url, given, { write: settings().write });
   if (scheme === 'Session') return personCaller(request, url, { given, from, clock });
   if (scheme !== 'Bearer' || !same(given, token())) refuse(401, 'show the key: "peer dashboard" prints the address that holds it');
   // From a tunnel the key reads; a change asks for the code of a paired person who has the right.
@@ -175,9 +175,11 @@ export const dashboardServer = ({ settings = () => machine().dashboard, state = 
   };
   return createServer(async (request, response) => {
     // A hub checks the proof of every answer: `seal` gives its headers once the link is known.
-    let seal = null;
+    let seal = null; let holds = () => true;
     const send = (code, type, body, more = {}) => { if (response.destroyed) return; response.writeHead(code, { ...HEADERS, 'content-type': `${type}; charset=utf-8`, ...(code === 413 ? { connection: 'close' } : {}), ...more, ...(seal?.(code, body) ?? {}) }); response.end(body); };
-    const json = (code, body, more) => send(code, 'application/json', `${JSON.stringify(body)}\n`, more);
+    const write = (code, body, more) => send(code, 'application/json', `${JSON.stringify(body)}\n`, more);
+    // A link that was removed while its answer was being made, or waited for, is told what any stranger is.
+    const json = (...answer) => { if (holds()) return write(...answer); seal = null; return write(401, { error: 'no such link' }); };
     try {
       const { hosts } = settings();
       const from = cameFrom(request.headers, hosts);
@@ -189,11 +191,11 @@ export const dashboardServer = ({ settings = () => machine().dashboard, state = 
       if (reading && url.pathname === '/who') return json(200, who(url, request.socket.localPort));
       if (url.pathname === '/signin') return json(...await signin(request, url, { from, clock }));
       if (url.pathname === '/link/hello') return json(...await hello(request, url));
-      const caller = await callerOf(request, url, { from, allowed, clock });
-      seal = caller.seal ?? null;
+      const caller = await callerOf(request, url, { from, allowed, clock, settings });
+      seal = caller.seal ?? null; holds = caller.holds ?? holds;
       // A hub is told why, with a proof: a refusal that comes after a good signature is thrown only once the answer can be sealed.
       if (caller.refused) refuse(caller.refused.code, caller.refused.words);
-      const ground = { settings, look, gone: () => response.destroyed, clock };
+      const ground = { settings, look, gone: () => response.destroyed || !holds(), clock };
       return json(...await consoleRoute(request, url, caller, ground) ?? await before(request, response, url, caller));
     } catch (e) {
       if (e instanceof Refused) return json(e.code, { error: e.message });

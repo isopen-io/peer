@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, request as call } from 'node:http';
+import { connect } from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -243,6 +244,29 @@ test('a code is asked once everything else is known to be right', async () => {
     for (const path of ['/links/out/nobody', '/links/in/nobody']) { const no = await route('DELETE', path, null, ANA); assert.deepEqual([no.status, no.asked], [404, []]); }
     assert.deepEqual(await route('DELETE', '/links/in/laptop', null, ANA).then((r) => [r.status, r.asked]), [200, ['admin']]);
   } finally { rmSync(f); }
+});
+test('a wait opened before the link was removed ends at once, and hears nothing said since', async () => {
+  const { tower, laptop } = await linked({ may: ['talk'] }); const { key } = laptop.links().out.tower; const opened = (await tower.page('POST', '/own/requests/shop', { text: 'first words' })).body;
+  const x = bytesOf(key, { path: `/own/requests/shop/${opened.id}?after=${opened.count}&wait=30` }); const began = Date.now(); const waiting = send(tower.port, x); await new Promise((r) => setTimeout(r, 300));
+  assert.equal((await tower.page('DELETE', '/links/in/laptop')).status, 200); await tower.page('POST', `/own/requests/shop/${opened.id}/messages`, { text: 'said after the link ended' });
+  const a = await waiting; assert.deepEqual([a.status, a.proof, a.text], [401, undefined, '{"error":"no such link"}\n']); assert.ok(Date.now() - began < 10_000);
+  // Invited again under the same name: the former link is not this one.
+  const { invitation } = (await tower.page('POST', '/links/in', { name: 'laptop', may: ['talk'], projects: ['me/shop'] })).body; const next = send(tower.port, bytesOf(key, { path: '/own/hello' })); assert.equal((await laptop.page('POST', '/links', { invitation, as: 'again', at: tower.at })).status, 201); assert.equal((await next).status, 401);
+});
+test('what is refused is not written on disk: neither what the link does not give, nor a change too many', async () => {
+  const { tower, laptop } = await linked({ may: ['talk'] }); const { key } = laptop.links().out.tower; const file = join(tower.home, 'console/nonces.jsonl'); const lines = () => (existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).length : 0);
+  const post = (path) => bytesOf(key, { method: 'POST', path, body: {} }); const cancel = '/own/requests/shop/r9/cancel';
+  for (const path of ['/links/in', '/own/pause', '/own/requests/other', '/own/requests/none/r1/accept']) { const x = post(path); assert.equal((await send(tower.port, x)).status, 403, path); assert.match((await send(tower.port, x)).text, /already made/, 'and still serves once'); }
+  assert.equal(lines(), 0);
+  const x = post(cancel); assert.equal((await send(tower.port, x)).status, 404); for (let i = 0; i < 80; i += 1) assert.equal((await send(tower.port, x)).status, 409, 'the same bytes again take nothing from the hour');
+  for (let i = 0; i < 59; i += 1) assert.equal((await send(tower.port, post(cancel))).status, 404); assert.equal(lines(), 60);
+  for (let i = 0; i < 20; i += 1) assert.equal((await send(tower.port, post(cancel))).status, 429); assert.equal(lines(), 60);
+  writeFileSync(join(tower.home, 'peer.yaml'), readFileSync(join(tower.home, 'peer.yaml'), 'utf8').replace('write: true', 'write: false')); assert.match((await send(tower.port, post(cancel))).text, /read-only/); assert.equal(lines(), 60);
+});
+test('a name is not told from another without a signature: a body that never comes is waited for alike', async () => {
+  const { tower } = await linked({ may: ['read'], projects: [] }); await tower.page('POST', '/links/in', { name: 'attic', may: ['read'] });
+  const probe = (path, hub) => new Promise((done) => { const s = connect(tower.port, '127.0.0.1', () => s.write(`POST ${path} HTTP/1.1\r\nhost: 127.0.0.1:${tower.port}\r\nauthorization: PeerLink ${hub}\r\ncontent-type: application/json\r\ncontent-length: 10\r\n\r\n`)); let got = false; s.on('data', () => { got = true; }); s.on('error', () => {}); setTimeout(() => { s.destroy(); done(got ? 'answered' : 'waits'); }, 600); });
+  for (const path of ['/own/hello', '/link/hello']) assert.deepEqual(await Promise.all(['laptop', 'attic', 'nobody'].map((hub) => probe(path, hub))), ['waits', 'waits', 'waits'], path);
 });
 test('the ends of the tunnels are closed to a project, where the system can', async () => {
   origin('links'); agents({}); setValue('dashboard.port', '8012'); mkdirSync(join(home, 'console'), { recursive: true });

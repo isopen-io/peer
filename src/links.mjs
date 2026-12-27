@@ -50,9 +50,11 @@ export const invite = async (hub, { may = ['read'], projects = [], now = Date.no
 
 // `POST /link/hello`: the one request an invitation's secret signs. → [status, body, headers]
 export const hello = async (request, url, { clock = Date.now, random = randomBytes } = {}) => {
-  const hub = /^PeerLink (\S+)$/.exec(request.headers.authorization ?? '')?.[1]; const now = clock();
+  const hub = /^PeerLink (\S+)$/.exec(request.headers.authorization ?? '')?.[1];
+  // Before the name, as for any request of a hub.
+  const body = await bytesOf(request); const now = clock();
   const invitation = own(kept(now).invites, hub) ?? bare();
-  const said = signedBy(invitation.hello, { method: request.method, target: request.url, headers: request.headers, body: await bytesOf(request) }) ?? bare();
+  const said = signedBy(invitation.hello, { method: request.method, target: request.url, headers: request.headers, body }) ?? bare();
   const answer = (status, body) => [status, body, sealing(invitation.hello, said.nonce)(status, wire(body))];
   if (Math.abs(now - said.at) > CLOCK) return answer(401, { error: 'the clocks of the two machines are more than 90 seconds apart: set them right' });
   let theirs; try { theirs = (await bodyOf(request)).nonce; } catch { /* said below */ }
@@ -131,30 +133,36 @@ export const removeIn = async (hub, who = null) => {
 
 // --- a hub calls ------------------------------------------------------------------------------------
 const seenIn = new Map(); const changes = new Map(); const fresh = nonceKeeper();
+const hourlyOf = (mark, now) => {
+  const lately = () => (changes.get(mark) ?? []).filter((t) => now - t < 3_600_000);
+  return {
+    take: () => { const l = lately(); if (l.length >= CHANGES_AN_HOUR) return { code: 429, words: `this link has made ${CHANGES_AN_HOUR} changes in an hour: wait` }; changes.set(mark, [...l, now]); return null; },
+    back: () => { const l = lately(); const i = l.lastIndexOf(now); changes.set(mark, l.filter((_, n) => n !== i)); },
+  };
+};
 // A request that says `authorization: PeerLink <hub>`. → the caller src/console.mjs describes, with `seal(status, body)`,
-// which gives the headers that prove the answer. It refuses with a bare 401 until the signature is good.
+// which gives the headers that prove the answer, and `holds()`: whether the link is still there, asked again before an answer
+// leaves. It refuses with a bare 401 until the signature is good.
 // What is refused after that must carry its proof: the caller then has no right left and `refused`, which `linksRoute`
 // says first, and so does whatever else asks it for anything.
-export const linkCaller = async (request, url, hub, { clock = Date.now, keeper = fresh } = {}) => {
-  const now = clock(); const link = own(kept(now).in, hub) ?? bare(); const { method, headers } = request;
-  const { bare: unknown, said, refused } = await judged(link, { method, target: request.url, pathname: url.pathname, headers, body: await bytesOf(request) }, {
-    now, fresh: keeper, repoOf: (project) => own(machine().projects, project)?.repo ?? null,
+export const linkCaller = async (request, url, hub, { clock = Date.now, keeper = fresh, write = machine().dashboard.write } = {}) => {
+  // Read before the name is looked up: whoever announces a body and sends none waits as long for any name.
+  const body = await bytesOf(request);
+  const now = clock(); const link = own(kept(now).in, hub) ?? bare(); const { method, headers } = request; const mark = fingerprint(link.key);
+  const { bare: unknown, said, refused } = await judged(link, { method, target: request.url, pathname: url.pathname, headers, body }, {
+    now, fresh: keeper, repoOf: (project) => own(machine().projects, project)?.repo ?? null, write, hourly: hourlyOf(mark, now),
   });
   if (unknown) bare();
-  const mark = fingerprint(link.key); seenIn.set(mark, now);
+  seenIn.set(mark, now);
   const no = () => { if (refused) refuse(refused.code, refused.words); };
-  let spent = false;
+  // Whoever leaves is answered with the key it has just given up.
+  const holds = () => { if (url.pathname === '/own/leave') return true; try { return fingerprint(own(linksNow().in, hub)?.key ?? '') === mark; } catch { return false; } };
   return {
-    kind: 'link', from: 'link', person: said.person, hub, link: mark, refused,
+    kind: 'link', from: 'link', person: said.person, hub, link: mark, refused, holds,
     may: refused ? [] : [...link.may], projects: refused ? [] : isEvery(link.projects) ? null : [...link.projects], seal: sealing(link.key, said.nonce),
     code: (right) => { no(); return link.may.includes(right) ? null : refuse(403, `this link does not give "${right}"`); },
-    // Counted once for each request, whoever asks first.
-    spend: () => {
-      no(); if (spent) return;
-      const lately = (changes.get(mark) ?? []).filter((t) => now - t < 3_600_000);
-      if (lately.length >= CHANGES_AN_HOUR) refuse(429, `this link has made ${CHANGES_AN_HOUR} changes in an hour: wait`);
-      changes.set(mark, [...lately, now]); spent = true;
-    },
+    // A change is counted before anybody hears of it: nothing is left to count here.
+    spend: no,
   };
 };
 
@@ -183,14 +191,12 @@ const administers = async (caller, ground, change) => {
 const ofLink = async (request, url, caller, ground) => {
   if (caller.refused) refuse(caller.refused.code, caller.refused.words);
   if (request.method === 'GET') return url.pathname === '/own/hello' ? [200, { name: selfName(), version: VERSION, at: ground.clock() }] : null;
-  // To leave takes nothing but the link itself, and is never too much.
   if (url.pathname === '/own/leave') {
     await changeLinks((s) => { const link = own(s.in, caller.hub); return { state: link && fingerprint(link.key) === caller.link ? { ...s, in: without(s.in, caller.hub) } : s }; });
     say(`${caller.hub} no longer follows this instance`); note({ who: caller.person ?? 'owner', hub: caller.hub, what: `${caller.hub} no longer follows this instance` });
     return [200, { done: true }];
   }
-  if (!ground.settings().write) refuse(403, 'that instance is read-only: on it, peer config set dashboard.write true');
-  caller.spend(); return null;
+  return null;
 };
 // The addresses of links: `/links.json`, `POST /links`, `POST /links/in`, `DELETE /links/out|in/<name>`, and `/own/hello`,
 // which a hub asks to see that the instance is there. → [status, body], null for any other address.

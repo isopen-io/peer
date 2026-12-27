@@ -71,7 +71,7 @@ const phone = (v, at) => (typeof v === 'string' && /^\+[1-9]\d{6,14}$/.test(v) ?
 const remote = shape({
   poll_seconds: (v, at) => (Number.isFinite(v) && v >= 10 && v <= 3600 ? [] : [`${at}: expected 10 to 3600 seconds`]), approve: one('never', 'totp'),
   channels: mapOf(shape({ kind: one('twilio', 'modem'), number: phone, account: text, whatsapp: flag, secret_env: text }, ['kind', 'number'])),
-  people: mapOf(shape({ sms: phone, whatsapp: phone, may: list(one('read', 'control', 'talk', 'approve')) })), notify: words,
+  people: mapOf(shape({ sms: phone, whatsapp: phone, may: list(one('read', 'control', 'talk', 'approve', 'admin')) })), notify: words,
 });
 const remoteProblems = (raw) => {
   const [channels, people] = ['channels', 'people'].map((k) => Object.entries(isMap(raw?.[k]) ? raw[k] : {}).filter(([, v]) => isMap(v)));

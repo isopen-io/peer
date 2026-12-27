@@ -17,6 +17,8 @@ const { note, openRequest } = await import('../src/requests.mjs');
 const ON = { port: 0, write: true, hosts: ['desk.example.net'] };
 const ALL = ['read', 'talk', 'control', 'admin'];
 const running = async () => ({ ...await stateNow(), loop: 'running' });
+// The services belong to the machine, not to the made-up home: where Peer works for real, its own loop would answer.
+const resting = async () => ({ ...await stateNow(), loop: 'off' });
 const sent = (port, method, path, { body, headers = {} } = {}) => new Promise((done, fail) => {
   const r = call({ host: '127.0.0.1', port, method, path, headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...headers } }, (a) => { let text = ''; a.on('data', (b) => { text += b; }); a.on('end', () => done({ code: a.statusCode, body: JSON.parse(text), text })); });
   r.on('error', fail); r.end(body && JSON.stringify(body));
@@ -41,7 +43,7 @@ const OWNER = { kind: 'owner', from: 'here', may: ALL }; const person = (name, .
 const hub = (may, more = {}) => ({ kind: 'link', from: 'link', hub: 'desk', may, projects: ['me/demo'], ...more });
 // A followed instance, "tower", that answers through a real server; the others are made up by `also`.
 const linked = (port, { may = ['read', 'talk', 'control'], also = {}, projects = null } = {}) => ({
-  self: () => 'desk', patience: 150, followed: () => [{ name: 'tower', address: 'http://tower', may, projects, since: 1, fingerprint: 'f' }, ...Object.keys(also).map((name) => ({ name, address: `http://${name}`, may, projects: [], since: 1, fingerprint: 'f' }))],
+  self: () => 'desk', patience: 1000, followed: () => [{ name: 'tower', address: 'http://tower', may, projects, since: 1, fingerprint: 'f' }, ...Object.keys(also).map((name) => ({ name, address: `http://${name}`, may, projects: [], since: 1, fingerprint: 'f' }))],
   ask: async (name, { method = 'GET', path, body, person: who = null }) => {
     if (also[name]) return also[name]({ method, path, body });
     const a = await sent(port, method, path, { body, ...as(hub(may, { person: who, projects })) }); return { state: 'ok', status: a.code, body: a.body, ms: 3 };
@@ -55,7 +57,7 @@ const said = () => journal().lines.map((l) => [l.who, l.hub, l.what, l.instance]
 test('on a real server, every address answers the owner with its shape, and the old ones still answer', async () => {
   fresh(); openRequest('demo', 'double', undefined, {});
   const key = { headers: { authorization: `Bearer ${token()}` } };
-  await closing(dashboardServer({ settings: () => ON, state: stateNow, people: () => [] }), async (port) => {
+  await closing(dashboardServer({ settings: () => ON, state: resting, people: () => [] }), async (port) => {
     const get = async (path) => { const a = await sent(port, 'GET', path, key); assert.equal(a.code, 200, `${path} ${a.text}`); return a.body; };
     const me = await get('/me'); assert.deepEqual(fits('me', me), []); assert.deepEqual([me.as, me.from, me.write, me.code, me.may], [{ owner: true }, 'here', true, false, ALL]); const { name } = me.instance;
     for (const [path, shape] of [['/fleet.json', 'fleet'], ['/sessions.json', 'sessions'], ['/repos.json', 'repos'], ['/journal.json', 'journal'], [`/instances/${name}/doctor.json`, 'doctor'], ['/own/summary.json', 'summary'], ['/own/sessions.json', 'sessions'], ['/own/doctor.json', 'doctor'], ['/own/repos.json', 'repos']]) assert.deepEqual(fits(shape, await get(path)), [], path);

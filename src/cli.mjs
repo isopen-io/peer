@@ -122,7 +122,8 @@ const main = async () => {
     talk: inProject(() => talk(args, part, pictures, kinds[0])), go: inProject(() => agree(args[0])), drop: inProject(() => drop(args[0])), api: () => console.log(apiHelp()),
     // from a phone
     remote: async () => (await import('./remote.mjs')).remoteCommand(args),
-    dashboard: async () => (await import('./dashboard.mjs')).dashboard(),
+    dashboard: async () => (await import('./dashboard.mjs')).dashboard(args),
+    link: async () => (await import('./links.mjs')).linkCommand(args),
     // models
     models: () => (args[0] === 'add' ? alone(() => addModel(args[1], args[2], args[3]), { wait: true }) : ['try', 'test'].includes(args[0]) && args[1] ? alone(() => (args[0] === 'try' ? tryModel : testModels)(args[1]), { wait: true }) : args[0] ? stop(help('models').split('\n')[0]) : listModels()),
     make: () => {

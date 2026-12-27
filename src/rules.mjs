@@ -213,6 +213,8 @@ const ESCAPES = /\bProcess\s*\(|ProcessBuilder|getRuntime\s*\(|\bposix_spawn|\bp
 // even a colour is evidence; only what Peer reports of a tool's output loses its colours first.
 const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g;
 export const exact = (text) => String(text).replace(HIDDEN, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+// What a person or a model wrote, anywhere in an answer, with its hidden characters shown: a proposal is accepted from what is read.
+export const shown = (v) => (typeof v === 'string' ? exact(v) : Array.isArray(v) ? v.map(shown) : v !== null && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, shown(x)])) : v);
 export const visible = (text) => exact(String(text).replace(/\u001b\[[0-9;]*m/g, ''));
 // What you read before approving: the text around everything that was found in the line, with every cut marked.
 const around = (line) => {

@@ -23,11 +23,16 @@ export const same = (given, wanted) => { const [a, b] = [given, wanted].map((x) 
 export class Refused extends Error { constructor(code, message) { super(message); this.code = code; } }
 export const refuse = (code, message) => { throw new Refused(code, message); };
 const BODY = 100_000;
+// The bytes of a request are read once: whoever checks a signature over them reads them before the address is known.
+const RAW = new WeakMap();
+export const rawOf = (request) => {
+  if (!RAW.has(request)) RAW.set(request, (async () => { const parts = []; let size = 0; for await (const b of request) { size += b.length; if (size > BODY) refuse(413, 'the message is too long'); parts.push(b); } return Buffer.concat(parts); })());
+  return RAW.get(request);
+};
 export const bodyOf = async (request) => {
   if (!/^application\/json\b/.test(request.headers['content-type'] ?? '')) refuse(415, 'send JSON, with content-type: application/json');
-  const parts = []; let size = 0;
-  for await (const b of request) { size += b.length; if (size > BODY) refuse(413, 'the message is too long'); parts.push(b); }
-  let read; try { read = JSON.parse(Buffer.concat(parts).toString('utf8')); } catch { refuse(400, 'this is not JSON'); }
+  const bytes = await rawOf(request);
+  let read; try { read = JSON.parse(bytes.toString('utf8')); } catch { refuse(400, 'this is not JSON'); }
   return read !== null && typeof read === 'object' && !Array.isArray(read) ? read : refuse(400, 'expected a JSON object');
 };
 const taskOf = (project, id) => { const f = join(HOME, 'projects', project, 'state', id, 'task.json'); if (!existsSync(f)) return null; const { stage, url, stopped } = JSON.parse(readFileSync(f, 'utf8')); return { stage, url: url ?? null, stopped: stopped?.reason ?? null }; };

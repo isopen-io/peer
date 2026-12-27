@@ -36,3 +36,10 @@ test('a command that waits for the model takes the short moment between two task
   const start = Date.now(); assert.equal(await alone(() => 'done', { wait: true }), 'done');
   assert.ok(Date.now() - start < 5000);
 });
+test('a model that a task keeps busy is said to be at work, and only a silent idle one is broken', async () => {
+  const { modelSaid } = await import('../src/setup.mjs');
+  assert.equal(modelSaid({ ready: true, busy: true }).ok, true);
+  assert.equal(modelSaid({ ready: false, busy: true }).ok, null);
+  assert.match(modelSaid({ ready: false, busy: true }).text, /at work/);
+  assert.equal(modelSaid({ ready: false, busy: false }).ok, false);
+});

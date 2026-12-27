@@ -6,7 +6,7 @@ import { ensureAccount, simulatorNames } from './acceptance.mjs';
 import { BUILT_IN } from './agents.mjs';
 import { starterIn, workflowFor } from './ci.mjs';
 import { HOME, machine, MACHINE_FILE, machineTemplate, setValue, Stop, stop } from './config.mjs';
-import { agentNamed, APP, callAgent, cannotRefuse, engineReady, ensureWorkTree, fetchBase, freshNotes, gh, LOGS, must, P, policy, prepareSandbox, project, projectFile, readFromAgent, run, say, serve, sleep, taskFolder, useProject } from './host.mjs';
+import { activity, agentNamed, APP, callAgent, cannotRefuse, engineReady, ensureWorkTree, fetchBase, freshNotes, gh, LOGS, must, P, policy, prepareSandbox, project, projectFile, readFromAgent, run, say, serve, sleep, taskFolder, useProject } from './host.mjs';
 import { OS, platform } from './platform.mjs';
 import { which } from './platform/common.mjs';
 import { plainPicture } from './rules.mjs';
@@ -83,6 +83,12 @@ const seesPictures = async (agent) => {
     return r.ok && new RegExp(`\\b${name}\\b`, 'i').test((await r.json()).choices?.[0]?.message?.content ?? '');
   } catch { return false; }
 };
+// One model answers one request at a time here: silent while a task has it, it is at work, and nothing is broken.
+export const modelSaid = ({ ready, busy }) => {
+  if (ready) return { ok: true, text: 'the model generates' };
+  if (busy) return { ok: null, text: 'the model is at work for a task, and had no answer to give within a minute: "peer status" says whether it moves' };
+  return { ok: false, text: 'the model generates nothing: "peer logs engine"' };
+};
 export const doctor = async () => {
   let missing = 0;
   const line = (ok, good, bad = good) => { console.log(`  ${ok ? '✓' : '✗'} ${ok ? good : bad}`); if (!ok) missing += 1; };
@@ -97,7 +103,8 @@ export const doctor = async () => {
   console.log(`  ${asked && behind === 0 ? '✓' : '·'} ${!asked ? 'the latest version of Peer could not be read' : behind === 0 ? 'Peer is the latest' : `Peer is ${behind} change(s) behind: "peer update"`}`);
   const tools = [...new Set(Object.keys(m.projects).flatMap((n) => { useProject(n); const p = policy(); return p.flow.map((s) => agentNamed(s.agent).tool); }))].filter((t) => BUILT_IN.includes(t));
   ['git', 'gh', ...platform().needs, ...tools, m.engine.serve.split(' ')[0]].forEach((t) => line(present(t), t, `${t} is missing`));
-  line(await engineReady({ seconds: 60 }), 'the model generates', 'the model generates nothing: "peer logs engine"');
+  const model = modelSaid({ ready: await engineReady({ seconds: 60 }), busy: Boolean(activity()) });
+  if (model.ok === null) console.log(`  · ${model.text}`); else line(model.ok, model.text, model.text);
   const eyes = Object.keys(m.projects).length > 0 && agentNamed();
   if (eyes?.vision) line(await seesPictures(eyes), 'the model sees pictures', 'the model does not see pictures: "peer logs engine", or remove --language-only from engine.serve');
   else if (eyes) console.log('  – the model does not see pictures: remove --language-only from engine.serve');

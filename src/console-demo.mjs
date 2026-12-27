@@ -14,18 +14,22 @@ import { world } from './console-demo-work.mjs';
 import { HEADERS, pageFile } from './console-page.mjs';
 import { cameFrom, listen } from './dashboard.mjs';
 import { APP } from './host.mjs';
-import { addressProblem } from './link-rules.mjs';
+import { addressProblem, invitationText, readInvitation } from './link-rules.mjs';
 import { conversationOf } from './rules.mjs';
 
 // The keys are the names of the roles, and open nothing but this: the page asks for the proof of them as of any other.
 const keyOf = (role) => `demo=${role}`; export const ANA = { person: 'ana', key: 'an-invented-address-of-ana' };
 const sha = (text) => createHash('sha256').update(text).digest('hex'); const sleep = (ms) => new Promise((done) => { setTimeout(done, ms); });
 const version = () => JSON.parse(readFileSync(join(APP, 'package.json'), 'utf8')).version;
+// To try "Follow an instance": what the machine called nook would have printed. Nothing answers at that name.
+export const INVITATION = invitationText({ name: 'nook', hub: 'desk', addresses: ['https://nook.example.net'], secret: 'ab'.repeat(32) });
+// Wrong codes with the owner's key through a tunnel: some came today before you, so that the last ones are quickly typed.
+const A_DAY = 20; const BEFORE_YOU = 17;
 const RIGHT = { open: 'talk', messages: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', admin: 'admin' };
 const DAY = 12 * 3_600_000;
 
 export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
-  const d = world({ clock, version: version() }); const { w, self } = d; const sessions = new Map(); const used = new Set();
+  const d = world({ clock, version: version() }); const { w, self } = d; const sessions = new Map(); const used = new Set(); let wrong = BEFORE_YOU;
 
   // --- who is asking ------------------------------------------------------------------------------------
   const who = (url) => {
@@ -38,11 +42,16 @@ export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
     const [, scheme, given] = /^(\w+) (.+)$/.exec(request.headers.authorization ?? '') ?? [];
     if (scheme === 'Session') { const [id, secret] = given.split('.'); const s = sessions.get(id); if (s && same(sha(secret), sha(s.secret)) && s.until > clock()) return ROLES.admin; refuse(401, 'this session is over: open your address again'); }
     const role = scheme === 'Bearer' && Object.keys(ROLES).find((r) => same(sha(given), sha(keyOf(r))));
-    return role ? ROLES[role] : refuse(401, 'this demo opens with #demo=owner, #demo=admin or #demo=user');
+    return role ? ROLES[role] : refuse(401, 'this demo opens with #demo=owner, #demo=tunnel, #demo=admin or #demo=user');
   };
-  const codeFrom = (code) => { if (code === undefined) refuse(401, 'this change asks for the 6-digit code of your authenticator app'); if (!/^\d{6}$/.test(code) || code === '000000' || used.has(code)) refuse(401, 'this code is wrong, or was already used: wait for the next one'); used.add(code); };
-  const allow = (caller, action, request) => { if (!caller.may.includes(RIGHT[action])) refuse(403, `your rights do not allow this (${RIGHT[action]})`); if (caller.code && !['open', 'messages'].includes(action)) codeFrom(request.headers['x-peer-code']); };
-  const nameOf = (caller) => caller.as.person ?? 'owner'; const theirs = (caller, s) => caller.as.owner || (s.by?.person === caller.as.person && s.by.hub === self.name);
+  const closed = () => refuse(429, `${A_DAY} wrong codes came today with the owner's key through a tunnel, so nothing more is changed that way: run "peer dashboard" on the machine, which opens it again`);
+  const codeFrom = (code, tunnel = false) => {
+    if (tunnel && wrong >= A_DAY) closed(); if (code === undefined) refuse(401, 'this change asks for the 6-digit code of your authenticator app');
+    if (/^\d{6}$/.test(code) && code !== '000000' && !used.has(code)) return used.add(code);
+    if (tunnel && (wrong += 1) >= A_DAY) closed(); return refuse(401, 'this code is wrong, or was already used: wait for the next one');
+  };
+  const allow = (caller, action, request) => { if (!caller.may.includes(RIGHT[action])) refuse(403, `your rights do not allow this (${RIGHT[action]})`); if (caller.code && (caller.as.owner || !['open', 'messages'].includes(action))) codeFrom(request.headers['x-peer-code'], caller.as.owner); };
+  const nameOf = (caller) => caller.as.person ?? 'owner'; const theirs = (caller, s) => caller.as.owner || (s.by?.person === caller.as.person && (s.by.hub ?? s.instance) === self.name);
 
   // --- the addresses --------------------------------------------------------------------------------------
   const reading = {
@@ -55,6 +64,7 @@ export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
     'journal.json': (c) => { needs(c, 'admin'); return { lines: w.journal.slice(0, 200) }; },
   };
   const needs = (c, right) => c.may.includes(right) || refuse(403, `your rights do not allow this (${right})`);
+  const ownerHere = (c) => Boolean(c.as.owner) && c.from === 'here';
   const NAME = /^[a-z0-9][a-z0-9.-]*$/;
   const link = async (caller, request, [side, name]) => {
     if (request.method === 'DELETE') {
@@ -63,25 +73,31 @@ export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
       if (side === 'out') { w.instances = w.instances.filter((i) => i.name !== name); w.sessions = w.sessions.filter((s) => s.instance !== name); }
       d.note(nameOf(caller), `removed ${name}`); return [200, { done: true }];
     }
-    const body = await bodyOf(request); allow(caller, 'admin', request);
+    needs(caller, 'admin'); const body = await bodyOf(request);
     if (side === 'in') {
-      if (!NAME.test(body.name ?? '')) refuse(400, 'give the name of the hub: lower-case letters, digits, dots and dashes'); if (!Array.isArray(body.may) || body.may.length === 0) refuse(400, 'tick at least one right'); if (w.links.in.some((l) => l.name === body.name)) refuse(409, `${body.name} already follows this instance: remove it first`);
-      const expires = clock() + 15 * 60_000; w.links.in.push({ name: body.name, may: body.may, projects: body.projects ?? [], since: clock(), seen: null, state: null, address: null, fingerprint: null, expires }); d.note(nameOf(caller), `invited ${body.name}`);
-      return [201, { invitation: `peer-link:${Buffer.from(JSON.stringify(['invented', self.name, 'http://127.0.0.1:8012', randomBytes(32).toString('base64url')])).toString('base64url')}`, expires }];
+      if (!ownerHere(caller)) refuse(403, 'only the owner invites a hub, on the machine itself: "peer link invite <hub>" there');
+      if (!NAME.test(body.name ?? '')) refuse(400, 'give the name of the hub: lower-case letters, digits, dots and dashes'); if (body.name === self.name) refuse(400, `this instance is called ${self.name} too: a hub has a name of its own`); if (!Array.isArray(body.may) || body.may.length === 0) refuse(400, 'tick at least one right'); if (w.links.in.some((l) => l.name === body.name)) refuse(409, `${body.name} already follows this instance: remove it first`);
+      const projects = body.projects === 'all' ? ['all'] : body.projects ?? []; const odd = projects.find((r) => r !== 'all' && !self.projects.some((p) => p.repo === r)); if (odd) refuse(400, `${odd} is not a repository of this instance`);
+      const expires = clock() + 15 * 60_000; w.links.in.push({ name: body.name, may: body.may, projects, since: clock(), seen: null, state: null, address: null, fingerprint: null, expires }); d.note(nameOf(caller), `invited ${body.name}`);
+      return [201, { invitation: invitationText({ name: self.name, hub: body.name, addresses: ['https://desk.example.net'], secret: randomBytes(32).toString('hex') }), expires }];
     }
-    if (!/^peer-link:.{8,}/.test(body.invitation ?? '')) refuse(400, 'this is not an invitation: paste the whole line, from "peer-link:"');
-    const wrong = body.at === undefined ? null : addressProblem(body.at); if (wrong) refuse(400, wrong);
-    const as = body.as ?? 'nook'; if (!NAME.test(as) || w.instances.some((i) => i.name === as)) refuse(409, `"${as}" is already the name of an instance here: give another`);
-    w.links.out.push({ name: as, may: ['read', 'talk'], projects: ['acme/handbook'], since: clock(), seen: clock(), state: 'ok', address: body.at ?? 'http://127.0.0.1:8019', fingerprint: randomBytes(4).toString('hex').replace(/^(.{4})/, '$1-'), expires: null });
-    w.instances.push({ name: as, os: 'linux', role: 'writer', write: true, machine: { tier: 24, memory: 32, sandbox: 'bubblewrap' }, on: true, paused: false, held: [], link: { state: 'ok', seen: clock(), ms: 21, error: null, may: ['read', 'talk'] }, projects: [{ name: 'handbook', repo: 'acme/handbook', enabled: true, parts: [] }], kinds: ['software'] });
+    const read = readInvitation(body.invitation) ?? refuse(400, 'this is not an invitation: paste the whole line, from "peer-link:"');
+    if (body.at !== undefined && !ownerHere(caller)) refuse(403, 'only the owner gives an address, on the machine itself: "peer link add --at <address>" there');
+    const wrongAt = body.at === undefined ? null : addressProblem(body.at); if (wrongAt) refuse(400, wrongAt);
+    const as = body.as ?? read.name; if (!NAME.test(as) || w.instances.some((i) => i.name === as)) refuse(409, `"${as}" is already the name of an instance here: give another`);
+    allow(caller, 'admin', request);
+    // One text whatever happened at the other end: the words would tell what listens there.
+    const address = body.at ?? read.addresses.find((a) => a.startsWith('https://') && addressProblem(a) === null) ?? refuse(409, ownerHere(caller) ? 'this invitation holds no address: with a tunnel, give its end on this machine, such as http://127.0.0.1:8013' : 'no instance was followed with this invitation: ask its owner for another, or follow it on this machine with "peer link add"');
+    w.links.out.push({ name: as, may: ['read', 'talk', 'control'], projects: ['acme/handbook'], since: clock(), seen: clock(), state: 'ok', address, fingerprint: randomBytes(4).toString('hex').replace(/^(.{4})/, '$1-'), expires: null });
+    w.instances.push({ name: as, os: 'linux', role: 'writer', write: true, machine: { tier: 24, memory: 32, sandbox: 'bubblewrap' }, on: true, paused: false, held: [], link: { state: 'ok', seen: clock(), ms: 21, error: null, may: ['read', 'talk', 'control'] }, projects: [{ name: 'handbook', repo: 'acme/handbook', enabled: true, parts: [] }], kinds: ['software'] });
     d.note(nameOf(caller), `followed ${as}`); return [201, { name: as }];
   };
   const openOne = async (caller, request) => {
     const { repo, text, kind = 'software', part, instance } = await bodyOf(request); allow(caller, 'open', request);
     if (typeof text !== 'string' || text.trim() === '') refuse(409, 'say what you want first');
-    const place = d.placeFor({ repo, kind, instance }) ?? refuse(409, `no instance can take work for ${repo}: ${instance ?? 'none'} may do it now`); const { i, p, why } = place;
+    const place = d.placeFor({ repo, kind, instance }) ?? refuse(409, caller.may.includes('read') ? `no instance can take work for ${repo}: ${instance ?? 'none'} may do it now` : 'no instance can take it'); const { i, p } = place; const why = caller.may.includes('read') ? place.why : i.name;
     const id = `r${Math.max(0, ...w.sessions.filter((s) => s.instance === i.name && s.project === p.name).map((s) => Number(s.id.slice(1)))) + 1}`; const at = d.iso(clock());
-    const s = { instance: i.name, project: p.name, id, kind, by: { ...caller.as, hub: self.name }, opened: clock(), issue: null, task: null, production: null, events: [{ type: 'opened', ...(part ? { part } : {}), at }, { type: 'said', text: text.trim(), ...caller.as.person && { person: caller.as.person }, at }] };
+    const s = { instance: i.name, project: p.name, id, kind, by: { ...caller.as, hub: i === self ? null : self.name }, opened: clock(), issue: null, task: null, production: null, events: [{ type: 'opened', ...(part ? { part } : {}), at }, { type: 'said', text: text.trim(), ...caller.as.person && { person: caller.as.person }, at }] };
     w.sessions.push(s); d.note(nameOf(caller), `opened ${id} in ${repo}`, i.name);
     return [201, { instance: i.name, project: p.name, why, session: d.sessionOf(s) }];
   };
@@ -104,16 +120,23 @@ export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
     if (action === 'accept') s.started = clock();
     d.note(nameOf(caller), `${{ messages: 'answered', accept: 'accepted', cancel: 'gave up' }[action]} ${id} in ${project}`, instance); return [200, d.toldOf(s)];
   };
+  // Through a link, a machine stops only when the link is for all of it, and starts again only when a link stopped it.
+  const holdable = (i, head) => {
+    if (!w.links.out.find((l) => l.name === i.name)?.projects.includes('all')) refuse(403, `${i.name}: this link is not for every repository, so it cannot pause or resume the machine. There: "peer link invite ${self.name} --projects all"`);
+    if (head === 'resume' && i.paused && i.pausedBy !== self.name) refuse(403, `${i.name}: its owner paused it, and only there is it resumed: "peer resume" on that machine`);
+  };
   const one = async (caller, request, url, gone, [name, head, ...rest]) => {
     const i = d.named(name) ?? refuse(404, `no instance is called "${name}"`); if (!d.well(i)) refuse(502, `${name}: ${i.link.error ?? 'no link reaches it'}`);
     if (head === 'requests') return talk(caller, request, url, gone, [name, ...rest]);
     if (request.method === 'GET') {
-      needs(caller, 'read'); if (head === 'state.json') return [200, { ...d.stateOf(i), write: i.write, code: caller.code }];
+      needs(caller, 'read'); if (i.link && !i.link.may.includes('read')) refuse(403, `the link to ${name} does not allow this (read)`); if (head === 'state.json') return [200, { ...d.stateOf(i), write: i.write, code: caller.code }];
       if (head === 'doctor.json') return [200, { at: clock(), lines: [{ ok: true, text: 'git and gh answer, and gh is signed in' }, { ok: true, text: `the sandbox works (${i.machine.sandbox})` }, { ok: true, text: `the model fits in ${i.machine.memory} GB` }, { ok: true, text: 'the page listens on this machine only' }, ...(i.held.length > 0 ? [{ ok: false, text: '9 GB free on the disk, 20 are needed: peer clean' }] : []), ...(name === 'desk' ? [{ ok: false, text: 'noor is not paired: "peer dashboard invite noor"' }] : [])] }];
     }
     if (request.method !== 'POST' || !['pause', 'resume', 'retry'].includes(head)) refuse(404, 'no such address');
-    allow(caller, head, request); if (i.link && !i.link.may.includes('control')) refuse(403, `the link to ${name} does not give this right (control)`);
-    if (head === 'retry') { const s = d.find(name, rest[0], rest[1]) ?? refuse(404, `no task "${rest[1]}"`); if (!s.task?.stopped) refuse(409, `${s.id} is not stopped`); s.started = clock() - 6000 * (w.stages.indexOf(s.task.stage) + 1); s.task = { ...s.task, stopped: null }; } else i.paused = head === 'pause' ? 'from the page' : false;
+    needs(caller, RIGHT[head]); if (i.link && !i.link.may.includes('control')) refuse(403, `the link to ${name} does not give this right (control)`);
+    if (i.link && head !== 'retry') holdable(i, head);
+    allow(caller, head, request);
+    if (head === 'retry') { const s = d.find(name, rest[0], rest[1]) ?? refuse(404, `no task "${rest[1]}"`); if (!s.task?.stopped) refuse(409, `${s.id} is not stopped`); s.started = clock() - 6000 * (w.stages.indexOf(s.task.stage) + 1); s.task = { ...s.task, stopped: null }; } else Object.assign(i, head === 'pause' ? { paused: 'from the page', pausedBy: i.link ? self.name : 'its owner' } : { paused: false, pausedBy: null });
     d.note(nameOf(caller), { pause: 'paused', resume: 'resumed', retry: `retried ${rest[1]} in ${rest[0]}` }[head], name); return [200, { done: true }];
   };
   const signin = async (request) => {
@@ -148,6 +171,6 @@ export const demo = async (args) => {
   const [flag, given, ...more] = args; const port = flag === undefined ? 0 : Number(given);
   if ((flag !== undefined && flag !== '--port') || more.length > 0 || !Number.isInteger(port) || port < 0 || port > 65_535 || (flag && given === undefined)) stop('peer dashboard --demo [--port <n>]');
   let open; try { open = await listen(demoServer(), port); } catch (e) { stop(e.code === 'EADDRINUSE' ? `port ${port} is taken: give another, or none for a free one` : e.message); }
-  const words = { owner: 'the owner, on the machine', admin: 'a person who may do everything, with a code for each change', user: 'a person who may only talk', 'sign in': 'the same person as "admin", from her own address' };
-  console.log(`An invented fleet: nothing is read from this machine, and nothing is written.\n\n${demoAddresses(open).map(([role, at]) => `${at}\n    ${words[role]}`).join('\n')}\n\nAny 6 digits are a good code, once each; 000000 is a wrong one. Ctrl-C to close it.`);
+  const words = { owner: 'the owner, on the machine', tunnel: 'the owner’s key, through a tunnel: a code for each change', admin: 'a person who may do everything, with a code for each change', user: 'a person who may only talk', 'sign in': 'the same person as "admin", from her own address' };
+  console.log(`An invented fleet: nothing is read from this machine, and nothing is written.\n\n${demoAddresses(open).map(([role, at]) => `${at}\n    ${words[role]}`).join('\n')}\n\nAny 6 digits are a good code, once each; 000000 is a wrong one.\nTo try "Follow an instance", paste this: ${INVITATION}\nCtrl-C to close it.`);
 };

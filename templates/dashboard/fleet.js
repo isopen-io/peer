@@ -3,7 +3,7 @@ import { h, arrows } from './dom.js';
 import { icon } from './icons.js';
 import { age, empty, loading, pill, steps, stepWord, title, trouble } from './pieces.js';
 import { got, redraw, S, troubleWith } from './store.js';
-import { answers, counted, FILTERS, fleetLine, hashOf, inOrder, LINK_HELP, machineLine, many, sentence, stateOf } from './words.js';
+import { answers, counted, FILTERS, fleetLine, hashOf, inOrder, knowsState, LINK_HELP, machineLine, many, restLine, sentence, stateOf } from './words.js';
 
 let filter = 'all';
 const figure = (n, word, tone) => h('li', { 'data-tone': n > 0 ? tone : undefined }, h('strong', {}, n), h('span', {}, word));
@@ -27,8 +27,8 @@ const card = (s) => {
   const there = answers(s); const linked = s.self || s.link.state !== 'none';
   return h('li', { key: s.name }, h('article', { class: 'card', 'data-state': stateOf(s).key },
     h('header', {}, h('h2', {}, linked ? h('a', { href: hashOf('fleet', s.name), class: 'card-link', 'data-entry': '' }, s.name) : s.name), pill(stateOf(s)), h('p', { class: 'soft small' }, machineLine(s) || (linked ? 'Nothing known yet' : 'Named in "fleet"'))),
-    h('div', { class: 'card-body' }, !there ? quiet(s) : [s.now.length > 0 && doing(s), held(s), s.now.length === 0 && !held(s) && h('p', { class: 'soft' }, s.loop === 'off' ? 'Nothing runs there. On that machine: "peer start".' : 'Nothing to do right now. It looks for work by itself.')]),
-    h('footer', {}, there && h('ul', { class: 'figures', role: 'list', 'aria-label': 'What waits' }, figure(s.waiting, 'wait for you', 'you'), figure(s.stopped, 'stopped', 'bad'), figure(s.sessions.thinking + s.sessions.accepted, 'to come', '')), h('p', { class: 'health soft small' }, health(s)))));
+    h('div', { class: 'card-body' }, !there ? quiet(s) : [s.now.length > 0 && doing(s), held(s), s.now.length === 0 && !held(s) && h('p', { class: 'soft' }, restLine(s))]),
+    h('footer', {}, there && knowsState(s) && h('ul', { class: 'figures', role: 'list', 'aria-label': 'What waits' }, figure(s.waiting, 'wait for you', 'you'), figure(s.stopped, 'stopped', 'bad'), figure(s.sessions.thinking + s.sessions.accepted, 'to come', '')), h('p', { class: 'health soft small' }, health(s)))));
 };
 
 export const drawFleet = () => {

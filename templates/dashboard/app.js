@@ -10,8 +10,8 @@ import { drawFleet } from './fleet.js';
 import { drawAdmin } from './admin.js';
 import { drawSessions, routeChanged } from './sessions.js';
 import { closeTalk } from './talk.js';
-import { drawnBy, got, refresh, S, signOut, take } from './store.js';
-import { hashOf, placesFor, routeOf, sameRoute, spent } from './words.js';
+import { drawnBy, got, refresh, S, signOut, steer, take } from './store.js';
+import { hashOf, placesFor, sameRoute, spent } from './words.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -70,7 +70,7 @@ const still = matchMedia('(prefers-reduced-motion: reduce)');
 const moved = async () => {
   if (location.hash.length > 1 && !location.hash.startsWith('#/')) { if (take(location.hash)) S.locked = null; history.replaceState(null, '', location.pathname); S.me = null; await refresh(); return; }
   if (!S.me) return;
-  const before = S.route; S.route = routeOf(location.hash, S.me); if (sameRoute(before, S.route)) return;
+  const before = S.route; steer(); if (sameRoute(before, S.route)) return;
   const other = before.place !== S.route.place || before.instance !== S.route.instance && S.route.place === 'instance';
   const turn = () => { routeChanged(); render(); if (other) $('content').scrollTop = 0; };
   if (other && document.startViewTransition && !still.matches && !document.hidden) await document.startViewTransition(turn).updateCallbackDone; else turn();

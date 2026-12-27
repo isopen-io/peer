@@ -14,6 +14,7 @@ export const PEOPLE = [
 ];
 export const ROLES = {
   owner: { as: { owner: true }, from: 'here', may: all, code: false },
+  tunnel: { as: { owner: true }, from: 'tunnel', may: all, code: true },
   admin: { as: { person: 'ana' }, from: 'tunnel', may: all, code: true },
   user: { as: { person: 'leo' }, from: 'tunnel', may: ['talk'], code: true },
 };
@@ -39,8 +40,9 @@ const told = (at) => { const events = []; const put = (ago, e) => { events.push(
 const plain = (title) => `## Done when\n- [ ] ${title.toLowerCase()}, shown by a test that failed before\n- [ ] nothing else changes`;
 
 export const beginning = (at) => {
-  const by = (person) => (person ? { person, hub: 'desk' } : { owner: true, hub: 'desk' });
-  const session = (instance, project, id, who, ago, talk, more = {}) => { const events = [{ type: 'opened', key: 'demo', ...(more.kind ? { kind: more.kind } : {}), at: new Date(at - ago).toISOString() }]; const t = told(at); talk(t); return { instance, project, id, kind: 'software', by: who === null ? null : by(who), opened: at - ago, issue: null, task: null, production: null, slow: true, ...more, events: [...events, ...t.events.map((e) => (e.read === undefined ? e : { ...e, read: e.read + 1 }))] }; };
+  // Nobody's hub at the instance's own page; "ana@atlas" came through that hub, "@atlas" is its owner.
+  const by = (who, instance) => { const [person, hub = instance === 'desk' ? null : 'desk'] = (who ?? '').split('@'); return person ? { person, hub } : { owner: true, hub }; };
+  const session = (instance, project, id, who, ago, talk, more = {}) => { const events = [{ type: 'opened', key: 'demo', ...(more.kind ? { kind: more.kind } : {}), at: new Date(at - ago).toISOString() }]; const t = told(at); talk(t); return { instance, project, id, kind: 'software', by: who === null ? null : by(who, instance), opened: at - ago, issue: null, task: null, production: null, slow: true, ...more, events: [...events, ...t.events.map((e) => (e.read === undefined ? e : { ...e, read: e.read + 1 }))] }; };
   const done = (title, who, ago) => (t) => t.said(ago, title, who).proposed(ago - 8 * M, 1, title, plain(title)).accepted(ago - 15 * M, 1);
   const task = (stage, more = {}) => ({ stage, url: null, stopped: null, ...more });
   return {
@@ -50,8 +52,10 @@ export const beginning = (at) => {
         projects: [{ name: 'shop', repo: 'acme/shop', enabled: true, parts: ['web', 'server'] }, { name: 'handbook', repo: 'acme/handbook', enabled: true, parts: [] }], kinds: ['software'] },
       { name: 'tower', os: 'linux', role: 'writer', write: true, machine: { tier: 128, memory: 128, sandbox: 'bubblewrap' }, on: true, paused: false, held: [], link: { state: 'ok', seen: at, ms: 38, error: null, may: ['read', 'talk', 'control'] },
         projects: [{ name: 'storefront', repo: 'acme/shop', enabled: true, parts: ['web', 'server'] }, { name: 'api', repo: 'acme/api', enabled: true, parts: [] }], kinds: ['software', 'film', 'music'] },
-      { name: 'studio', os: 'macos', role: 'writer', write: true, machine: { tier: 96, memory: 96, sandbox: 'sandbox-exec' }, on: true, paused: 'a new disk goes in tonight', held: [{ text: '9 GB free on the disk, 20 are needed', remedy: 'Free some space: "peer clean" removes the old builds', since: at - 3 * H }], link: { state: 'ok', seen: at, ms: 112, error: null, may: ['read', 'talk', 'control'] },
+      { name: 'studio', os: 'macos', role: 'writer', write: true, machine: { tier: 96, memory: 96, sandbox: 'sandbox-exec' }, on: true, paused: 'a new disk goes in tonight', pausedBy: 'its owner', held: [{ text: '9 GB free on the disk, 20 are needed', remedy: 'Free some space: "peer clean" removes the old builds', since: at - 3 * H }], link: { state: 'ok', seen: at, ms: 112, error: null, may: ['read', 'talk', 'control'] },
         projects: [{ name: 'lighthouse', repo: 'acme/lighthouse', enabled: true, parts: [] }], kinds: ['software', 'film', 'music'] },
+      { name: 'cabin', os: 'linux', role: 'writer', write: true, machine: { tier: 24, memory: 32, sandbox: 'bubblewrap' }, on: true, paused: false, held: [], link: { state: 'ok', seen: at, ms: 64, error: null, may: ['talk'] },
+        projects: [{ name: 'handbook', repo: 'acme/handbook', enabled: true, parts: [] }], kinds: ['software'] },
       { name: 'loft', os: null, role: null, write: false, machine: null, link: { state: 'unreachable', seen: at - 47 * M, ms: null, error: 'connection refused at 127.0.0.1:8015', may: ['read'] }, projects: [], kinds: [] },
       { name: 'van', os: null, role: null, write: false, machine: null, link: { state: 'clock', seen: at - 2 * D, ms: null, error: 'its clock is 6 minutes behind this one', may: ['read', 'talk'] }, projects: [], kinds: [] },
       { name: 'attic', os: null, role: null, write: false, machine: null, link: { state: 'none', seen: null, ms: null, error: null, may: [] }, projects: [], kinds: [] },
@@ -69,6 +73,8 @@ export const beginning = (at) => {
       session('studio', 'lighthouse', 'r2', undefined, 3 * D, done('Slow piano and rain, two minutes', undefined, 3 * D), { kind: 'music', production: { step: 'finished', stopped: null } }),
       session('tower', 'api', 'r7', 'leo', 4 * D, done('Every error answers with the same shape', 'leo', 4 * D), { task: task('closed', { url: 'https://github.com/acme/api/pull/88' }) }),
       session('tower', 'api', 'r5', null, 6 * D, done('Old tokens stop working after a month', undefined, 6 * D), { task: task('closed', { url: 'https://github.com/acme/api/pull/81' }) }),
+      session('desk', 'shop', 'r8', 'mia@atlas', 50 * M, (t) => t.said(50 * M, 'Gift cards should work at the payment too', 'mia').asked(44 * M, ['Can one order use several cards?', 'Yes', 'One at most']).said(12 * M, 'One at most', 'mia').proposed(6 * M, 1, 'A gift card pays for an order', plain('A gift card pays for an order'))),
+      session('desk', 'handbook', 'r4', '@atlas', 7 * H, (t) => t.said(7 * H, 'Say how a hub is invited').asked(6.9 * H, ['Who reads it?', 'Administrators', 'Everybody'])),
       session('desk', 'shop', 'r1', 'leo', 8 * D, (t) => t.said(8 * D, 'A dark theme for the shop', 'leo').cancelled(8 * D - H)),
     ],
     // Tasks that come from issues, beside the sessions.
@@ -77,14 +83,15 @@ export const beginning = (at) => {
       tower: { api: [{ number: 91, stage: 'open', branch: 'peer/91-rate-limit', url: 'https://github.com/acme/api/pull/92' }, { number: 90, stage: 'open', branch: 'peer/90-openapi', url: 'https://github.com/acme/api/pull/93', merging: { waits: 'the CI' } }] },
     },
     links: {
-      out: [['tower', 41 * D, 'tower.example.net', 'b7f2-09ce', ['read', 'talk', 'control'], ['acme/shop', 'acme/api']], ['studio', 40 * D, null, '51d0-e3a8', ['read', 'talk', 'control'], ['acme/lighthouse']], ['loft', 12 * D, null, 'c94e-7716', ['read'], ['acme/api']], ['van', 5 * D, null, '20ab-f58d', ['read', 'talk'], ['acme/shop']]]
+      out: [['tower', 41 * D, 'tower.example.net', 'b7f2-09ce', ['read', 'talk', 'control'], ['all']], ['studio', 40 * D, null, '51d0-e3a8', ['read', 'talk', 'control'], ['all']], ['cabin', 20 * D, null, '77c2-1f0b', ['talk'], ['acme/handbook']], ['loft', 12 * D, null, 'c94e-7716', ['read'], ['acme/api']], ['van', 5 * D, null, '20ab-f58d', ['read', 'talk'], ['acme/shop']]]
         .map(([name, ago, host, fingerprint, may, projects], i) => ({ name, may, projects, since: at - ago, seen: null, state: 'ok', address: host ? `https://${host}` : `http://127.0.0.1:${8013 + i}`, fingerprint, expires: null })),
       in: [
-        { name: 'atlas', may: ['read'], projects: ['acme/shop'], since: at - 18 * D, seen: at - 35 * M, state: null, address: null, fingerprint: '8e31-4bd2', expires: null },
+        { name: 'atlas', may: ['read', 'talk', 'control'], projects: ['all'], since: at - 18 * D, seen: at - 6 * M, state: null, address: null, fingerprint: '8e31-4bd2', expires: null },
+        { name: 'annex', may: ['read', 'control'], projects: ['acme/handbook'], since: at - 9 * D, seen: at - 2 * H, state: null, address: null, fingerprint: '30fa-c66e', expires: null },
         { name: 'kiosk', may: ['read', 'talk'], projects: ['acme/handbook'], since: at - 3 * M, seen: null, state: null, address: null, fingerprint: null, expires: at + 12 * M },
       ],
     },
-    journal: [[3 * M, 'owner', null, 'invited kiosk', 'desk'], [3 * M, 'ana', null, 'opened r9 in acme/api', 'tower'], [9 * M, 'leo', null, 'answered r4 in acme/shop', 'tower'], [35 * M, 'owner', 'atlas', 'read the state', 'desk'], [2 * H, 'ana', null, 'accepted r6 in acme/shop', 'desk'], [3 * H, 'owner', null, 'paused', 'studio'], [3 * H, 'leo', null, 'accepted r5 in acme/shop', 'desk'], [26 * H, 'ana', null, 'retried r2 in acme/handbook', 'desk'], [5 * D, 'owner', null, 'followed van', 'desk'], [8 * D, 'leo', null, 'gave up r1 in acme/shop', 'desk']]
+    journal: [[3 * M, 'owner', null, 'invited kiosk', 'desk'], [3 * M, 'ana', null, 'opened r9 in acme/api', 'tower'], [9 * M, 'leo', null, 'answered r4 in acme/shop', 'tower'], [50 * M, 'mia', 'atlas', 'opened r8 in acme/shop', 'desk'], [2 * H, 'ana', null, 'accepted r6 in acme/shop', 'desk'], [3 * H, 'owner', null, 'paused', 'studio'], [3 * H, 'leo', null, 'accepted r5 in acme/shop', 'desk'], [7 * H, 'owner', 'atlas', 'opened r4 in acme/handbook', 'desk'], [26 * H, 'ana', null, 'retried r2 in acme/handbook', 'desk'], [5 * D, 'owner', null, 'followed van', 'desk'], [8 * D, 'leo', null, 'gave up r1 in acme/shop', 'desk']]
       .map(([ago, who, hub, what, instance]) => ({ at: at - ago, who, hub, what, instance })),
     stages: sequence(MACHINE_DEFAULTS.flow),
   };

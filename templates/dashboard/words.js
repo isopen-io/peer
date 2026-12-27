@@ -32,6 +32,10 @@ export const routeOf = (hash, me) => {
   const home = me.may.includes('read') ? (me.links > 0 ? 'fleet' : 'instance') : has[0] ?? 'none';
   return home === 'instance' ? { place: home, instance: me.instance.name } : { place: home };
 };
+// What the address bar says of a route: whoever is led elsewhere than they asked reads where they are.
+export const hashFor = (r) => ({
+  sessions: () => (r.compose ? hashOf('sessions', 'new') : r.id ? hashOf('sessions', r.instance, r.project, r.id) : hashOf('sessions')), instance: () => hashOf('fleet', r.instance), fleet: () => hashOf('fleet'), admin: () => hashOf('admin'),
+}[r.place]?.() ?? '#/');
 export const sameRoute = (a, b) => ['place', 'instance', 'project', 'id', 'compose'].every((k) => a?.[k] === b?.[k]);
 
 // A session reads, opens and answers. The machine's key through a tunnel asks for a code at each change.
@@ -43,14 +47,27 @@ export const TURNS = [
 ];
 export const keyOf = (s) => `${s.instance}/${s.project}/${s.id}`;
 export const groups = (sessions) => TURNS.map((t) => ({ ...t, sessions: sessions.filter((s) => s.turn === t.turn).sort((a, b) => (when(b.at) ?? 0) - (when(a.at) ?? 0)) })).filter((g) => g.sessions.length > 0);
-// Opened in a terminal, before the console or by the API: it is the owner's.
-export const isMine = (s, as) => (as.owner ? !s.by?.person : s.by?.person === as.person);
-// Only who opened a session goes on with it, besides the owner. The same name behind another hub is somebody else.
-export const mayGoOn = (s, me) => me.write && me.may.includes('talk') && (Boolean(me.as.owner) || (s.by?.person === me.as.person && s.by.hub === me.instance.name));
-export const whoOpened = (s, as) => (isMine(s, as) ? 'you' : s.by?.person ?? 'the owner');
-export const sieve = (sessions, { whose = 'all', text = '', as }) => {
+// The page a session was opened at. No hub: the instance's own page, or its terminal.
+const openedAt = (s) => s.by?.hub ?? s.instance;
+// What this very person opened, and nobody else: ana behind another hub, or the owner of another machine, is somebody else.
+export const isMine = (s, me) => openedAt(s) === me.instance.name && (me.as.owner ? !s.by?.person : s.by?.person === me.as.person);
+// Only who opened a session goes on with it, besides the owner.
+export const mayGoOn = (s, me) => me.write && me.may.includes('talk') && (Boolean(me.as.owner) || isMine(s, me));
+export const whoOpened = (s, me) => {
+  if (isMine(s, me)) return 'you';
+  const at = openedAt(s); const elsewhere = at !== me.instance.name;
+  return s.by?.person ? `${s.by.person}${elsewhere ? ` at ${at}` : ''}` : `the owner${elsewhere ? ` of ${at}` : ''}`;
+};
+// Who wrote one message. Only a person signs theirs: without a name it is the one who opened the session, or else an owner,
+// and no answer says which one when two machines are concerned. → { mine, who }
+export const whoSaid = (event, first, s, me) => {
+  if (event.person ? event.person === s.by?.person : first || !s.by?.person) return { mine: isMine(s, me), who: whoOpened(s, me) };
+  if (event.person) return { mine: false, who: event.person };
+  const mine = Boolean(me.as.owner) && openedAt(s) === me.instance.name && s.instance === me.instance.name; return { mine, who: mine ? 'you' : 'the owner' };
+};
+export const sieve = (sessions, { whose = 'all', text = '', me }) => {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
-  return sessions.filter((s) => (whose === 'all' || isMine(s, as)) && words.every((w) => `${s.title} ${s.repo} ${s.project} ${s.id} ${s.instance} ${s.by?.person ?? ''}`.toLowerCase().includes(w)));
+  return sessions.filter((s) => (whose === 'all' || isMine(s, me)) && words.every((w) => `${s.title} ${s.repo} ${s.project} ${s.id} ${s.instance} ${s.by?.person ?? ''} ${s.by?.hub ?? ''}`.toLowerCase().includes(w)));
 };
 const KIND = { film: 'film', music: 'piece of music' };
 // Where one stands, in a few words. → { tone, icon, text }
@@ -145,6 +162,29 @@ export const fleetLine = (instances) => {
 export const inOrder = (instances) => { const rank = (s) => (s.self ? 0 : needsYou(s) ? 1 : answers(s) ? 2 : s.link.state === 'none' ? 4 : 3); return [...instances].sort((a, b) => rank(a) - rank(b) || (a.name < b.name ? -1 : 1)); };
 export const machineLine = (s) => [({ macos: 'macOS', linux: 'Linux', windows: 'Windows' })[s.os] ?? s.os, s.machine?.memory && `${s.machine.memory} GB`, s.version && `Peer ${s.version}`].filter(Boolean).join(' · ');
 
+// What a link lets through is all this page may say: without "read" there is one word for the loop, and no figure to believe.
+export const knowsState = (s) => s.self || s.may.includes('read');
+// What a card says when no task and nothing that holds it back is known.
+export const restLine = (s) => {
+  if (!knowsState(s)) return 'Its link does not show what it does.';
+  return { off: 'Nothing runs there. On that machine: "peer start".', paused: 'Nothing new starts until it is resumed.', working: 'It works.' }[s.loop] ?? 'Nothing to do right now. It looks for work by itself.';
+};
+
+// --- links ------------------------------------------------------------------------------------------
+// An invitation is made by the owner, on the machine, and by nobody else.
+export const ownerHere = (me) => Boolean(me.as.owner) && me.from === 'here';
+export const mayInvite = (me) => ownerHere(me) && me.write;
+export const reposLine = (projects) => (projects.includes('all') ? 'every repository' : projects.length > 0 ? projects.join(', ') : 'no repository');
+// What a hub could do with this invitation, one sentence for each thing it opens or leaves closed. `which`: none, some or all.
+export const inviteSays = (may, which) => {
+  const has = (r) => may.includes(r); const these = which === 'all' ? 'every repository, and of those added later' : 'these repositories';
+  return [
+    ...(has('read') ? [which === 'none' ? 'It sees whether this machine works, and the name of no repository.' : `It sees the state of ${these}.`] : []),
+    ...(has('talk') ? [which === 'none' ? 'It can ask for nothing: that takes a repository.' : `It asks for work in ${which === 'all' ? 'every repository' : 'these repositories'}, and goes on with the sessions it opened.`] : []),
+    ...(which === 'all' && has('control') ? ['It can pause and resume this whole machine, and retry any task.'] : has('control') ? [`It cannot pause or resume this machine: that takes every repository.${which === 'some' ? ' It can retry a task of these.' : ''}`] : ['It cannot pause, resume or retry anything.']),
+  ];
+};
+
 // The end of a tunnel, as a person types it. Any other address stays as it is, and Peer says what is wrong with it.
 export const addressOf = (text) => (/^127\.0\.0\.1:\d+\/?$/.test(text) ? `http:${'//'}${text}` : text).replace(/\/$/, '');
 
@@ -154,6 +194,11 @@ export const choices = (repo, instance) => {
   const places = (repo?.instances ?? []).filter((p) => !instance || p.name === instance);
   return { places: repo?.instances ?? [], kinds: [...new Set(places.flatMap((p) => p.kinds))], parts: [...new Set(places.flatMap((p) => p.parts))] };
 };
+
+// Under the name of an instance: what is known of it, and nothing for what is not.
+export const placeHint = (place, summary, me) => [place.name === me.instance.name ? 'This instance' : place.project && `As "${place.project}"`, summary && ['paused', 'off', 'held'].includes(stateOf(summary).key) && stateOf(summary).text.toLowerCase()].filter(Boolean).join(', ');
+// Why it went there. Who may not read the fleet is told where, and no more: said twice, it is noise.
+export const whyLine = ({ instance, why }) => (why && why !== instance ? `${sentence(why)}.` : '');
 
 // --- what changed, said once to who does not see the screen -------------------------------------------
 export const news = (before, after) => {

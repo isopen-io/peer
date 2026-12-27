@@ -25,9 +25,11 @@ export const trouble = (text, next) => h('div', { class: 'note', 'data-tone': 'b
 export const note = (tone, name, ...inside) => h('div', { class: 'note', 'data-tone': tone }, icon(name), h('div', {}, inside));
 export const title = (text, ...more) => h('div', { class: 'title' }, h('h1', { tabindex: -1 }, text), more);
 
-// One press, one change: the button rests until the answer, and what went wrong is said beside it.
+// One press, one change: the button rests until the answer, and what went wrong is said beside it. A button at rest, or gone,
+// lets go of the keyboard: it comes back to the button, or to `next`, the first of these that is on the screen.
+const land = (from, next) => { for (const node of [from, ...next.map((n) => document.querySelector(n))]) { if (document.activeElement && document.activeElement !== document.body) return; if (node?.isConnected && !node.disabled) node.focus({ preventScroll: true }); } };
 export const presser = (redraw) => {
   const p = { busy: null, error: '', at: null };
-  p.run = async (name, work) => { if (p.busy) return; p.busy = name; p.at = name; p.error = ''; redraw(); try { await work(); } catch (e) { p.error = wrong(e); } finally { p.busy = null; redraw(); } };
+  p.run = async (name, work, next = []) => { if (p.busy) return; const from = document.activeElement; p.busy = name; p.at = name; p.error = ''; redraw(); try { await work(); } catch (e) { p.error = wrong(e); } finally { p.busy = null; redraw(); land(from, [...next, '#content h1']); } };
   return p;
 };

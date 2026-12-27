@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 
 const home = mkdtempSync(join(tmpdir(), 'peer-demo-')); process.env.PEER_HOME = home;
-const { ANA, demo, demoServer } = await import('../src/console-demo.mjs');
+const { ANA, demo, demoServer, INVITATION } = await import('../src/console-demo.mjs');
 const { ANSWERS, fits } = await import('../src/console-shapes.mjs');
 const { listen } = await import('../src/dashboard.mjs');
 const { asking } = await import('../templates/dashboard/key.js');
@@ -23,20 +23,20 @@ const refused = (code) => (e) => e.code === code;
 
 test('every address answers what its shape says, in each role, or refuses what the role may not see', () => serving(async (as) => {
   const PATHS = Object.keys(ANSWERS).filter((a) => a.startsWith('GET ') && a !== 'GET /who').map((a) => [a, a.slice(4).replace(':name', 'desk')]);
-  for (const [role, sees] of [['owner', PATHS.length], ['admin', PATHS.length], ['user', 3]]) {
+  for (const [role, sees] of [['owner', PATHS.length], ['tunnel', PATHS.length], ['admin', PATHS.length], ['user', 3]]) {
     let n = 0; for (const [address, path] of PATHS) { try { fit(ANSWERS[address], await as(`demo=${role}`)(path)); n += 1; } catch (e) { if (e.code !== 403) throw e; } }
     assert.equal(n, sees, role);
   }
 }));
 test('the fleet shows every state, and one silent instance hides nothing of the others', () => serving(async (as) => {
   const call = as('demo=owner'); const { instances } = await call('/fleet.json'); const { sessions, missing } = await call('/sessions.json');
-  assert.deepEqual(instances.map((i) => i.link?.state ?? i.loop), ['working', 'ok', 'ok', 'unreachable', 'clock', 'none']); assert.deepEqual(new Set(instances.map((i) => i.loop)), new Set(['working', 'idle', 'paused', null])); assert.deepEqual(missing, ['loft', 'van']);
+  assert.deepEqual(instances.map((i) => i.link?.state ?? i.loop), ['working', 'ok', 'ok', 'ok', 'unreachable', 'clock', 'none']); assert.deepEqual(new Set(instances.map((i) => i.loop)), new Set(['working', 'idle', 'paused', null])); assert.deepEqual(missing, ['loft', 'van']);
   assert.deepEqual(new Set(sessions.map((s) => s.turn)), new Set(['yours', 'peer', 'work', 'over'])); assert.deepEqual(new Set(sessions.map((s) => s.status)), new Set(['asks', 'proposed', 'thinking', 'failed', 'accepted', 'cancelled']));
   for (const s of sessions) { const read = await call(`/instances/${s.instance}/requests/${s.project}/${s.id}`); assert.deepEqual([read.status, read.count, read.events.length], [s.status, s.count, s.count], s.id); fit('by?', read.by); }
   const state = await call('/instances/desk/state.json'); assert.equal(state.now[0].stage, 'code'); assert.ok(state.waiting.some((w) => w.talk)); assert.ok(state.projects[0].tasks.length > 0); await assert.rejects(call('/instances/loft/state.json'), refused(502)); await assert.rejects(call('/instances/nowhere/state.json'), refused(404));
 }));
 test('a session is opened without naming a machine, answered, accepted, and followed to its pull request', () => serving(async (as, later) => {
-  const call = as('demo=user'); const made = await call('/sessions', { body: { repo: 'acme/shop', text: 'Let people save a cart for later' } }); fit('placed', made); assert.equal(made.instance, 'tower'); assert.match(made.why, /less waiting than desk/); assert.equal(made.session.turn, 'peer');
+  const call = as('demo=user'); const made = await call('/sessions', { body: { repo: 'acme/shop', text: 'Let people save a cart for later' } }); fit('placed', made); assert.equal(made.instance, 'tower'); assert.equal(made.why, 'tower', 'without "read", where it went and nothing of the others'); assert.deepEqual(made.session.by, { person: 'leo', hub: 'desk' }); await assert.rejects(call('/sessions', { body: { repo: 'acme/none', text: 'x' } }), (e) => e.message === 'no instance can take it'); assert.equal(made.session.turn, 'peer');
   const path = `/instances/tower/requests/storefront/${made.session.id}`; const early = await call(path); assert.equal(early.status, 'thinking');
   later(5000); const asks = await call(`${path}?after=${early.count}&wait=30`); assert.equal(asks.status, 'asks'); assert.equal(asks.questions.length, 2);
   await call(`${path}/messages`, { body: { text: 'Everybody' } }); later(5000); const plan = await call(path); assert.equal(plan.status, 'proposed');
@@ -50,10 +50,11 @@ test('who may only talk sees their own sessions, and nothing else moves', () => 
   const call = as('demo=user'); const { sessions } = await call('/sessions.json'); assert.ok(sessions.length > 3); assert.ok(sessions.every((s) => s.by.person === 'leo'));
   await assert.rejects(call('/instances/tower/requests/api/r9'), refused(403)); await assert.rejects(call('/instances/desk/pause', { body: {}, code: '222222' }), refused(403)); await assert.rejects(call('/links/out/tower', { method: 'DELETE', code: '222222' }), refused(403));
 }));
-test('an administrator follows, invites and removes, pauses and retries, with a code each time', () => serving(async (as) => {
+test('an administrator follows by https only and removes, pauses and retries, with a code each time, and invites nobody', () => serving(async (as) => {
   const call = as('demo=admin'); const one = (path, code, more = {}) => call(path, { body: {}, code, ...more });
-  await assert.rejects(one('/links', '100001', { body: { invitation: 'hello' } }), refused(400)); for (const [at, code] of [['nook.example.net', '100011'], ['http://203.0.113.4:8010', '100012']]) await assert.rejects(one('/links', code, { body: { invitation: 'peer-link:abcdefghij', as: 'nook', at } }), refused(400), 'as the real one refuses it'); await one('/links', '100002', { body: { invitation: 'peer-link:abcdefghij', as: 'nook' } });
-  const invited = await one('/links/in', '100003', { body: { name: 'shed', may: ['read'], projects: [] } }); fit('invited', invited); let links = await call('/links.json'); fit('links', links); assert.ok(links.out.some((l) => l.name === 'nook')); assert.ok(links.in.some((l) => l.name === 'shed' && l.expires));
+  await assert.rejects(one('/links', '100001', { body: { invitation: 'hello' } }), refused(400)); await assert.rejects(one('/links', '100011', { body: { invitation: INVITATION, at: 'http://127.0.0.1:8013' } }), refused(403), 'an address is the owner’s to give');
+  await assert.rejects(one('/links/in', '100003', { body: { name: 'shed', may: ['read'], projects: [] } }), (e) => e.code === 403 && /peer link invite/.test(e.message));
+  await one('/links', '100002', { body: { invitation: INVITATION } }); let links = await call('/links.json'); fit('links', links); assert.equal(links.out.find((l) => l.name === 'nook').address, 'https://nook.example.net');
   fit('fleet', await call('/fleet.json')); await one('/links/out/nook', '100004', { method: 'DELETE', body: null }); links = await call('/links.json'); assert.ok(!links.out.some((l) => l.name === 'nook')); await assert.rejects(one('/links/out/tower', '100004', { method: 'DELETE', body: null }), refused(401), 'a code serves once');
   await one('/instances/tower/pause', '100005'); assert.equal((await call('/fleet.json')).instances.find((i) => i.name === 'tower').loop, 'paused'); await one('/instances/tower/resume', '100006');
   await one('/instances/desk/retry/handbook/r2', '100007'); assert.equal((await call('/sessions.json')).sessions.find((s) => s.project === 'handbook' && s.id === 'r2').task.stopped, null); const { lines } = await call('/journal.json'); assert.match(lines[0].what, /retried r2/);
@@ -64,3 +65,27 @@ test('a person signs in with a code from their own address, after the server has
   later(13 * 3_600_000); await assert.rejects(mine('/me'), refused(401)); const again = as({ session: (await door('/signin', { body: { code: '654323' } })).session }); await again('/signin', { method: 'DELETE' }); await assert.rejects(again('/me'), (e) => [401, 'stranger'].includes(e.code));
 }));
 test('it writes nothing in the home of Peer, and says what it expects', async () => { await assert.rejects(demo(['--port', 'x']), /--demo \[--port/); await assert.rejects(demo(['x']), /--demo/); assert.deepEqual(readdirSync(home), []); });
+test('the owner on the machine invites for no repository, one, or every one; through a tunnel nobody does', () => serving(async (as) => {
+  const call = as('demo=owner'); const invite = (name, projects) => call('/links/in', { body: { name, may: ['read', 'control'], projects } });
+  const made = await invite('shed', 'all'); fit('invited', made); assert.doesNotMatch(Buffer.from(made.invitation.slice(10), 'base64url').toString(), /127\.0\.0\.1/, 'no address of this machine leaves in it'); await invite('barn', ['acme/shop']); await invite('hut', []); await assert.rejects(invite('desk', 'all'), refused(400));
+  const { in: all } = await call('/links.json'); assert.deepEqual(['shed', 'barn', 'hut', 'atlas', 'annex'].map((n) => all.find((l) => l.name === n).projects), [['all'], ['acme/shop'], [], ['all'], ['acme/handbook']]);
+  await assert.rejects(as('demo=tunnel')('/links/in', { body: { name: 'mill', may: ['read'], projects: [] }, code: '100001' }), refused(403));
+  const follow = (body) => call('/links', { body }); for (const at of ['nook.example.net', 'http://203.0.113.4:8010']) await assert.rejects(follow({ invitation: INVITATION, at }), refused(400), 'as the real one refuses it');
+  await follow({ invitation: INVITATION, at: 'http://127.0.0.1:8019' }); assert.equal((await call('/links.json')).out.at(-1).address, 'http://127.0.0.1:8019'); await assert.rejects(call('/instances/nook/pause', { body: {} }), (e) => e.code === 403 && /not for every repository/.test(e.message));
+}));
+test('a machine paused by its owner is not resumed through a link; one that a link paused is', () => serving(async (as) => {
+  const call = as('demo=owner'); const go = (what) => call(what, { body: {} }); await assert.rejects(go('/instances/studio/resume'), (e) => e.code === 403 && /its owner paused it/.test(e.message)); await go('/instances/tower/pause'); await go('/instances/tower/resume'); await go('/instances/desk/pause'); await go('/instances/desk/resume');
+}));
+test('a link without "read" shows one word for the loop: no title, no reason, no figure', () => serving(async (as) => {
+  const call = as('demo=owner'); const cabin = (await call('/fleet.json')).instances.find((i) => i.name === 'cabin'); fit('summary', cabin);
+  assert.deepEqual([cabin.may, cabin.loop, cabin.paused, cabin.now, cabin.held, cabin.machine, cabin.waiting, cabin.projects.length], [['talk'], 'idle', false, [], [], null, 0, 1]); await assert.rejects(call('/instances/cabin/state.json'), refused(403));
+}));
+test('sessions opened at another hub are there, by its owner and by one of its people, and only the owner here goes on with them', () => serving(async (as) => {
+  const { sessions } = await as('demo=admin')('/sessions.json'); const by = (id, project) => sessions.find((s) => s.instance === 'desk' && s.project === project && s.id === id).by;
+  assert.deepEqual([by('r8', 'shop'), by('r4', 'handbook'), by('r7', 'shop')], [{ person: 'mia', hub: 'atlas' }, { owner: true, hub: 'atlas' }, { person: 'leo', hub: null }]);
+  const say = (role) => as(`demo=${role}`)('/instances/desk/requests/shop/r8/messages', { body: { text: 'And in part?' } }); await assert.rejects(say('admin'), refused(403)); await say('owner');
+}));
+test('twenty wrong codes in a day close the changes made with the owner’s key through a tunnel, a right code included', () => serving(async (as) => {
+  const call = as('demo=tunnel'); const pause = (code) => call('/instances/desk/pause', { body: {}, code }); await assert.rejects(call('/instances/desk/requests/shop/r8/messages', { body: { text: 'x' } }), refused(401), 'each change asks for one');
+  await assert.rejects(pause('000000'), refused(401)); await assert.rejects(pause('000000'), refused(401)); const shut = (e) => e.code === 429 && /peer dashboard/.test(e.message); await assert.rejects(pause('000000'), shut); await assert.rejects(pause('123456'), shut); assert.equal((await call('/me')).from, 'tunnel', 'reading goes on'); await as('demo=owner')('/instances/desk/pause', { body: {} });
+}));

@@ -116,7 +116,9 @@ test('a made-up line that waits makes no command write what Sonde never holds', 
     if (more.confirm) assert.equal(plan(x.ctx, { verb: 'undo', action: 'aaaa1' }).confirm, more.confirm);
   }
   // A radio that carries the way out, and a service Sonde never touches: refused as to a person.
-  const w = world(t); const wifi = 'sys/class/rfkill/rfkill0/soft'; lines(w, line({ verb: 'set', domain: 'network', setting: 'network.radio.rfkill0', texts: { [wifi]: { was: '1', now: '0' } } })); assert.match(why(settle(w.ctx)), /carries the way/); assert.equal(w.file(wifi), '0');
+  // The line names the radio where Sonde itself would: under its device, not under the number the kernel gave it.
+  const w = world(t); const wifi = 'sys/devices/pci0000:00/0000:00:14.3/ieee80211/phy0/rfkill0/soft'; lines(w, line({ verb: 'set', domain: 'network', setting: 'network.radio.rfkill0', texts: { [wifi]: { was: '1', now: '0' } } })); assert.match(why(settle(w.ctx)), /carries the way/); assert.equal(w.file(wifi), '0');
+  const named = world(t); const byNumber = 'sys/class/rfkill/rfkill0/soft'; lines(named, line({ verb: 'set', domain: 'network', setting: 'network.radio.rfkill0', texts: { [byNumber]: { was: '1', now: '0' } } })); assert.ok(settle(named.ctx).refused); assert.equal(named.file(byNumber), '0');
   for (const [doing, unit] of [['start', 'firewalld.service'], ['start', 'man-db-cache-update.service'], ['restart', 'cups.service'], ['mask', 'cups.service']]) { const x = world(t); lines(x, line({ verb: 'service', domain: 'devices', do: doing, unit, was: 'inactive', now: 'active', confirm: unit, state: 'unknown' })); assert.ok(settle(x.ctx).refused, unit); assert.deepEqual(x.heard.filter((c) => ['start', 'stop', 'restart'].includes(c[1])), []); }
 });
 

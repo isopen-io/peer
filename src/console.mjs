@@ -175,7 +175,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     const name = self(); const write = writes(ground); const projects = projectsHere().filter((p) => names(caller.projects, p.repo));
     if (what === 'repos') return reposHere(name, projects);
     if (what === 'doctor') {
-      const { at, lines } = await checkUp(ground.clock); const others = projectsHere().filter((p) => !projects.includes(p)).map((p) => p.name);
+      const { at, lines } = await checkUp(ground.clock); const others = projectsHere().filter((p) => !names(caller.projects, p.repo)).map((p) => p.name);
       return { at, lines: lines.filter((l) => !speaksOf(l.text, others)) };
     }
     const whole = await ground.look();

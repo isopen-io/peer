@@ -57,12 +57,12 @@ export const refusal = (caller, what, { repo, theirs = true, write = true } = {}
   if (caller.kind === 'link' && what === 'journal') return { code: 404, words: 'no such address' };
   if (what === 'journal') return may('admin') ? null : lacks(caller, 'admin');
   // A hub that may talk needs to know where a session would go, whatever else its link shows.
-  if (['sessions', 'repos'].includes(what) || (what === 'summary' && caller.kind === 'link')) return may('talk') || may('read') ? null : lacks(caller, 'talk');
+  if (what === 'repos' || (what === 'summary' && caller.kind === 'link') || (what === 'sessions' && caller.kind !== 'link')) return may('talk') || may('read') ? null : lacks(caller, 'talk');
   if (repo !== undefined && !names(caller.projects, repo)) return { code: 403, words: 'this link does not name this repository: only the ones of its invitation can be asked about' };
-  if (['list', 'conversation'].includes(what)) {
-    // The words of a session go through a link with `talk` alone: `read` gives the state of the machine.
+  if (['list', 'conversation', 'sessions'].includes(what)) {
+    // Sessions go through a link with `talk` alone: `read` gives the state of the machine.
     if (caller.kind === 'link' ? !may('talk') : !(may('read') || may('talk'))) return lacks(caller, 'talk');
-    return what === 'list' || may('read') && caller.kind !== 'link' || theirs ? null : { code: 403, words: 'this session is not one of yours' };
+    return what !== 'conversation' || may('read') && caller.kind !== 'link' || theirs ? null : { code: 403, words: 'this session is not one of yours' };
   }
   const right = rightFor(what);
   if (!may(right)) return lacks(caller, right);

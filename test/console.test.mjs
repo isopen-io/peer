@@ -29,7 +29,7 @@ const served = (route, { settings = () => ON, state = running, clock = Date.now 
   const send = (code, body) => { if (response.destroyed) return; response.writeHead(code, { 'content-type': 'application/json' }); response.end(JSON.stringify(body)); };
   const caller = { person: null, hub: null, projects: null, ...JSON.parse(request.headers['x-caller']) };
   caller.code = (right) => { if (request.headers['x-peer-code'] !== CODE) refuse(401, 'a code'); return caller.may.includes(right) ? caller.person ?? 'eve' : refuse(403, 'no'); };
-  if (caller.kind !== 'owner') caller.spend = (what) => { (caller.left ?? 1) > 0 || refuse(429, `no more ${what}`); };
+  if (caller.kind !== 'owner') caller.spend = (what) => { (caller.left ?? 1) > 0 || what !== 'talk' || refuse(429, `no more ${what}`); };
   try { send(...await route(request, new URL(request.url, 'http://localhost'), caller, { settings, look: state, gone: () => response.destroyed, clock }) ?? [404, { error: 'no such address' }]); } catch (e) {
     if (e instanceof Refused || e instanceof Stop) return send(e.code ?? 409, { error: e.message });
     console.error(e); return send(500, { error: e.message });
@@ -119,7 +119,7 @@ test('through a hub: opened without naming a machine, answered and accepted ther
 });
 test('one instance answers, one is late, one refuses, one is not Peer: none holds up the others, and each says what it is', async () => {
   fresh(); let asks = 0; let at = Date.now();
-  const also = { slow: () => { asks += 1; return new Promise(() => {}); }, gone: () => { asks += 1; return { state: 'unreachable', error: 'connection refused' }; }, shut: () => ({ state: 'ok', status: 403, body: { error: 'no' }, ms: 1 }), odd: () => ({ state: 'ok', status: 200, body: { hello: '<b>' }, ms: 1 }) };
+  const also = { slow: () => { asks += 1; return new Promise(() => {}); }, gone: () => { asks += 1; return { state: 'unreachable', error: 'connection refused' }; }, shut: () => ({ state: 'refused', status: 403, body: { error: 'no' }, error: 'no' }), odd: () => ({ state: 'ok', status: 200, body: { hello: '<b>' }, ms: 1 }) };
   setValue('fleet', '{ name: desk, machines: { desk: { role: writer }, tower: { role: writer }, big: { role: bench } } }');
   await both({ also, clock: () => at }, async (send) => {
     const start = Date.now(); const { instances } = (await send('GET', '/fleet.json', OWNER)).body; assert.ok(Date.now() - start < 3000);
@@ -173,6 +173,18 @@ test('a wait ends with news, with the page, and four at most are held for one ca
   let asks = 0; const also = { still: () => { asks += 1; return { state: 'ok', status: 200, body: { status: 'thinking', events: [], count: 1 }, ms: 1 }; } };
   await closing(served(consoleWith(linked(0, { also }))), async (port) => {
     const r = call({ host: '127.0.0.1', port, path: '/instances/still/requests/a/r1?after=1&wait=30', ...as(OWNER) }); r.on('error', () => {}); r.end(); await new Promise((d) => setTimeout(d, 700)); r.destroy(); await new Promise((d) => setTimeout(d, 700)); const then = asks; await new Promise((d) => setTimeout(d, 800)); assert.equal(asks, then, 'the page left'); assert.ok(asks <= 4, 'one that answers at once is not asked a thousand times');
+  });
+});
+test('one that refuses to say what it can make is still asked for software, and what a link does not give is not asked', async () => {
+  fresh(); const paths = [];
+  await closing(served(consoleWith({ self: () => 'tower', followed: () => [] })), (far) => {
+    const given = (may) => { const g = linked(far, { may }); return { ...g, ask: async (name, o) => { paths.push(o.path); return o.path === '/own/repos.json' ? { state: 'refused', status: 403, body: { error: 'never' }, error: 'never' } : g.ask(name, o); } }; };
+    const get = (route, path) => closing(served(route), async (port) => (await sent(port, 'GET', path, as(OWNER))).body);
+    return (async () => {
+      const [{ instances }] = (await get(consoleWith(given(['read', 'talk'])), '/repos.json')).repos; assert.deepEqual(instances.map((i) => [i.name, i.kinds]).at(-1), ['tower', ['software']]);
+      const route = consoleWith(given(['read', 'talk'])); await get(route, '/repos.json'); assert.equal((await get(route, '/fleet.json')).instances[1].link.state, 'ok');
+      paths.length = 0; const seen = await get(consoleWith(given(['read'])), '/sessions.json'); assert.deepEqual([seen.missing, paths], [[], []]);
+    })();
   });
 });
 test('through a tunnel, the owner\'s key gives a code for each change', () => { fresh(); return both({}, async (send) => {

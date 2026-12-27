@@ -78,7 +78,9 @@ const watching = (ask, patience) => {
   const question = async (link, e, key, { path, shape, person, clock }) => {
     try {
       const a = await ask(link.name, { path, person }); const at = clock();
-      if (a.state !== 'ok') { e.said.clear(); return failed(e, a.state, a.error, at); }
+      // A refusal that is proven has its status: it is about this question, and the instance is there.
+      const there = a.state === 'ok' || (a.state === 'refused' && a.status);
+      if (!there) { e.said.clear(); return failed(e, a.state, a.error, at); }
       if (a.status !== 200) { e.said.delete(key); return shape === 'summary' ? failed(e, 'refused', a.body?.error, at) : undefined; }
       const body = received(a.body); const wrong = fits(shape, body);
       if (wrong.length > 0) { e.said.delete(key); return failed(e, 'unknown', `its answer is not one this Peer reads: ${wrong[0]}`, at); }
@@ -130,7 +132,8 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
   // Asked last, once everything else is known to be right: a code serves once.
   const permit = (caller, what) => {
     const person = asksCode(caller, what) ? caller.code(rightFor(what)) : null;
-    caller.spend?.(what);
+    // Questions and answers are counted together: asking is what costs the model its time.
+    caller.spend?.(['open', 'answer'].includes(what) ? 'talk' : what);
     return (instance, words) => note({ who: person ?? nameOfCaller(caller), hub: caller.hub, what: words, instance });
   };
 
@@ -202,7 +205,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
   // --- an instance this one follows ---
   const linkTo = (name) => following().find((l) => l.name === name) ?? refuse(404, `no instance "${name}" is followed from here: the Administration place adds one`);
   const answered = (name, a) => {
-    if (a.state !== 'ok') refuse(a.state === 'late' ? 504 : 502, `${name} ${SAID[a.state] ?? SAID.unknown}${a.error ? `: ${plain(String(a.error)).slice(0, 300)}` : ''}`);
+    if (a.state !== 'ok' && !(a.state === 'refused' && a.status)) refuse(a.state === 'late' ? 504 : 502, `${name} ${SAID[a.state] ?? SAID.unknown}${a.error ? `: ${plain(String(a.error)).slice(0, 300)}` : ''}`);
     const body = received(a.body); const good = body !== null && typeof body === 'object' && !Array.isArray(body);
     // 401 is about this page's own key: said by another machine, it would make the page forget it.
     if (a.status >= 400) refuse(a.status === 401 || a.status >= 500 ? 502 : a.status, `${name}: ${good && typeof body.error === 'string' ? body.error.slice(0, 1000) : 'it refused'}`);
@@ -259,7 +262,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
   };
   const sessionsNow = async (caller, ground) => {
     const mine = caller.kind === 'person' && !caller.may.includes('read'); const name = self(); const sessions = sessionsHere(name, await ground.look(), projectsHere());
-    const asks = following().filter((l) => l.may.some((r) => ['read', 'talk'].includes(r)));
+    const asks = following().filter((l) => l.may.includes('talk'));
     const found = await Promise.all(asks.map(async (l) => ({ l, said: await watch.read(l, `/own/sessions.json${mine ? '?mine=1' : ''}`, 'sessions', { person: mine ? caller.person : null, clock: ground.clock }) })));
     return {
       at: ground.clock(), missing: found.filter((f) => !f.said).map((f) => f.l.name),
@@ -267,7 +270,12 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
         .sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0)),
     };
   };
-  const reposThere = async (link, ground) => (link.may.includes('talk') ? await watch.read(link, '/own/repos.json', 'repos', ground) : null)?.repos ?? [];
+  // One that says its projects and not what it can make, is asked for software.
+  const reposThere = async (link, ground) => {
+    if (!link.may.includes('talk')) return [];
+    const [said, summary] = await Promise.all([watch.read(link, '/own/repos.json', 'repos', ground), watch.read(link, '/own/summary.json', 'summary', ground)]);
+    return said?.repos ?? (summary?.projects ?? []).filter((p) => p.enabled).map((p) => ({ repo: p.repo, instances: [{ name: link.name, project: p.name, parts: p.parts, kinds: ['software'] }] }));
+  };
   const reposNow = async (ground) => reposOf([{ name: self(), repos: reposHere(self(), projectsHere()).repos }, ...await Promise.all(following().map(async (l) => ({ name: l.name, repos: await reposThere(l, ground) })))]);
 
   const place = async (request, caller, ground) => {

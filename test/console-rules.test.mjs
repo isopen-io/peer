@@ -23,7 +23,7 @@ test('each right gives what the plan says, and no more', () => {
   assert.deepEqual(may(person('talk')), ['sessions', 'repos', 'conversation', 'open', 'answer', 'accept', 'cancel']);
   assert.deepEqual(may(person('read')), ['state', 'doctor', 'summary', 'sessions', 'repos', 'conversation']);
   assert.deepEqual(may(person('control')), ['pause', 'resume', 'retry']); assert.deepEqual(may(person('admin')), ['journal']); assert.deepEqual(may(person('approve')), []);
-  assert.deepEqual(may(link(['read'])), ['state', 'doctor', 'summary', 'sessions', 'repos']); assert.deepEqual(may(link(['talk'])), ['summary', 'sessions', 'repos', 'conversation', 'open', 'answer', 'accept', 'cancel']);
+  assert.deepEqual(may(link(['read'])), ['state', 'doctor', 'summary', 'repos']); assert.deepEqual(may(link(['talk'])), ['summary', 'sessions', 'repos', 'conversation', 'open', 'answer', 'accept', 'cancel']);
   assert.ok(!may(link(['read', 'talk', 'control', 'admin'])).includes('journal'));
   assert.deepEqual(may(owner, { write: false }), ['state', 'doctor', 'summary', 'sessions', 'repos', 'conversation', 'journal'], 'dashboard.write off: nothing changes');
   assert.match(refusal(person('read'), 'open').words, /remote\.people\.ana\.may/);

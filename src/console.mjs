@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { bodyOf, Refused, refuse, route, told } from './api.mjs';
 import { HOME, machine, policyFor, Stop } from './config.mjs';
 import { journal, note } from './console-journal.mjs';
-import { asked, asksCode, both, byOf, hasHole, isChange, isTheirs, leaving, nameOfCaller, names, nowhere, placeFor, received, refusal, reposOf, rightFor, RIGHTS, sessionOf, silent, speaksOf, summaryOf, unlinked, viewFor, withAhead } from './console-rules.mjs';
+import { asked, asksCode, bareSummary, both, byOf, hasHole, isChange, isTheirs, leaving, nameOfCaller, names, nowhere, placeFor, received, refusal, reposOf, rightFor, RIGHTS, sessionOf, silent, speaksOf, summaryOf, unlinked, viewFor, withAhead } from './console-rules.mjs';
 import { fits } from './console-shapes.mjs';
 import { me } from './fleet.mjs';
 import { APP, sleep, useProject } from './host.mjs';
@@ -191,7 +191,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     const whole = await ground.look();
     if (what === 'state') return { ...viewFor(whole, caller.projects), write, code: codes(caller, ground) };
     const sessions = sessionsHere(name, whole, projectsHere()).filter((s) => names(caller.projects, s.repo));
-    if (what === 'summary') return summarised(caller, ground, { view: viewFor(whole, caller.projects), sessions, projects });
+    if (what === 'summary') { const all = summarised(caller, ground, { view: viewFor(whole, caller.projects), sessions, projects }); return caller.may.includes('read') ? all : bareSummary(all); }
     const onlyMine = caller.kind === 'person' ? !caller.may.includes('read') : url.searchParams.get('mine') === '1';
     return { at: ground.clock(), sessions: sessions.filter((s) => !onlyMine || isTheirs(caller, s.by, name)), missing: [] };
   };

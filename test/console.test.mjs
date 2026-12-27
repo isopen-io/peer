@@ -175,6 +175,17 @@ test('a wait ends with news, with the page, and four at most are held for one ca
     const r = call({ host: '127.0.0.1', port, path: '/instances/still/requests/a/r1?after=1&wait=30', ...as(OWNER) }); r.on('error', () => {}); r.end(); await new Promise((d) => setTimeout(d, 700)); r.destroy(); await new Promise((d) => setTimeout(d, 700)); const then = asks; await new Promise((d) => setTimeout(d, 800)); assert.equal(asks, then, 'the page left'); assert.ok(asks <= 4, 'one that answers at once is not asked a thousand times');
   });
 });
+test('a link without "read" learns where a session can go, and nothing of what the machine does', async () => {
+  fresh(); openRequest('demo', 'x'); const view = await stateNow(); const [demo] = view.projects;
+  const state = async () => ({ ...view, loop: 'running', paused: 'dentist until 4', held: [{ text: 'GitHub refuses the token of acme-bot', remedy: 'gh auth login', since: 1 }], now: [{ project: 'demo', number: 41, name: '#41', title: 'Rotate the payment keys', stage: 'code', stages: [], stageSince: 1 }], projects: [{ ...demo, tasks: [{ number: 41, name: '#41', branch: 'b', stage: 'code', url: null, stopped: 'billing fails', refused: false, later: false }] }] });
+  await both({}, async (send, far) => {
+    const get = async (may) => { const a = await sent(far, 'GET', '/own/summary.json', as(hub(may))); assert.equal(a.code, 200, a.text); assert.deepEqual(fits('summary', a.body), []); return a; };
+    const bare = await get(['talk']); assert.doesNotMatch(bare.text, /dentist|acme-bot|gh auth|payment|#41|billing/); const { body } = bare;
+    assert.deepEqual([body.loop, body.paused, body.now, body.held, body.stopped, body.machine], ['paused', true, [], [], 0, null]); assert.deepEqual([body.write, body.sessions.thinking, body.projects.map((p) => p.repo)], [true, 1, ['me/demo']]);
+    assert.match((await get(['read'])).text, /dentist.*payment.*acme-bot/); assert.equal((await send('POST', '/sessions', OWNER, { repo: 'me/demo', text: 'x', instance: 'tower' })).code, 201, 'and it is enough to place one');
+  }, { state });
+  await closing(served(consoleWith({ self: () => 'tower', followed: () => [] }), { state }), (far) => closing(served(consoleWith(linked(far, { may: ['talk'] }))), async (port) => assert.equal((await sent(port, 'POST', '/sessions', { body: { repo: 'me/demo', text: 'x', instance: 'tower' }, ...as(OWNER) })).body.instance, 'tower')));
+});
 test('a link holds four waits however many people it names, and the whole server sixty-four', async () => {
   fresh(); openRequest('demo', 'x');
   await closing(served(consoleWith({ self: () => 'tower', followed: () => [] })), async (port) => {

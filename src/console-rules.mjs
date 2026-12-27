@@ -56,7 +56,7 @@ export const refusal = (caller, what, { repo, theirs = true, write = true } = {}
   const may = (r) => caller.may.includes(r);
   if (caller.kind === 'link' && what === 'journal') return { code: 404, words: 'no such address' };
   if (what === 'journal') return may('admin') ? null : lacks(caller, 'admin');
-  // A hub that may talk needs to know where a session would go, whatever else its link shows.
+  // A hub that may talk needs to know where a session would go: `bareSummary` is all it gets without "read".
   if (what === 'repos' || (what === 'summary' && caller.kind === 'link') || (what === 'sessions' && caller.kind !== 'link')) return may('talk') || may('read') ? null : lacks(caller, 'talk');
   if (repo !== undefined && !names(caller.projects, repo)) return { code: 403, words: 'this link does not name this repository: only the ones of its invitation can be asked about' };
   if (['list', 'conversation', 'sessions'].includes(what)) {
@@ -155,6 +155,8 @@ export const summaryOf = ({ name, self = true, view, sessions, projects, os, ver
   sessions: { yours: sessions.filter((s) => s.turn === 'yours').length, thinking: sessions.filter((s) => s.turn === 'peer').length, accepted: sessions.filter((s) => s.turn === 'work').length },
   projects,
 });
+// Without `read`: what placing a session needs, and nothing of what the machine does, why it is paused or what holds it back.
+export const bareSummary = (s) => ({ ...s, machine: null, paused: s.paused !== false, now: [], held: [], stopped: 0 });
 // One that does not answer keeps its name and its link: what it said before would mislead.
 export const silent = ({ name, link, os = null, role = null }) => ({
   name, self: false, at: null, link, os, version: null, role, write: false, may: [], machine: null, loop: null, paused: false, now: [], held: [], waiting: 0, stopped: 0,

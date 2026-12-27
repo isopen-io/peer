@@ -122,8 +122,8 @@ export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
   };
   // Through a link, a machine stops only when the link is for all of it, and starts again only when a link stopped it.
   const holdable = (i, head) => {
-    if (!w.links.out.find((l) => l.name === i.name)?.projects.includes('all')) refuse(403, `${i.name}: this link is not for every repository, so it cannot pause or resume the machine. There: "peer link invite ${self.name} --projects all"`);
-    if (head === 'resume' && i.paused && i.pausedBy !== self.name) refuse(403, `${i.name}: its owner paused it, and only there is it resumed: "peer resume" on that machine`);
+    if (!w.links.out.find((l) => l.name === i.name)?.projects.includes('all')) refuse(403, `${i.name}: a pause stops the whole machine, and this link names only some of its repositories: invite this hub again there, with --projects all`);
+    if (i.paused && i.pausedBy !== self.name) refuse(409, `${i.name}: ${head === 'pause' ? 'it is already paused, and not through this link' : 'this pause was not set through this link: lift it on that machine, or at its own page'}`);
   };
   const one = async (caller, request, url, gone, [name, head, ...rest]) => {
     const i = d.named(name) ?? refuse(404, `no instance is called "${name}"`); if (!d.well(i)) refuse(502, `${name}: ${i.link.error ?? 'no link reaches it'}`);

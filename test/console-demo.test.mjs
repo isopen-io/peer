@@ -71,10 +71,10 @@ test('the owner on the machine invites for no repository, one, or every one; thr
   const { in: all } = await call('/links.json'); assert.deepEqual(['shed', 'barn', 'hut', 'atlas', 'annex'].map((n) => all.find((l) => l.name === n).projects), [['all'], ['acme/shop'], [], ['all'], ['acme/handbook']]);
   await assert.rejects(as('demo=tunnel')('/links/in', { body: { name: 'mill', may: ['read'], projects: [] }, code: '100001' }), refused(403));
   const follow = (body) => call('/links', { body }); for (const at of ['nook.example.net', 'http://203.0.113.4:8010']) await assert.rejects(follow({ invitation: INVITATION, at }), refused(400), 'as the real one refuses it');
-  await follow({ invitation: INVITATION, at: 'http://127.0.0.1:8019' }); assert.equal((await call('/links.json')).out.at(-1).address, 'http://127.0.0.1:8019'); await assert.rejects(call('/instances/nook/pause', { body: {} }), (e) => e.code === 403 && /not for every repository/.test(e.message));
+  await follow({ invitation: INVITATION, at: 'http://127.0.0.1:8019' }); assert.equal((await call('/links.json')).out.at(-1).address, 'http://127.0.0.1:8019'); await assert.rejects(call('/instances/nook/pause', { body: {} }), (e) => e.code === 403 && /names only some of its repositories/.test(e.message));
 }));
 test('a machine paused by its owner is not resumed through a link; one that a link paused is', () => serving(async (as) => {
-  const call = as('demo=owner'); const go = (what) => call(what, { body: {} }); await assert.rejects(go('/instances/studio/resume'), (e) => e.code === 403 && /its owner paused it/.test(e.message)); await go('/instances/tower/pause'); await go('/instances/tower/resume'); await go('/instances/desk/pause'); await go('/instances/desk/resume');
+  const call = as('demo=owner'); const go = (what) => call(what, { body: {} }); await assert.rejects(go('/instances/studio/resume'), (e) => e.code === 409 && /not set through this link/.test(e.message)); await go('/instances/tower/pause'); await go('/instances/tower/resume'); await go('/instances/desk/pause'); await go('/instances/desk/resume');
 }));
 test('a link without "read" shows one word for the loop: two counts, no title and no reason', () => serving(async (as) => {
   const call = as('demo=owner'); const cabin = (await call('/fleet.json')).instances.find((i) => i.name === 'cabin'); fit('summary', cabin);

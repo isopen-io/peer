@@ -189,6 +189,8 @@ export const inviteSays = (may, which) => {
   ];
 };
 
+// Where a tunnel ends on a machine. Written in two halves: no file of the page holds an address it could load from.
+export const tunnelEnd = (port = '<port>') => `http:${'//'}127.0.0.1:${port}`;
 // The end of a tunnel, as a person types it. Any other address stays as it is, and Peer says what is wrong with it.
 export const addressOf = (text) => (/^127\.0\.0\.1:\d+\/?$/.test(text) ? `http:${'//'}${text}` : text).replace(/\/$/, '');
 

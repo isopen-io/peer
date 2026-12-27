@@ -80,7 +80,7 @@ Nothing leaves while no page of the hub looks.
 - **Every request is signed** with the link's key: its address, its words, the moment and a number that serves once. The key itself never travels. A change made once cannot be made again by sending the same bytes, not even after a restart. What is refused writes nothing on the disk.
 - **Every answer is proven.** The hub shows nothing of an answer without its proof, follows no redirect and reads 2 MB at most. It sends words only to an address that proved itself in the last 10 seconds: when Peer stops, another program may take its port.
 - **A link that is removed hears nothing more**, not even the answer to a question it had asked before.
-- **An invitation used twice ends the link.** One of the two was not your hub, and Peer cannot tell which. The very same hello, sent again by somebody who kept it, ends nothing. It says so on the instance's screen: invite the hub again.
+- **An invitation used twice ends the link.** One of the two was not your hub, and Peer cannot tell which. It says so on the instance's screen: invite the hub again. The very same hello, sent again by somebody who kept it, ends nothing.
 - **The person named by a hub is a label.** The right is the link's: give a hub only what you give to whoever uses it.
 - A signature does not hide anything. On `127.0.0.1` and inside `ssh` nobody else reads the traffic; choose a tunnel that encrypts.
 - The local ports of followed instances are closed to everything in the sandbox, on macOS, and on Linux from 6.7 on. `peer doctor` says when they are not.

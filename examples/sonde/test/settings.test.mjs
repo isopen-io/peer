@@ -121,3 +121,27 @@ test('the command line asks "Keep it?", and without a yes puts it back', async (
   const no = await go(false); assert.equal(no.code, 1); assert.match(no.text, /what was there is back/); assert.equal(file(CABLE), '1500'); assert.ok(waited > 50_000 && waited <= 60_000);
   const yes = await go(true); assert.equal(yes.code, 0); assert.equal(file(CABLE), '9000');
 });
+
+test('what was there comes back exactly, even where Sonde itself would not go; what cannot come back is said before', (t) => {
+  const { ctx, put, file } = world(t); put('proc/sys/vm/vfs_cache_pressure', '5000'); assert.equal(plan(ctx, set('kernel.cache_pressure', 100)).undoable, true); apply(ctx, set('kernel.cache_pressure', 100)); assert.equal(apply(ctx, { verb: 'undo' }).now, 5000); assert.match(why(plan(ctx, set('kernel.cache_pressure', 5000))), /already 5000|not a whole number/);
+  // An interface that gains IPv6 with its new MTU still gets its old one back.
+  const w = world(t); w.put(CABLE, '1000'); apply({ ...w.ctx, played: () => w.put('proc/sys/net/ipv6/conf/enp0s31f6/disable_ipv6', '0') }, set('network.mtu.enp0s31f6', 9000)); assert.match(why(plan(w.ctx, set('network.mtu.enp0s31f6', 1000))), /from 1280/);
+  w.clock.at += 60_000; assert.equal(settle(w.ctx).now, 1000); assert.equal(w.file(CABLE), '1000');
+  // One that no undo could write is not promised one.
+  put('sys/class/power_supply/BAT0/charge_control_start_threshold', '90'); put('sys/class/power_supply/BAT0/charge_control_end_threshold', '80'); const p = plan(ctx, set('power.battery.BAT0.start', 40)); assert.equal(p.undoable, false); assert.match(p.undoWhy, /under the end, 80/);
+  apply(ctx, set('power.battery.BAT0.start', 40)); assert.match(why(plan(ctx, { verb: 'undo', action: actionsOf(ctx.m).at(-1).id })), /BAT0: charge again under cannot be undone/); assert.equal(file('sys/class/power_supply/BAT0/charge_control_start_threshold'), '40');
+});
+
+test('the limit of open files stays above what is open now, with a margin', (t) => {
+  const { ctx, put } = world(t); put('proc/sys/fs/file-nr', '200000\t0\t9223372036854775807', 0o444); const { min } = survey(ctx).settings['kernel.file_handles'].values; assert.ok(min >= 250_000 && min < 300_000, String(min)); assert.match(why(plan(ctx, set('kernel.file_handles', 200_001))), /not a whole number from/);
+});
+
+test('each level the way out goes through asks for its name: a bridge, the bond under it, the card under that', (t) => {
+  const at = 'sys/devices/virtual/net'; const { ctx } = world(t, { change: (l) => ({ ...withFiles({ ...Object.fromEntries(['br0', 'bond0'].flatMap((n) => [[`${at}/${n}/mtu`, '1500'], [`${at}/${n}/operstate`, 'up']])), [`${at}/br0/lower_bond0/x`]: '', [`${at}/bond0/lower_wlan0/x`]: '', 'proc/net/route': l.files['proc/net/route'].replace('wlan0', 'br0') })(l), links: { ...l.links, 'sys/class/net/br0': `${at}/br0`, 'sys/class/net/bond0': `${at}/bond0` } }) });
+  for (const n of ['br0', 'bond0', 'wlan0']) assert.equal(plan(ctx, set(`network.mtu.${n}`, 1400)).confirm, n, n); assert.equal(plan(ctx, set('network.mtu.enp0s31f6', 1400)).confirm, undefined);
+});
+
+test('a file is named as the machine names it, and the root is said apart', (t) => {
+  const { ctx, base } = world(t); const p = plan(ctx, set('kernel.swappiness', 30)); const x = told(p, base); assert.deepEqual([x.writes[0].file, x.root, x.needs], [`/${SWAP}`, base, null]); assert.equal('root' in told(p), false);
+  const d = told(plan(ctx, { verb: 'bind', bus: 'pci', id: '0000:08:00.0' }), base); assert.deepEqual([d.writes[0].file, d.root], ['/sys/bus/pci/drivers/rtsx_pci/bind', base]); assert.equal(JSON.stringify(x.writes).includes(base), false);
+});

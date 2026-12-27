@@ -6,7 +6,7 @@ import { main } from '../src/cli.mjs';
 import { survey } from '../src/domains.mjs';
 import { actionsOf } from '../src/journal.mjs';
 import { roomAt, runner } from '../src/run.mjs';
-import { apply, contextOf, plan, settle, told } from '../src/settings.mjs';
+import { apply, contextOf, heldOf, plan, settle, told } from '../src/settings.mjs';
 import { world } from './help.mjs';
 
 const go = (doing, unit, more) => ({ verb: 'service', do: doing, unit, ...more });
@@ -80,4 +80,31 @@ test('the command line: services, and service', async () => {
   const would = await run('service', 'stop', 'cups.service'); assert.match(would.text, /Would run: systemctl --no-pager --no-ask-password stop -- cups\.service[\s\S]*Nothing was changed/);
   assert.match((await run('service', 'stop', 'cups.service', '--apply')).text, /Keep it\?[\s\S]*It is inactive now/); assert.match((await run('service', 'restart', 'cups.service')).text, /This cannot be undone: a restart/);
   assert.equal((await run('service', 'stop', 'gdm.service')).code, 1); assert.equal((await run('service', 'stop')).code, 2);
+});
+
+test('a unit that stays on once it has run, such as a VPN or a network, is held and comes back like any other', (t) => {
+  for (const unit of ['wg-quick@wg0.service', 'networking.service', 'netctl@home.service']) {
+    const { ctx, clock } = world(t, { units: { [unit]: ['x', 'active', 'enabled', 'oneshot', unit, true] } }); const r = told(apply(ctx, go('stop', unit, { knows: unit }))); assert.deepEqual([r.undoable, r.holds, r.now], [true, 60, 'inactive'], unit); clock.at += 60_000; assert.equal(settle(ctx).now, 'active', unit);
+  }
+});
+
+test('what carries the network by whatever name asks for it, and a firewall or what disks stand on is never touched', (t) => {
+  const asks = ['netctl@home', 'netctl-auto@wlan0', 'dhcpcd@eth0', 'ifup@eth0', 'wickedd', 'wickedd-nanny', 'NetworkManager-dispatcher', 'mullvad-daemon', 'cloudflared', 'wg-quick@wg0', 'openvpn-client@work', 'networking']; const never = ['firewall', 'SuSEfirewall2', 'SuSEfirewall2_init', 'csf', 'lfd', 'shorewall-lite', 'blk-availability', 'iscsi', 'iscsid', 'open-iscsi', 'zfs-mount', 'zfs-zed', 'lvm2-monitor', 'lvm2-pvscan@8:2', 'multipathd', 'mdmonitor', 'dm-event'];
+  const free = ['cups', 'networkd-notify', 'csfoo', 'nginx']; const { ctx, heard } = world(t, { units: Object.fromEntries([...asks, ...never, ...free].map((u) => [`${u}.service`, ['x', 'active', 'enabled']])) });
+  for (const u of asks) { const r = plan(ctx, go('stop', `${u}.service`)); assert.deepEqual([r.risky, r.confirm], [true, `${u}.service`], u); }
+  for (const u of never) for (const doing of ['stop', 'restart', 'disable']) assert.match(why(plan(ctx, go(doing, `${u}.service`, { knows: `${u}.service` }))), /stays as it is: (it is a firewall|disks stand on it)/, u);
+  for (const u of free) assert.equal(why(plan(ctx, go('stop', `${u}.service`))), 'accepted', u); assert.deepEqual(did(heard), []);
+});
+
+test('a stop that takes longer than Sonde waits is not a failure: it is held, and comes back once it is over', (t) => {
+  const slow = (ctx, pending) => { let on = null; const run = (w) => { if (w[1] === 'stop' && on === null) { on = 'deactivating'; return { code: null, out: '', why: 'systemctl gave no answer in 20 seconds: what was asked may still happen', ...(pending ? { pending } : {}) }; } if (w[1] === 'start') on = undefined; const r = ctx.run(w); return w[1] === 'show' && on ? { ...r, out: r.out.replace(/ActiveState=\w+/, `ActiveState=${on}`) } : r; }; return { ctx: { ...ctx, run }, ends: (x) => { on = x; } }; };
+  for (const pending of [true, false]) {
+    const w = world(t); const { ctx, ends } = slow(w.ctx, pending); const r = told(apply(ctx, go('stop', 'cups.service'))); assert.deepEqual([r.refused, r.state, r.now, r.undoable, r.held.action], [undefined, 'unknown', 'deactivating', true, r.action]); assert.match(r.why, /may still happen/);
+    assert.equal(actionsOf(ctx.m)[0].state, 'unknown'); assert.match(survey(ctx, { only: 'history' }).domains[0].attention[0].text, /did not see the end of a change: stop cups/);
+    w.clock.at += 60_000; const early = settle(ctx); assert.deepEqual([early.later, heldOf(ctx).action], [true, r.action], 'still stopping: it goes on waiting'); ends('inactive'); assert.equal(settle(ctx).now, 'active'); assert.equal(heldOf(ctx), null);
+  }
+  // Nothing seemed to happen in time: the way back is asked all the same, as it may still be on its way.
+  const w = world(t); const { ctx, ends } = slow(w.ctx, true); apply(ctx, go('stop', 'cups.service')); ends('active'); w.heard.length = 0; w.clock.at += 60_000; assert.equal(settle(ctx).now, 'active');
+  // What a person does in the meantime is a refusal, never a lost hold.
+  const x = slow(world(t).ctx, true); apply(x.ctx, go('stop', 'cups.service')); assert.match(why(apply(x.ctx, { verb: 'undo' })), /still stopping: try again/); assert.notEqual(heldOf(x.ctx), null);
 });

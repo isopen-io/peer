@@ -58,9 +58,11 @@ const keptAs = (can) => ({ kept: can.file, ...(can.others.length > 0 ? { keptWhy
 const planSet = (ctx, { setting, value, keep, knows, back }) => {
   const { m } = ctx; const domain = typeof setting === 'string' ? DOMAINS.find((d) => d.id === setting.split('.')[0]) : null;
   const found = domain && survey(ctx, { only: domain.id }).defs.get(setting);
-  if (!found) return refuse(`no setting ${quote(setting)}: "sonde settings" lists them`);
+  // On the way back, a file that cannot be read for a moment is not the end of it: whoever counts the time looks again.
+  if (!found) return { ...refuse(`no setting ${quote(setting)}: "sonde settings" lists them`), ...(back ? { later: true } : {}) };
   const { def, setting: s, how } = found; const no = (...reasons) => ({ ...refuse(...reasons), setting, name: s.name });
   const now = textsOf(m, def);
+  if (back?.about && back.about !== s.name) return no(`${setting} was ${back.about}, and is ${s.name} now: another one has its number`);
   if (back && (back.texts === null || typeof back.texts !== 'object' || Array.isArray(back.texts))) return no('its line in the actions file does not say what was there');
   // The value may be back by another way while the line Sonde kept is still there: undo then only takes the line away.
   const unkeeps = Boolean(back) && !back.answers && keptBy(m, def, how, back);
@@ -166,6 +168,7 @@ export const apply = (ctx, asked) => {
   return r.refused ? { ...r, setting: p.setting, unit: p.unit, device: p.device, undoes: p.undoes } : { ...p, action: r.action, kept: r.kept, keptWhy: r.keptWhy, ...p.after(), ...(r.state ? { state: r.state, why: r.why } : {}), ...(r.unnoted ? { unnoted: r.unnoted } : {}), held: heldOf(ctx) };
 };
 
+const TRIES_FOR = 3_600_000;
 // Nobody answered in time: what was there comes back, as an action of its own. Called by whoever looks at the clock.
 const settleOne = (ctx, a, { mine, lost }) => {
   const left = leftFor(ctx, a); const name = a.about ?? a.unit;
@@ -173,11 +176,13 @@ const settleOne = (ctx, a, { mine, lost }) => {
   if (left === null) { const why = 'the machine restarted since: nothing was put back'; over(why); return { refused: [why], undoes: a.id, name, restarted: true }; }
   if (!mine && left > 0) return null;
   const r = { name, ...apply({ ...ctx, by: 'clock', server: undefined }, { verb: 'undo', action: a.id, forced: true, ...(lost ? { held: a } : {}) }) };
-  if (!r.refused || r.later) return r;
+  // What cannot go back yet is tried again for as long as its guard looks, an hour: then it stops waiting, and says why.
+  const late = typeof a.up === 'number' ? ctx.up() - a.up - HOLD : ctx.now() - Date.parse(a.until);
+  if (!r.refused || (r.later && late < TRIES_FOR)) return r;
   // Somebody else who counts the same time was first.
   if (!lost && !waits(ctx, a.id)) return null;
   // It cannot come back: someone changed it since, or it is back and could not be noted. It stops waiting, and says why.
-  over(r.asWas ? 'it is as it was before' : `not put back: ${r.refused[0]}`); return r;
+  const { later, ...last } = r; over(r.asWas ? 'it is as it was before' : `not put back: ${r.refused[0]}`); return last;
 };
 // Whoever can no longer be answered says so with `now`, and names what it asked itself, by its action or by where it was
 // asked from: the change of somebody else goes on to its own time. A page's line that names no server is one of an older

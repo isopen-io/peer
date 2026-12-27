@@ -1,7 +1,7 @@
 // What a second review found: the ways a change that waits could lose its way back, or be said to be back when it is not.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { cpSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -145,4 +145,20 @@ test('a guard whose program is gone, or that never says it holds, is no guard: n
   const copy = mkdtempSync(join(tmpdir(), 'sonde-copy-')); t.after(() => rmSync(copy, { recursive: true, force: true })); cpSync(SONDE, copy, { recursive: true }); rmSync(join(copy, 'bin/minute.mjs')); const moved = await import(join(copy, 'src/settings.mjs'));
   for (const broken of [() => {}, () => writeFileSync(join(copy, 'bin/minute.mjs'), 'process.exit(0)')]) { broken(); const w = world(t); assert.match(why(moved.apply(moved.contextOf(w.m), set(9000))), /the process that would put it back does not say that it holds this change, so nothing is done/); assert.equal(w.file(CABLE), '1500'); assert.equal(heldOf(w.ctx), null); }
   const { signed } = await import('../src/hold.mjs'); const w = world(t); const started = Date.now(); assert.throws(() => signed({ root: w.root, action: 'x' }, process.pid, 200), /does not say/); assert.ok(Date.now() - started < 3000, 'one that runs and says nothing is not waited for longer');
+});
+
+// --- what the two lots of the second review left to each other ----------------------------------------------
+test('a setting that cannot be found at second 60 goes on waiting: it goes back once it is there again, and stops waiting after an hour', (t) => {
+  const w = world(t); const { ctx, clock, file } = w; const at = join(w.root, 'sys/class/net/enp0s31f6'); const away = join(w.root, 'sys/class/net/away');
+  const r = apply(ctx, set(9000)); renameSync(at, away); clock.at += HOLD; const first = settle(ctx);
+  assert.deepEqual([first.later, heldOf(ctx)?.action], [true, r.action], 'an interface that is not there for a moment is not the end of the way back');
+  renameSync(away, at); assert.equal(settle(ctx).now, 1500); assert.equal(file(CABLE), '1500'); assert.equal(heldOf(ctx), null);
+  const again = apply(ctx, set(9000)); renameSync(at, away); clock.at += HOLD + 3_600_000; const last = settle(ctx);
+  assert.deepEqual([last.later, heldOf(ctx), why(last)], [undefined, null, why(last)]); assert.match(why(last), /no setting/); assert.match(actionsOf(ctx.m).find((x) => x.id === again.action).why, /not put back/);
+});
+
+test('undo of a setting that is no longer the one that was changed says that another one has its number', (t) => {
+  const w = world(t); const { ctx } = w; const r = apply(ctx, radio); assert.equal(why(r), 'accepted'); apply(ctx, { verb: 'keep', action: r.action });
+  const noted = actionsOf(ctx.m).find((x) => x.id === r.action).about; w.put(JOURNAL, w.file(JOURNAL).replaceAll(JSON.stringify(noted), JSON.stringify('Another radio (phy9)')));
+  assert.match(why(plan(ctx, { verb: 'undo', action: r.action })), /was Another radio \(phy9\), and is .* now: another one has its number/);
 });

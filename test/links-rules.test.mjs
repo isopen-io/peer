@@ -1,7 +1,7 @@
 // The rules of a link, without a network: what is signed, what is checked and in which order.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addressProblem, areLinks, asksFor, backOff, covers, EVERY, fingerprint, greeted, helloKey, invitationText, isEvery, isRepo, judged, learned, linkKey, localPort, nameFrom, NEW_HEALTH, NO_LINKS, own, readAnswer, readInvitation, rightsProblem, signAnswer, signedBy, signedHeaders, swept } from '../src/link-rules.mjs';
+import { addressProblem, areLinks, asksFor, backOff, covers, EVERY, fingerprint, greeted, helloKey, invitationText, isEvery, isLoopback, isRepo, judged, learned, linkKey, localPort, nameFrom, NEW_HEALTH, NO_LINKS, own, readAnswer, readInvitation, rightsProblem, signAnswer, signedBy, signedHeaders, swept } from '../src/link-rules.mjs';
 
 const SECRET = 'ab'.repeat(32); const KEY = 'cd'.repeat(32); const NOW = 1_800_000_000_000; const NONCE = '01'.repeat(16);
 const INVITATION = { name: 'tower', hub: 'laptop', addresses: ['http://127.0.0.1:8012', 'https://tower.example.net'], secret: SECRET };
@@ -54,7 +54,12 @@ test('a followed instance is at the end of a tunnel or behind a name, never this
   for (const good of ['http://127.0.0.1:9012', 'https://tower.example.net', 'https://tower']) assert.equal(addressProblem(good, mine), null, good);
   assert.match(addressProblem('http://127.0.0.1:8010', mine), /own port/); assert.match(addressProblem('https://mac.example.net', mine), /a name of this instance/);
   for (const bad of ['', null, undefined, 'http://localhost:9012', 'http://127.0.0.1', 'http://127.0.0.1:0', 'http://127.0.0.1:08012', 'http://127.0.0.1:70000', 'http://127.0.0.1:9012/', 'http://192.168.1.2:9012', 'https://127.0.0.1', 'https://a.localhost', 'https://x@tower', 'https://tower:9000', 'https://tower/x', 'https://Tower', 'ftp://tower', 'http://tower', 'http://127.0.0.1:9012\n', ['http://127.0.0.1:9012'], ['https://tower']]) assert.ok(addressProblem(bad, mine), String(bad));
+  for (const bad of ['0x7f000001', '0x7f.0.0.1', '0x7f.1', '127.0.0.0x1', '0x0', 'tower.0x1', '2130706433', '127.1', 'xn--zz']) assert.ok(addressProblem(`https://${bad}`, mine), `${bad} is read as an address`); for (const good of ['xn--caf-dma.fr', '0x7f000001.example.net', '1e100.net', 'tower-1']) assert.equal(addressProblem(`https://${good}`, mine), null, good);
   assert.equal(localPort('http://127.0.0.1:9012'), 9012); assert.equal(localPort('https://tower'), null);
+});
+test('an address of this machine is known in every spelling', () => {
+  for (const here of ['127.0.0.1', '127.9.9.9', '0.0.0.0', '::1', '0:0:0:0:0:0:0:1', '::', '::ffff:127.0.0.1', '::ffff:7f00:1']) assert.equal(isLoopback(here), true, here);
+  for (const away of ['10.0.0.1', '192.168.1.2', '128.0.0.1', '2001:db8::1', '::ffff:10.0.0.1', 'fe80::1']) assert.equal(isLoopback(away), false, away);
 });
 test('a link never administers, and what it may do is one of three rights', () => {
   assert.equal(rightsProblem(['read', 'talk', 'control']), null);

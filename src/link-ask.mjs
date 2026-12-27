@@ -1,14 +1,24 @@
 // A SIGNED REQUEST TO A FOLLOWED INSTANCE, and its proven answer. What was last seen of each one lives here, in memory.
 
 import { randomBytes } from 'node:crypto';
+import dns from 'node:dns';
 import http from 'node:http';
 import https from 'node:https';
 import { machine } from './config.mjs';
-import { ANSWER_LIMIT, addressProblem, fingerprint, learned, NEW_HEALTH, own, PROVED_FOR, readAnswer, REQUEST_LIMIT, signedHeaders, WAITS } from './link-rules.mjs';
+import { ANSWER_LIMIT, addressProblem, fingerprint, isLoopback, learned, NEW_HEALTH, own, PROVED_FOR, readAnswer, REQUEST_LIMIT, signedHeaders, WAITS } from './link-rules.mjs';
 import { linksNow } from './link-store.mjs';
 
+// The name of an invitation is somebody's word: when it leads to this machine, whoever holds the port here is not called. It
+// is judged on the very addresses the connection is about to use.
+const HERE = 'ELOOPBACK';
+const elsewhere = (lookup) => (name, options, done) => lookup(name, options, (e, found, family) => {
+  if (!e && (Array.isArray(found) ? found.map((f) => f.address) : [found]).some(isLoopback)) return done(Object.assign(new Error(HERE), { code: HERE }));
+  return done(e, found, family);
+});
+const FAILED = { ECONNREFUSED: 'nothing answers there', [HERE]: 'that name leads to this machine: if it is right, its owner gives the address here with peer link add --at' };
+// `given`: the owner of this machine gave the address, with --at.
 // One request, one answer, no redirect, no cookie, nothing kept open. → { state, status?, body?, error?, ms }
-export const exchange = ({ address, key, me }, { method = 'GET', path, body, person = null, wait = WAITS.usual, signal, clock = Date.now, random = randomBytes }) => new Promise((done) => {
+export const exchange = ({ address, key, me, given = false }, { method = 'GET', path, body, person = null, wait = WAITS.usual, signal, clock = Date.now, random = randomBytes, lookup = dns.lookup }) => new Promise((done) => {
   const began = performance.now(); const end = (answer) => done({ ...answer, ms: Math.round(performance.now() - began) });
   const to = new URL(path, address); const text = body === undefined ? '' : JSON.stringify(body);
   // A path such as "//elsewhere" names another machine.
@@ -17,14 +27,14 @@ export const exchange = ({ address, key, me }, { method = 'GET', path, body, per
   const target = `${to.pathname}${to.search}`; const nonce = random(16).toString('hex'); let over = false; let timer;
   const finish = (answer) => { if (over) return; over = true; clearTimeout(timer); signal?.removeEventListener('abort', left); end(answer); };
   const headers = { ...signedHeaders(key, { hub: me, method, target, at: clock(), nonce, person, body: text }), ...(body === undefined ? {} : { 'content-type': 'application/json' }), 'content-length': Buffer.byteLength(text) };
-  const r = (to.protocol === 'https:' ? https : http).request(to, { method, path: target, headers, agent: false }, (a) => {
+  const r = (to.protocol === 'https:' ? https : http).request(to, { method, path: target, headers, agent: false, lookup: given ? lookup : elsewhere(lookup) }, (a) => {
     const parts = []; let size = 0;
     a.on('data', (b) => { size += b.length; if (size > ANSWER_LIMIT) { finish({ state: 'unknown', error: 'the answer is longer than 2 MB: nothing of it is read' }); r.destroy(); } else parts.push(b); });
     a.on('end', () => finish(readAnswer(key, { nonce, status: a.statusCode, proof: a.headers['x-peer-proof'], body: Buffer.concat(parts) })));
     a.on('error', () => finish({ state: 'unreachable', error: 'the answer was cut' }));
   });
   const left = () => { finish({ state: 'late', error: 'nobody waits for this answer any more', here: true }); r.destroy(); };
-  r.on('error', (e) => finish({ state: 'unreachable', error: e.code === 'ECONNREFUSED' ? 'nothing answers there' : `it cannot be reached (${e.code ?? 'no answer'})` }));
+  r.on('error', (e) => finish({ state: 'unreachable', error: FAILED[e.code] ?? `it cannot be reached (${e.code ?? 'no answer'})` }));
   const most = Math.min(wait, WAITS.most);
   timer = setTimeout(() => { finish({ state: 'late', error: `no answer in ${Math.round(most / 1000)} seconds` }); r.destroy(); }, most);
   if (signal?.aborted) return left();

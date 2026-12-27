@@ -17,6 +17,8 @@ export const COMMANDS = {
     remove: ['<issue>', 'Take that priority away'],
     check: ['<issue>', 'Say whether an issue is ready, and what it lacks'],
     run: ['<issue> [--native <commit>] [--assets <list>]', 'Carry one task now, or resume it. --native approves running that exact commit outside the sandbox, --assets making that exact list of media'],
+    graph: ['[<issue>]', 'The steps, their loops and how many times each may be taken, then the open issues and what holds what. With an issue: the way it went, and what its loops cost'],
+    back: ['<issue> <plan|test|code> "<what is wrong>"', 'Send a task back to a step behind it, with your words: while it works, once it stopped, or when its pull request is open. No step ahead is ever skipped'],
     retry: ['<issue>', 'Forget why a task stopped: the loop will take it again at the same stage'],
     remind: ['<issue | request id> [hours]', 'Be told once more, later, if that task or request still waits for you'],
     close: ['<issue>', 'Close an issue whose pull request is merged and green, or that the base already delivered, with the evidence. With "merge: auto", look now whether it can merge'],
@@ -190,8 +192,8 @@ const TOPICS = {
     native     ask: you approve each native build · auto: they run without asking, outside the sandbox
     assets     ask: you approve the media a task asks for · auto: Peer makes them, and the pull request waits for you
     api        port: the conversation for your own programs, on this machine only (0, the default: closed)
-    dashboard  port: the page is there while the loop runs (0, the default: only with "peer dashboard") · write: pause, talk and
-               accept from the page (false) · hosts: the names of your own tunnel; from there, each change asks for a code
+    dashboard  port: the page is there while the loop runs (0, the default: only with "peer dashboard") · write: pause, talk, accept,
+               try again and send back from the page (false) · hosts: the names of your own tunnel; from there, each change asks for a code
     tier       the size of this machine: auto, or 24, 48, 96, 128. It bounds the memory of the model and the free disk
     notify     remind_after: hours before a second and last notice (12, 0 for none) · done: also told of what is delivered (false)
     fleet      the other machines on the same projects: writer, bench or model (docs/peer-yaml.md)

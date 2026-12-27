@@ -13,6 +13,8 @@ const { answerAll } = await import('../src/clarify.mjs');
 const { addresses, cameFrom, dashboardServer, doctorLines, keep, listen, pairedPeople, recent, stateNow, viewOf } = await import('../src/dashboard.mjs');
 const { codeAt, stepAt } = await import('../src/totp.mjs');
 const { asking } = await import('../templates/dashboard/key.js');
+const { graphOf } = await import('../src/graph.mjs');
+const { layout, saidOf } = await import('../templates/dashboard/graph.js');
 const SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
 const EMPTY = { engine: 'running', loop: 'running', paused: false, hindrances: [], now: null, projects: [] };
 
@@ -54,7 +56,7 @@ test('without the key nothing is said, a foreign name gets not even the page, an
   const page = await send('GET', '/', { key: null });
   assert.equal(page.code, 200); assert.match(page.headers['content-security-policy'], /default-src 'none'.*frame-ancestors 'none'.*trusted-types 'none'/); assert.equal(page.headers['cache-control'], 'no-store');
   const all = page.text + (await send('GET', '/app.js', { key: null })).text + (await send('GET', '/key.js', { key: null })).text + (await send('GET', '/app.css', { key: null })).text;
-  assert.doesNotMatch(all.replaceAll("xmlns='http://www.w3.org/2000/svg'", ''), /https?:\/\/|innerHTML|outerHTML|insertAdjacentHTML|\beval\(/); assert.ok(!all.includes(token()));
+  assert.doesNotMatch(all.replaceAll("'http://www.w3.org/2000/svg'", ''), /https?:\/\/|innerHTML|outerHTML|insertAdjacentHTML|\beval\(/); assert.ok(!all.includes(token()));
   assert.equal((await send('GET', '/state.json', { key: null })).code, 401); assert.equal((await send('GET', '/state.json', { key: 'x'.repeat(64) })).code, 401);
   assert.equal((await send('GET', '/', { host: 'evil.example' })).code, 403); assert.equal((await send('GET', '/state.json', { host: 'evil.example' })).code, 403);
   assert.equal((await send('GET', '/state.json')).engine, 'running'); assert.equal((await send('GET', `/state.json?key=${token()}`, { key: null })).code, 401);
@@ -87,6 +89,42 @@ test('with write, a person pauses, asks, answers and accepts from the page', asy
     assert.equal((await send('POST', '/requests/demo/r1/accept', { body: { revision: 2 } })).code, 409); assert.equal((await send('POST', '/requests/demo/r1/accept', { body: { revision: 1 } })).code, 200);
     assert.equal((await send('POST', '/requests/demo/r1/approve', { body: {} })).code, 404, 'what you must watch first is not approved here');
   });
+});
+test('one task on its graph, the issues of a project, and what a person may change there', async () => {
+  origin('graph'); agents({}); host.useProject('demo'); const at = (n) => join(host.P.state, String(n), 'sent-back.json');
+  const facts = { step: 'review', to: 'code', by: 'back', seconds: 30, refused: true };
+  host.writeTask(7, { stage: 'review', branch: 'peer/7', stopped: { reason: 'review still refuses:\n[{"severity":"blocking","where":"a.mjs:1","text":"wrong \\u202e rate"}]' } });
+  put(host.P.state, '7/issue.json', '{"title":"Tax"}'); put(host.P.state, '7/journal.jsonl', `${JSON.stringify({ at: '2026-01-01', type: 'step-done', facts })}\n{"cut`);
+  host.writeTask(8, { stage: 'code', branch: 'peer/8', stopped: { reason: 'x', native: { suspect: [] } } }); host.writeTask(9, { stage: 'code', branch: 'peer/9' });
+  put(host.P.root, 'issues.json', JSON.stringify([{ number: 1, title: 'a', body: '' }, { number: 2, title: 'b', body: 'Depends on: #1' }]));
+  await serving({ settings: () => ({ write: true, hosts: [] }), state: stateNow }, async (send) => {
+    const t = JSON.parse((await send('GET', '/graphs/demo/7')).text);
+    assert.deepEqual([t.title, t.stage, t.retry, t.ways, t.walk.returns, t.stopped[0]], ['Tax', 'review', true, ['test', 'code'], 1, 'review still refuses:']); assert.match(t.stopped[1], /^a\.mjs:1 wrong/); assert.ok(t.graph.edges.length > 5);
+    assert.deepEqual(JSON.parse((await send('GET', '/graphs/demo')).text).longest, [1, 2]); assert.equal(JSON.parse((await send('GET', '/state.json')).text).projects[0].issues, 2);
+    for (const path of ['/graphs/demo/12', '/graphs/demo/..%2f7', '/graphs/nope', '/graphs/constructor/7', '/tasks/demo/7/merge']) assert.equal((await send(path.startsWith('/tasks') ? 'POST' : 'GET', path, path.startsWith('/tasks') ? { body: {} } : {})).code, 404, path);
+    assert.equal((await send('GET', '/graphs/demo/7', { key: null })).code, 401);
+    assert.equal((await send('POST', '/tasks/demo/7/back', { body: { to: 'merge', words: 'x' } })).code, 409, 'never forward'); assert.equal((await send('POST', '/tasks/demo/7/back', { body: { to: 'code' } })).code, 409); assert.equal(existsSync(at(7)), false);
+    assert.equal((await send('POST', '/tasks/demo/7/back', { body: { to: 'code', words: 'Use the local rate.' } })).code, 200); assert.equal(JSON.parse(readFileSync(at(7), 'utf8')).words, 'Use the local rate.');
+    assert.equal((await send('POST', '/tasks/demo/8/retry', { body: {} })).code, 409, 'an approval is given on the machine'); assert.equal((await send('POST', '/tasks/demo/9/retry', { body: {} })).code, 409);
+    assert.equal((await send('POST', '/tasks/demo/7/retry', { body: {} })).code, 200); assert.equal(host.readTask(7).stopped, undefined);
+  });
+  await serving({}, async (send) => { assert.equal((await send('POST', '/tasks/demo/7/back', { body: { to: 'code', words: 'x' } })).code, 404, 'read-only'); assert.equal((await send('GET', '/graphs/demo/7')).code, 200); });
+  const people = () => [{ name: 'ana', secret: SECRET, lastStep: -1, may: ['read', 'control'] }]; const now = 1_700_000_000_000;
+  await serving({ settings: () => ({ write: true, hosts: ['mac.example.net'] }), people, clock: () => now }, async (send) => {
+    const away = { host: 'mac.example.net', body: { to: 'code', words: 'x' } }; assert.equal((await send('POST', '/tasks/demo/7/back', away)).code, 401);
+    assert.equal((await send('POST', '/tasks/demo/7/back', { ...away, 'x-peer-code': codeAt(SECRET, stepAt(now)) })).code, 403, 'who may only pause does not give work');
+  });
+});
+test('the graph is drawn in a row when it fits, in a column on a phone, and nothing leaves the drawing', () => {
+  const graph = graphOf([{ step: 'plan' }, { step: 'test' }, { step: 'code', restarts: 1 }, { step: 'hidden', join: 'a' }, { step: 'review', join: 'a' }, { step: 'acceptance' }]);
+  const walk = { steps: {}, moves: [{ from: 'review', to: 'code', by: 'back', times: 2 }, { from: 'code', to: 'code', by: 'restart', times: 1 }, { from: 'open', to: 'code', by: 'person', times: 1 }, { from: 'gone', to: 'code', by: 'back', times: 1 }] };
+  for (const [width, row] of [[664, true], [320, false], [260, false]]) {
+    const g = layout(graph, walk, width); assert.equal(g.row, row, String(width)); assert.equal(g.nodes.length, 9); assert.equal(g.groups.length, 1);
+    for (const n of g.nodes) assert.ok(n.x >= 0 && n.x + n.w <= width && n.y + n.h <= g.height, `${n.name} at ${width}`);
+    for (const a of g.arcs) { assert.ok(!/NaN|undefined/.test(a.d), a.d); assert.ok(a.lx <= width && a.ly <= g.height, `${a.from} at ${width}`); }
+    assert.deepEqual(g.arcs.filter((a) => a.label).map((a) => `${a.from} ${a.label}`).sort(), ['code 1×', 'open you, 1×', 'review 2 of 2']);
+  }
+  assert.match(saidOf(graph, walk, 'code'), /Now at code\. Went from code back to code 1 time; from review back to code 2 times/);
 });
 test('through a tunnel each change takes a new code, of somebody who may do it', async () => {
   let at = 1_800_000_000_000; const people = () => [{ name: 'ana', secret: SECRET, lastStep: -1, may: ['read', 'control'] }]; const code = (d = 0) => codeAt(SECRET, stepAt(at) + d);

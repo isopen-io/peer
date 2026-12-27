@@ -69,6 +69,26 @@
   </form>
 </dialog>
 
+<dialog id="way" aria-labelledby="way-title">
+  <header><h2 id="way-title"></h2><button type="button" class="plain" data-close aria-label="Close">Close</button></header>
+  <div class="log" tabindex="0" role="region" aria-labelledby="way-title">
+    <div id="way-body"></div>
+    <form id="way-form" hidden>
+      <h3>Take it back</h3>
+      <label for="way-to">To which step</label><select id="way-to"></select>
+      <p class="hint" id="way-what"></p>
+      <label for="way-words">What is wrong, in your words</label><textarea id="way-words" rows="3" maxlength="4000"></textarea>
+      <p class="error" id="way-error" role="alert"></p>
+      <div class="row"><button type="button" id="way-retry" hidden>Try again as it is</button><button class="main" id="way-send">Send back</button></div>
+    </form>
+  </div>
+</dialog>
+
+<dialog id="map" aria-labelledby="map-title">
+  <header><h2 id="map-title"></h2><button type="button" class="plain" data-close aria-label="Close">Close</button></header>
+  <div class="log" id="map-body" tabindex="0" role="region" aria-labelledby="map-title"></div>
+</dialog>
+
 <dialog id="code" aria-labelledby="code-title">
   <header><h2 id="code-title">Your code</h2><button type="button" class="plain" data-close aria-label="Close">Close</button></header>
   <form id="code-form">

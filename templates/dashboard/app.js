@@ -1,4 +1,5 @@
 // The page of the dashboard. Everything it shows was written by a project, a model or a person: it only ever becomes text.
+import { layout, saidOf } from './graph.js';
 import { asking, Failed } from './key.js';
 
 const $ = (id) => document.getElementById(id);
@@ -31,20 +32,36 @@ const paint = (id, data, draw) => {
   drawn[id] = key; const box = $(id);
   const focus = box.contains(document.activeElement) ? document.activeElement.dataset.key : undefined;
   const opened = [...box.querySelectorAll('details[open]')].map((d) => d.dataset.key);
-  box.replaceChildren(...[draw(data)].flat());
+  box.replaceChildren(...[draw(data)].flat().filter(Boolean));
   box.querySelectorAll('details').forEach((d) => { d.open = opened.includes(d.dataset.key); });
   if (focus) [...box.querySelectorAll('[data-key]')].find((e) => e.dataset.key === focus)?.focus();
 };
 const soft = (...text) => el('p', { className: 'soft' }, ...text);
 const list = (items, draw) => el('ul', { className: 'list' }, items.map((i) => el('li', {}, draw(i))));
 
-const stages = ({ stage, stages: all }) => {
-  const at = all.indexOf(stage); if (at < 0) return null;
-  return el('ol', { className: 'stages', ariaLabel: 'Steps' }, all.map((s, i) => { const li = el('li', { className: i < at ? 'done' : '', textContent: s }); if (i === at) li.setAttribute('aria-current', 'step'); return li; }));
+// The graph of the steps: what is done, where it is, and each way back with how often it was taken.
+const svg = (tag, attrs, ...children) => { const made = document.createElementNS('http://www.w3.org/2000/svg', tag); Object.entries(attrs).forEach(([k, v]) => made.setAttribute(k, v)); made.append(...children); return made; };
+const widthOf = (id) => { const box = $(id); const css = getComputedStyle(box); return Math.floor(box.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight)); };
+const drawGraph = ({ graph, walk, stage, stopped, attempt, tries }, width) => {
+  if (!graph || !graph.nodes.some((n) => n.name === stage)) return null;
+  const g = layout(graph, walk, Math.max(260, width)); const at = g.nodes.findIndex((n) => n.name === stage);
+  const tip = ([x, y, way]) => (way === 'up' ? `${x},${y} ${x - 4},${y + 7} ${x + 4},${y + 7}` : `${x},${y} ${x + 7},${y - 4} ${x + 7},${y + 4}`);
+  const kind = (a) => (a.times === 0 ? 'open' : a.person === a.times ? 'taken yours' : 'taken');
+  // What was never taken is drawn first, under the rest.
+  const arcs = [...g.arcs].sort((a, b) => a.times - b.times);
+  const sub = (n, i) => { const s = walk?.steps[n.name]; if (i === at && stopped) return 'stopped'; if (i === at && attempt) return `try ${attempt} of ${tries}`; if (n.name === 'open') return i === at ? 'your turn' : 'you'; return s ? `${s.times > 1 ? `${s.times}× · ` : ''}${spent(s.seconds * 1000)}` : n.sometimes ? 'if needed' : ''; };
+  return el('div', { className: 'graph' }, svg('svg', { width: g.width, height: g.height, viewBox: `0 0 ${g.width} ${g.height}`, role: 'img', 'aria-label': saidOf(graph, walk, stage) },
+    ...g.lines.map((l) => svg('line', l)), ...g.groups.map((r) => svg('rect', { class: 'group', x: r.x, y: r.y, width: r.w, height: r.h, rx: 12 })),
+    ...arcs.flatMap((a) => [svg('path', { d: a.d, class: kind(a) }), svg('polygon', { points: tip(a.tip), class: a.times ? kind(a) : '' })]),
+    ...g.nodes.map((n, i) => { const under = sub(n, i); const x = n.x + n.w / 2; const mark = i === at ? (stopped ? '■ ' : '') : i < at ? '✓ ' : '';
+      const name = svg('text', { x, y: n.y + (under ? 20 : 28) }); name.textContent = `${n.w >= (n.name.length + 2) * 7.2 + 8 ? mark : ''}${n.name}`; const low = svg('text', { x, y: n.y + 35, class: 'sub' }); low.textContent = under;
+      return svg('g', { class: i === at ? (stopped ? 'halt' : 'now') : i < at ? 'done' : 'ahead' }, svg('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: 10 }), name, low); }),
+    ...arcs.filter((a) => a.label).map((a) => { const t = svg('text', { x: a.lx, y: a.ly, class: `count ${kind(a)}` }); t.textContent = a.label; return t; })));
 };
+const details = (t) => el('button', { type: 'button', textContent: 'Details', ariaLabel: `Details of ${t.name}`, data: { key: `d ${t.project} ${t.number}` }, onclick: () => openWay(t.project, t.number) });
 const working = (t) => (t.number === null ? [soft('A command is using the model.')] : [
-  el('h3', {}, el('span', { className: 'id', textContent: `${t.project} ${t.name}` }), ' ', el('span', { className: 'text', textContent: t.title })),
-  stages(t),
+  el('div', { className: 'item' }, el('div', {}, el('h3', {}, el('span', { className: 'id', textContent: `${t.project} ${t.name}` }), ' ', el('span', { className: 'text', textContent: t.title }))), details(t)),
+  drawGraph(t, widthOf('now')),
   el('p', {}, el('strong', { textContent: t.stage }), t.attempt ? `, attempt ${t.attempt} of ${t.tries}` : '', t.stageSince ? [', for ', age(t.stageSince)] : ''),
   t.doing && soft(el('span', { className: 'text', textContent: t.doing }), t.since ? [', for ', age(t.since)] : '', t.usual ? ` (${spent(t.usual * 1000)} last time)` : ''),
   t.last && el('p', { className: 'last text', textContent: t.last }),
@@ -58,17 +75,19 @@ const drawHeld = ({ held, paused, loop, engine }) => list([
 ], (h) => [el('p', { className: 'text' }, el('strong', { textContent: h.text }), h.since ? [', for ', age(h.since)] : ''), soft(el('span', { className: 'text', textContent: h.remedy }))]);
 const drawWaiting = (items) => (items.length === 0 ? soft('Nothing. Peer tells you when it needs you.') : list(items, (w) => el('div', { className: 'item' },
   el('div', {}, el('p', { className: 'id', textContent: `${w.project} ${w.name}` }), el('p', { className: 'text', textContent: w.text })),
+  !w.talk && w.task && details(w),
   w.talk ? el('button', { type: 'button', textContent: 'Read', ariaLabel: `Read ${w.name}`, data: { key: `w ${w.project} ${w.number}` }, onclick: () => openTalk(w.project, w.number) }) : w.url ? out(w.url, 'Pull request') : null)));
-const drawTask = (t) => el('p', { className: 'text' }, el('span', { className: 'id', textContent: `${t.name} ` }), t.stopped ? `stopped at ${t.stage}` : t.refused ? 'refused' : t.stage === 'closed' ? 'delivered' : t.stage === 'open' ? t.later ? 'merges by itself once its CI is green' : 'waits to be merged' : `at ${t.stage}`, t.url ? [' · ', out(t.url, 'pull request')] : '');
+const drawTask = (project) => (t) => el('p', { className: 'text' }, el('button', { type: 'button', className: 'link id', textContent: t.name, ariaLabel: `Details of ${t.name}`, data: { key: `t ${project} ${t.number}` }, onclick: () => openWay(project, t.number) }), ' ', t.stopped ? `stopped at ${t.stage}` : t.refused ? 'refused' : t.stage === 'closed' ? 'delivered' : t.stage === 'open' ? t.later ? 'merges by itself once its CI is green' : 'waits to be merged' : `at ${t.stage}`, t.url ? [' · ', out(t.url, 'pull request')] : '');
 const WORDS = { thinking: 'Peer has not answered yet', asks: 'asks you', proposed: 'waits for your agreement', failed: 'could not be answered', accepted: 'accepted', cancelled: 'given up' };
 const drawProjects = (projects) => (projects.length === 0 ? soft('No project yet. On the machine: peer init owner/name') : projects.map((p) => {
   const live = p.tasks.filter((t) => t.stage !== 'closed' || t.stopped); const done = p.tasks.filter((t) => !live.includes(t)).reverse();
   const talks = p.requests.filter((r) => r.status !== 'cancelled').reverse();
   const more = (key, title, items, draw) => items.length > 0 && el('details', { data: { key: `${key} ${p.name}` } }, el('summary', { textContent: `${title} (${items.length})`, data: { key: `${key}-s ${p.name}` } }), list(items.slice(0, 50), draw));
   return el('div', { className: 'project' }, el('h3', { textContent: p.name }), soft(el('span', { className: 'text', textContent: `${p.repo}@${p.base}${p.enabled ? '' : ', disabled'}` })),
-    live.length > 0 ? list(live, drawTask) : null,
+    live.length > 0 ? list(live, drawTask(p.name)) : null,
+    p.issues > 0 && el('button', { type: 'button', className: 'link', data: { key: `m ${p.name}` }, textContent: `What holds what, among ${p.issues} open issues`, onclick: () => openMap(p.name) }),
     more('talks', 'Requests', talks, (r) => el('button', { type: 'button', className: 'link', data: { key: `r ${p.name} ${r.number}` }, onclick: () => openTalk(p.name, r.number), textContent: `${r.number} ${r.title || 'no title'}: ${WORDS[r.status] ?? r.status}` })),
-    more('done', 'Done', done, drawTask), live.length + done.length + talks.length === 0 ? soft('No task yet.') : null);
+    more('done', 'Done', done, drawTask(p.name)), live.length + done.length + talks.length === 0 ? soft('No task yet.') : null);
 }));
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' });
 const drawJournal = (all) => (all.length === 0 ? soft('Nothing yet.') : list(all, (j) => el('p', { className: 'text' }, el('span', { className: 'id', textContent: `${j.project} ${j.name} ` }), j.text, ' ', el('time', { className: 'soft', dateTime: j.at, textContent: day.format(new Date(j.at)) }))));
@@ -84,7 +103,7 @@ const show = () => {
   $('where').textContent = `${s.machine.memory} GB, profile ${s.machine.tier}${s.machine.sandbox ? `, ${s.machine.sandbox}` : ''}`;
   document.title = n > 0 ? `(${n}) Peer` : 'Peer';
   $('actions').hidden = !s.write; $('hold').textContent = s.paused ? 'Resume' : 'Pause'; $('new').hidden = s.projects.length === 0;
-  paint('now', { now: s.now, loop: s.loop, paused: Boolean(s.paused) }, drawNow);
+  paint('now', { now: s.now, loop: s.loop, paused: Boolean(s.paused), width: s.now.length > 0 ? widthOf('now') : 0 }, drawNow);
   $('s-held').hidden = !(s.paused || s.held.length > 0 || s.loop === 'off' || s.engine === 'off');
   paint('held', { held: s.held, paused: s.paused, loop: s.loop, engine: s.engine }, drawHeld);
   paint('waiting', s.waiting, drawWaiting); paint('projects', s.projects, drawProjects); paint('journal', s.journal, drawJournal);
@@ -199,5 +218,59 @@ $('talk-form').addEventListener('submit', (e) => { e.preventDefault(); if ($('an
 // The proposal that is accepted is the one on the screen, never a later one.
 $('accept').addEventListener('click', () => { const { revision } = talking.request.proposal; inTalk($('accept'), 'accept', () => ({ revision })); });
 $('drop').addEventListener('click', () => { if (confirm('Give up this request?')) inTalk($('drop'), 'cancel', () => ({})); });
+
+// --- one task on its graph ----------------------------------------------------------------------------
+const WAYS = { plan: 'The plan, the tests and the code are written again from the issue. What was written stays in the history of the branch.', test: 'The plan stays. The tests and the code are written again.', code: 'The tests stay. The code is corrected, and every check and review judges it again.' };
+const BY = { back: 'sent back to', restart: 'started again from', replan: 'planned again from', again: 'judged again from', person: 'sent back by you to' };
+let way = null;
+const drawWay = (t) => [
+  t.stopped && el('div', { className: 'stop' }, t.stopped.map((l) => el('p', { textContent: l }))), t.approval && soft(`It waits for your approval, on the machine: "peer status" shows what to read, then the command.`),
+  t.sent && soft('It goes back as soon as the step under way ends.'),
+  drawGraph(t, widthOf('way-body')),
+  el('p', {}, el('strong', { textContent: spent(t.walk.seconds * 1000) }), ' of work', t.walk.returns > 0 ? `, ${t.walk.returns} time${t.walk.returns > 1 ? 's' : ''} back` : ', without going back', t.walk.seconds > 0 && t.walk.returns > 0 ? `: ${Math.round((100 * t.walk.again) / t.walk.seconds)} % of the time went into steps played again` : '', t.url ? [' · ', out(t.url, 'pull request')] : ''),
+  el('ul', { className: 'facts' }, t.walk.moves.filter((m) => BY[m.by]).map((m) => el('li', {}, `${m.from}: ${BY[m.by]} ${m.to}, ${m.times} time${m.times > 1 ? 's' : ''}`))),
+];
+const sayWay = () => { $('way-what').textContent = WAYS[way?.kinds[$('way-to').value]] ?? ''; };
+const showWay = (t) => {
+  way.kinds = Object.fromEntries(t.graph.nodes.map((n) => [n.name, n.kind]));
+  $('way-title').textContent = `${t.project} ${t.name}${t.title ? `: ${t.title}` : ''}`;
+  paint('way-body', { ...t, width: widthOf('way-body') }, drawWay);
+  const chosen = $('way-to').value; const ways = [...t.ways].reverse();
+  if ([...$('way-to').options].map((o) => o.value).join() !== ways.join()) { $('way-to').replaceChildren(...ways.map((w) => el('option', { value: w, textContent: w }))); if (ways.includes(chosen)) $('way-to').value = chosen; }
+  $('way-form').hidden = !state?.write || ways.length === 0; $('way-retry').hidden = !t.retry; sayWay();
+};
+const lookWay = async (mine) => {
+  while (way === mine) {
+    try { const t = await call(mine.path); if (way === mine) showWay(t); } catch (e) { if (way === mine && !mine.kinds) { delete drawn['way-body']; $('way-body').replaceChildren(el('p', { className: 'error', textContent: e instanceof Failed ? e.message : 'Peer does not answer. Trying again.' })); } if (e.code === 404) return; }
+    await new Promise((d) => { mine.again = d; setTimeout(d, 3000); });
+  }
+};
+const openWay = (project, number) => {
+  const at = `${encodeURIComponent(project)}/${encodeURIComponent(number)}`; const mine = { path: `/graphs/${at}`, act: `/tasks/${at}` }; way = mine; delete drawn['way-body'];
+  $('way-title').textContent = `${project} ${number}`; $('way-body').replaceChildren(soft('Reading…')); $('way-form').hidden = true; $('way-error').textContent = ''; $('way-words').value = '';
+  $('way').showModal(); lookWay(mine);
+};
+$('way').addEventListener('close', () => { way = null; });
+$('way-to').addEventListener('change', sayWay);
+const steer = (button, action, body, after) => { const mine = way; return press(button, (t) => { $('way-error').textContent = t; }, async () => { if (await change(`${mine.act}/${action}`, body()) === null) return; after?.(); mine.again?.(); refresh(); }); };
+$('way-form').addEventListener('submit', (e) => { e.preventDefault(); if ($('way-words').value.trim() === '') { $('way-error').textContent = 'Say what is wrong first: the next session gets nothing else from you.'; $('way-words').focus(); return; } steer($('way-send'), 'back', () => ({ to: $('way-to').value, words: $('way-words').value }), () => { $('way-words').value = ''; }); });
+$('way-retry').addEventListener('click', () => steer($('way-retry'), 'retry', () => ({})));
+
+// --- the issues of a project ---------------------------------------------------------------------------
+const drawMap = (g) => {
+  const id = (n) => `#${n}`; const waves = [...new Set(g.issues.map((i) => i.wave))].filter((w) => w !== null).sort((a, b) => a - b);
+  const card = (i) => el('li', { className: g.longest.length > 1 && g.longest.includes(i.number) ? 'long' : '' }, el('span', { className: 'id', textContent: `${id(i.number)} ` }), el('span', { className: 'text', textContent: i.title }),
+    i.needs.length + i.behind > 0 ? soft([i.needs.length > 0 && `waits for ${i.needs.map(id).join(', ')}`, i.behind > 0 && `holds up ${i.behind} other${i.behind > 1 ? 's' : ''}`].filter(Boolean).join(' · ')) : null);
+  const group = (title, items) => items.length > 0 && el('section', {}, el('h3', { textContent: `${title} (${items.length})` }), el('ul', {}, items.slice(0, 60).map(card)), items.length > 60 && soft(`and ${items.length - 60} more`));
+  return el('div', { className: 'waves' }, g.circles.length > 0 && el('p', { className: 'stop', textContent: `${g.circles.map(id).join(', ')} wait for each other, so none will ever start. Correct their "Depends on".` }),
+    g.longest.length > 1 && el('p', {}, el('strong', { textContent: 'Longest row: ' }), g.longest.map(id).join(' → '), '. Peer takes its first issue before others of the same rank.'),
+    ...waves.map((w) => group(w === 0 ? 'Wait for nobody' : w === 1 ? 'After one other' : `After ${w} others in a row`, g.issues.filter((i) => i.wave === w).sort((a, b) => b.chain - a.chain || a.number - b.number))),
+    group('Held by a circle', g.issues.filter((i) => i.wave === null)), g.at && soft(`Read on ${day.format(new Date(g.at))}, from the lines "Depends on" of the open issues.`));
+};
+const openMap = async (project) => {
+  $('map-title').textContent = `${project}: what holds what`; $('map-body').replaceChildren(soft('Reading…')); $('map').showModal();
+  try { $('map-body').replaceChildren(drawMap(await call(`/graphs/${encodeURIComponent(project)}`))); } catch (e) { $('map-body').replaceChildren(el('p', { className: 'error', textContent: e instanceof Failed ? e.message : 'Peer does not answer.' })); }
+};
+let resized; addEventListener('resize', () => { clearTimeout(resized); resized = setTimeout(() => { if (state && !$('main').hidden) paint('now', { now: state.now, loop: state.loop, paused: Boolean(state.paused), width: widthOf('now') }, drawNow); way?.again?.(); }, 150); });
 
 refresh();

@@ -40,6 +40,8 @@ peer doctor              # check every part
 peer start               # work day and night, and come back with the Mac
 peer status              # see where each task stands
 peer dashboard           # the same in a web page, on this machine only
+peer graph 42            # the way a task went, and what its loops cost
+peer back 42 code "…"    # send it back to a step, with your words
 peer help                # everything else
 ```
 
@@ -93,6 +95,8 @@ flow:
 
 merge: auto
 ```
+
+The flow is a graph: steps in a row, and loops that are all counted. [The graph](docs/graph.md) says what is proved about it, and what it gains.
 
 ### From a vague wish to an issue
 

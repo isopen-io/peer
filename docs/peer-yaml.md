@@ -156,9 +156,12 @@ A list of steps, in order.
 | `model` | a text model of the catalogue for this step only |
 | `prompt` | your own prompt: an absolute path, or a path in the project's base branch; for `security`, it adds to Peer's own |
 | `tries` | attempts before the task stops |
-| `restarts` | for the code: how many times the task starts again from its proven tests, another way, when its tries, the hidden checks or a review have all failed (1 in the default flow) |
+| `restarts` | for the code: how many times the task starts again from its proven tests, another way, when its tries, the hidden checks or a review have all failed (1 in the default flow). For the plan: how many times the task is planned again once those starts have failed too, which throws away its tests and its code (0) |
+| `join` | for `hidden`, `review` and `security` steps that follow each other: those with the same name read one version, and the code gets one list of corrections |
 | `minutes` | longest call to the model |
 | `when` | for a review or an acceptance test: only when a changed file matches |
+
+These steps and their loops form [a graph](graph.md), which `peer graph` shows. Peer checks that every loop ends: whatever the flow, checks that fail on the merged tree send a task back three times at most.
 
 There is exactly one `code` step. `plan` and `test` come before it, hidden checks and reviews after it, and acceptance tests last.
 
@@ -299,14 +302,16 @@ What `peer status` says, in a page. `peer dashboard` serves it until Ctrl-C and 
 | Key | Says |
 |---|---|
 | `port` | the loop serves it there while it runs, on 127.0.0.1 only. `0`, the default: only with `peer dashboard` |
-| `write` | `true`: also pause, resume, ask, answer and accept from the page (`false`) |
+| `write` | `true`: also pause, resume, ask, answer, accept, send a task back and try it again from the page (`false`) |
 | `hosts` | the names under which your own tunnel shows it, such as `[mac.example.ts.net]` |
+
+The page draws the way of each task: its steps, the time each took, and each loop with its count. "Details" also lets you send the task back to its plan, its tests or its code with your words, as `peer back` does, or try a stopped task again. A step ahead cannot be reached. "What holds what" shows the open issues in the order their dependencies allow, and those that wait for each other.
 
 The address holds your key after the `#`, the same as the [API](requests.md)'s: whoever has it reads your work, so do not share it. A browser never sends that part. The page keeps it until the tab is closed.
 
 When Peer stops, another program of this machine may take the port. So before each request the page asks for a proof that Peer is there, and shows its key only then; whatever answers without knowing the key is told nothing, and the page forgets the key. Do not load an old page again before you see Peer run: run `peer dashboard`. A fixed `port`, and the API's, are also closed to everything in the sandbox (on Linux, from 6.7 on).
 
-**From a phone.** Peer opens nothing to the network. Bring a tunnel: `tailscale serve`, or `ssh -L 8012:127.0.0.1:8012` (the same number on both sides, or the page refuses), and for the first one add its name to `hosts`. A request that arrives under such a name, or with the headers a relay adds, must give the 6-digit code of a person paired with `peer remote pair` for each change; a code opens once, and five wrong ones close this way for a quarter of an hour. `remote.people.<name>.may` needs `control` to pause and resume, `talk` for the requests. A tunnel that shows itself as `localhost` and adds no header, as `ssh -L` does, counts as this machine: whoever holds both it and the key needs no code. Do not use a plain port forward that others can reach.
+**From a phone.** Peer opens nothing to the network. Bring a tunnel: `tailscale serve`, or `ssh -L 8012:127.0.0.1:8012` (the same number on both sides, or the page refuses), and for the first one add its name to `hosts`. A request that arrives under such a name, or with the headers a relay adds, must give the 6-digit code of a person paired with `peer remote pair` for each change; a code opens once, and five wrong ones close this way for a quarter of an hour. `remote.people.<name>.may` needs `control` to pause, resume and try again, `talk` for the requests and to send a task back. A tunnel that shows itself as `localhost` and adds no header, as `ssh -L` does, counts as this machine: whoever holds both it and the key needs no code. Do not use a plain port forward that others can reach.
 
 The page never approves native code, media, or a finished film, and never merges.
 

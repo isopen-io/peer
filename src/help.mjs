@@ -243,9 +243,10 @@ const TOPICS = {
                If it says a proven test is wrong, it proposes a correction: Peer accepts one that passes with
                the code, fails without it, and that another session finds no weaker. The pull request says so, and waits for you.
                The existing tests nearest to the change are played first (affected_tests in project.yaml, 0 turns it off).
-               When every try fails, "restarts" starts again from the proven tests, another way.
+               When every try fails, "restarts" starts again from the proven tests, another way. On the plan, it plans again.
   hidden       another session writes checks from the issue; the one who codes is only told which requirement fails
-  review       a fresh session tries to prove the work wrong; several reviews may follow each other
+  review       a fresh session tries to prove the work wrong; several reviews may follow each other,
+               and those with the same "join" read one version, for one list of corrections. peer graph shows every loop
   (follow)     before test and code, the task takes what others delivered; the agent joins a conflict
   security     only when a zone marked "security: true" in project.yaml is touched, whatever the flow: Peer looks for secrets,
                then a session reads those files with fixed questions. Without its agreement, no pull request opens

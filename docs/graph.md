@@ -1,0 +1,131 @@
+# A development is a graph
+
+Peer turns an issue into a pull request by following a graph. A **node** is a step, a **move** goes from one to another. Moving forward makes a **sequence**; moving back makes a **loop**, and somebody counts every loop. The same words describe three levels:
+
+| Level | Nodes | Sequences | Loops |
+|---|---|---|---|
+| The product | its open issues | `Depends on: #12` | none allowed: issues that wait for each other are shown, and never start |
+| The task | the steps of your [flow](peer-yaml.md#flow), and those Peer always plays | plan, test, code, judges, merge, acceptance, pull request | a refusal goes back to the code |
+| The step | the attempts of the model | | try again, with what failed |
+
+`peer graph` shows the graph of a project, `peer graph <issue>` the way one task went, and the [dashboard](peer-yaml.md#dashboard) draws both.
+
+## Why a graph
+
+Peer already had steps in a row and corrections in loops. But each loop was written in its own place, so nobody could say whether all of them ended. One did not: when a check failed only after the merge, the task went back to its code without counting. Played with a scripted agent, that loop turned 23 times in 45 seconds and was still turning. It now stops after 3.
+
+Written as data, the whole is checked **before** a task runs, and what the dashboard draws is what the engine follows.
+
+## The loops
+
+A failure is corrected at the lowest level that can, and climbs only when that level has spent its tries.
+
+| Loop | Goes to | At most | Setting |
+|---|---|---|---|
+| **Try** | the same step, with the error | 4 for the tests and the code, 3 for the plan | `tries` |
+| **Back** | the code, with what a judge found | `tries` of that judge, minus one | `tries` |
+| **Back after the merge** | the code, or the hidden checks | 3 in the life of a task | fixed |
+| **Start again** | the code, from its proven tests, another way | 1 | `restarts` on `code` |
+| **Plan again** | the plan, told what every start ran into | 0 | `restarts` on `plan` |
+| **Sent back by you** | the plan, the tests or the code, with your words | as often as you like | `peer back`, or the dashboard |
+
+Planning again throws away the tests and the code of the task, so it is off by default. To allow it once: `{ step: plan, agent: researcher, restarts: 1 }`.
+
+What others deliver may also have a task judged again. Peer does not choose that, so it is not in the count of its own loops.
+
+## Judges that read together
+
+By default each judge reads in turn, and the first refusal sends the task back at once. Give several of them the same `join`, and all read the same version before the code gets one list:
+
+```yaml
+  - { step: review, agent: reviewer, join: readers }
+  - { step: api, kind: review, agent: reviewer, prompt: .peer/prompts/api.md, join: readers }
+```
+
+`hidden`, `review` and `security` steps that follow each other can join. They still take turns on the model: what is saved is a correction, not a wait. Only judges join, because they write nothing: a task keeps one writer.
+
+## What is proved before a task runs
+
+For any flow that `peer.yaml` accepts, `test/graph.test.mjs` builds more than a thousand of them and checks that:
+
+1. every step can be reached, and leads to the pull request;
+2. every loop holds a move that is counted, so it ends;
+3. no way to the pull request goes around the code, the merge or a judge. A judge with `when` may be skipped, only when no changed file concerns it;
+4. every move the engine makes exists in the graph.
+
+A person can send a task back, never forward: no one skips a judge, from any screen.
+
+With the default flow, the model is asked for code **80 times at most**: 2 starts, each visited once and 6 times back, then 6 returns from the merge and from the CI, makes 20 visits of 4 tries. It is a ceiling, not a forecast. Your returns, and what others deliver, come on top.
+
+## Which issue first
+
+Among issues of the same rank (priority label, then milestone date), Peer takes the one that starts the longest row of dependencies. The others can wait without delaying the end; that one cannot.
+
+## The gains
+
+Three kinds of numbers, never mixed.
+
+**Seen, by playing the engine with a scripted agent**
+
+| | Before | Now |
+|---|---:|---:|
+| Corrections after a check that fails only on the merged tree | no end: 23 in 45 s, then cut | 3, then it stops and says why |
+| Two reviews, one objection each | 8 calls, 2 corrections | joined: 6 calls, 1 correction |
+
+**Calculated**, by `node docs/graph-gains.mjs`. The probabilities are hypotheses, not measures: change them in the script. Here a correction leaves the fault in 20 % of cases and breaks something else in 5 %.
+
+Two judges, in a row or joined. The last column says how much longer than a reading a correction must be for joining to pay:
+
+| First version wrong for | calls in a row | calls joined | change | corrections in a row | corrections joined | worth it when a correction costs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| neither | 3.00 | 3.00 | 0 % | 0.00 | 0.00 | never |
+| 10 % each | 3.63 | 3.72 | +3 % | 0.25 | 0.24 | more than 8.5 readings |
+| 30 % each | 4.85 | 4.95 | +2 % | 0.75 | 0.65 | more than 1.9 readings |
+| 50 % each | 6.05 | 5.90 | −2 % | 1.24 | 0.97 | more than 0.4 readings |
+| 80 % each | 7.78 | 6.81 | −12 % | 1.94 | 1.28 | anything |
+| 80 %, then 10 % | 5.39 | 6.10 | +13 % | 1.13 | 1.04 | more than 9.0 readings |
+| three judges, 30 % each | 7.44 | 7.54 | +1 % | 1.17 | 0.90 | more than 1.4 readings |
+
+Joining always saves corrections, and saves calls only when judges refuse often. It costs more when only the first one refuses. This is why it is not the default: look at `peer graph <issue>` on a few tasks, and join judges that often refuse one after the other.
+
+The same 8 tries, in one start or several, when a try succeeds 40 % of the time unless the start was a dead end:
+
+| A start is a dead end | 1 start of 8 tries | 2 starts of 4 | 4 starts of 2 |
+| --- | ---: | ---: | ---: |
+| 0.0 % | 98.3 % | 98.3 % | 98.3 % |
+| 10.0 % | 88.5 % | 95.3 % | 96.8 % |
+| 30.0 % | 68.8 % | 84.7 % | 90.7 % |
+| 50.0 % | 49.2 % | 68.1 % | 78.6 % |
+
+Tries spent in the same dead end are lost. Starting again, then planning again, is worth more than trying longer. The starts are taken as independent, which flatters them: the same model may repeat its mistake.
+
+Eight issues, four free and four in a row, one turn each:
+
+| Writers | turns, oldest first | turns, longest row first |
+| --- | ---: | ---: |
+| 1 | 8 | 8 |
+| 2 | 6 | 4 |
+| 3 | 5 | 4 |
+
+With one writer, the usual case on one machine, the order saves nothing in total: it only opens the way sooner.
+
+**Not known yet**: the gain in success rate or in hours with a real model. Nothing here was played with one. Each task now records its moves and seconds, so `peer graph <issue>` gives the share of time spent on steps played again, and `peer bench` compares two flows on your own issues.
+
+## What others found
+
+Read on 27 December 2026. All are preprints, on other models and other work than yours.
+
+| Finding | Source | What Peer does with it |
+|---|---|---|
+| Try, repair, then plan again as separate levels, over a graph fixed before it runs. A position, without measures | [Hu, 2604.11378](https://arxiv.org/abs/2604.11378) | the levels above |
+| A repair that resets its counters may never end; checks before running can prove the bound | [Bhardwaj et al., 2609.27871](https://arxiv.org/abs/2609.27871) | counters are kept for the life of a task or of a start |
+| The first 3 or 4 repairs bring most of the gain, almost none after 5 to 7 | [Reichmann et al., 2607.05197](https://arxiv.org/abs/2607.05197) | 3 and 4 tries, then another start |
+| 5 of 18 published workflows had a structural fault that a static check finds | [Agentproof, 2603.20356](https://arxiv.org/abs/2603.20356) | the proof before running |
+| Loops chosen by the model helped on one task (58.2 % against 33.8 %) and hurt on another (at best 71.5 % against 82.5 %), for 125 to 290 % more tokens | [Gharzeddine and Saab, 2604.22820](https://arxiv.org/abs/2604.22820) | the graph is yours, the model never adds a move |
+| Splitting the writing without care for what belongs together was no faster on one benchmark, and cost 44 % more | [Yang et al., 2606.00953](https://arxiv.org/abs/2606.00953) | one writer per task |
+
+## Limits
+
+- The graph is a row with loops, not any drawing: a flow has one `code` step, and branches that write are refused on purpose.
+- The proof is about the moves, not about the work: a judge can still accept a bad change. That is what the hidden checks, your CI and you are for.
+- A dependency is what an issue says in `Depends on`. Peer does not guess the others.

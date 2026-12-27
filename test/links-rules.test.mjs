@@ -11,7 +11,7 @@ test('an invitation is read as it was made, even cut in several lines, and nothi
   assert.deepEqual(readInvitation(text), INVITATION); assert.deepEqual(readInvitation(`  ${text.slice(0, 60)}\r\n${text.slice(60)}\n`), INVITATION);
   const made = (more) => readInvitation(`peer-link:${Buffer.from(JSON.stringify({ v: 1, ...INVITATION, ...more })).toString('base64url')}`);
   assert.ok(made({}));
-  for (const more of [{ v: 2 }, { name: 'A b' }, { hub: '../x' }, { secret: 'ab' }, { secret: 7 }, { addresses: [] }, { addresses: 'http://x' }, { addresses: [7] }, { addresses: ['x'.repeat(301)] }]) assert.equal(made(more), null, JSON.stringify(more).slice(0, 60));
+  for (const more of [{ v: 2 }, { name: 'A b' }, { hub: '../x' }, { secret: 'ab' }, { secret: 7 }, { addresses: 'http://x' }, { addresses: [7] }, { addresses: ['x'.repeat(301)] }]) assert.equal(made(more), null, JSON.stringify(more).slice(0, 60));
   for (const bad of [undefined, null, '', 'peer-link:', 'peer-link:****', `peer-link:${Buffer.from('[1]').toString('base64url')}`, text.slice(1), text.slice(0, -5), `${text}${'a'.repeat(9000)}`, { toString: () => text }]) assert.equal(readInvitation(bad), null);
 });
 test('the key takes what both sides gave, and what is kept of a used invitation does not make it', () => {

@@ -52,7 +52,7 @@ export const readInvitation = (text) => {
   if (!line.startsWith(PREFIX) || !/^[\w-]+$/.test(line.slice(PREFIX.length))) return null;
   let read; try { read = JSON.parse(Buffer.from(line.slice(PREFIX.length), 'base64url').toString('utf8')); } catch { return null; }
   const { v, name, hub, addresses, secret } = isMap(read) ? read : {};
-  const good = v === 1 && isName(name) && isName(hub) && typeof secret === 'string' && HEX.half.test(secret) && Array.isArray(addresses) && addresses.length > 0 && addresses.length <= 20 && addresses.every((a) => typeof a === 'string' && a.length <= 300);
+  const good = v === 1 && isName(name) && isName(hub) && typeof secret === 'string' && HEX.half.test(secret) && Array.isArray(addresses) && addresses.length <= 20 && addresses.every((a) => typeof a === 'string' && a.length <= 300);
   return good ? { name, hub, addresses, secret } : null;
 };
 

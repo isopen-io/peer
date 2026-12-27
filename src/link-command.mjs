@@ -48,8 +48,12 @@ const VERBS = {
     const may = split(found.may) ?? ['read']; const projects = found.projects?.trim() === 'all' ? 'all' : split(found.projects) ?? [];
     const { invitation, expires } = await invite(hub, { may, projects });
     const given = following().find((l) => l.name === hub)?.projects ?? [];
-    const { write } = machine().dashboard;
-    console.log(`${LEAVES}\n\n${hub} may ${may.join(', ')}, for ${repos(given, 'no project: it sees the machine, not what it works on')}.\n${may.some((r) => r !== 'read') && !write ? 'Nothing can be changed here until: peer config set dashboard.write true\n' : ''}\n${invitation}\n\nIt serves once, until ${new Date(expires).toTimeString().slice(0, 5)}. It holds a secret: whoever has it first is the hub. On ${hub}: peer link add\nThe page must be served here: peer start, or peer dashboard.`);
+    const { write, port, hosts } = machine().dashboard;
+    // The invitation holds no address then: the hub's own end of the tunnel is known over there only. It takes another number, since
+    // the hub's page usually has this one.
+    const end = port > 64_535 ? port - 1000 : port + 1000;
+    const how = hosts.length > 0 ? 'peer link add' : `open a tunnel, then follow through it:\n  ssh -N -L ${end}:127.0.0.1:${port} <this machine>\n  peer link add --at http://127.0.0.1:${end}`;
+    console.log(`${LEAVES}\n\n${hub} may ${may.join(', ')}, for ${repos(given, 'no project: it sees the machine, not what it works on')}.\n${may.some((r) => r !== 'read') && !write ? 'Nothing can be changed here until: peer config set dashboard.write true\n' : ''}\n${invitation}\n\nIt serves once, until ${new Date(expires).toTimeString().slice(0, 5)}. It holds a secret: whoever has it first is the hub. On ${hub}: ${how}\nThe page must be served here: peer start, or peer dashboard.`);
   },
   add: async (args) => {
     const { rest, found } = options(args, ['as', 'at']);

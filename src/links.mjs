@@ -30,7 +30,8 @@ const kept = (now) => { try { return linksNow({ now }); } catch (e) { console.er
 // --- making a link ----------------------------------------------------------------------------------
 // The names and ports this instance answers under: it never follows itself.
 const mine = (port) => { const { dashboard, api, engine } = machine(); return { ports: [dashboard.port, api.port, engine.port, port].filter(Boolean), hosts: dashboard.hosts }; };
-export const addressesHere = ({ port, hosts } = machine().dashboard) => (port ? [`http://127.0.0.1:${port}`, ...hosts.map((h) => `https://${h}`)] : []);
+// The addresses a hub may be told. Never the one on this machine: over there, that port belongs to whoever took it.
+export const addressesHere = ({ port, hosts } = machine().dashboard) => (port ? hosts.map((h) => `https://${h}`) : []);
 
 // → { invitation, expires }: the only time the secret is shown. `projects`: a list of repositories, or "all".
 export const invite = async (hub, { may = ['read'], projects = [], now = Date.now(), random = randomBytes } = {}) => {
@@ -38,13 +39,13 @@ export const invite = async (hub, { may = ['read'], projects = [], now = Date.no
   const wrong = rightsProblem(may); if (wrong) refuse(400, wrong);
   const known = Object.values(machine().projects).map((p) => p.repo);
   const repos = projects === 'all' ? EVERY : Array.isArray(projects) ? projects.map((r) => known.find((k) => k.toLowerCase() === String(r).toLowerCase()) ?? refuse(400, `"${String(r).slice(0, 80)}" is not a repository of this machine: ${list(known)}`)) : refuse(400, '"projects" is a list of repositories, or "all"');
-  const addresses = addressesHere(); if (addresses.length === 0) refuse(409, 'the page needs a port of its own first: peer config set dashboard.port 8012');
+  if (!machine().dashboard.port) refuse(409, 'the page needs a port of its own first: peer config set dashboard.port 8012');
   const secret = random(32).toString('hex'); const expires = now + INVITATION_LASTS;
   await changeLinks((s) => {
     if (own(s.in, hub)) refuse(409, `${hub} already follows this instance: peer link remove ${hub}, first`);
     return { state: { ...s, invites: { ...s.invites, [hub]: { secret, hello: helloKey(secret), may: [...new Set(may)], projects: [...new Set(repos)], since: now, expires, used: null } } } };
   }, { now });
-  return { invitation: invitationText({ name: selfName(), hub, addresses, secret }), expires };
+  return { invitation: invitationText({ name: selfName(), hub, addresses: addressesHere(), secret }), expires };
 };
 
 // `POST /link/hello`: the one request an invitation's secret signs. → [status, body, headers]
@@ -70,33 +71,46 @@ export const hello = async (request, url, { clock = Date.now, random = randomByt
 };
 
 const invitationIn = (text) => readInvitation(text) ?? refuse(400, 'this is not an invitation: "peer link invite <hub>", on the instance to follow, prints one');
-// Follow an instance. `at`: an address other than the invitation's, which only the owner gives. → the name it has here
-export const follow = async ({ invitation, as, at = null, person = null, port = null, now = Date.now(), random = randomBytes }) => {
-  const read = invitationIn(invitation);
-  const name = as ?? read.name;
+// Everything about an invitation that this machine can judge alone. → { read, name, good: the addresses to try }
+// An address of this machine is somebody's word about another machine's tunnel: any program here may hold that port. Only
+// the owner gives one, with `at`.
+const toFollow = ({ invitation, as, at = null, port = null, now }) => {
+  const read = invitationIn(invitation); const name = as ?? read.name;
   if (!isName(name)) refuse(400, 'a name is lower-case letters, digits, dots and dashes');
-  const free = (s) => { if (own(s.out, name)) refuse(409, `${name} is already followed from here: give this one another name, or remove that one first`); };
   if (name === selfName()) refuse(409, `this instance is called ${name} too: give the other one another name, with --as`);
-  const now0 = linksNow({ now }); free(now0);
-  if (Object.values(now0.invites).some((i) => i.hello === helloKey(read.secret))) refuse(409, 'this invitation is this instance\'s own: give it to the hub');
-  const here = mine(port); const offered = at ? [at] : read.addresses; const good = offered.filter((a) => addressProblem(a, here) === null);
+  const known = linksNow({ now }); isFree(known, name);
+  if (Object.values(known.invites).some((i) => i.hello === helloKey(read.secret))) refuse(409, 'this invitation is this instance\'s own: give it to the hub');
+  const here = mine(port); const offered = at ? [at] : read.addresses.filter((a) => a.startsWith('https:'));
+  if (offered.length === 0) refuse(400, 'this invitation names no https:// address: on this machine, its owner opens a tunnel and gives its end, peer link add --at http://127.0.0.1:<port>');
+  const good = offered.filter((a) => addressProblem(a, here) === null);
   if (good.length === 0) refuse(400, `${addressProblem(offered[0], here)}. On this machine, the owner gives another with --at`);
-  const key = helloKey(read.secret); const half = random(32).toString('hex'); let failure;
+  return { read, name, good };
+};
+const isFree = (s, name) => { if (own(s.out, name)) refuse(409, `${name} is already followed from here: give this one another name, or remove that one first`); };
+// What answered, or did not, is said to the owner on the machine. Anybody else would learn from it what runs where.
+const NOT_FOLLOWED = 'no instance could be followed with this invitation. It serves once, for 15 minutes: ask for another, or follow it on this machine, where Peer says why: peer link add';
+// Follow an instance. `at`: an address other than the invitation's, which only the owner gives, on the machine; `home`:
+// whether it is the owner, there. → the name it has here
+export const follow = async ({ invitation, as, at = null, person = null, port = null, home = true, now = Date.now(), random = randomBytes, send = exchange }) => {
+  const { read, name, good } = toFollow({ invitation, as, at, port, now });
+  const fails = (words) => refuse(409, home ? words : NOT_FOLLOWED);
+  // One hello for all the addresses: whoever keeps it and sends it again is an echo, not somebody else with the invitation.
+  const key = helloKey(read.secret); const half = random(32).toString('hex'); const once = random(16); let failure;
   for (const address of good) {
     // One after the other: the first that proves to be the instance takes the invitation.
-    const a = await exchange({ address, key, me: read.hub }, { method: 'POST', path: '/link/hello', body: { nonce: half } });
+    const a = await send({ address, key, me: read.hub }, { method: 'POST', path: '/link/hello', body: { nonce: half }, random: () => once });
     if (a.state === 'ok' && a.status === 200 && isHalf(a.body?.nonce) && rightsProblem(a.body.may) === null && Array.isArray(a.body.projects)) {
       const link = { address, me: read.hub, key: linkKey(read.secret, half, a.body.nonce), may: a.body.may, projects: isEvery(a.body.projects) ? EVERY : a.body.projects.filter(isRepo), since: now };
-      try { await changeLinks((s) => { free(s); return { state: { ...s, out: { ...s.out, [name]: link } } }; }); } catch (e) { await leave(link); throw e; }
+      try { await changeLinks((s) => { isFree(s, name); return { state: { ...s, out: { ...s.out, [name]: link } } }; }); } catch (e) { await leave(link); throw e; }
       note({ who: person ?? 'owner', what: `followed ${name}` });
       await ask(name, { path: '/own/hello', wait: 3000 });
       return name;
     }
-    // Proven, or perhaps received: another try would be a second hello, which ends the link the first one made.
-    if (['ok', 'refused', 'clock', 'late'].includes(a.state)) refuse(409, `${address}: ${a.body?.error ?? a.error ?? 'an answer this version does not understand'}${a.state === 'late' ? '. Ask for another invitation' : ''}`);
+    // Proven, or perhaps received: the invitation is spent, or will be refused elsewhere for the same reason.
+    if (['ok', 'refused', 'clock', 'late'].includes(a.state)) fails(`${address}: ${a.body?.error ?? a.error ?? 'an answer this version does not understand'}${a.state === 'late' ? '. Ask for another invitation' : ''}`);
     failure ??= a.state === 'unknown' ? `what answers at ${address} does not know this invitation: it is older than 15 minutes, it was replaced, or another program is there` : `${address}: ${a.error}`;
   }
-  return refuse(409, `${failure}. Is your tunnel open, and Peer's page served over there?`);
+  return fails(`${failure}. Is your tunnel open, and Peer's page served over there?`);
 };
 
 // --- ending one -------------------------------------------------------------------------------------
@@ -198,10 +212,10 @@ export const linksRoute = async (request, url, caller, ground) => {
     await administers(caller, ground, false);
     // What a link gives outlives whoever made it, and their rights: only the owner gives one, where no code or key can be copied.
     if (path === '/links/in' && !atHome(caller)) refuse(403, 'an invitation is made on the machine itself, by its owner: on that machine, peer link invite <hub>');
-    const body = await bodyOf(request);
+    const body = await bodyOf(request); const { invitation, as, at } = body; const given = { invitation, as: as || undefined, at: at || null, port: request.socket.localPort };
     if (path === '/links') {
       if (body.at !== undefined && !atHome(caller)) refuse(403, 'another address than the invitation\'s is given on the machine itself: peer link add --at <address>');
-      invitationIn(body.invitation);
+      toFollow({ ...given, now: Date.now() });
     }
     const who = await administers(caller, ground, true);
     if (path === '/links/in') {
@@ -210,13 +224,14 @@ export const linksRoute = async (request, url, caller, ground) => {
       note({ who: 'owner', what: `invited ${name} to follow this instance` });
       return [201, made];
     }
-    const { invitation, as, at } = body;
-    const name = await follow({ invitation, as: as || undefined, at: at || null, person: who, port: request.socket.localPort });
+    const name = await follow({ ...given, person: who, home: atHome(caller) });
     return [201, outLine(followed().find((l) => l.name === name) ?? refuse(409, `${name} was removed meanwhile`))];
   }
   if (!way) return refuse(404, 'no such address');
   if (method !== 'DELETE') refuse(405, 'DELETE');
-  const who = await administers(caller, ground, true); let name; try { name = decodeURIComponent(coded); } catch { refuse(400, 'unreadable address'); }
+  await administers(caller, ground, false); let name; try { name = decodeURIComponent(coded); } catch { refuse(400, 'unreadable address'); }
+  if (!(way === 'out' ? followed() : following()).some((l) => l.name === name)) refuse(404, `no link is called "${name.slice(0, 63)}"`);
+  const who = await administers(caller, ground, true);
   const { found, told } = await (way === 'out' ? removeOut : removeIn)(name, who);
   return found ? [200, { done: true, ...(way === 'out' ? { told } : {}) }] : refuse(404, `no link is called "${name.slice(0, 63)}"`);
 };

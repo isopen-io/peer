@@ -1,7 +1,7 @@
 // The rules of a link, without a network: what is signed, what is checked and in which order.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addressProblem, areLinks, asksFor, backOff, covers, fingerprint, greeted, helloKey, invitationText, judged, learned, linkKey, localPort, nameFrom, NEW_HEALTH, NO_LINKS, own, readAnswer, readInvitation, rightsProblem, signAnswer, signedBy, signedHeaders, swept } from '../src/link-rules.mjs';
+import { addressProblem, areLinks, asksFor, backOff, covers, EVERY, fingerprint, greeted, helloKey, invitationText, isEvery, isRepo, judged, learned, linkKey, localPort, nameFrom, NEW_HEALTH, NO_LINKS, own, readAnswer, readInvitation, rightsProblem, signAnswer, signedBy, signedHeaders, swept } from '../src/link-rules.mjs';
 
 const SECRET = 'ab'.repeat(32); const KEY = 'cd'.repeat(32); const NOW = 1_800_000_000_000; const NONCE = '01'.repeat(16);
 const INVITATION = { name: 'tower', hub: 'laptop', addresses: ['http://127.0.0.1:8012', 'https://tower.example.net'], secret: SECRET };
@@ -56,10 +56,15 @@ test('a followed instance is at the end of a tunnel or behind a name, never this
   for (const bad of ['', null, undefined, 'http://localhost:9012', 'http://127.0.0.1', 'http://127.0.0.1:0', 'http://127.0.0.1:08012', 'http://127.0.0.1:70000', 'http://127.0.0.1:9012/', 'http://192.168.1.2:9012', 'https://127.0.0.1', 'https://a.localhost', 'https://x@tower', 'https://tower:9000', 'https://tower/x', 'https://Tower', 'ftp://tower', 'http://tower', 'http://127.0.0.1:9012\n']) assert.ok(addressProblem(bad, mine), String(bad));
   assert.equal(localPort('http://127.0.0.1:9012'), 9012); assert.equal(localPort('https://tower'), null);
 });
-test('a link never administers, and nobody gives what they do not have', () => {
-  assert.equal(rightsProblem(['read', 'talk', 'control']), null); assert.equal(rightsProblem(['read'], ['read', 'admin']), null);
-  assert.match(rightsProblem(['admin']), /never administers/); assert.match(rightsProblem(['read', 'control'], ['read', 'admin']), /cannot give "control"/);
+test('a link never administers, and what it may do is one of three rights', () => {
+  assert.equal(rightsProblem(['read', 'talk', 'control']), null);
+  assert.match(rightsProblem(['admin']), /never administers/);
   for (const bad of [[], 'read', undefined, ['root'], [7]]) assert.ok(rightsProblem(bad));
+});
+test('a link for every repository names none of them, and no list of repositories reads as one', async () => {
+  const judge = (projects, path) => judged({ key: KEY, may: ['talk'], projects }, { method: 'GET', target: path, pathname: path, headers: signedHeaders(KEY, { hub: 'laptop', method: 'GET', target: path, at: NOW, nonce: NONCE }) }, { now: NOW, fresh: async () => null, repoOf: (p) => ({ shop: 'me/shop' }[p] ?? null) });
+  assert.equal((await judge(EVERY, '/own/requests/shop')).refused, null); assert.equal((await judge(['me/other'], '/own/requests/shop')).refused.code, 403); assert.equal((await judge([], '/own/requests/shop')).refused.code, 403);
+  assert.deepEqual([EVERY, ['all', 'me/shop'], ['me/all'], []].map(isEvery), [true, false, false, false]); assert.deepEqual(['me/shop', 'all', 'a/b/c', 7].map(isRepo), [true, false, false, false]);
 });
 test('nothing of an answer without its proof is kept, and a proof holds for one answer', () => {
   const answer = (status, text, more = {}) => ({ nonce: NONCE, status, body: Buffer.from(text), proof: signAnswer(KEY, { nonce: NONCE, status, body: text }), ...more });

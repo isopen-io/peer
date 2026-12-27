@@ -4,10 +4,10 @@ import { createInterface } from 'node:readline/promises';
 import { Refused } from './api.mjs';
 import { machine, stop } from './config.mjs';
 import { ask, follow, followed, following, invite, removeIn, removeOut, selfName } from './links.mjs';
-import { isName, own } from './link-rules.mjs';
+import { isEvery, isName, own } from './link-rules.mjs';
 import { linksNow, rename } from './link-store.mjs';
 
-const USAGE = 'peer link [invite <hub> [--may read,talk,control] [--projects <repository>,…] | add [--as <name>] [--at <address>] | remove <name> | name <name>]';
+const USAGE = 'peer link [invite <hub> [--may read,talk,control] [--projects <repository>,…|all] | add [--as <name>] [--at <address>] | remove <name> | name <name>]';
 export const LEAVES = `What will leave this machine through this link, to that hub and whoever reads its page:
   read       names of projects, issue numbers and titles, the step under way, what holds Peer back, why a task stopped (first
              line), your pause reasons, addresses of pull requests, the check-up's lines
@@ -22,6 +22,7 @@ const options = (args, names) => {
 };
 const split = (v) => v?.split(',').map((x) => x.trim()).filter(Boolean);
 const some = (names, none) => names.join(', ') || none;
+const repos = (names, none = 'no project') => (isEvery(names) ? 'every repository' : some(names, none));
 
 // The invitation holds a secret: in an argument, it would stay in the shell's history and show in the list of processes.
 const readSecretLine = async (input = process.stdin) => {
@@ -35,27 +36,27 @@ const show = async () => {
   console.log([
     `This instance is ${selfName()}.`, '',
     ...(out.length > 0 ? ['It follows'] : ['It follows no instance. On the one to follow: peer link invite <hub>; then here: peer link add']),
-    ...seen.map((l) => `  ${l.name.padEnd(16)} ${l.state === 'ok' ? `answers in ${l.ms} ms, Peer ${String(l.body.version).replace(/[^\w.-]/g, '').slice(0, 20)}` : `${l.state}: ${l.error}`}; may ${some(l.may, 'nothing')}, for ${some(l.projects, 'no project')}; ${l.address}; ${l.fingerprint}`),
+    ...seen.map((l) => `  ${l.name.padEnd(16)} ${l.state === 'ok' ? `answers in ${l.ms} ms, Peer ${String(l.body.version).replace(/[^\w.-]/g, '').slice(0, 20)}` : `${l.state}: ${l.error}`}; may ${some(l.may, 'nothing')}, for ${repos(l.projects)}; ${l.address}; ${l.fingerprint}`),
     '', ...(into.length > 0 ? ['Followed by'] : ['No instance follows it.']),
-    ...into.map((l) => `  ${l.name.padEnd(16)} ${l.expires ? `invited, not used yet: good until ${new Date(l.expires).toTimeString().slice(0, 5)}` : `since ${new Date(l.since).toISOString().slice(0, 10)}`}; may ${some(l.may, 'nothing')}, for ${some(l.projects, 'no project')}${l.fingerprint ? `; ${l.fingerprint}` : ''}`),
+    ...into.map((l) => `  ${l.name.padEnd(16)} ${l.expires ? `invited, not used yet: good until ${new Date(l.expires).toTimeString().slice(0, 5)}` : `since ${new Date(l.since).toISOString().slice(0, 10)}`}; may ${some(l.may, 'nothing')}, for ${repos(l.projects)}${l.fingerprint ? `; ${l.fingerprint}` : ''}`),
   ].join('\n'));
 };
 
 const VERBS = {
   invite: async (args) => {
     const { rest: [hub, ...more], found } = options(args, ['may', 'projects']); if (!hub || more.length > 0) stop(`usage: ${USAGE}`);
-    const may = split(found.may) ?? ['read']; const projects = split(found.projects) ?? [];
+    const may = split(found.may) ?? ['read']; const projects = found.projects?.trim() === 'all' ? 'all' : split(found.projects) ?? [];
     const { invitation, expires } = await invite(hub, { may, projects });
-    const given = following().find((l) => l.name === hub)?.projects ?? projects;
+    const given = following().find((l) => l.name === hub)?.projects ?? [];
     const { write } = machine().dashboard;
-    console.log(`${LEAVES}\n\n${hub} may ${may.join(', ')}, for ${some(given, 'no project: it sees the machine, not what it works on')}.\n${may.some((r) => r !== 'read') && !write ? 'Nothing can be changed here until: peer config set dashboard.write true\n' : ''}\n${invitation}\n\nIt serves once, until ${new Date(expires).toTimeString().slice(0, 5)}. It holds a secret: whoever has it first is the hub. On ${hub}: peer link add\nThe page must be served here: peer start, or peer dashboard.`);
+    console.log(`${LEAVES}\n\n${hub} may ${may.join(', ')}, for ${repos(given, 'no project: it sees the machine, not what it works on')}.\n${may.some((r) => r !== 'read') && !write ? 'Nothing can be changed here until: peer config set dashboard.write true\n' : ''}\n${invitation}\n\nIt serves once, until ${new Date(expires).toTimeString().slice(0, 5)}. It holds a secret: whoever has it first is the hub. On ${hub}: peer link add\nThe page must be served here: peer start, or peer dashboard.`);
   },
   add: async (args) => {
     const { rest, found } = options(args, ['as', 'at']);
     if (rest.length > 0) stop('the invitation is never an argument: it would stay in your shell\'s history. Run "peer link add" alone, then paste it. If you gave one, remove it and ask for another');
     const name = await follow({ invitation: await readSecretLine(), as: found.as, at: found.at ?? null });
     const l = followed().find((x) => x.name === name) ?? stop(`${name} was removed meanwhile`);
-    console.log(`This instance now follows ${name}, at ${l.address}. It may ${l.may.join(', ')}, for ${some(l.projects, 'no project')}.\nIts link: ${l.fingerprint}. "peer link" on ${name} must show the same.`);
+    console.log(`This instance now follows ${name}, at ${l.address}. It may ${l.may.join(', ')}, for ${repos(l.projects)}.\nIts link: ${l.fingerprint}. "peer link" on ${name} must show the same.`);
   },
   remove: async (args) => {
     const [name, ...more] = args; if (!name || more.length > 0) stop(`usage: ${USAGE}`);

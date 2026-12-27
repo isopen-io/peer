@@ -31,13 +31,16 @@ export const without = (map, name) => Object.fromEntries(Object.entries(map).fil
 export const isName = (v) => typeof v === 'string' && NAME.test(v);
 // A host name as each system writes it → a name others can type.
 export const nameFrom = (text) => { const n = String(text ?? '').toLowerCase().replace(/[^a-z0-9.-]+/g, '-').replace(/^[^a-z0-9]+/, '').slice(0, 63).replace(/[^a-z0-9]+$/, ''); return isName(n) ? n : 'peer'; };
-// → why this link cannot be given, null when it can. `giver` is what the person who invites may do, null for the owner.
-export const rightsProblem = (may, giver = null) => {
+// → why this link cannot be given, null when it can.
+export const rightsProblem = (may) => {
   if (!Array.isArray(may) || may.length === 0) return 'say what it may do: read, talk, control';
   if (may.includes('admin')) return 'a link never administers: read, talk, control';
-  const odd = may.find((r) => !LINK_RIGHTS.includes(r)); if (odd !== undefined) return `"${String(odd).slice(0, 40)}" is not one of ${LINK_RIGHTS.join(', ')}`;
-  const more = giver && may.find((r) => !giver.includes(r)); return more ? `you cannot give "${more}": peer.yaml does not give it to you` : null;
+  const odd = may.find((r) => !LINK_RIGHTS.includes(r)); return odd === undefined ? null : `"${String(odd).slice(0, 40)}" is not one of ${LINK_RIGHTS.join(', ')}`;
 };
+// Every repository, the ones added later too. It is kept as this one word, which no repository can be called: they hold a "/".
+export const EVERY = ['all'];
+export const isEvery = (projects) => projects.length === 1 && projects[0] === EVERY[0];
+export const isRepo = (v) => typeof v === 'string' && /^[\w.-]{1,100}\/[\w.-]{1,100}$/.test(v);
 
 // --- the invitation ---------------------------------------------------------------------------------
 const PREFIX = 'peer-link:';
@@ -111,7 +114,7 @@ export const judged = async (link, { method, target, pathname, headers, body }, 
   if (!asks) return refused(403, 'never through a link: do it on the instance itself');
   if (asks.right !== 'any' && !link.may.includes(asks.right)) return refused(403, `this link does not give "${asks.right}": invite this hub again, with --may`);
   // One answer for a project it does not name and for one that does not exist.
-  if (asks.project !== null && !covers(link.projects, repoOf(asks.project))) return refused(403, 'this link does not name that project: invite this hub again, with --projects');
+  if (asks.project !== null && !isEvery(link.projects) && !covers(link.projects, repoOf(asks.project))) return refused(403, 'this link does not name that project: invite this hub again, with --projects');
   return { said, refused: null };
 };
 

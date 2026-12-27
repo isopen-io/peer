@@ -180,15 +180,28 @@ test('in the terminal: invite, add from the input, list, name, remove', async ()
   writeFileSync(join(tower.home, 'peer.yaml'), ''); assert.match((await tower.peer(['link', 'invite', 'laptop'])).text, /dashboard\.port 8012/);
   chmodSync(join(laptop.home, 'console/links.json'), 0o644); assert.match((await laptop.peer(['link'])).text, /can be read by others/);
 });
-test('a person gives at most their own rights, and only who administers sees or changes links', async () => {
-  agents({}); setValue('dashboard', '{ port: 18012, write: true }');
-  const route = async (method, path, body, who) => { const r = Object.assign(Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []), { method, url: path, headers: { 'content-type': 'application/json' }, socket: { localPort: 18012 } }); const asked = []; try { const [status, read] = await linksRoute(r, new URL(path, 'http://localhost'), { kind: 'person', from: 'tunnel', person: 'ana', hub: null, may: [], projects: null, code: (right) => { asked.push(right); return 'ana'; }, ...who }, { settings: () => ({ port: 18012, write: true, hosts: [] }), clock: Date.now }); return { status, read, asked }; } catch (e) { return { status: e.code, error: e.message, asked }; } };
-  const ana = { may: ['read', 'admin'] }; const invitation = 'peer-link:x';
-  assert.equal((await route('GET', '/links.json', null, { may: ['read', 'talk', 'control'] })).status, 403); assert.deepEqual(await route('GET', '/links.json', null, ana).then(({ status, asked }) => [status, asked]), [200, []], 'reading asks for no code');
-  const made = await route('POST', '/links/in', { name: 'laptop', may: ['read'] }, ana); assert.deepEqual([made.status, made.asked], [201, ['admin']]);
-  for (const may of [['talk'], ['admin'], ['read', 'control']]) assert.equal((await route('POST', '/links/in', { name: 'x', may }, ana)).status, 403, String(may));
-  assert.equal((await route('POST', '/links', { invitation, at: 'http://127.0.0.1:9' }, ana)).status, 403); assert.equal((await route('POST', '/links', { invitation, at: 'http://127.0.0.1:9' }, { ...ana, kind: 'owner', from: 'tunnel' })).status, 403); assert.equal((await route('POST', '/links', { invitation, at: 'http://127.0.0.1:9' }, { ...ana, kind: 'owner', from: 'here' })).status, 400);
-  assert.equal((await route('DELETE', '/links/in/constructor', null, ana)).status, 404); assert.equal((await route('PUT', '/links', null, ana)).status, 405); assert.equal((await route('GET', '/other', null, ana)).status, undefined);
+const route = async (method, path, body, who, { write = true } = {}) => { const r = Object.assign(Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []), { method, url: path, headers: { 'content-type': 'application/json' }, socket: { localPort: 18012 } }); const asked = []; try { const [status, read] = await linksRoute(r, new URL(path, 'http://localhost'), { kind: 'person', from: 'tunnel', person: 'ana', hub: null, may: [], projects: null, code: (right) => { asked.push(right); return 'ana'; }, ...who }, { settings: () => ({ port: 18012, write, hosts: [] }), clock: Date.now }); return { status, read, asked }; } catch (e) { return { status: e.code, error: e.message, asked }; } };
+const ANA = { may: ['read', 'admin'] }; const OWNER = { kind: 'owner', person: null, may: ['read', 'talk', 'control', 'admin'] };
+test('only who administers sees or changes links', async () => {
+  agents({}); setValue('dashboard', '{ port: 18012, write: true }'); const invitation = 'peer-link:x';
+  assert.equal((await route('GET', '/links.json', null, { may: ['read', 'talk', 'control'] })).status, 403); assert.deepEqual(await route('GET', '/links.json', null, ANA).then(({ status, asked }) => [status, asked]), [200, []], 'reading asks for no code');
+  assert.equal((await route('POST', '/links', { invitation, at: 'http://127.0.0.1:9' }, ANA)).status, 403); assert.equal((await route('POST', '/links', { invitation, at: 'http://127.0.0.1:9' }, { ...OWNER, from: 'tunnel' })).status, 403); assert.equal((await route('POST', '/links', { invitation, at: 'http://127.0.0.1:9' }, { ...OWNER, from: 'here' })).status, 400);
+  assert.equal((await route('DELETE', '/links/in/constructor', null, ANA)).status, 404); assert.equal((await route('PUT', '/links', null, ANA)).status, 405); assert.equal((await route('GET', '/other', null, ANA)).status, undefined);
+});
+test('an invitation is made by the owner on the machine, and by nobody else: no code is asked, and no link is left behind', async () => {
+  agents({}); setValue('dashboard', '{ port: 18012, write: true }'); const body = { name: 'thief', may: ['read'] };
+  for (const who of [ANA, { ...ANA, from: 'here' }, { may: ['read', 'talk', 'control', 'admin'], from: 'here' }, { ...OWNER, from: 'tunnel' }]) { const no = await route('POST', '/links/in', body, who); assert.deepEqual([no.status, no.asked], [403, []], JSON.stringify(who)); assert.match(no.error, /on that machine, peer link invite <hub>/); }
+  assert.ok(!(await route('GET', '/links.json', null, ANA)).read.in.some((l) => l.name === 'thief'));
+  assert.equal((await route('POST', '/links/in', body, { ...OWNER, from: 'here' })).status, 201); assert.equal((await route('DELETE', '/links/in/thief', null, ANA)).status, 200, 'who administers still ends one');
+});
+test('a link for every repository is kept as such on both sides, and covers the ones added later', async () => {
+  const { tower, laptop, followed } = await linked({ projects: 'all' }); assert.deepEqual([followed.projects, tower.links().in.laptop.projects, laptop.links().out.tower.projects], [['all'], ['all'], ['all']]);
+  const seen = (await tower.page('GET', '/links.json')).body; assert.deepEqual(fits('links', seen), []); assert.deepEqual(seen.in[0].projects, ['all']);
+  writeFileSync(join(tower.home, 'peer.yaml'), readFileSync(join(tower.home, 'peer.yaml'), 'utf8').replace('other: {', 'late: { repo: me/late }, other: {'));
+  const list = (project) => laptop.call('ask', 'tower', { path: `/own/requests/${project}` }).then((a) => a.status); assert.deepEqual([await list('late'), await list('other'), await list('nowhere')], [200, 200, 404]);
+  const none = await linked({ projects: [] }); assert.equal((await none.laptop.call('ask', 'tower', { path: '/own/requests/shop' })).status, 403, 'none is still the default');
+  for (const projects of [['all'], 'me/shop', ['me/none']]) assert.equal((await tower.page('POST', '/links/in', { name: 'attic', projects })).status, 400);
+  const said = await tower.peer(['link', 'invite', 'attic', '--projects', 'all']); assert.equal(said.code, 0, said.text); assert.match(said.text, /for every repository/); assert.match((await tower.peer(['link'])).text, /laptop .*for every repository/);
 });
 test('the ends of the tunnels are closed to a project, where the system can', async () => {
   origin('links'); agents({}); setValue('dashboard.port', '8012'); mkdirSync(join(home, 'console'), { recursive: true });

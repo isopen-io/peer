@@ -6,7 +6,7 @@
 // its own copy of every module, so that a page never moves the ground under the work, and never holds the loop up.
 
 import { createHmac, randomBytes } from 'node:crypto';
-import { closeSync, existsSync, openSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
@@ -23,8 +23,8 @@ import { platform } from './platform.mjs';
 import { nameOf, sequence, shown } from './rules.mjs';
 import { mergesLater, plain } from './status.mjs';
 import { memoryHere, tierOf } from './tiers.mjs';
-import { verify } from './totp.mjs';
 import { secretIn } from './trust.mjs';
+import { codeKeeper, openAgain } from './tunnel-codes.mjs';
 
 // --- what the page shows ----------------------------------------------------------------------------
 // One line of what a program or a model said, with nothing in it that looks like a secret.
@@ -96,29 +96,7 @@ export const pairedPeople = () => {
   return Object.entries(paired).filter(([name, p]) => Object.hasOwn(people, name) && typeof p?.secret === 'string' && (!p.numbers || Object.entries(p.numbers).some(([medium, n]) => people[name][medium] === n)))
     .map(([name, p]) => ({ name, secret: p.secret, lastStep: p.lastStep ?? -1, may: people[name].may ?? [] }));
 };
-// The codes used here, kept apart: that file belongs to the remote control, which may be writing it.
-const STEPS = join(HOME, 'dashboard-codes.json');
-const usedHere = () => { try { return JSON.parse(readFileSync(STEPS, 'utf8')) ?? {}; } catch { return {}; } };
-const noteUsed = (all) => { writeFileSync(`${STEPS}.${process.pid}`, JSON.stringify(all), { mode: 0o600 }); renameSync(`${STEPS}.${process.pid}`, STEPS); };
-const WRONG = 5; const REST = 15 * 60_000;
-export const codeKeeper = ({ people = pairedPeople, clock = Date.now } = {}) => {
-  let wrong = []; const steps = {};
-  return (code, right) => {
-    const at = clock(); wrong = wrong.filter((t) => at - t < REST);
-    if (wrong.length >= WRONG) refuse(429, 'too many wrong codes: wait a quarter of an hour, or use the machine itself');
-    if (code === undefined) refuse(401, 'from here, each change asks for the 6-digit code of your authenticator app');
-    const all = people(); const used = usedHere();
-    if (all.length === 0) refuse(403, 'nobody is paired: "peer remote pair <person>" on the machine, first');
-    for (const p of all) {
-      const step = verify(p.secret, code, at, Math.max(p.lastStep, used[p.name] ?? -1, steps[p.name] ?? -1));
-      if (step === null) continue;
-      steps[p.name] = step; noteUsed({ ...used, [p.name]: step });
-      return p.may.includes(right) ? p.name : refuse(403, `peer.yaml does not let ${p.name} do this (remote.people.${p.name}.may)`);
-    }
-    wrong.push(at);
-    return refuse(401, 'this code is wrong, or was already used: wait for the next one');
-  };
-};
+export { codeKeeper };
 
 // --- the server -------------------------------------------------------------------------------------
 // What the addresses of before the console did, as the journal says it.
@@ -225,8 +203,8 @@ export const dashboard = async (args = []) => {
     if (e.code !== 'EADDRINUSE') throw e;
     there = await holdsPeer(port) || stop(`port ${port} is held by another program: peer config set dashboard.port <another>`);
   }
-  const [here, ...away] = addresses(port, mine, token());
-  console.log(`${here}\n${away.map((a) => `through your tunnel   ${a}\n`).join('')}\nOpen it in a browser. It holds your key: whoever has this address sees your work${mine.write ? ' and can ask for more' : ''}.\n${mine.write ? '' : 'Read-only. To pause, talk and accept from the page: peer config set dashboard.write true\n'}${there ? 'The loop serves it already.' : 'Ctrl-C to close it; Peer goes on.'}`);
+  const wrong = openAgain(); const [here, ...away] = addresses(port, mine, token());
+  console.log(`${wrong ? `${wrong}\n\n` : ''}${here}\n${away.map((a) => `through your tunnel   ${a}\n`).join('')}\nOpen it in a browser. It holds your key: whoever has this address sees your work${mine.write ? ' and can ask for more' : ''}.\n${mine.write ? '' : 'Read-only. To pause, talk and accept from the page: peer config set dashboard.write true\n'}${there ? 'The loop serves it already.' : 'Ctrl-C to close it; Peer goes on.'}`);
 };
 
 // --- beside the loop --------------------------------------------------------------------------------

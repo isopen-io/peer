@@ -105,11 +105,38 @@ test('through a tunnel each change takes a new code, of somebody who may do it',
     assert.equal((await send('POST', '/resume', { ...away, 'x-peer-code': code() })).code, 401);
     at += 60_000; assert.equal((await send('POST', '/resume', { ...away, 'x-peer-code': code() })).code, 200);
     at += 60_000; const no = await send('POST', '/requests/demo', { ...away, body: { text: 'x' }, 'x-peer-code': code() }); assert.equal(no.code, 403); assert.match(no.error, /remote\.people\.ana\.may/);
-    for (let i = 0; i < 4; i += 1) assert.equal((await send('POST', '/pause', { ...away, 'x-peer-code': '000000' })).code, 401);
+    for (let i = 0; i < 5; i += 1) assert.equal((await send('POST', '/pause', { ...away, 'x-peer-code': '000000' })).code, 401);
     at += 60_000; assert.equal((await send('POST', '/pause', { ...away, 'x-peer-code': code() })).code, 429, 'nobody tries them all'); assert.equal(existsSync(host.PAUSE_FILE), false);
     at += 16 * 60_000; assert.equal((await send('POST', '/resume', { ...away, 'x-peer-code': code() })).code, 200);
   });
   await serving({ settings }, async (send) => assert.equal((await send('POST', '/pause', { ...away, 'x-peer-code': '123456' })).code, 403, 'nobody is paired'));
+});
+test('wrong codes with the machine\'s key are counted on disk, said, and twenty in a day close the tunnel until "peer dashboard" is run', async () => {
+  let at = 1_900_000_000_000; const people = () => [{ name: 'ana', secret: SECRET, lastStep: -1, may: ['control'] }]; const file = join(home, 'console/tunnel.json'); for (const f of ['tunnel.json', 'journal.jsonl']) rmSync(join(home, 'console', f), { force: true });
+  const good = () => codeAt(SECRET, stepAt(at)); const settings = () => ({ write: true, hosts: ['mac.example.net'] }); const heard = []; const log = console.log;
+  const guess = () => { const no = [-1, 0, 1].map((d) => codeAt(SECRET, stepAt(at) + d)); return ['000000', '111111', '222222', '333333'].find((c) => !no.includes(c)); };
+  // Each round another server: a restart forgives nothing.
+  const round = (work) => serving({ settings, people, clock: () => at }, (send, _, port) => work((code) => send('POST', '/pause', { host: 'mac.example.net', body: {}, ...(code ? { 'x-peer-code': code } : {}) }), port, send));
+  console.log = (t) => heard.push(t);
+  try {
+    for (let r = 0; r < 4; r += 1) {
+      await round(async (pause) => { for (let i = 0; i < 5; i += 1) assert.equal((await pause(guess())).code, r === 3 && i === 4 ? 429 : 401); });
+      await round(async (pause) => assert.equal((await pause(good())).code, 429)); at += 16 * 60_000;
+      if (r < 3) assert.equal(heard.filter((t) => /wrong codes in a day/.test(t)).length, r + 1);
+    }
+    assert.match(heard.at(-1), /20 wrong codes.*until you run "peer dashboard"/); assert.equal(statSync(file).mode & 0o077, 0); assert.equal(readFileSync(join(home, 'console/journal.jsonl'), 'utf8').match(/a wrong code, through a tunnel/g).length, 20);
+    at += 48 * 3_600_000;
+    await round(async (pause, port, send) => {
+      for (const code of [good(), undefined, guess()]) { const no = await pause(code); assert.equal(no.code, 429); assert.match(no.error, /On the machine, run "peer dashboard"/); }
+      assert.equal((await send('GET', '/state.json', { host: 'mac.example.net' })).engine, 'running', 'it still reads'); assert.equal((await send('POST', '/resume', { body: {} })).code, 200, 'the machine itself is not closed');
+      agents({}); setValue('dashboard.port', String(port));
+      const run = () => new Promise((done) => { let text = ''; const p = spawn(process.execPath, [join(host.APP, 'src/cli.mjs'), 'dashboard'], { env: { ...process.env, PEER_HOME: home } }); p.stdout.on('data', (b) => { text += b; }); p.stderr.on('data', (b) => { text += b; }); p.on('close', () => done(text)); });
+      const said = await run(); assert.match(said, /^20 wrong code\(s\) came through a tunnel.*\n?.*open again/); assert.equal((await pause(good())).code, 200); assert.doesNotMatch(await run(), /wrong code/);
+      assert.equal((await send('POST', '/resume', { body: {} })).code, 200);
+      writeFileSync(file, 'broken'); at += 60_000; assert.equal((await pause(good())).code, 429, 'what cannot be read closes'); assert.match(await run(), /unknown number/); assert.equal((await pause(good())).code, 200);
+      assert.equal((await pause(good())).code, 401); assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).wrong, [], 'a code used twice is not a guess'); await send('POST', '/resume', { body: {} });
+    });
+  } finally { console.log = log; rmSync(file, { force: true }); }
 });
 test('paired people come from the remote control, and count only while peer.yaml names them', () => {
   put(home, 'remote/state.json', JSON.stringify({ paired: { ana: { secret: SECRET, lastStep: 4 } } }));

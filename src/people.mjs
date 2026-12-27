@@ -28,7 +28,7 @@ const read = () => {
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 // The page's server and the terminal both write it, and a lost write would let a code serve twice. Nothing waits inside: it
 // is held for an instant, and one that is older was left by a crash.
-const change = (how) => {
+export const held = (work) => {
   mkdirSync(ROOT, { recursive: true, mode: 0o700 }); if (process.platform !== 'win32') chmodSync(ROOT, 0o700);
   for (let i = 0; ; i += 1) {
     try { closeSync(openSync(LOCK, 'wx')); break; } catch (e) {
@@ -38,12 +38,13 @@ const change = (how) => {
       pause(20);
     }
   }
-  try {
-    const before = read(); const { all = before, ...rest } = how(before);
-    if (all !== before) { writeFileSync(`${FILE}.new`, JSON.stringify(all), { mode: 0o600 }); renameSync(`${FILE}.new`, FILE); }
-    return rest;
-  } finally { rmSync(LOCK, { force: true }); }
+  try { return work(); } finally { rmSync(LOCK, { force: true }); }
 };
+const change = (how) => held(() => {
+  const before = read(); const { all = before, ...rest } = how(before);
+  if (all !== before) { writeFileSync(`${FILE}.new`, JSON.stringify(all), { mode: 0o600 }); renameSync(`${FILE}.new`, FILE); }
+  return rest;
+});
 const without = (all, name) => Object.fromEntries(Object.entries(all).filter(([n]) => n !== name));
 // Before anybody has proved anything, a file that cannot be read opens nothing, and its place is said on this machine only.
 let complained = '';
@@ -56,8 +57,8 @@ const known = (name) => {
 };
 // The steps of the codes used at the page, which the remote control reads too (src/dashboard.mjs, src/remote.mjs).
 const STEPS = join(HOME, 'dashboard-codes.json');
-const used = () => { try { return JSON.parse(readFileSync(STEPS, 'utf8')) ?? {}; } catch { return {}; } };
-const noteUsed = (all) => { const beside = `${STEPS}.people.${process.pid}`; writeFileSync(beside, JSON.stringify(all), { mode: 0o600 }); renameSync(beside, STEPS); };
+export const used = () => { try { return JSON.parse(readFileSync(STEPS, 'utf8')) ?? {}; } catch { return {}; } };
+export const noteUsed = (all) => { const beside = `${STEPS}.people.${process.pid}`; writeFileSync(beside, JSON.stringify(all), { mode: 0o600 }); renameSync(beside, STEPS); };
 
 // --- the proof --------------------------------------------------------------------------------------
 const sessions = new Map();

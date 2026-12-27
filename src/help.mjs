@@ -56,7 +56,7 @@ export const COMMANDS = {
   },
   Setup: {
     fleet: ['', 'The machines that work on the same projects, what each does, and which one serves each model'],
-    link: ['[invite <hub> [--may read,talk,control] [--projects <repository>,…] | add [--as <name>] [--at <address>] | remove <name> | name <name>]', 'One page for several instances: let a hub read this one and instruct it, or follow another from here. Alone: both directions, each followed instance asked now. invite prints an invitation once; add reads it from the terminal, never as an argument. remove ends a link at once. name renames this instance'],
+    link: ['[invite <hub> [--may read,talk,control] [--projects <repository>,…|all] | add [--as <name>] [--at <address>] | remove <name> | name <name>]', 'One page for several instances: let a hub read this one and instruct it, or follow another from here. Alone: both directions, each followed instance asked now. invite prints an invitation once; add reads it from the terminal, never as an argument. remove ends a link at once. name renames this instance'],
     init: ['<owner/name> [branch]', 'Add a project: clone it, write a starter description, create its label'],
     setup: ['', 'Install or repair the services and what each project needs'],
     doctor: ['', 'Check every part, change nothing'],
@@ -151,7 +151,8 @@ const TOPICS = {
 
   may        read (the default): the state and the check-up · talk: the sessions, asking and accepting · control: pause, resume, retry
              talk and control also need dashboard.write on the instance
-  projects   the repositories it may see and talk about; none by default
+  projects   the repositories it may see and talk about; none by default; all: every one, those added later too
+  Who        only the owner invites, on the machine itself; a person with "admin" ends a link, or follows by an https:// name
   address    http://127.0.0.1:<port>, the end of your tunnel, or https://<name>. No instance listens to the network
   Once       an invitation serves one hello, within 15 minutes. Used twice, it ends the link it made
   Never      through a link: the links, the people, a setting, a command, an approval, a merge
@@ -305,6 +306,7 @@ const TOPICS = {
   ${HOME}/logs                      engine.log, loop.log
   ${HOME}/api-token                 what a program must show to use the API; delete it to change it
   ${HOME}/console/people.json       who has an address of the page (never the address itself), and their wrong codes
+  ${HOME}/console/tunnel.json       the wrong codes sent through a tunnel with this machine's key; "peer dashboard" clears it
   ${HOME}/remote                    the paired phones and what they did; readable by you alone
   ${HOME}/projects/<name>/repo      its clone, always on the base branch
   ${HOME}/projects/<name>/work      where the model works

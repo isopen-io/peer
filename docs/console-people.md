@@ -25,7 +25,7 @@ Peer keeps the SHA-256 of the key that is in this address, never the key. A lost
 | `talk` | ask, read and answer their own requests |
 | `read` | see the instances and everybody's requests |
 | `control` | pause, resume, retry |
-| `admin` | the links, the people and the journal. By SMS or WhatsApp it gives nothing |
+| `admin` | the links (read, end, follow an instance; [only the owner invites](links.md#make-one)), the people and the journal. By SMS or WhatsApp it gives nothing |
 
 Without `may`: read only. `approve` belongs to the [phone](remote.md), and gives nothing here. A change in `peer.yaml` counts at the next request.
 
@@ -44,6 +44,14 @@ Signing out, 12 hours, a restart of Peer (or of `peer dashboard`), `peer dashboa
 
 - `peer dashboard forget ana` removes her address. She stays paired: `peer remote unpair ana` ends that too.
 - Five wrong codes in a quarter of an hour close her console for a quarter of an hour, sessions included. Twenty in a day remove her address, and the machine's screen says so. Only somebody who holds her address or her session can cause it. The owner and the others go on.
+
+## The machine's key through a tunnel
+
+The owner's own address, opened through a tunnel, reads; each change takes the code of a paired person, and only what `remote.people.<name>.may` gives **that person** is done. Whoever tries codes there already holds the machine's key, so the wrong ones are counted for the tunnel, on disk: a restart forgives nothing.
+
+- Each wrong code is noted in the journal. Five in a quarter of an hour close this way for a quarter of an hour, and the machine's screen says so.
+- Twenty in a day close it until you run `peer dashboard` on the machine. It says how many there were, and opens it again. If they were not yours, somebody holds the key: delete `~/.peer/api-token`, and Peer writes another.
+- The page opened on the machine, and everybody's own address, go on.
 
 ## With a phone
 

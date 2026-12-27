@@ -46,8 +46,9 @@ const VERBS = {
     const { rest: [hub, ...more], found } = options(args, ['may', 'projects']); if (!hub || more.length > 0) stop(`usage: ${USAGE}`);
     const may = split(found.may) ?? ['read']; const projects = split(found.projects) ?? [];
     const { invitation, expires } = await invite(hub, { may, projects });
+    const given = following().find((l) => l.name === hub)?.projects ?? projects;
     const { write } = machine().dashboard;
-    console.log(`${LEAVES}\n\n${hub} may ${may.join(', ')}, for ${some(projects, 'no project: it sees the machine, not what it works on')}.\n${may.some((r) => r !== 'read') && !write ? 'Nothing can be changed here until: peer config set dashboard.write true\n' : ''}\n${invitation}\n\nIt serves once, until ${new Date(expires).toTimeString().slice(0, 5)}. It holds a secret: whoever has it first is the hub. On ${hub}: peer link add\nThe page must be served here: peer start, or peer dashboard.`);
+    console.log(`${LEAVES}\n\n${hub} may ${may.join(', ')}, for ${some(given, 'no project: it sees the machine, not what it works on')}.\n${may.some((r) => r !== 'read') && !write ? 'Nothing can be changed here until: peer config set dashboard.write true\n' : ''}\n${invitation}\n\nIt serves once, until ${new Date(expires).toTimeString().slice(0, 5)}. It holds a secret: whoever has it first is the hub. On ${hub}: peer link add\nThe page must be served here: peer start, or peer dashboard.`);
   },
   add: async (args) => {
     const { rest, found } = options(args, ['as', 'at']);

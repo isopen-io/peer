@@ -4,6 +4,7 @@
 import { createHash, createHmac } from 'node:crypto';
 import { BlockList, isIPv6 } from 'node:net';
 import { same } from './api.mjs';
+import { WHOLE } from './console-rules.mjs';
 
 const MINUTE = 60_000;
 export const INVITATION_LASTS = 15 * MINUTE;
@@ -109,6 +110,7 @@ const notGiven = (link, { method, pathname, person }, { repoOf, write }) => {
   const asks = asksFor(method, pathname);
   if (!asks) return no(403, 'never through a link: do it on the instance itself');
   if (asks.right !== 'any' && !link.may.includes(asks.right)) return no(403, `this link does not give "${asks.right}": invite this hub again, with --may`);
+  if (/^\/own\/(pause|resume)$/.test(pathname) && !isEvery(link.projects)) return no(403, WHOLE);
   // One answer for a project it does not name and for one that does not exist.
   if (asks.project !== null && !isEvery(link.projects) && !covers(link.projects, repoOf(asks.project))) return no(403, 'this link does not name that project: invite this hub again, with --projects');
   return isChange(method, pathname) && !write ? no(403, 'that instance is read-only: on it, peer config set dashboard.write true') : null;

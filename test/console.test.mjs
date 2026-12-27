@@ -90,7 +90,7 @@ test('a person who may only talk sees their own sessions, opens and answers with
     assert.deepEqual([await list(ana), await list(bob), await list(OWNER)], [['r2'], ['r1', 'r2', 'r3'], ['r1', 'r2', 'r3']]);
     const at = (id) => `/instances/desk/requests/demo/${id}`;
     assert.deepEqual((await send('GET', '/instances/desk/requests/demo', ana)).body.requests.map((r) => r.id), ['r2']);
-    assert.deepEqual([(await send('GET', at('r3'), ana)).code, (await send('GET', at('r2'), bob)).code, (await send('POST', `${at('r2')}/messages`, bob, { text: 'x' })).code, (await send('GET', at('r9'), ana)).code], [403, 200, 403, 404]);
+    assert.deepEqual([(await send('GET', at('r3'), ana)).code, (await send('GET', at('r2'), bob)).code, (await send('POST', `${at('r2')}/messages`, bob, { text: 'x' })).code, (await send('GET', at('r9'), ana)).code], [403, 200, 403, 403]);
     const more = await send('POST', `${at('r2')}/messages`, ana, { text: 'twice' }); assert.equal(more.code, 200); assert.equal(more.body.events.at(-1).person, 'ana'); propose('r2');
     assert.equal((await send('POST', `${at('r2')}/accept`, ana, { revision: 1 })).code, 401); assert.equal((await send('POST', `${at('r2')}/accept`, ana, { revision: 1 }, CODE)).body.status, 'accepted');
     for (const path of ['/fleet.json', '/journal.json', '/instances/desk/state.json', '/instances/desk/doctor.json', '/own/summary.json']) assert.equal((await send('GET', path, ana)).code, 403, path);
@@ -99,6 +99,18 @@ test('a person who may only talk sees their own sessions, opens and answers with
     assert.deepEqual((await send('GET', '/me', person('ana', 'talk', 'approve'))).body.may, ['talk'], 'a right of the remote control is not one of the console');
   });
   assert.deepEqual(said().map((l) => l[0]), ['ana', 'ana', 'bob', 'ana']);
+});
+test('who may only talk cannot count the sessions of others: one of somebody else and none at all are told alike', async () => {
+  fresh(); openRequest('demo', 'by bob', undefined, { by: { person: 'bob', hub: null } }); openRequest('demo', 'by bob, through the hub', undefined, { by: { person: 'bob', hub: 'desk' } }); const ana = person('ana', 'talk'); const reader = person('ana', 'read', 'talk');
+  await both({}, async (send, far) => {
+    const ways = [['GET', ''], ['GET', '?after=9&wait=1'], ['POST', '/messages', { text: 'x' }], ['POST', '/accept', { revision: 1 }], ['POST', '/cancel', {}]];
+    for (const at of ['desk', 'tower']) for (const [method, end, body] of ways) {
+      const [one, two, none] = await Promise.all(['r1', 'r2', 'r9'].map((id) => send(method, `/instances/${at}/requests/demo/${id}${end}`, ana, body, CODE)));
+      assert.equal(none.code, 403, none.text); assert.deepEqual([one.code, one.text, two.code, two.text], [403, none.text, 403, none.text], `${at} ${method} ${end}`);
+    }
+    assert.equal((await send('GET', '/instances/desk/requests/demo/r9', reader)).code, 404, 'who reads them all is told'); assert.equal((await send('GET', '/instances/tower/requests/demo/r9', reader)).code, 404); assert.equal((await send('GET', '/instances/desk/requests/demo/r9?mine=1', OWNER)).code, 404);
+    assert.equal((await sent(far, 'GET', '/own/requests/demo/r9', as(hub(['talk'])))).code, 404);
+  });
 });
 test('through a hub: opened without naming a machine, answered and accepted there, with who asked', async () => {
   fresh(); const ana = person('ana', 'talk'); const paused = async () => ({ ...await running(), paused: 'lunch' });
@@ -224,7 +236,7 @@ test('a code is asked only for what would be done with it, here and through the 
       const made = await send('POST', '/sessions', ana, { repo: 'me/demo', text: 'x', instance: at }); assert.equal(made.body.session.id, id); const path = `/instances/${at}/requests/demo/${id}`; codes = 0;
       const no = async (code, caller, where, body, words = /./) => { const a = await send('POST', where, caller, body, CODE); assert.equal(a.code, code, `${where} ${a.text}`); assert.match(a.body.error, words); assert.equal(codes, 0, `${where} took a code`); };
       await no(409, ana, `${path}/accept`, { revision: 1 }, /no proposal to accept yet: it is thinking/); propose(id); await no(409, ana, `${path}/accept`, { revision: 2 }, /read proposal 1 first/); await no(400, ana, `${path}/accept`, {});
-      await no(403, bob, `${path}/accept`, { revision: 1 }, /not one of yours/); await no(403, bob, `${path}/cancel`, {}); await no(404, ana, `/instances/${at}/requests/demo/r9/cancel`, {}); await no(404, ana, `/instances/${at}/retry/none/7`, {});
+      await no(403, bob, `${path}/accept`, { revision: 1 }, /not one of yours/); await no(403, bob, `${path}/cancel`, {}); await no(403, ana, `/instances/${at}/requests/demo/r9/cancel`, {}, /not one of yours/); await no(404, ana, `/instances/${at}/retry/none/7`, {});
       await no(409, away, `${path}/messages`, { text: ' ' }); await no(409, away, '/sessions', { repo: 'me/demo', text: 'x'.repeat(20_001), instance: at });
       assert.equal((await send('POST', `${path}/accept`, ana, { revision: 1 }, CODE)).body.status, 'accepted'); assert.equal(codes, 1); codes = 0; await no(409, away, `${path}/messages`, { text: 'more' }, /is accepted/);
       put(host.P.state, `${id}/task.json`, JSON.stringify({ stage: 'code', branch: 'x' })); await no(409, ana, `${path}/cancel`, {}, /has started/);
@@ -291,7 +303,7 @@ test('through a tunnel of the hub, what this hub\'s own key did not open there g
     const rights = async (what, body) => { asked.length = 0; for (let i = 1; i <= by.length; i += 1) { const a = await send('POST', `/instances/tower/requests/demo/r${i}/${what}`, away, body, CODE); assert.equal(a.code, 200, a.text); } return [...asked]; };
     const theirs = ['admin', 'admin', 'admin', 'admin', 'admin', 'talk'];
     assert.deepEqual(await rights('accept', { revision: 1 }), theirs); assert.deepEqual(await rights('cancel', {}), theirs); asked.length = 0;
-    await send('POST', '/sessions', away, { repo: 'me/demo', text: 'x', instance: 'tower' }, CODE); assert.deepEqual(asked, ['talk'], 'a new one is its own');
+    assert.equal((await send('POST', '/instances/tower/requests/demo', away, { text: 'x' }, CODE)).code, 201); assert.deepEqual(asked, ['talk'], 'a new one is its own');
   });
 });
 test('to try again what a session started asks who opened it, here and through the hub; an issue belongs to nobody', async () => {

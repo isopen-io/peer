@@ -40,7 +40,7 @@ A hub cannot have the name of the instance it follows: its people would pass for
 | `talk` | the sessions: open, read, answer, accept, give up |
 | `control` | pause, resume, retry |
 
-`--projects` names the repositories it may see and talk about; none by default. `--projects all` gives every repository, the ones you add later too, and the link is shown as such. `talk` and `control` also need `dashboard.write: true` on the instance. A link makes 60 changes an hour at most.
+`--projects` names the repositories it may see and talk about; none by default. `--projects all` gives every repository, the ones you add later too, and the link is shown as such. `talk` and `control` also need `dashboard.write: true` on the instance. A link makes 60 changes an hour at most; the count is kept in memory, and a restart of the instance empties it.
 
 **Never through a link**: the links, the people, a setting, a command, an approval of any kind, a merge. A hub shows the instances it follows, not the ones they follow.
 
@@ -77,7 +77,7 @@ Nothing leaves while no page of the hub looks.
 
 ## How it holds
 
-- **Every request is signed** with the link's key: its address, its words, the moment and a number that serves once. The key itself never travels. A change made once cannot be made again by sending the same bytes, not even after a restart. What is refused writes nothing on the disk.
+- **Every request is signed** with the link's key: its address, its words, the moment and a number that serves once. The key itself never travels. A change made once cannot be made again by sending the same bytes, not even after a restart. What the link does not give, or a change too many, writes nothing on the disk.
 - **Every answer is proven.** The hub shows nothing of an answer without its proof, follows no redirect and reads 2 MB at most. It sends words only to an address that proved itself in the last 10 seconds: when Peer stops, another program may take its port.
 - **A link that is removed hears nothing more**, not even the answer to a question it had asked before.
 - **An invitation used twice ends the link.** One of the two was not your hub, and Peer cannot tell which. It says so on the instance's screen: invite the hub again. The very same hello, sent again by somebody who kept it, ends nothing.

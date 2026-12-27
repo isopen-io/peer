@@ -19,6 +19,7 @@ A **session** is one [request](requests.md) of one instance, with who opened it 
 - Every change needs `dashboard.write` on the instance that changes. The page of a hub also changes nothing, anywhere, while the hub's own `dashboard.write` is off.
 - `read` shows somebody else's session; only who opened it, or the owner, goes on with it. A session belongs to the name of the person **and** to where they opened it: `by.hub` is the name of the hub, and `null` for the page of the instance itself. So no hub is taken for the people of the instance, whatever its name, and `peer link name` takes nobody's sessions away. Those opened before that was so hold the instance's name of that day: they are known while it keeps it.
 - On a hub, the key of the machine opened only what went through this hub with it: the sessions of the followed instance's own page or terminal are somebody else's.
+- Who sees only their own sessions gets one answer for somebody else's and for one that does not exist.
 - A pause stops the whole machine. A hub lifts only a pause set through its own link; the page of the instance, or its terminal, lifts any.
 - A code serves once: it is asked last, when everything else is known to be right.
 - A session opened in a terminal or by [the API](requests.md#from-another-program) belongs to the owner.

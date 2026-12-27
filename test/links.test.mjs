@@ -279,6 +279,7 @@ test('what is refused is not written on disk: neither what the link does not giv
   for (let i = 0; i < 59; i += 1) assert.equal((await send(tower.port, post(cancel))).status, 404); assert.equal(lines(), 60);
   for (let i = 0; i < 20; i += 1) assert.equal((await send(tower.port, post(cancel))).status, 429); assert.equal(lines(), 60);
   writeFileSync(join(tower.home, 'peer.yaml'), readFileSync(join(tower.home, 'peer.yaml'), 'utf8').replace('write: true', 'write: false')); assert.match((await send(tower.port, post(cancel))).text, /read-only/); assert.equal(lines(), 60);
+  const some = await linked({ may: ['control'] }); const no = await send(some.tower.port, bytesOf(some.laptop.links().out.tower.key, { method: 'POST', path: '/own/pause', body: {} })); assert.equal(no.status, 403); assert.match(no.text, /--projects all/); assert.ok(!existsSync(join(some.tower.home, 'console/nonces.jsonl')));
 });
 test('a name is not told from another without a signature: a body that never comes is waited for alike', async () => {
   const { tower } = await linked({ may: ['read'], projects: [] }); await tower.page('POST', '/links/in', { name: 'attic', may: ['read'] });

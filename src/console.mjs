@@ -161,8 +161,11 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     const answer = (search = '') => route(request, new URL(`/requests/${enc(project)}${id === undefined ? '' : `/${enc(id)}`}${{ answer: '/messages', accept: '/accept', cancel: '/cancel' }[what] ?? ''}${search}`, 'http://localhost'), ground.gone, byOf(caller), telling(known));
     if (what === 'list') { const [status, body] = await answer(); return [status, { requests: body.requests.filter((r) => theirs(r.by)) }]; }
     if (id !== undefined) {
-      const r = requests(project).find((x) => x.number === id) ?? refuse(404, `no request "${id}"`);
-      no(refusal(caller, what, { ...at, theirs: theirs(telling(known)(r).by) }));
+      const r = requests(project).find((x) => x.number === id);
+      // Who sees only their own is not told whether there is another one.
+      const own = caller.kind === 'link' ? onlyMine : caller.kind === 'person' && !caller.may.includes('read');
+      if (!r && !own) refuse(404, `no request "${id}"`);
+      no(refusal(caller, what, { ...at, theirs: r !== undefined && theirs(openedBy(r.events.find((e) => e.type === 'opened'), known)) }));
       open = { ...telling(known)(r), issue: r.issue ?? null };
       if (what === 'accept' && caller.kind === 'link' && r.proposal && hasHole(r.proposal, { places: [HOME] })) refuse(409, 'part of this proposal was held back and did not leave its machine: accept it there');
     }

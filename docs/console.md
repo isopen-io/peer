@@ -50,7 +50,10 @@ POST /instances/<name>/requests/<project>/<id>/messages    {"text":"…"}
 POST /instances/<name>/requests/<project>/<id>/accept      {"revision":1}
 POST /instances/<name>/requests/<project>/<id>/cancel      {}
 POST /instances/<name>/pause | resume                      {"why":"…"} | {}
+GET  /instances/<name>/graphs/<project>                    its open issues, and what holds what
+GET  /instances/<name>/graphs/<project>/<number>           one task on the graph of its steps
 POST /instances/<name>/retry/<project>/<number>            {}
+POST /instances/<name>/back/<project>/<number>             { to, words }
 ```
 
 A wait lasts 30 seconds at most and ends when the page leaves; one caller holds four at the same time, a link counting as one whoever it names, and an instance holds sixty-four in all. When the link's four are taken, the hub looks every two seconds instead.

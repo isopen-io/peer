@@ -38,6 +38,7 @@ run for real, on the machine it is meant for.
 | Peer on Linux, and on Windows through WSL2 | yes | the sandbox on Linux; no installer, no service, no WSL2 | 13 |
 | Checks on a CI without a model | yes, `peer ci` | Peer's own CI; not the generated workflow | 22 |
 | Follow and control it from a browser, WhatsApp or SMS | yes | the page in a browser; no phone, no Twilio | 07, 14 |
+| A development as a graph, with counted loops, seen and steered from the page | yes | the page in a browser; no gain measured with a real model | 25 |
 | One page for one instance or a fleet: an administrator links instances and reads their state, a person asks and the fleet places the request | yes; read by an independent reviewer, 16 defects closed | three servers linked on one machine, in Chromium; no real tunnel, no second machine, no authenticator app | 23 |
 | Several tasks, several machines | yes, one writer by default | two real processes; no gain measured, no second machine | 03, 04 |
 | Music from an idea | yes | no | 15, 18 |
@@ -83,6 +84,7 @@ A defect found there becomes an issue, before anything new is written.
 
 | Question | Decision | Why |
 |---|---|---|
+| Sequences or loops? | Both, as one graph in `peer.yaml`; every loop is counted, and the model never adds a move | One loop had no count and never ended. What each choice costs is calculated in [docs/graph.md](../docs/graph.md) |
 | More agents on one task? | No. One writer and an independent review of the change | Parallel agents add 1 to 5 points for 2.6 to 3.8 times the cost ([study](https://arxiv.org/pdf/2611.33893)); an independent review adds 3.9 to 9.5 points for at most 1.25 times ([study](https://arxiv.org/pdf/2610.34577)). Both used larger models than ours |
 | Several writers at once? | One by default on every machine, three at most, and only on separate zones | Two agents that share work succeed about 30 % less often than one ([CooperBench](https://arxiv.org/html/2601.13295v1)) |
 | "At the same time" on one Mac? | Taking turns: a pull request, then an hour of studio | Two heavy models do not fit in 48 GB |

@@ -13,8 +13,10 @@ import { accept, testSimulator } from './acceptance.mjs';
 import { asCommitted, bringsDependencies, checkShape, judge, ownProducts, regenerate, separate, startFresh, testableHere, testChecks, testsReaching, withoutCode, zonesTouched } from './checks.mjs';
 import { isOwed, lookElsewhere, notPlayedHere } from './elsewhere.mjs';
 import { ifOnline } from './hindrance.mjs';
+import { gathered, JUDGES, LIMITS, moveOf } from './graph.mjs';
+import { forgetSent, sentTo } from './steer.mjs';
 import { filesNamed } from './impact.mjs';
-import { Delivered, hostFailure, machine, NeedsApproval, Offline, Stop, stop, Taken } from './config.mjs';
+import { Delivered, HostFailure, hostFailure, machine, NeedsApproval, Offline, Stop, stop, Taken } from './config.mjs';
 import { grantFacts } from './grants.mjs';
 import { badPointers, listHash, makeAssets, mediaFor, offer, readList, sayList, sendLarge, storeProblem } from './assets.mjs';
 import {
@@ -410,7 +412,7 @@ const hiddenStill = async (task) => {
   if (broken.length === 0) return null;
   const requirements = requirementsOf(number, broken);
   const mergeRounds = (task.mergeRounds ?? 0) + 1;
-  if (mergeRounds > 3) stop(`hidden checks still fail on the merged tree:\n${requirements.map((x) => `- ${x}`).join('\n')}\nThey are in ${hiddenFolder(number)}.`);
+  if (mergeRounds > LIMITS.merge) stop(`hidden checks still fail on the merged tree:\n${requirements.map((x) => `- ${x}`).join('\n')}\nThey are in ${hiddenFolder(number)}.`);
   // The code is only blamed for what a check saw. One that no longer loads is for the examiner to write again.
   const step = flowNow().find((s) => kindOf(s) === 'hidden');
   if (step && broken.some((p) => state[p] !== 'fails')) return { stage: step.step, mergeRounds };
@@ -490,7 +492,7 @@ const unfair = async (task, step, files) => {
 const startOver = (task, why) => {
   const step = flowNow().find((s) => kindOf(s) === 'code');
   const restarts = (task.restarts ?? 0) + 1;
-  if (restarts > (step.restarts ?? 0)) return null;
+  if (restarts > (step.restarts ?? 0)) return planAgain(task, why);
   const { number } = task.issue;
   // The tests as they were proven, with what others have since changed in the same file.
   const tests = new Map();
@@ -520,7 +522,39 @@ const startOver = (task, why) => {
   git('commit', '-q', '--allow-empty', '-m', `chore(peer): start ${nameOf(number)} again from its tests\n\n${trailer(number)}`);
   say(`starting again from the tests, another way (${restarts} of ${step.restarts})`);
   const lesson = `A first version of this code was abandoned. Do not write it again: take another way. What it could not solve:\n${why.slice(0, 4000)}`;
-  return { stage: codeStep(), restarts, lesson, corrected: task.corrected, disputes: task.disputes, feedback: '', accepted: {}, rounds: {}, refusals: {}, findings: {}, hiddenRounds: 0, vetted: [], acceptances: 0, seen: undefined, screen: [], judged: undefined, proofs: [], passed: undefined };
+  return { ...UNJUDGED, stage: codeStep(), restarts, lesson, corrected: task.corrected, disputes: task.disputes };
+};
+// What was said of a version of the code does not hold for the next one.
+const UNJUDGED = { feedback: '', told: undefined, pending: undefined, accepted: {}, rounds: {}, refusals: {}, findings: {}, hiddenRounds: 0, vetted: [], acceptances: 0, seen: undefined, screen: [], judged: undefined, proofs: [], passed: undefined };
+// The tree goes back to the base, in a commit of its own: the branch was pushed, and its history is not rewritten.
+const emptied = (task, name, keep = () => false) => {
+  const { number } = task.issue;
+  restore(changes());
+  git('diff', '--binary', `--output=${join(taskFolder(number), `${name}.patch`)}`, `${task.base}...HEAD`);
+  since(task.base).filter((p) => !keep(p)).forEach((p) => {
+    sameFolder(p);
+    if (tryGit('cat-file', '-e', `${task.base}:${p}`).code === 0) git('checkout', '-q', task.base, '--', p);
+    else rmSync(join(P.work, p), { force: true });
+  });
+  git('add', '-A', '--', '.', `:!${NOTES}`);
+  git('commit', '-q', '--allow-empty', '-m', `chore(peer): start ${nameOf(number)} again from ${name.startsWith('tests') ? 'its plan' : 'the issue'}\n\n${trailer(number)}`);
+  return { ...UNJUDGED, tests: [], red: undefined, provenAt: undefined, testsAt: undefined, corrected: undefined, disputes: undefined, restarts: 0, full: false };
+};
+// When every start has failed too, the plan itself may be the bad idea: `restarts` on the plan has it written again.
+const planAgain = (task, why) => {
+  const plan = flowNow().find((s) => kindOf(s) === 'plan'); const replans = (task.replans ?? 0) + 1;
+  if (!plan || replans > (plan.restarts ?? 0)) return null;
+  say(`planning again, another way (${replans} of ${plan.restarts})`);
+  return { ...emptied(task, `plan-${replans}`), stage: plan.step, assets: undefined, replans, lesson: `A first plan was followed to its end and abandoned. Do not write it again: look for what it misunderstood. What its code could not solve:\n${why.slice(0, 4000)}` };
+};
+// A person sends the task back, with their words: the counts start again, since somebody has just answered.
+const wentBack = (task, { to, words }) => {
+  const step = flowNow().find((s) => s.step === to); const kind = kindOf(step);
+  const said = `# From the person who follows this task\n${words}`;
+  const fresh = { stage: to, pending: undefined, accepted: {}, refusals: {}, hiddenRounds: 0, acceptances: 0, mergeRounds: 0, elsewhereRounds: 0, moves: 0, restarts: 0, replans: 0, passed: undefined, readied: undefined, elsewhere: undefined, merging: undefined, seen: undefined, screen: [] };
+  if (kind === 'code') return { ...fresh, feedback: said, told: true };
+  const media = mediaOf(task);
+  return { ...fresh, ...emptied(task, `${kind === 'plan' ? 'plan' : 'tests'}-${Date.now()}`, kind === 'plan' ? undefined : (p) => media.includes(p)), stage: to, ...(kind === 'plan' ? { assets: undefined } : {}), lesson: said };
 };
 
 // A fresh session judges the change, in a clean tree, and its word is kept with the text it has read.
@@ -574,7 +608,7 @@ export const kinds = {
     let refused = ''; let doubted = false;
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       doubted = false;
-      await ask(task, step, [policy().questions === 'decide' && DECIDE, media && offer(media), refused].filter(Boolean).join('\n\n'));
+      await ask(task, step, [task.lesson, policy().questions === 'decide' && DECIDE, media && offer(media), refused].filter(Boolean).join('\n\n'));
       restore(changes());
       const plan = readFromAgent('plan.md') ?? stop('the model wrote no plan');
       writeFileSync(join(taskFolder(number), 'plan.md'), plan);
@@ -630,7 +664,7 @@ export const kinds = {
     for (let attempt = 1; attempt <= (step.tries ?? 4); attempt += 1) {
       now({ attempt, tries: step.tries ?? 4 });
       if (feedback) say(`tests refused: ${feedback.split('\n').slice(0, 2).join(' ').slice(0, 300)}`);
-      await ask(task, step, feedback);
+      await ask(task, step, [task.lesson, feedback].filter(Boolean).join('\n\n'));
       blocked();
       const { tests, sources } = separate(changes());
       restore(sources);
@@ -672,7 +706,7 @@ export const kinds = {
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
       now({ attempt, tries: attempts });
       // Work found after an interruption is judged before it is continued.
-      const written = attempt === 1 && (changes().length > 0 || (feedback === '' && separate(workOf(task, since(task.base))).sources.length > 0));
+      const written = attempt === 1 && !task.told && (changes().length > 0 || (feedback === '' && separate(workOf(task, since(task.base))).sources.length > 0));
       if (!written) await ask(task, feedback === '' ? step : { ...step, kind: 'fix', prompt: undefined }, [feedback, task.lesson, map].filter(Boolean).join('\n\n'));
       // If it changed the code, the checks judge, not its opinion.
       if (changes().length === 0) blocked();
@@ -690,7 +724,7 @@ export const kinds = {
         checkShape(task.base, changed);
         commit(`${feedback === '' ? 'feat' : 'fix'}(${zonesTouched(changed)[0] ?? 'docs'}): ${task.issue.title}\n\n${trailer(number)}`);
         // These remarks are handled: a resume will judge this commit instead of asking again.
-        writeTask(number, { ...readTask(number), feedback: '' });
+        writeTask(number, { ...readTask(number), feedback: '', told: undefined });
       }
       const paths = since(task.base);
       if (separate(workOf(task, paths)).sources.length === 0) { feedback = 'No production code has changed.'; continue; }
@@ -711,7 +745,7 @@ export const kinds = {
         // Written down before you are asked: your answer does not have them played again.
         beforeNative: (done) => writeTask(number, { ...readTask(number), passed: { head, base: task.base, proofs: done } }),
       });
-      if (failures.length === 0) return { stage: next(task, paths), feedback: '', accepted: {}, proofs, judged: git('rev-parse', 'HEAD'), disputes: task.disputes, corrected: task.corrected, full: false };
+      if (failures.length === 0) return { stage: next(task, paths), feedback: '', told: undefined, accepted: {}, proofs, judged: git('rev-parse', 'HEAD'), disputes: task.disputes, corrected: task.corrected, full: false };
       const found = digest(failures);
       // Shown the last failure only, a model undoes what the one before had asked for, and turns in circles.
       const before = [...new Set(earlier)].filter((e) => e !== found).map((e) => e.slice(0, 3000));
@@ -790,13 +824,15 @@ export const kinds = {
     // suite ran in a tree out of its reach: its verdict holds for this commit.
     const failed = await startFresh(log('prepare.log'));
     const { prepare } = project();
-    if (failed && since(base).some((p) => matches(p, prepare?.when))) return { stage: codeStep(), base, feedback: `## The preparation no longer works, base merged\n${failed}` };
+    // Counted like every way back: a check that only fails on a clean tree would otherwise send the task round for ever.
+    const back = (found) => { const mergeRounds = (task.mergeRounds ?? 0) + 1; return mergeRounds > LIMITS.merge ? stop(`the checks still fail on the merged tree, after ${LIMITS.merge} corrections:\n${found.slice(0, 1200)}`) : { stage: codeStep(), base, mergeRounds, feedback: found }; };
+    if (failed && since(base).some((p) => matches(p, prepare?.when))) return back(`## The preparation no longer works, base merged\n${failed}`);
     if (failed) hostFailure(`the preparation failed: ${failed.slice(-800)}`);
     say('checks played again on the merged tree, dependencies from scratch');
     const unchanged = git('rev-parse', 'HEAD') === task.judged;
     const { failures, proofs: played } = await judge(base, since(base), log('checks.log'), task.approved, { skipHost: unchanged, clean: true, own: (how) => provenTests(task, how) });
     // From now on the code step plays everything: a correction made without what refused it would be blind.
-    if (failures.length > 0) return { stage: codeStep(), base, full: true, feedback: digest(failures) };
+    if (failures.length > 0) return { ...back(digest(failures)), full: true };
     const unmet = await hiddenStill(task);
     if (unmet) return { base, ...unmet };
     return { stage: next(task, since(base)), base, proofs: [...played, ...(unchanged ? task.proofs.filter((p) => p.host) : [])], judged: git('rev-parse', 'HEAD'), seen: undefined, screen: [] };
@@ -916,6 +952,12 @@ const bringBack = (number) => {
   else say('the work set aside no longer applies: it stays in the task folder');
 };
 
+// A task that nobody is working on takes the way back here, before anything reads where it stands. → whether it moves.
+export const reopened = (number) => {
+  const { stopped, ...task } = readTask(number); if (!sentTo(number, flowNow(), task.stage)) return false;
+  if (stopped || task.stage === 'open') writeTask(number, { ...task, retries: 0, ...(task.stage === 'open' ? { stage: 'pr' } : {}) });
+  return true;
+};
 // `between` is played between two steps: the model is then free, and somebody may be waiting for an answer.
 export const runTask = async (number, approved, { between, assets } = {}) => {
   // Without the network, a task under way goes on from the issue as it was last read.
@@ -930,6 +972,8 @@ export const runTask = async (number, approved, { between, assets } = {}) => {
   const part = issue.part ?? partOf(issue, policy().parts);
   usePart(part);
   if (part) say(`${nameOf(number)} belongs to "${part}"`);
+  // A person sent it back while it was stopped, or once its pull request was open.
+  reopened(number);
   // Whoever runs it has answered what stopped it.
   const { stopped, ...known } = readTask(number);
   let task = known;
@@ -959,21 +1003,51 @@ export const runTask = async (number, approved, { between, assets } = {}) => {
   try { process.env.PEER_UDID ??= testSimulator(); } catch { say('simulator missing: a native task would stop'); }
   await advance(task, issue, branch, approved, ['open'], between);
 };
+// Judges that read together: the answer of one is held until the last has read, then the code hears them all.
+const together = (task, step, result) => {
+  if (!step || !JUDGES.includes(kindOf(step)) || (result.restarts ?? task.restarts) !== task.restarts || (result.replans ?? task.replans) !== task.replans) return { ...result, pending: undefined };
+  const refused = result.stage === codeStep() ? result.feedback : null;
+  const held = gathered(flowNow(), { step: step.step, stage: result.stage, after: next(task, since(task.base)), refused, pending: task.pending });
+  if (held === null) return result;
+  if (held.feedback === undefined) say(`${step.step}: ${held.pending.length} answer(s) kept until ${held.stage} has read the same version`);
+  const { feedback, ...rest } = result;
+  return { ...rest, ...held, feedback: held.feedback ?? task.feedback };
+};
+// Between two steps, what a person asked for from the command line or the page.
+const heard = (task, number) => {
+  const asked = sentTo(number, flowNow(), task.stage); if (!asked) return task;
+  say(`${nameOf(number)}: sent back to "${asked.to}" by a person`);
+  const from = task.stage;
+  const moved = writeTask(number, { ...task, ...wentBack({ ...task, issue: { number } }, asked) });
+  forgetSent(number); appendJournal(number, 'sent-back', { from, to: asked.to, words: asked.words.slice(0, 1000) });
+  return moved;
+};
 export const advance = async (task, issue, branch, approved, until, between) => {
   const { number } = issue;
   while (!until.includes(task.stage)) {
     await between?.();
+    task = heard(task, number);
     // The flow may have changed since this task started: a step that no longer exists sends it back to its code, judged again.
-    if (task.stage !== 'assets' && !sequence(flowNow()).includes(task.stage)) { say(`"${task.stage}" is no longer in the flow: back to the code`); task = { ...task, stage: codeStep() }; }
+    if (task.stage !== 'assets' && !sequence(flowNow()).includes(task.stage)) { say(`"${task.stage}" is no longer in the flow: back to the code`); const { pending = [], ...kept } = task; task = { ...kept, stage: codeStep(), ...(pending.length > 0 ? { feedback: pending.map((p) => p.feedback).join('\n\n') } : {}) }; }
     say(`${nameOf(number)} · ${task.stage}`);
     now({ project: P.name, number, title: issue.title, stage: task.stage, doing: 'getting ready' });
     if (['test', 'code'].includes(kindNow(task))) task = writeTask(number, { ...task, ...(await follow({ ...task, issue, branch, approved })) });
     const step = stepNow(task); const kind = kindNow(task);
     await runHooks('before', { number, branch, step: step?.step, kind, agent: step?.agent });
-    const result = await kinds[kind]({ ...task, issue, branch, approved }, step);
+    const from = task.stage; const began = Date.now(); const took = () => Math.round((Date.now() - began) / 1000);
+    let result; let refused = false;
+    try {
+      const own = await kinds[kind]({ ...task, issue, branch, approved }, step);
+      refused = JUDGES.includes(kind) && own.stage === codeStep();
+      result = together({ ...task, issue }, step, own);
+    } catch (e) {
+      if (e instanceof Stop && !(e instanceof HostFailure)) appendJournal(number, 'step-stopped', { step: from, kind, seconds: took() });
+      throw e;
+    }
     await runHooks('after', { number, branch, step: step?.step, kind, agent: step?.agent });
+    const by = moveOf(flowNow(), from, result.stage, { restarted: (result.restarts ?? 0) > (task.restarts ?? 0), replanned: (result.replans ?? 0) > (task.replans ?? 0) });
     task = writeTask(number, { ...task, branch, approved, ...result });
-    appendJournal(number, 'step-done', { step: step?.step ?? task.stage, kind, branch });
+    appendJournal(number, 'step-done', { step: from, kind, branch, to: result.stage, by: by ?? 'unknown', seconds: took(), ...(refused && { refused }) });
     compact(number, task, issue.title);
   }
   return task;

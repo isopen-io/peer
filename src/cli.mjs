@@ -24,6 +24,10 @@ import { closeTask, designProject, draftIssue, openIssue, readIssue } from './pi
 import { fleetText } from './fleet.mjs';
 import { serveChecks } from './handoff.mjs';
 import { runHere } from './lanes.mjs';
+import { flowText, moveWords } from './graph.mjs';
+import { flowNow } from './proven.mjs';
+import { issuesHere, sendBack, walkHere, waysBack } from './steer.mjs';
+import { spent } from './status.mjs';
 import { HANDS, nameIn, WRITERS } from './slots.mjs';
 import { apiHelp } from './api.mjs';
 import { answerAll } from './clarify.mjs';
@@ -56,6 +60,21 @@ const choose = (named, { optional = false } = {}) => {
   return useProject(here ?? (names.length === 1 ? names[0] : stop(`which project? -p ${names.join(' | -p ')}`)));
 };
 
+// The graph of the flow and of the issues, or the way one task went on it.
+const graphOfProject = () => {
+  console.log(flowText(flowNow()));
+  const g = issuesHere(); if (!g) return console.log('\nissues     not read yet: "peer next", or the loop, reads them');
+  const list = (all) => all.slice(0, 12).map((n) => `#${n}`).join(', ') + (all.length > 12 ? `, and ${all.length - 12} more` : '');
+  const waves = [...new Set(g.issues.map((i) => i.wave))].filter((w) => w !== null).sort((a, b) => a - b);
+  return console.log(['', `issues     ${g.issues.length} open, read ${new Date(g.at).toLocaleString()}`, ...waves.map((w) => `  ${w === 0 ? 'wait for nobody' : `after ${w} other${w > 1 ? 's' : ''} in a row`}: ${list(g.issues.filter((i) => i.wave === w).map((i) => i.number))}`),
+    ...(g.longest.length > 1 ? [`  longest row: ${g.longest.map((n) => `#${n}`).join(' → ')}`] : []), ...(g.circles.length > 0 ? [`  WAIT FOR EACH OTHER, so none will ever start: ${list(g.circles)}. Correct their "Depends on"`] : [])].join('\n'));
+};
+const graphOfTask = (n) => {
+  const { stage } = readTask(n); const w = walkHere(n); const ways = waysBack(n);
+  console.log([`${nameOf(n)} at ${stage}: ${spent(w.seconds * 1000)} of work, ${w.returns} time(s) back${w.seconds > 0 ? `, ${Math.round((100 * w.again) / w.seconds)} % of it in steps played again` : ''}`,
+    ...Object.entries(w.steps).map(([name, s]) => `  ${name.padEnd(14)}${s.times} time(s), ${spent(s.seconds * 1000)}${s.refused ? `, refused ${s.refused}` : ''}`),
+    ...w.moves.filter((m) => !['next', 'skip'].includes(m.by)).map((m) => `  ${m.from}: ${moveWords(m)}, ${m.times} time(s)`), ...(ways.length > 0 ? [`peer back ${n} ${ways.join('|')} "<what is wrong>" sends it back with your words`] : [])].join('\n'));
+};
 const main = async () => {
   const named = flag('-p') ?? flag('--project');
   const approved = flag('--native');
@@ -112,6 +131,7 @@ const main = async () => {
     add: inProject(() => label('add', 'goes first')), remove: inProject(() => label('remove', 'is no longer first')),
     check: inProject(() => { const n = software(); const reasons = notReady(readIssue(n), project().issues); if (reasons.length > 0) stop(`${nameOf(n)} is not ready:\n- ${reasons.join('\n- ')}`); say(`${nameOf(n)} is ready`); }),
     run: inProject(() => alone(() => runHere(software(), approved, { between: answerAll, assets: listed }))),
+    graph: inProject(() => (args[0] ? graphOfTask(task()) : graphOfProject())), back: inProject(() => sendBack(task(), args[1], args.slice(2).join(' '))),
     retry: inProject(() => retry(task())), remind: inProject(() => remind(task(), args[1])), close: inProject(async () => { await others; return closeTask(software()); }),
     draft: inProject(() => investigate(() => draftIssue(args.join(' ')))), open: inProject(() => openIssue(args[0], args[1])),
     design: inProject(() => investigate((again) => designProject(args.join(' '), { again }))),

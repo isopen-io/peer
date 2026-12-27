@@ -22,7 +22,7 @@ const fit = (shape, value) => assert.deepEqual(fits(shape, value), []);
 const refused = (code) => (e) => e.code === code;
 
 test('every address answers what its shape says, in each role, or refuses what the role may not see', () => serving(async (as) => {
-  const PATHS = Object.keys(ANSWERS).filter((a) => a.startsWith('GET ') && a !== 'GET /who').map((a) => [a, a.slice(4).replace(':name', 'desk')]);
+  const PATHS = Object.keys(ANSWERS).filter((a) => a.startsWith('GET ') && a !== 'GET /who').map((a) => [a, a.slice(4).replace(':name', 'desk').replace(':project', 'handbook').replace(':number', 'r2')]);
   for (const [role, sees] of [['owner', PATHS.length], ['tunnel', PATHS.length], ['admin', PATHS.length], ['user', 3]]) {
     let n = 0; for (const [address, path] of PATHS) { try { fit(ANSWERS[address], await as(`demo=${role}`)(path)); n += 1; } catch (e) { if (e.code !== 403) throw e; } }
     assert.equal(n, sees, role);
@@ -63,6 +63,12 @@ test('a person signs in with a code from their own address, after the server has
   const door = as({ person: `${ANA.person}.${ANA.key}` }); await assert.rejects(door('/signin', { body: { code: '000000' } }), refused(401)); const made = await door('/signin', { body: { code: '654321' } }); fit('signin', made);
   const mine = as({ session: made.session }); assert.deepEqual((await mine('/me')).as, { person: 'ana' }); await assert.rejects(as({ person: 'ana.another-key-altogether' })('/signin', { body: { code: '654322' } }), refused('stranger')); await assert.rejects(as('demo=nobody')('/me'), refused(401));
   later(13 * 3_600_000); await assert.rejects(mine('/me'), refused(401)); const again = as({ session: (await door('/signin', { body: { code: '654323' } })).session }); await again('/signin', { method: 'DELETE' }); await assert.rejects(again('/me'), (e) => [401, 'stranger'].includes(e.code));
+}));
+test('a task is seen on its graph and sent back to a step behind it, and the issues say what holds what', () => serving(async (as) => {
+  const call = as('demo=owner'); const at = '/instances/desk/graphs/handbook/r2'; const way = await call(at); fit('way', way); assert.deepEqual([way.walk.returns, way.retry, way.ways], [2, true, ['plan', 'test', 'code']]);
+  const back = (body) => call('/instances/desk/back/handbook/r2', { body }); await assert.rejects(back({ to: 'merge', words: 'x' }), refused(409)); await assert.rejects(back({ to: 'code', words: ' ' }), refused(409)); await back({ to: 'code', words: 'Leave the archive out' });
+  const now = await call(at); assert.deepEqual([now.stage, now.stopped], ['code', null]); await assert.rejects(as('demo=user')(at), refused(403));
+  const map = await call('/instances/desk/graphs/shop'); fit('map', map); assert.deepEqual([map.longest, map.circles], [[220, 221, 224], [230, 231]]); const state = await call('/instances/desk/state.json'); assert.equal(state.projects[0].issues, 7); assert.ok(state.now[0].graph.nodes.length > 5);
 }));
 test('it writes nothing in the home of Peer, and says what it expects', async () => { await assert.rejects(demo(['--port', 'x']), /--demo \[--port/); await assert.rejects(demo(['x']), /--demo/); assert.deepEqual(readdirSync(home), []); });
 test('the owner on the machine invites for no repository, one, or every one; through a tunnel nobody does', () => serving(async (as) => {

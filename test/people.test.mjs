@@ -154,6 +154,15 @@ test('unpairing, forgetting, a new address, another authenticator or peer.yaml e
   });
   const { address } = await invite('ana'); await heard(() => remoteCommand(['unpair', 'ana'])); await serving(async ({ enter }) => assert.equal((await enter(address, code())).code, 403));
 });
+test('a wait that a forgotten person left open ends at once, and hears nothing said since', async () => {
+  const { note, openRequest } = await import('../src/requests.mjs'); const { address } = await invite('ana'); const r = openRequest('demo', 'first words', undefined, { by: { person: 'ana', hub: null } });
+  await serving(async ({ send, enter }) => {
+    const as = `Session ${(await enter(address, code())).body.session}`; const path = `/own/requests/demo/${r.number}`; const first = await send('GET', path, { as }); assert.equal(first.code, 200, JSON.stringify(first.body));
+    const began = Date.now(); const waiting = send('GET', `${path}?after=${first.body.count}&wait=30`, { as }); await new Promise((done) => setTimeout(done, 300));
+    await heard(() => forgetCommand(['ana'])); note('demo', r.number, { type: 'said', text: 'said after ana was forgotten' });
+    const a = await waiting; assert.deepEqual([a.code, a.body], [401, { error: 'this session is over: open your address again' }]); assert.ok(Date.now() - began < 10_000);
+  });
+});
 test('a restart ends every session', async () => {
   const { address } = await invite('ana'); const { session } = await serving(async ({ enter }) => (await enter(address, code())).body);
   assert.equal((await callerOf(session)).person, 'ana'); const another = await import('../src/people.mjs?another-process');

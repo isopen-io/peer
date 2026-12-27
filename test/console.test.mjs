@@ -276,4 +276,12 @@ test('through a tunnel, the owner\'s key gives a code for each change', () => { 
   const away = { ...OWNER, from: 'tunnel' }; const body = { repo: 'me/demo', text: 'x', instance: 'desk' };
   assert.equal((await send('GET', '/me', away)).body.code, true); assert.equal((await send('POST', '/sessions', away, body)).code, 401); assert.equal((await send('POST', '/sessions', away, body, CODE)).code, 201); assert.equal(said()[0][0], 'eve', 'the journal names who gave the code');
 }); });
+test('through a tunnel, what somebody else opened goes on only with the code of who administers', async () => {
+  fresh(); const asked = []; openRequest('demo', 'from a terminal'); openRequest('demo', 'by ana', undefined, { by: { person: 'ana', hub: null } }); openRequest('demo', 'through a hub', undefined, { by: { owner: true, hub: 'atlas' } }); for (const id of ['r1', 'r2', 'r3']) propose(id);
+  await closing(served(consoleWith({ self: () => 'desk', followed: () => [] }), { asks: (r) => asked.push(r) }), async (port) => {
+    const away = { ...OWNER, from: 'tunnel' };
+    for (const id of ['r1', 'r2', 'r3']) { const a = await sent(port, 'POST', `/own/requests/demo/${id}/accept`, { body: { revision: 1 }, ...as(away, CODE) }); assert.equal(a.code, 200, a.text); }
+    assert.deepEqual(asked, ['talk', 'admin', 'admin']);
+  });
+});
 test('what the state holds is enough: an instance without a project answers too', () => { agents({}); return closing(served(consoleWith({ self: () => 'desk', followed: () => [] }), { state: async () => viewOf({ engine: 'off', loop: 'off', paused: false, hindrances: [], now: null, projects: [] }) }), async (port) => assert.deepEqual(fits('fleet', (await sent(port, 'GET', '/fleet.json', as(OWNER))).body), [])); });

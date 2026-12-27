@@ -130,6 +130,8 @@ export const personCaller = async (request, url, { given, from, clock = Date.now
   const may = rightsOf(machine().remote.people[name]);
   return {
     kind: 'person', from, person: name, hub: null, may, projects: null,
+    // Asked again before an answer leaves, and while one is waited for: who was forgotten meanwhile hears nothing more.
+    holds: () => { try { return sessions.has(mine.id) && clock() < mine.until && known(name)?.key === mine.address && paired(name)?.secret === mine.secret; } catch { return false; } }, over: OVER,
     // The right first: a code is not spent on what peer.yaml does not allow.
     code: (right) => { if (!may.includes(right)) refuse(403, `peer.yaml does not let ${name} do this (remote.people.${name}.may)`); takeCode(person, record.key, request.headers['x-peer-code'], clock()); return name; },
     spend: (what) => { if (what !== 'talk') return; talked.set(name, oneMore(talked.get(name) ?? [], clock()) ?? refuse(429, `${PER_HOUR} questions and answers in an hour: wait a little`)); },

@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { bodyOf, Refused, refuse, route, told } from './api.mjs';
 import { HOME, machine, policyFor, Stop } from './config.mjs';
 import { journal, note } from './console-journal.mjs';
-import { asked, asksCode, bareSummary, both, byOf, hasHole, isChange, isTheirs, leaving, nameOfCaller, names, notNow, nowhere, openedBy, placeFor, received, refusal, reposOf, rightFor, RIGHTS, sessionOf, silent, speaksOf, summaryOf, unlinked, viewFor, WHOLE, withAhead } from './console-rules.mjs';
+import { asked, asksCode, bareSummary, both, byOf, codeRight, hasHole, isChange, isTheirs, leaving, nameOfCaller, names, notNow, nowhere, openedBy, placeFor, received, refusal, reposOf, rightFor, RIGHTS, sessionOf, silent, speaksOf, summaryOf, unlinked, viewFor, WHOLE, withAhead } from './console-rules.mjs';
 import { notePause, pauseProblem } from './console-pause.mjs';
 import { fits } from './console-shapes.mjs';
 import { me } from './fleet.mjs';
@@ -143,8 +143,8 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
   const writes = ({ settings }) => Boolean(settings().write);
   const codes = (caller, ground) => writes(ground) && asksCode(caller, 'accept');
   // Asked last, once everything else is known to be right: a code serves once.
-  const permit = (caller, what) => {
-    const person = asksCode(caller, what) ? caller.code(rightFor(what)) : null;
+  const permit = (caller, what, by) => {
+    const person = asksCode(caller, what) ? caller.code(codeRight(caller, what, by)) : null;
     // Questions and answers are counted together: asking is what costs the model its time.
     caller.spend?.(['open', 'answer'].includes(what) ? 'talk' : what);
     return (instance, words) => note({ who: person ?? nameOfCaller(caller), hub: caller.hub, what: words, instance });
@@ -176,7 +176,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     if (open) no(notNow(what, id, open, { revision, issue: open.issue }));
     if (['open', 'answer'].includes(what)) worded(text);
     if (what === 'open') openable(project, part, kind);
-    const noted = permit(caller, what); const [status, body] = await answer(); ground.look.forget?.();
+    const noted = permit(caller, what, open?.by); const [status, body] = await answer(); ground.look.forget?.();
     noted(known, inWords({ what, id: body.id }, repo));
     return [status, body];
   };

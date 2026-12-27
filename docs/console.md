@@ -9,11 +9,11 @@ A **session** is one [request](requests.md) of one instance, with who opened it 
 | Who | Sees | Changes |
 |---|---|---|
 | the owner, on the machine | everything | everything below |
-| the owner's key, through a tunnel | everything | the same, each change with the code of a paired person who has the right |
+| the owner's key, through a tunnel | everything | the same, each change with the code of a paired person who has the right; what somebody else opened, with the code of a person who has `admin`. No invitation: that is made on the machine |
 | a person with `talk` | which repositories can be asked about, and their own sessions | opens and answers their own sessions; accepts or gives them up with a fresh code |
 | … with `read` | the fleet, each instance, everybody's sessions | nothing |
 | … with `control` | | pauses, resumes, retries, each with a fresh code |
-| … with `admin` | links, people, the journal | follows an instance, removes a link, each with a fresh code |
+| … with `admin` | links, people, the journal | follows an instance, removes a link, each with a fresh code. Invites no hub: only the owner does, on the machine |
 | a hub, through its link | what its link says, for the repositories it names | the same; the hub has asked for the code. Pause and resume: only through a link for every repository |
 
 - Every change needs `dashboard.write` on the instance that changes. The page of a hub also changes nothing, anywhere, while the hub's own `dashboard.write` is off.

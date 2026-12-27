@@ -153,11 +153,12 @@ export const dashboardServer = ({ settings = () => machine().dashboard, state = 
   };
   return createServer(async (request, response) => {
     // A hub checks the proof of every answer: `seal` gives its headers once the link is known.
-    let seal = null; let holds = () => true;
+    let seal = null; let holds = () => true; let over = 'no such link';
     const send = (code, type, body, more = {}) => { if (response.destroyed) return; response.writeHead(code, { ...HEADERS, 'content-type': `${type}; charset=utf-8`, ...(code === 413 ? { connection: 'close' } : {}), ...more, ...(seal?.(code, body) ?? {}) }); response.end(body); };
     const write = (code, body, more) => send(code, 'application/json', `${JSON.stringify(body)}\n`, more);
-    // A link that was removed while its answer was being made, or waited for, is told what any stranger is.
-    const json = (...answer) => { if (holds()) return write(...answer); seal = null; return write(401, { error: 'no such link' }); };
+    // A link that was removed while its answer was being made, or waited for, is told what any stranger is; a person, that
+    // their session is over.
+    const json = (...answer) => { if (holds()) return write(...answer); seal = null; return write(401, { error: over }); };
     try {
       const { hosts } = settings();
       const from = cameFrom(request.headers, hosts);
@@ -170,7 +171,7 @@ export const dashboardServer = ({ settings = () => machine().dashboard, state = 
       if (url.pathname === '/signin') return json(...await signin(request, url, { from, clock }));
       if (url.pathname === '/link/hello') return json(...await hello(request, url));
       const caller = await callerOf(request, url, { from, allowed, clock, settings });
-      seal = caller.seal ?? null; holds = caller.holds ?? holds;
+      seal = caller.seal ?? null; holds = caller.holds ?? holds; over = caller.over ?? over;
       // A hub is told why, with a proof: a refusal that comes after a good signature is thrown only once the answer can be sealed.
       if (caller.refused) refuse(caller.refused.code, caller.refused.words);
       const ground = { settings, look, gone: () => response.destroyed || !holds(), clock };

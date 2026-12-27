@@ -38,6 +38,10 @@ export const rightFor = (what) => RIGHT[what] ?? 'read';
 // start or stop work. A hub has asked for it on its own side.
 export const asksCode = (caller, what) => isChange(what) && (caller.kind === 'owner' ? caller.from === 'tunnel' : caller.kind === 'person' && FRESH.includes(what));
 
+// Through a tunnel the key of the machine is not yet its owner: the code says who is there. What somebody else opened goes on
+// with the code of a person who administers; what the key itself opened, with the code of anybody who has the right.
+export const codeRight = (caller, what, by) => (caller.kind === 'owner' && isMap(by) && !(by.owner === true && by.hub === null) ? 'admin' : rightFor(what));
+
 export const nameOfCaller = (caller) => caller.person ?? 'owner';
 // `hub` is null at this instance's own page: no name given to a hub, or to this instance later, is ever that.
 export const byOf = (caller) => ({ ...(caller.person ? { person: caller.person } : { owner: true }), hub: caller.hub ?? null });

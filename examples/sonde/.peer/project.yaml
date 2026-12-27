@@ -17,14 +17,29 @@ zones:
       - { name: command line answers, run: node bin/sonde.mjs scan --demo, on: [linux, macos], ci: linux }
   # What decides that a write is allowed gets a second pair of eyes.
   control:
-    paths: ["src/control.mjs", "src/critical.mjs", "src/serve.mjs"]
+    paths: ["src/control.mjs", "src/critical.mjs", "src/serve.mjs", "src/settings.mjs", "src/domains.mjs", "src/domains/**", "src/facts.mjs", "src/journal.mjs", "src/keep.mjs", "src/run.mjs", "src/hold.mjs", "src/minute.mjs", "src/root.mjs", "bin/minute.mjs"]
     affects: [core]
     security: true
   web:
     paths: ["web/**"]
     checks:
-      - { name: page, run: node --check web/app.js }
-      - { name: server and page, run: node --test test/serve.test.mjs, on: [linux, macos], ci: linux }
+      - { name: page app, run: node --check web/app.js }
+      - { name: page devices, run: node --check web/devices.js }
+      - { name: page dom, run: node --check web/dom.js }
+      - { name: page find, run: node --check web/find.js }
+      - { name: page icons, run: node --check web/icons.js }
+      - { name: page palette, run: node --check web/palette.js }
+      - { name: page parts, run: node --check web/parts.js }
+      - { name: page places, run: node --check web/places.js }
+      - { name: page plan, run: node --check web/plan.js }
+      - { name: page rows, run: node --check web/rows.js }
+      - { name: page services, run: node --check web/services.js }
+      - { name: page sheet, run: node --check web/sheet.js }
+      - { name: page shell, run: node --check web/shell.js }
+      - { name: page store, run: node --check web/store.js }
+      - { name: page watch, run: node --check web/watch.js }
+      - { name: page words, run: node --check web/words.js }
+      - { name: server and page, run: 'node --test test/serve.test.mjs test/page.test.mjs "test/web*.test.mjs"', on: [linux, macos], ci: linux }
   # Built, never loaded: loading a module is a person's decision, on a person's machine.
   module:
     paths: ["module/**"]

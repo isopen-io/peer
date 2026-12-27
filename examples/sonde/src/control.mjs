@@ -2,15 +2,14 @@
 //
 // The kernel takes one identifier in one file, sys/bus/<bus>/drivers/<driver>/{bind,unbind}, and acts at once. So the
 // identifier must have the exact form of its bus, name a device that is there, and the file must be that very file.
-// Nothing is written that was not first noted in the actions file.
+// Nothing is written that was not first noted in the actions file (src/journal.mjs).
 
-import { randomUUID } from 'node:crypto';
-import { appendFileSync, closeSync, constants, mkdirSync, openSync, writeSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
+import { carry, lastAction, writeIn } from './journal.mjs';
 import { BUSES, devicesOf, driversOf } from './scan.mjs';
 
 export const VERBS = ['bind', 'unbind'];
-export const JOURNAL = 'var/lib/sonde/actions.jsonl';
+export { actionsOf, JOURNAL, lastAction } from './journal.mjs';
 const other = { bind: 'unbind', unbind: 'bind' };
 const refuse = (...reasons) => ({ refused: reasons });
 
@@ -43,40 +42,20 @@ export const plan = (m, { verb, bus, id, driver, knows }) => {
   if (really === null) return { refused: [`the driver ${found.name} lets nobody ${verb} a device by hand`], device };
   if (really !== file) return { refused: [`${file} leads elsewhere, to ${really}`], device };
   if (device.keeps.length > 0 && knows !== id) return { refused: device.keeps.map((k) => `it holds ${k}`), risky: true, device, driver: found.name };
-  return { verb, device, driver: found.name, write: { file: join(m.base, file), text: id }, risks: device.keeps };
+  return { verb, device, driver: found.name, write: { file: `/${file}`, text: id }, risks: device.keeps };
 };
 
-// --- the actions file: one line before the write, one after -------------------------------------------
-const note = (m, entry) => { const file = join(m.base, JOURNAL); mkdirSync(dirname(file), { recursive: true }); appendFileSync(file, `${JSON.stringify({ at: new Date().toISOString(), ...entry })}\n`, { mode: 0o644 }); };
-export const actionsOf = (m) => {
-  const all = new Map();
-  for (const line of m.lines(JOURNAL)) {
-    let e; try { e = JSON.parse(line); } catch { continue; }
-    if (e.end) { const a = all.get(e.end); if (a) Object.assign(a, { state: e.state, ...(e.why ? { why: e.why } : {}) }); } else if (VERBS.includes(e.verb)) all.set(e.id, { ...e, state: 'interrupted' });
-  }
-  const list = [...all.values()]; const undone = new Set(list.filter((a) => a.undoes && a.state !== 'failed').map((a) => a.undoes));
-  return list.map((a) => ({ ...a, undone: undone.has(a.id) }));
-};
+// What the actions file says of it, and the write itself. `played` stands for the kernel on a machine that is only files.
+export const entryOf = (p) => ({ verb: p.verb, domain: 'devices', bus: p.device.bus, device: p.device.id, driver: p.driver, ...(p.risks.length > 0 ? { risks: p.risks } : {}) });
+export const play = (m, p, played) => { writeIn(join(m.base, p.write.file), p.write.text); played?.(p); };
+export const holder = (m, { bus, id }) => m.linked(`sys/bus/${bus}/devices/${id}/driver`);
 
-const WHY = { ENODEV: 'the driver does not take this device', EACCES: 'only root may do this: sudo', EPERM: 'only root may do this: sudo', EBUSY: 'the device is busy', EROFS: 'this system is read-only' };
-// `played` stands for the kernel on a machine that is only files.
 export const apply = (m, asked, { undoes, played } = {}) => {
   const p = plan(m, asked);
   if (p.refused) return p;
-  const id = randomUUID(); const { bus, id: name } = p.device;
-  try { note(m, { id, verb: p.verb, bus, device: name, driver: p.driver, ...(p.risks.length > 0 ? { risks: p.risks } : {}), ...(undoes ? { undoes } : {}) }); } catch (e) { return { refused: [`the action cannot be noted, so nothing is done: ${WHY[e.code] ?? e.message}`], device: p.device }; }
-  let failed;
-  try {
-    // Neither created nor followed: it is the kernel's file, or it is nothing.
-    const f = openSync(p.write.file, constants.O_WRONLY | constants.O_NOFOLLOW);
-    try { writeSync(f, p.write.text); } finally { closeSync(f); }
-    played?.(p);
-  } catch (e) { failed = WHY[e.code] ?? e.message; }
-  note(m, { end: id, state: failed ? 'failed' : 'done', ...(failed ? { why: failed } : {}) });
-  if (failed) return { refused: [`the kernel refused: ${failed}`], device: p.device };
-  return { ...p, action: id, now: m.linked(`sys/bus/${bus}/devices/${name}/driver`) };
+  const done = carry(m, { ...entryOf(p), ...(undoes ? { undoes } : {}) }, () => play(m, p, played));
+  return done.refused ? { refused: done.refused, device: p.device } : { ...p, action: done.action, now: holder(m, p.device) };
 };
 
-// The last action that still stands, backwards. An undo is not undone: ask for the action itself again.
-export const lastAction = (m) => actionsOf(m).findLast((a) => a.state !== 'failed' && !a.undoes && !a.undone) ?? null;
-export const reverse = (m, { knows } = {}) => { const a = lastAction(m); return a ? { undoes: a.id, asked: { verb: other[a.verb], bus: a.bus, id: a.device, driver: a.driver, knows } } : null; };
+export const backwards = (a, knows) => ({ verb: other[a.verb], bus: a.bus, id: a.device, driver: a.driver, knows });
+export const reverse = (m, { knows } = {}) => { const a = lastAction(m, VERBS); return a ? { undoes: a.id, asked: backwards(a, knows) } : null; };

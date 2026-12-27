@@ -250,11 +250,15 @@ const pair = async (name) => {
 
 Whoever holds both that phone and this secret commands Peer. Clear this screen afterwards. The loop must run: peer start`);
 };
+// Paired in the terminal of this machine, for the console (src/people.mjs): the app has shown a good code, and no phone has
+// spoken. `numbers: false` is no number at all, so nothing opens by SMS or WhatsApp until "peer remote pair".
+export const pairHere = (name, { secret, step, at }) => update((s) => { const rest = unpaired(s, name); return { state: { ...rest, paired: { ...rest.paired, [name]: { secret, since: at, lastStep: step, wrong: 0, numbers: false } } } }; });
+const consoleOnly = (s, name) => s.paired[name]?.numbers === false;
 const show = () => {
   const { remote } = machine(); const s = stateNow(); const last = polled();
   if (Object.keys(remote.channels).length === 0) return console.log('Remote control is off: no channel in peer.yaml. "peer help remote" says how to open one.');
   const names = Object.entries(remote.channels).map(([n, c]) => `  ${n}  ${c.whatsapp ? 'WhatsApp' : 'SMS'} by ${c.kind}, ${last[n] ? `read ${new Date(last[n]).toLocaleString()}` : 'never read yet'}`);
-  const people = Object.entries(remote.people).map(([n, p]) => { const on = ['sms', 'whatsapp'].filter((m) => isPaired(s, n, m, p[m])); return `  ${n}  may ${(p.may ?? ['read']).join(', ')}; ${on.length > 0 ? `paired for ${on.join(' and ')} since ${new Date(s.paired[n].since).toLocaleString()}` : `not paired: peer remote pair ${n}`}`; });
+  const people = Object.entries(remote.people).map(([n, p]) => { const on = ['sms', 'whatsapp'].filter((m) => isPaired(s, n, m, p[m])); return `  ${n}  may ${(p.may ?? ['read']).join(', ')}; ${on.length > 0 ? `paired for ${on.join(' and ')} since ${new Date(s.paired[n].since).toLocaleString()}` : consoleOnly(s, n) ? `paired for the console only${p.sms || p.whatsapp ? `; for the phone: peer remote pair ${n}` : ''}` : `not paired: peer remote pair ${n}`}`; });
   return console.log(['CHANNELS', ...names, '', 'PEOPLE', ...(people.length > 0 ? people : ['  none']), '', `approval from a phone: ${remote.approve}`, `messages from unknown numbers, left without an answer: ${s.dropped.strangers}`, LEAVES].join('\n'));
 };
 export const remoteCommand = async ([action, name], options) => {
@@ -280,9 +284,12 @@ export const doctorLines = async ({ secret } = {}) => {
   const { secretOf } = await import('./channels.mjs'); const kept = secret ?? secretOf;
   const has = (c) => { try { return kept(c) ? null : 'its secret is missing: docs/remote.md says where to put it'; } catch (e) { return e.message; } };
   let state; try { state = stateNow(); } catch (e) { return [{ ok: false, good: '', bad: e.message }]; }
-  const waiting = Object.entries(remote.people).filter(([n, p]) => !['sms', 'whatsapp'].some((m) => isPaired(state, n, m, p[m]))).map(([n]) => n);
+  const unheard = Object.entries(remote.people).filter(([n, p]) => !['sms', 'whatsapp'].some((m) => isPaired(state, n, m, p[m]))).map(([n]) => n);
+  // Whoever only opens the page misses nothing.
+  const waiting = unheard.filter((n) => !consoleOnly(state, n)); const paged = unheard.filter((n) => consoleOnly(state, n));
   return [
     ...channels.filter(([, c]) => c.kind === 'twilio').map(([n, c]) => { const bad = has(c); return { ok: !bad, good: `remote channel ${n}: its secret is there`, bad: `remote channel ${n}: ${bad}` }; }),
     { ok: true, good: `remote control, ${LEAVES}` }, ...(waiting.length > 0 ? [{ ok: true, good: `remote control: ${waiting.join(', ')} not paired yet` }] : []),
+    ...(paged.length > 0 ? [{ ok: true, good: `remote control: ${paged.join(', ')} paired for the console only` }] : []),
   ];
 };

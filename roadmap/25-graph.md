@@ -1,4 +1,4 @@
-# 23 — The graph: sequences and loops, seen, bounded and steered
+# 25 — The graph: sequences and loops, seen, bounded and steered
 
 ## Goal
 

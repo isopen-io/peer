@@ -7,7 +7,7 @@ import { beforeEach, test } from 'node:test';
 
 const { machine, MACHINE_FILE, checkText } = await import('../src/config.mjs');
 const { conversationPage, cut, EMPTY, hasRead, judge, outgoing, pages, parse, PER_HOUR, routeTo, unread } = await import('../src/remote-rules.mjs');
-const { doctorLines, keep, look, remoteCommand, stateNow } = await import('../src/remote.mjs');
+const { doctorLines, keep, look, pairHere, remoteCommand, stateNow } = await import('../src/remote.mjs');
 const { OUTBOX, toPhones } = await import('../src/outbox.mjs');
 const { note, openRequest, requestOf } = await import('../src/requests.mjs');
 const { noted } = await import('../src/hindrance.mjs');
@@ -247,6 +247,16 @@ test('without a channel no request leaves; one added in peer.yaml counts without
 test('the check-up says a secret that is missing and what leaves, and never shows a secret', async () => {
   assert.deepEqual((await doctorLines({ secret: () => null })).map((l) => l.ok), [false, false, true, true]);
   const good = await doctorLines({ secret: () => 'hush' }); assert.ok(good.every((l) => l.ok)); assert.doesNotMatch(JSON.stringify(good), /hush/); assert.match(JSON.stringify(good), /bob not paired/);
+});
+test('whoever is paired for the console only is said to be, by "peer remote" and by the check-up', async () => {
+  const shown = async () => { const log = console.log; let said = ''; console.log = (t) => { said += `${t}\n`; }; try { await remoteCommand([]); } finally { console.log = log; } return said; };
+  const before = stateNow(); assert.match(await shown(), /bob .*not paired: peer remote pair bob/);
+  try {
+    await pairHere('bob', { secret: SECRET, step: 1, at: 1 });
+    assert.match(await shown(), /bob .*paired for the console only/); assert.doesNotMatch(await shown(), /bob .*not paired/);
+    const lines = JSON.stringify(await doctorLines({ secret: () => 'hush' })); assert.match(lines, /bob paired for the console only/); assert.doesNotMatch(lines, /not paired yet/);
+  } finally { await remoteCommand(['unpair', 'bob']); }
+  assert.deepEqual(stateNow().paired, before.paired);
 });
 test('settings that would open too much are refused', () => {
   const bad = (from, to, says) => assert.throws(() => checkText('machine', REMOTE.replace(from, to)), says);

@@ -2,16 +2,20 @@
 //
 // The names hold colons and the drivers are links, as in a real /sys: it needs Linux or macOS.
 
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
+import { settled } from './demo-settings.mjs';
 
-const put = (root, path, text) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), `${text}\n`); };
+export { madeUp } from './demo-settings.mjs';
+
+// Its mode is said, whatever the person's own habit: what others may not read, Sonde does not show.
+const put = (root, path, text, mode = 0o644) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), `${text}\n`); chmodSync(join(root, path), mode); };
 const link = (root, path, to) => { const from = dirname(join(root, path)); mkdirSync(from, { recursive: true }); mkdirSync(join(root, to), { recursive: true }); symlinkSync(relative(from, join(root, to)), join(root, path)); };
 
 // spec: { files: { path: text }, links: { path: target }, drivers: [{ bus, name, module, closed }],
-//         devices: [{ bus, id, under, driver, files }] }. Returns the folder.
-export const tree = ({ files = {}, links = {}, drivers = [], devices = [] } = {}, root = mkdtempSync(join(tmpdir(), 'sonde-'))) => {
+//         devices: [{ bus, id, under, driver, files }], modes: { path: mode } }. Returns the folder.
+export const tree = ({ files = {}, links = {}, drivers = [], devices = [], modes = {} } = {}, root = mkdtempSync(join(tmpdir(), 'sonde-'))) => {
   drivers.forEach(({ bus, name, module, closed }) => {
     const at = `sys/bus/${bus}/drivers/${name}`; mkdirSync(join(root, at), { recursive: true });
     if (!closed) ['bind', 'unbind'].forEach((f) => writeFileSync(join(root, at, f), ''));
@@ -23,13 +27,14 @@ export const tree = ({ files = {}, links = {}, drivers = [], devices = [] } = {}
     link(root, `sys/bus/${bus}/devices/${id}`, at);
     if (driver) hold(root, { bus, id, driver, at });
   });
-  Object.entries(files).forEach(([f, text]) => put(root, f, text));
+  Object.entries(files).forEach(([f, text]) => put(root, f, text, modes[f]));
   Object.entries(links).forEach(([f, to]) => link(root, f, to));
   return root;
 };
 const hold = (root, { bus, id, driver, at }) => { link(root, `${at}/driver`, `sys/bus/${bus}/drivers/${driver}`); link(root, `sys/bus/${bus}/drivers/${driver}/${id}`, at); };
-// What the kernel does once the identifier is written.
-export const kernel = (root) => ({ verb, device, driver }) => {
+// What the kernel does once it is written to: a device changes hands, a list shows its new choice between brackets.
+export const kernel = (root) => ({ verb, device, driver, files = [] }) => {
+  if (verb === 'set') { files.filter((f) => f.listed).forEach(({ file, text, listed }) => put(root, file, listed.map((x) => (x === text ? `[${x}]` : x)).join(' '))); return; }
   const { bus, id, path } = device;
   if (verb === 'bind') { if (!existsSync(join(root, path, 'driver'))) hold(root, { bus, id, driver, at: path }); } else [`${path}/driver`, `sys/bus/${bus}/drivers/${driver}/${id}`].forEach((l) => rmSync(join(root, l), { force: true }));
 };
@@ -100,4 +105,4 @@ export const alive = (root) => {
     Object.entries(base).forEach(([h, d], i) => put(root, `sys/class/hwmon/${h}/temp1_input`, String(Math.round((d + (3 - i) * Math.sin((t + i * 7) / 6) + 0.6 * Math.sin(t * (i + 1) * 0.9)) * 1000))));
   };
 };
-export const makeDemo = () => { const root = tree(laptop()); return { root, leave: () => { if (basename(root).startsWith('sonde-')) rmSync(root, { recursive: true, force: true }); } }; };
+export const makeDemo = () => { const root = tree(settled(laptop())); return { root, leave: () => { if (basename(root).startsWith('sonde-')) rmSync(root, { recursive: true, force: true }); } }; };

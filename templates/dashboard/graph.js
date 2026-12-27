@@ -11,11 +11,13 @@ export const arcsOf = ({ nodes, edges }, walk) => {
   return [...arcs.values()].map((a) => ({ ...a, i: at.get(a.from), j: at.get(a.to) })).filter((a) => a.j <= a.i)
     .sort((a, b) => (a.i - a.j) - (b.i - b.j) || a.i - b.i).map((a, level) => ({ ...a, level, label: a.times > 0 ? `${a.person === a.times ? 'you, ' : ''}${a.times}${a.most ? ` of ${a.most}` : '×'}` : '' }));
 };
-// In a row when every name fits, in a column otherwise: a phone shows the same graph, turned.
+// In a row when every name fits, closer together (`tight`) when that is what it takes, in a column otherwise: a phone shows
+// the same graph, turned.
 export const layout = (graph, walk, width) => {
   const shown = { ...graph, nodes: graph.nodes.filter((n) => n.name !== 'ready') };
   const { nodes } = shown; const arcs = arcsOf(shown, walk);
-  const gap = 10; const needs = nodes.map((n) => Math.max(62, n.name.length * LETTER + 8)); const spare = width - 4 - gap * (nodes.length - 1) - needs.reduce((a, b) => a + b, 0);
+  const cells = (least, gap) => { const needs = nodes.map((n) => Math.max(least, n.name.length * LETTER + 6)); return { gap, needs, spare: width - 4 - gap * (nodes.length - 1) - needs.reduce((a, b) => a + b, 0) }; };
+  const loose = cells(62, 10); const tight = loose.spare < 0; const { gap, needs, spare } = tight ? cells(46, 6) : loose;
   const row = spare >= 0; const wide = needs.map((n) => n + spare / nodes.length);
   const h = 46; const step = row ? 15 : 26; const top = 18;
   const box = row ? nodes.map((n, i) => ({ ...n, x: 2 + wide.slice(0, i).reduce((a, b) => a + b + gap, 0), y: top, w: wide[i], h })) : nodes.map((n, i) => ({ ...n, x: 2, y: top + i * (h + 14), w: Math.min(170, width * 0.52), h }));
@@ -29,7 +31,7 @@ export const layout = (graph, walk, width) => {
   });
   const lines = box.slice(1).map((b, i) => (row ? { x1: box[i].x + box[i].w, y1: top + h / 2, x2: b.x, y2: top + h / 2 } : { x1: b.x + 24, y1: box[i].y + h, x2: b.x + 24, y2: b.y }));
   const groups = [...new Set(nodes.map((n) => n.join).filter(Boolean))].map((join) => { const all = box.filter((b) => b.join === join); const [first] = all; const last = all.at(-1); return { join, x: first.x - (row ? 5 : 1), y: first.y - 5, w: last.x + last.w - first.x + (row ? 10 : 2), h: last.y + h - first.y + 10 }; });
-  return { row, width, height: row ? top + h + 16 + deep * step + 6 : box.at(-1).y + h + 8, nodes: box, arcs: placed, lines, groups };
+  return { row, tight: row && tight, width, height: row ? top + h + 16 + deep * step + 6 : box.at(-1).y + h + 8, nodes: box, arcs: placed, lines, groups };
 };
 // The same, for whoever does not see the drawing.
 export const saidOf = (graph, walk, stage) => {

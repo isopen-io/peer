@@ -27,12 +27,16 @@ export const sentTo = (number, flow, stage) => {
 };
 // Where a person may send this task now. None once its branch is delivered, refused, or merged and only waiting for the CI.
 export const waysBack = (number) => { const t = readTask(number); return !t.branch || t.merged || t.stopped?.delivered || ['ready', 'assets', 'closed'].includes(t.stage) ? [] : returnsFor(flowNow(), t.stage); };
-export const sendBack = (number, to, words) => {
+// Stops when it cannot be done, before a code is asked or anything is written.
+export const canSendBack = (number, to, words) => {
   const ways = waysBack(number);
   if (ways.length === 0) stop(`${nameOf(number)} has nothing to go back to`);
   if (!ways.includes(to)) stop(`${nameOf(number)} can go back to ${ways.join(' or ')}: a step ahead is never skipped to`);
   if (typeof words !== 'string' || words.trim() === '') stop('say what is wrong: these words are all that the next session gets from you');
   if (words.length > MOST) stop(`${MOST} characters at most`);
+};
+export const sendBack = (number, to, words) => {
+  canSendBack(number, to, words);
   const f = join(taskFolder(number), 'sent-back.json');
   writeFileSync(`${f}.new`, JSON.stringify({ to, words: words.trim(), at: Date.now() })); renameSync(`${f}.new`, f);
   wake(); say(`${nameOf(number)} goes back to "${to}" between two steps`);

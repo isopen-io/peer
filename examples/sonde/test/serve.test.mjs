@@ -12,7 +12,9 @@ const world = async (t, token) => {
   const root = tree(laptop()); const m = machineAt(root); const server = createServer(handler(m, { token, played: kernel(m.base) }));
   await new Promise((done) => server.listen(0, '127.0.0.1', done)); const { port } = server.address();
   t.after(() => { server.close(); server.closeAllConnections(); rmSync(root, { recursive: true, force: true }); });
-  const call = (path, { method = 'GET', headers = {}, body } = {}) => new Promise((done, fail) => {
+  // Started with a token, reading asks for it too: this browser has it, unless a test says otherwise.
+  const call = (path, { method = 'GET', headers: given = {}, body } = {}) => new Promise((done, fail) => {
+    const headers = { ...(token ? { authorization: `Bearer ${token}` } : {}), ...given };
     const q = request({ port, host: '127.0.0.1', path, method, headers }, (r) => { let text = ''; r.on('data', (b) => { text += b; }); r.on('end', () => done({ code: r.statusCode, headers: r.headers, text, json: () => JSON.parse(text) })); });
     q.on('error', fail); q.end(body);
   });

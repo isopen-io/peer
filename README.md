@@ -39,13 +39,15 @@ peer config edit         # choose what Peer may do alone
 peer doctor              # check every part
 peer start               # work day and night, and come back with the Mac
 peer status              # see where each task stands
-peer dashboard           # the same in a web page, on this machine only
+peer dashboard           # the same in a web page
 peer graph 42            # the way a task went, and what its loops cost
 peer back 42 code "…"    # send it back to a step, with your words
 peer help                # everything else
 ```
 
 `peer init` writes a starter `project.yaml` that says how to install, test and try your project. Correct it, check it with `peer doctor`, then commit it to your repository as `.peer/project.yaml`. `peer kinds` shows what it recognised. Beside it, `peer-ci.yml` plays the same checks on GitHub's machines: that is how Peer develops for a system it does not run on ([places](docs/project.md#where-a-check-is-judged)).
+
+The page is a [console](docs/console.md): follow your other machines from one of them by a [link](docs/links.md), and give [other people](docs/console-people.md) their own address. `peer dashboard --demo` shows it on an invented fleet.
 
 Without an issue, ask in your own words. Peer asks what it must know, says what it will do, and starts once you accept:
 

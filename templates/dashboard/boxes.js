@@ -3,6 +3,7 @@
 import { h, patch } from './dom.js';
 import { icon } from './icons.js';
 import { codesFrom } from './store.js';
+import { sentence } from './words.js';
 
 let count = 0;
 // `inside(box)` describes the content, `box.redraw()` describes it again. → what `box.close(value)` is given, null on Escape.
@@ -19,7 +20,7 @@ export const open = (inside, { title, wide = false, bare = false, firm = false }
 export const closeAll = () => document.querySelectorAll('dialog[open]').forEach((d) => d.close());
 
 export const digits = (more = {}) => h('input', { class: 'digits', type: 'text', name: 'code', inputmode: 'numeric', autocomplete: 'one-time-code', pattern: '[0-9]{6}', maxlength: 6, required: true, ...more });
-export const wrongLine = (text, id) => h('p', { class: 'wrong', id, role: 'alert' }, text && [icon('alert'), h('span', {}, text)]);
+export const wrongLine = (text, id) => h('p', { class: 'wrong', id, role: 'alert' }, text && [icon('alert'), h('span', {}, sentence(text))]);
 
 const askCode = ({ what, error }) => open((box) => h('form', { onsubmit: (e) => { e.preventDefault(); box.close(e.target.elements.code.value); } },
   h('p', { class: 'soft', id: 'code-what' }, what ? [h('strong', {}, `${what}.`), ' '] : '', 'Type the 6 digits your authenticator app shows now. Each code serves once.'),

@@ -65,7 +65,7 @@ export const standing = (s) => {
   if (p) return { studio: it('work', 'bolt', 'Being made'), finished: it('you', 'play', 'Ready to approve'), changed: it('you', 'alert', 'Changed since'), approved: it('good', 'done', 'Approved') }[p.step] ?? it('work', 'bolt', p.step);
   if (t?.stage === 'closed') return it('good', 'done', 'Delivered');
   if (t?.stage === 'open') return it(s.turn === 'over' ? 'good' : 'you', 'pull', 'Pull request open');
-  if (t?.stage) return it('work', 'bolt', `At ${t.stage}`);
+  if (t?.stage) return it('work', 'bolt', atStep(t.stage));
   return it('calm', 'clock', s.ahead > 0 ? `After ${many(s.ahead, 'other')}` : 'Starts next');
 };
 export const kindWord = (kind) => KIND[kind] ?? 'software';
@@ -96,6 +96,14 @@ export const blocksOf = (text) => {
   return blocks.filter((b) => b.type !== 'gap');
 };
 
+// "asks you 3 question(s)", as a person would say it.
+export const said = (text) => text.replace(/\b(\d+) question\(s\)/, (all, n) => many(Number(n), 'question'));
+
+// What a machine says starts in lower case, as in a terminal; on its own line here, it is a sentence.
+export const sentence = (text) => (text ? text[0].toUpperCase() + text.slice(1) : '');
+const STEP = { hidden: 'the hidden tests', test: 'the tests', plan: 'the plan', code: 'the code', review: 'the review', pr: 'the pull request' };
+export const atStep = (stage) => `At ${STEP[stage] ?? stage}`;
+
 // --- instances --------------------------------------------------------------------------------------
 const LOST = {
   late: 'Slow to answer', unreachable: 'Does not answer', refused: 'Refuses this page', unknown: 'Not recognised', clock: 'Its clock is off', none: 'Not linked',
@@ -120,7 +128,7 @@ export const stateOf = (s) => {
 export const needsYou = (s) => answers(s) && (s.waiting > 0 || s.stopped > 0);
 export const FILTERS = [
   { id: 'all', label: 'All', test: () => true }, { id: 'you', label: 'Need you', test: needsYou }, { id: 'working', label: 'Working', test: (s) => stateOf(s).key === 'working' },
-  { id: 'held', label: 'Held back', test: (s) => ['paused', 'held', 'off'].includes(stateOf(s).key) }, { id: 'silent', label: 'No answer', test: (s) => !answers(s) },
+  { id: 'held', label: 'Held back', test: (s) => ['paused', 'held', 'off'].includes(stateOf(s).key) }, { id: 'silent', label: 'Out of reach', test: (s) => !answers(s) },
 ];
 export const counted = (instances) => FILTERS.map((f) => ({ ...f, count: instances.filter(f.test).length })).filter((f) => f.id === 'all' || f.count > 0);
 // "3 instances, 1 needs you, 1 does not answer"

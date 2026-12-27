@@ -54,7 +54,7 @@ test('sessions are grouped by whose turn it is, the last opened first, and found
 test('a session says where it stands, with an icon and a word', () => {
   const at = (more) => standing(session('r1', { status: 'accepted', ...more })).text;
   assert.deepEqual([standing(session('r1')).text, at({ ahead: 2 }), at({}), at({ task: { stage: 'code', stages: [], url: null, stopped: null } }), at({ task: { stage: 'code', stages: [], url: null, stopped: 'no' } }), at({ task: { stage: 'open', stages: [], url: 'https://x', stopped: null } }), at({ production: { step: 'finished', stopped: null } })],
-    ['Asks you', 'After 2 others', 'Starts next', 'At code', 'Stopped', 'Pull request open', 'Ready to approve']);
+    ['Asks you', 'After 2 others', 'Starts next', 'At the code', 'Stopped', 'Pull request open', 'Ready to approve']);
   assert.deepEqual(track({ stage: 'b', stages: ['a', 'b', 'c'] }).map((s) => s.state), ['done', 'now', 'next']); assert.ok(track({ stage: 'open', stages: ['a', 'b'] }).every((s) => s.state === 'done')); assert.ok(track({ stage: 'elsewhere', stages: ['a'] }).every((s) => s.state === 'next'));
 });
 test('the fleet is summed up in one line, filtered, and what needs a person comes first', () => {
@@ -84,4 +84,11 @@ test('what changed is said in words, and a refresh that brings nothing says noth
   const before = { sessions: [session('r1')] }; assert.equal(news(before, before), ''); assert.equal(news(undefined, before), '', 'the first reading is not news');
   assert.equal(news(before, { sessions: [session('r1', { status: 'thinking' })] }), 'Title r1: Peer reads and thinks');
   const gone = instance('b', { link: { state: 'late', seen: 1, ms: null, error: null, may: [] } }); assert.equal(news({ instances: [instance('b')] }, { instances: [gone] }), 'b stopped answering'); assert.equal(news({ instances: [gone] }, { instances: [instance('b')] }), 'b answers again');
+});
+
+test('what a machine says reads as a sentence on the page', async () => {
+  const words = await import('../templates/dashboard/words.js');
+  assert.equal(words.sentence('connection refused'), 'Connection refused'); assert.equal(words.sentence(''), '');
+  assert.equal(words.said('asks you 3 question(s)'), 'asks you 3 questions'); assert.equal(words.said('asks you 1 question(s)'), 'asks you 1 question');
+  assert.equal(words.atStep('hidden'), 'At the hidden tests'); assert.equal(words.atStep('acceptance'), 'At acceptance');
 });

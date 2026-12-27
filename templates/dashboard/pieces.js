@@ -3,7 +3,7 @@
 import { h } from './dom.js';
 import { icon } from './icons.js';
 import { now, wrong } from './store.js';
-import { spent, track, when } from './words.js';
+import { sentence, spent, track, when } from './words.js';
 
 export const pill = ({ tone, icon: name, text }, more = {}) => h('span', { class: 'pill', 'data-tone': tone, ...more }, icon(name), h('span', {}, text));
 const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -21,7 +21,7 @@ export const stepWord = (task) => { const all = track(task); const at = all.find
 
 export const empty = (name, title, text, ...more) => h('div', { class: 'empty' }, h('span', { class: 'empty-icon' }, icon(name)), h('h2', {}, title), h('p', {}, text), more);
 export const loading = (n = 3, word = 'Reading') => h('div', { class: 'loading', role: 'status' }, h('span', { class: 'unseen' }, word), Array.from({ length: n }, (_, i) => h('div', { class: 'bone', key: i })));
-export const trouble = (text, next) => h('div', { class: 'note', 'data-tone': 'bad' }, icon('alert'), h('div', {}, h('p', {}, h('strong', {}, text)), next && h('p', { class: 'soft' }, next)));
+export const trouble = (text, next) => h('div', { class: 'note', 'data-tone': 'bad' }, icon('alert'), h('div', {}, h('p', {}, h('strong', {}, sentence(text))), next && h('p', { class: 'soft' }, next)));
 export const note = (tone, name, ...inside) => h('div', { class: 'note', 'data-tone': tone }, icon(name), h('div', {}, inside));
 export const title = (text, ...more) => h('div', { class: 'title' }, h('h1', { tabindex: -1 }, text), more);
 

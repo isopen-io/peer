@@ -14,7 +14,7 @@ const LINES = {
   pull: 'M7 8.5v7M7 3.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5M7 15.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5M17 15.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5M17 15.5V9a3 3 0 0 0-3-3h-2.5M14 3.5L11.5 6 14 8.5',
   send: 'M12 19V5.5M6 11l6-6 6 6', person: 'M12 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8M4.5 20c.8-3.6 3.8-5.5 7.5-5.5s6.7 1.9 7.5 5.5', copy: 'M9 9h11v11H9zM5.5 15H4V4h11v1.5', retry: 'M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9M19.5 4.5V9H15',
   trash: 'M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13', film: 'M4 5h16v14H4zM8.5 5v14M15.5 5v14M4 12h4.5M15.5 12H20', music: 'M9 17.5V6l10-2v11.5M6.5 15a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5M16.5 13a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5',
-  code: 'M8.5 7l-5 5 5 5M15.5 7l5 5-5 5', lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3', hold: `${RING}M10 9v6M14 9v6`, choose: 'M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6L4.5 11l5.6-1.9zM19 16.5v4M17 18.5h4',
+  box: 'M5 5h14v14H5z', code: 'M8.5 7l-5 5 5 5M15.5 7l5 5-5 5', lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3', hold: `${RING}M10 9v6M14 9v6`, choose: 'M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6L4.5 11l5.6-1.9zM19 16.5v4M17 18.5h4',
 };
 export const NAMES = Object.keys(LINES);
 export const icon = (name, more = {}) => h('svg', { viewBox: '0 0 24 24', class: `icon ${more.class ?? ''}`.trim(), 'aria-hidden': 'true', focusable: 'false' }, h('path', { d: LINES[name] }));

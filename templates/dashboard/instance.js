@@ -5,7 +5,7 @@ import { arrows, h, out } from './dom.js';
 import { icon } from './icons.js';
 import { age, empty, exact, loading, note, pill, presser, steps, title, trouble } from './pieces.js';
 import { at, change, GIVEN_UP, got, redraw, S, troubleWith } from './store.js';
-import { answers, hashOf, LINK_HELP, machineLine, many, spent, stateOf } from './words.js';
+import { answers, atStep, hashOf, LINK_HELP, machineLine, many, said, sentence, spent, stateOf } from './words.js';
 
 const press = presser(() => redraw()); const enc = encodeURIComponent;
 const panel = (id, heading, more, ...inside) => h('section', { class: 'panel', key: id, 'data-panel': id, 'aria-labelledby': `p-${id}` }, h('header', {}, h('h2', { id: `p-${id}` }, heading), more), inside);
@@ -23,9 +23,9 @@ const heldPanel = (s) => {
   return all.length > 0 && panel('held', 'What holds it back', null, h('ul', { class: 'rows', role: 'list' }, all.map((x) => h('li', { key: x.text }, icon('hold'), h('div', {}, h('p', {}, h('strong', {}, x.text), x.since && h('span', { class: 'soft' }, ', for ', age(x.since))), h('p', { class: 'soft' }, x.remedy))))));
 };
 const waitingPanel = (name, s, may) => panel('waiting', 'Waiting for you', s.waiting.length > 0 && h('span', { class: 'count' }, s.waiting.length), s.waiting.length === 0 ? h('p', { class: 'soft' }, 'Nothing. Peer says it when it needs you.')
-  : h('ul', { class: 'rows', role: 'list', onkeydown: arrows }, s.waiting.map((w) => h('li', { key: `${w.project} ${w.number}` }, icon(w.talk ? 'question' : w.url ? 'pull' : 'stopped'), h('div', {}, h('p', { class: 'id' }, `${w.project} ${w.name}`), h('p', {}, w.text)),
+  : h('ul', { class: 'rows', role: 'list', onkeydown: arrows }, s.waiting.map((w) => h('li', { key: `${w.project} ${w.number}` }, icon(/^stopped/.test(w.text) ? 'stopped' : w.url ? 'pull' : w.talk ? 'question' : 'stopped'), h('div', {}, h('p', { class: 'id' }, `${w.project} ${w.name}`), h('p', {}, sentence(said(w.text)))),
     w.talk ? h('a', { class: 'button', 'data-entry': '', href: hashOf('sessions', name, w.project, w.number), 'aria-label': `Read ${w.project} ${w.name}` }, 'Read') : w.url ? h('span', { class: 'button' }, out(w.url, 'Pull request')) : may.includes('control') && h('button', { type: 'button', 'data-entry': '', disabled: press.busy !== null, onclick: () => retry(name, w.project, w.number), 'aria-label': `Retry ${w.project} ${w.name}` }, icon('retry'), 'Retry')))));
-const TASK = (t) => (t.stopped ? ['bad', 'stopped', `Stopped at ${t.stage}`] : t.refused ? ['calm', 'close', 'Refused'] : t.stage === 'closed' ? ['good', 'done', 'Delivered'] : t.stage === 'open' ? (t.later ? ['work', 'pull', 'Merges once its CI is green'] : ['you', 'pull', 'To be merged']) : ['work', 'bolt', `At ${t.stage}`]);
+const TASK = (t) => (t.stopped ? ['bad', 'stopped', `Stopped at ${t.stage}`] : t.refused ? ['calm', 'close', 'Refused'] : t.stage === 'closed' ? ['good', 'done', 'Delivered'] : t.stage === 'open' ? (t.later ? ['work', 'pull', 'Merges once its CI is green'] : ['you', 'pull', 'To be merged']) : ['work', 'bolt', atStep(t.stage)]);
 const task = (t) => { const [tone, name, text] = TASK(t); return h('li', { key: t.number }, h('span', { class: 'id' }, t.name), h('span', { class: 'grow soft' }, t.branch ?? ''), pill({ tone, icon: name, text }), t.url && out(t.url, icon('out'), h('span', { class: 'unseen' }, `Pull request of ${t.name}`))); };
 const project = (p) => {
   const live = p.tasks.filter((t) => t.stage !== 'closed' || t.stopped); const done = p.tasks.filter((t) => !live.includes(t)).reverse();
@@ -47,7 +47,7 @@ export const drawInstance = () => {
   const head = h('div', { class: 'instance-head' }, back, title(name, about && pill(stateOf(about)), may.includes('control') && s && !lost && h('button', { type: 'button', class: s.paused ? 'main' : '', disabled: press.busy !== null, onclick: () => hold(name, Boolean(s.paused)) }, icon(s.paused ? 'play' : 'pause'), press.busy === 'hold' ? 'One moment' : s.paused ? 'Resume' : 'Pause')), h('p', { class: 'soft' }, about ? machineLine(about) : '', about?.machine?.sandbox && ` · sandbox: ${about.machine.sandbox}`),
     press.error && h('p', { class: 'wrong', role: 'alert' }, icon('alert'), h('span', {}, press.error)));
   if (about?.link?.state === 'none' || (!about && got('/fleet.json') && !s)) return [head, empty('link', about ? 'No link reaches it' : `No instance is called ${name}`, about ? LINK_HELP.none : 'It may have been removed, or renamed on its own machine.')];
-  if (lost && !s) return [head, empty(stateOf(about).icon, stateOf(about).text, LINK_HELP[about.link.state], h('p', { class: 'soft small' }, about.link.error, about.link.seen && [' Last seen ', age(about.link.seen), ' ago.']))];
+  if (lost && !s) return [head, empty(stateOf(about).icon, stateOf(about).text, LINK_HELP[about.link.state], h('p', { class: 'soft small' }, about.link.error && `${sentence(about.link.error)}. `, about.link.seen && ['Last seen ', age(about.link.seen), ' ago.']))];
   if (!s) return [head, error ? trouble(error.message, 'This page tries again by itself.') : loading(4)];
   return [head, lost && note('bad', 'silent', h('p', {}, h('strong', {}, stateOf(about).text), about.link.seen && [', last seen ', age(about.link.seen), ' ago'], '. What follows is from before.'), h('p', { class: 'soft' }, LINK_HELP[about.link.state])),
     may.length === 0 && !s.write && S.me.write && note('calm', 'lock', h('p', {}, `${name} may only be read. On that machine: peer config set dashboard.write true.`)),

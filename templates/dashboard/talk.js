@@ -7,7 +7,7 @@ import { icon } from './icons.js';
 import { Failed } from './key.js';
 import { age, exact, loading, note, pill, presser, steps, title, trouble } from './pieces.js';
 import { at, call, change, GIVEN_UP, redraw, S, wrong } from './store.js';
-import { answerText, blocksOf, hashOf, keyOf, kindWord, many, mayGoOn, standing } from './words.js';
+import { answerText, blocksOf, hashOf, keyOf, kindWord, many, mayGoOn, sentence, standing } from './words.js';
 
 let T = null; const drafts = {}; const press = presser(() => redraw());
 
@@ -41,13 +41,13 @@ export const closeTalk = () => { T?.gone.abort(); T = null; };
 const inline = (text) => text.split(/(`[^`]+`|\*\*[^*]+\*\*)/).map((p) => (/^`.+`$/.test(p) ? h('code', {}, p.slice(1, -1)) : /^\*\*.+\*\*$/.test(p) ? h('strong', {}, p.slice(2, -2)) : p));
 const block = (b) => ({
   title: () => h('h4', {}, inline(b.text)), text: () => h('p', { class: 'lines' }, inline(b.text)), code: () => h('pre', { tabindex: 0 }, b.lines.join('\n')),
-  list: () => h('ul', { class: b.items.some((i) => i.box) ? 'boxes' : '' }, b.items.map((i) => h('li', {}, i.box && icon('check'), h('span', {}, inline(i.text))))),
+  list: () => h('ul', { class: b.items.some((i) => i.box) ? 'boxes' : '' }, b.items.map((i) => h('li', {}, i.box && icon('box'), h('span', {}, inline(i.text))))),
 }[b.type]());
 const name = (person, mine) => (mine ? 'You' : person ?? 'The owner');
 const sayer = (e, read) => { const person = e.person ?? read.by?.person; return { mine: S.me.as.owner ? !person : person === S.me.as.person, person }; };
 
 const questions = (e, live) => h('div', { class: 'questions' }, (e.questions ?? []).map((q, i) => h('fieldset', { key: i, disabled: !live }, h('legend', {}, (e.questions.length > 1 ? `${i + 1}. ` : '') + q.question),
-  q.options?.length > 0 && h('div', { class: 'options' }, q.options.map((o, k) => h('label', { class: 'option', key: k }, h('input', { type: 'radio', name: `q-${e.at}-${i}`, checked: live && T.picks[i] === k, onchange: () => { T.picks[i] = k; redraw(); } }), h('span', {}, o)))))));
+  q.options?.length > 0 ? h('div', { class: 'options' }, q.options.map((o, k) => h('label', { class: 'option', key: k }, h('input', { type: 'radio', name: `q-${e.at}-${i}`, checked: live && T.picks[i] === k, onchange: () => { T.picks[i] = k; redraw(); } }), h('span', {}, o)))) : live && h('p', { class: 'soft small' }, 'In your own words, below.'))));
 const bubble = (who, mine, when, ...inside) => h('div', { class: `said ${mine ? 'mine' : ''}` }, h('p', { class: 'said-who soft small' }, h('strong', {}, who), ' ', h('time', { title: exact(when) }, age(when, { after: ' ago' }))), inside);
 const event = (e, i, read) => {
   const lastAsk = read.events.findLastIndex((x) => x.type === 'asked'); const lastPlan = read.events.findLastIndex((x) => x.type === 'proposed');
@@ -71,7 +71,7 @@ const work = (s) => {
   return h('section', { class: 'work', 'aria-label': 'The work' },
     h('header', {}, h('h3', {}, stopped ? 'The work stopped' : t?.stage === 'closed' ? 'Delivered' : url ? 'The pull request is ready' : t?.stage || p ? 'Under way' : 'Accepted, waiting for its turn'), url && h('span', { class: 'button main' }, icon('pull'), out(url, 'Pull request'))),
     t?.stage && steps(t, { named: true }),
-    stopped && [h('p', { class: 'lines' }, stopped), S.me.write && S.me.may.includes('control') && t && h('button', { type: 'button', disabled: press.busy !== null, onclick: () => retry(s) }, icon('retry'), 'Try again from this step')],
+    stopped && [h('p', { class: 'lines' }, sentence(stopped)), S.me.write && S.me.may.includes('control') && t && h('button', { type: 'button', disabled: press.busy !== null, onclick: () => retry(s) }, icon('retry'), 'Try again from this step')],
     !t?.stage && !p && h('p', { class: 'soft' }, s.ahead > 0 ? `${many(s.ahead, 'accepted session')} on ${s.instance} ${s.ahead === 1 ? 'goes' : 'go'} first.` : `${s.instance} takes it as soon as it is free.`),
     p?.step === 'finished' && h('p', {}, 'It is ready. Watch or listen to it on the machine, then approve it there: ', h('code', {}, `peer approve ${s.id} -p ${s.project}`)),
     p?.step === 'studio' && !stopped && h('p', { class: 'soft' }, `The studio is making this ${kindWord(s.kind)}. It shares the machine with software, one asset at a time.`));
@@ -99,7 +99,7 @@ export const drawTalk = (s) => {
       h('div', { class: 'talk-title' }, title(s?.title || `${T.project} ${T.id}`), h('p', { class: 'soft small' }, [s?.repo, S.me.links > 0 && `on ${T.instance}`, T.id].filter(Boolean).join(' · '))), s && pill(standing(s)),
       going && mayAnswer && h('button', { type: 'button', class: 'quiet round', 'aria-label': 'Give this session up', title: 'Give this session up', disabled: press.busy !== null, onclick: drop }, icon('trash'))),
     h('div', { class: 'log', id: 'log', key: 'log', tabindex: 0, role: 'log', 'aria-label': 'Conversation' }, h('div', { class: 'log-in' },
-      went && h('div', { class: 'note went', 'data-tone': 'work', key: 'went' }, icon('choose'), h('div', {}, h('p', {}, h('strong', {}, `${went.chosen ? 'The fleet chose' : 'Sent to'} ${went.instance}`)), h('p', { class: 'soft' }, went.why))),
+      went && h('div', { class: 'note went', 'data-tone': 'work', key: 'went' }, icon('choose'), h('div', {}, h('p', {}, h('strong', {}, `${went.chosen ? 'The fleet chose' : 'Sent to'} ${went.instance}`)), h('p', { class: 'soft' }, `${sentence(went.why)}.`))),
       read ? h('ol', { class: 'events', role: 'list', key: 'events' }, read.events.map((e, i) => event(e, i, read)).filter(Boolean)) : error ? trouble(wrong(error), error.code === 404 ? 'It may have been removed on that machine.' : 'This page tries again by itself.') : loading(3),
       read?.status === 'thinking' && h('p', { class: 'thinking', key: 'thinking' }, h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), 'Peer reads the repository. Under a task, it answers between two steps.'),
       read && error && h('p', { class: 'soft small', key: 'late' }, `${about.instance} does not answer right now. This is what it said last.`), work(s))),

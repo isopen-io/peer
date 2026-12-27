@@ -66,7 +66,7 @@ export const world = ({ clock = Date.now, version = '0.1.0' } = {}) => {
     const projects = i.projects.map((p) => {
       const mine = w.sessions.filter((s) => s.instance === i.name && s.project === p.name);
       return {
-        ...p, base: 'main', requests: mine.map((s) => ({ ...conversationOf(s.events), number: s.id, events: s.events, ...(s.kind === 'software' ? {} : { kind: s.kind, production: s.production }) })),
+        ...p, base: 'main', requests: mine.map((s) => ({ ...conversationOf(s.events), number: s.id, events: s.events, ...(s.kind === 'software' ? {} : { kind: s.kind, production: s.production && { ...s.production, file: 'takes/slow-piano.wav' } }) })),
         tasks: [...(w.issues[i.name]?.[p.name] ?? []), ...mine.filter((s) => s.task).map((s) => { const t = taskOf(s); return { number: s.id, stage: t.stage, branch: `peer/${s.id}-${sessionOf(s).title.toLowerCase().replace(/[^a-z]+/g, '-').slice(0, 28)}`, url: t.url, ...(t.stopped ? { stopped: { reason: t.stopped } } : {}) }; })],
       };
     });

@@ -3,7 +3,7 @@ import { h, arrows } from './dom.js';
 import { icon } from './icons.js';
 import { age, empty, loading, pill, steps, stepWord, title, trouble } from './pieces.js';
 import { got, redraw, S, troubleWith } from './store.js';
-import { answers, counted, FILTERS, fleetLine, hashOf, inOrder, LINK_HELP, machineLine, many, stateOf } from './words.js';
+import { answers, counted, FILTERS, fleetLine, hashOf, inOrder, LINK_HELP, machineLine, many, sentence, stateOf } from './words.js';
 
 let filter = 'all';
 const figure = (n, word, tone) => h('li', { 'data-tone': n > 0 ? tone : undefined }, h('strong', {}, n), h('span', {}, word));
@@ -18,11 +18,11 @@ const held = (s) => {
   return h('div', { class: 'holds' }, why && h('p', {}, h('strong', {}, 'Paused: '), why), first && [h('p', {}, first.text, first.since && h('span', { class: 'soft' }, ', for ', age(first.since))), first.remedy && h('p', { class: 'soft small' }, first.remedy)], s.held.length > 1 && h('p', { class: 'soft small' }, `and ${s.held.length - 1} more`));
 };
 const health = (s) => {
-  if (s.self) return h('span', {}, icon('machine'), 'This instance');
-  const l = s.link; if (l.state === 'ok') return h('span', {}, icon('link'), l.ms === null ? 'Linked' : `Answers in ${Math.round(l.ms)} ms`);
-  return h('span', {}, icon('link'), l.seen ? ['Last seen ', age(l.seen), ' ago'] : 'Never seen');
+  if (s.self) return h('span', { class: 'health-in' }, icon('machine'), 'This instance');
+  const l = s.link; if (l.state === 'ok') return h('span', { class: 'health-in' }, icon('link'), l.ms === null ? 'Linked' : `Answers in ${Math.round(l.ms)} ms`);
+  return h('span', { class: 'health-in' }, icon('link'), h('span', {}, l.seen ? ['Last seen ', age(l.seen), ' ago'] : 'Never seen'));
 };
-const quiet = (s) => h('div', { class: 'holds' }, h('p', {}, s.link.error && s.link.state !== 'none' ? `${s.link.error}.` : ''), h('p', { class: 'soft small' }, LINK_HELP[s.link.state]));
+const quiet = (s) => h('div', { class: 'holds' }, h('p', {}, s.link.error && s.link.state !== 'none' ? `${sentence(s.link.error)}.` : ''), h('p', { class: 'soft small' }, LINK_HELP[s.link.state]));
 const card = (s) => {
   const there = answers(s); const linked = s.self || s.link.state !== 'none';
   return h('li', { key: s.name }, h('article', { class: 'card', 'data-state': stateOf(s).key },

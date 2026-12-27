@@ -107,15 +107,17 @@ const watching = (ask, patience) => {
 };
 
 // --- a wait ------------------------------------------------------------------------------------------
-const WAIT = 30; const SLICE = 5; const WAITS = 4;
+const WAIT = 30; const SLICE = 5; const WAITS = 4; const ALL_WAITS = 64;
 const waiting = () => {
-  const all = new Map();
+  const all = new Map(); let held = 0;
   return async (caller, seconds, work) => {
     if (!(seconds > 0)) return work();
-    const key = JSON.stringify([caller.kind, caller.hub, caller.person]); const now = all.get(key) ?? 0;
+    // The person a hub names is the hub's own word: a link has the same places, however many it names.
+    const key = JSON.stringify([caller.kind, caller.hub, caller.kind === 'link' ? null : caller.person]); const now = all.get(key) ?? 0;
     if (now >= WAITS) refuse(429, `${WAITS} conversations are already being waited for: close one`);
-    all.set(key, now + 1);
-    try { return await work(); } finally { if (all.get(key) === 1) all.delete(key); else all.set(key, all.get(key) - 1); }
+    if (held >= ALL_WAITS) refuse(429, 'too many conversations are being waited for on this instance: ask again in a moment');
+    all.set(key, now + 1); held += 1;
+    try { return await work(); } finally { held -= 1; if (all.get(key) === 1) all.delete(key); else all.set(key, all.get(key) - 1); }
   };
 };
 const waitOf = (url) => {
@@ -224,12 +226,16 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     // In short pieces: a page that leaves is noticed between two of them, on both machines.
     for (;;) {
       const began = Date.now(); const left = Math.min(SLICE, Math.max(0, Math.ceil((until - Date.now()) / 1000)));
-      const [status, body] = answered(link.name, await question(link.name, { path: `${path}?after=${after}&wait=${left}${mine ? '&mine=1' : ''}`, person: caller.person, wait: 10_000 + left * 1000 }));
+      const look = (wait) => question(link.name, { path: `${path}?after=${after}&wait=${wait}${mine ? '&mine=1' : ''}`, person: caller.person, wait: 10_000 + wait * 1000 });
+      let a = await look(left); const full = left > 0 && a.status === 429;
+      // The places of this link are taken by others here: looked at now and then, instead of waited for there.
+      if (full) a = await look(0);
+      const [status, body] = answered(link.name, a);
       if (typeof body.status !== 'string' || !Array.isArray(body.events) || typeof body.count !== 'number') refuse(502, `${link.name} answered something that is not a conversation`);
       if (mine && body.by?.person !== caller.person) refuse(403, 'this session is not one of yours');
       if (body.count > after || ground.gone() || Date.now() >= until) return [status, ours(link, body)];
       // One that answers at once whatever it is asked is not asked a thousand times.
-      if (Date.now() - began < 500) await sleep(500);
+      if (full || Date.now() - began < 500) await sleep(full ? 2000 : 500);
     }
   };
   const there = async (request, url, caller, ground, link, act) => {

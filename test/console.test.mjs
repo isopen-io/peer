@@ -175,6 +175,24 @@ test('a wait ends with news, with the page, and four at most are held for one ca
     const r = call({ host: '127.0.0.1', port, path: '/instances/still/requests/a/r1?after=1&wait=30', ...as(OWNER) }); r.on('error', () => {}); r.end(); await new Promise((d) => setTimeout(d, 700)); r.destroy(); await new Promise((d) => setTimeout(d, 700)); const then = asks; await new Promise((d) => setTimeout(d, 800)); assert.equal(asks, then, 'the page left'); assert.ok(asks <= 4, 'one that answers at once is not asked a thousand times');
   });
 });
+test('a link holds four waits however many people it names, and the whole server sixty-four', async () => {
+  fresh(); openRequest('demo', 'x');
+  await closing(served(consoleWith({ self: () => 'tower', followed: () => [] })), async (port) => {
+    const wait = (caller) => sent(port, 'GET', '/own/requests/demo/r1?after=2&wait=30', as(caller)); const of = (n, person) => ({ ...hub(['talk'], { person }), hub: `h${n}` });
+    const held = []; for (let i = 0; i < 4; i += 1) held.push(wait(of(0, `p${i}`))); await new Promise((r) => setTimeout(r, 200));
+    assert.equal((await wait(of(0, 'p4'))).code, 429, 'a name the hub made up gives no other place');
+    for (let i = 4; i < 64; i += 1) held.push(wait(of(Math.floor(i / 4), 'ana'))); await new Promise((r) => setTimeout(r, 300));
+    const full = await wait(OWNER); assert.equal(full.code, 429); assert.match(full.body.error, /on this instance/); assert.equal((await sent(port, 'GET', '/own/requests/demo/r1', as(OWNER))).code, 200);
+    propose('r1'); for (const a of await Promise.all(held)) assert.equal(a.body.status, 'proposed'); assert.equal((await sent(port, 'GET', '/own/requests/demo/r1?after=3&wait=0.2', as(OWNER))).code, 200, 'the places are free again');
+  });
+});
+test('more people than the link has places look at another instance: nobody is refused', async () => {
+  fresh(); openRequest('demo', 'x');
+  await both({}, async (send) => {
+    const held = ['a', 'b', 'c', 'd', 'e', 'f'].map((n) => send('GET', '/instances/tower/requests/demo/r1?after=2&wait=20', person(n, 'read'))); await new Promise((r) => setTimeout(r, 700)); propose('r1');
+    for (const a of await Promise.all(held)) assert.deepEqual([a.code, a.body.status], [200, 'proposed']);
+  });
+});
 test('one that refuses to say what it can make is still asked for software, and what a link does not give is not asked', async () => {
   fresh(); const paths = [];
   await closing(served(consoleWith({ self: () => 'tower', followed: () => [] })), (far) => {

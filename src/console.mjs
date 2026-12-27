@@ -210,7 +210,8 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
   };
 
   // --- an instance this one follows ---
-  const linkTo = (name) => following().find((l) => l.name === name) ?? refuse(404, `no instance "${name}" is followed from here: the Administration place adds one`);
+  const unfollowed = (name) => `no instance "${name}" is followed from here: the Administration place adds one`;
+  const linkTo = (name) => following().find((l) => l.name === name) ?? refuse(404, unfollowed(name));
   const answered = (name, a) => {
     if (a.state !== 'ok' && !(a.state === 'refused' && a.status)) refuse(a.state === 'late' ? 504 : 502, `${name} ${SAID[a.state] ?? SAID.unknown}${a.error ? `: ${plain(String(a.error)).slice(0, 300)}` : ''}`);
     const body = received(a.body); const good = body !== null && typeof body === 'object' && !Array.isArray(body);
@@ -301,14 +302,16 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     if (kind !== 'software' && !Object.hasOwn(KIND_WORDS, kind)) refuse(400, `kind: software, ${Object.keys(KIND_WORDS).join(' or ')}`);
     if (![part, instance].every((v) => v === undefined || typeof v === 'string')) refuse(400, 'part and instance are names');
     const name = self(); const links = following();
-    if (instance !== undefined && instance !== name) linkTo(instance);
+    // The state of the machines is what "read" gives: without it, whether one can take this, and which one did.
+    const reads = caller.may.includes('read'); const none = 'no instance can take it';
+    if (instance !== undefined && instance !== name && !links.some((l) => l.name === instance)) refuse(reads ? 404 : 409, reads ? unfollowed(instance) : none);
     const all = await Promise.all([
       (async () => ({ summary: await summaryHere(caller, ground), repos: reposHere(name, projectsHere()).repos }))(),
       ...links.map(async (l) => { const [summary, repos] = await Promise.all([summaryThere(l, caller, ground), reposThere(l, ground)]); return { summary, repos }; }),
       ...unlinked(machine(), [name, ...links.map((l) => l.name)]).map((summary) => ({ summary, repos: [] })),
     ]);
     const found = placeFor(all, { repo, kind, part, only: instance });
-    if (found.missing) refuse(409, nowhere(repo, found.missing));
+    if (found.missing) refuse(409, reads ? nowhere(repo, found.missing) : none);
     const noted = permit(caller, 'open'); let said; let status = 201; let others; const { project } = found;
     if (found.name === name) {
       said = shown(told(openRequest(project, text, part, { kind: kind === 'software' ? undefined : kind, by: byOf(caller, name) })));
@@ -323,7 +326,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     noted(found.name, inWords({ what: 'open', id: said.id }, repo));
     let session; try { session = { ...sessionOf(said, { instance: found.name, repo }), ahead: others?.find((s) => s.project === project && s.id === said.id)?.ahead ?? 0 }; } catch { /* not a conversation */ }
     if (!session || fits('session', session).length > 0) refuse(502, `${found.name} opened something that this page cannot read: look at its sessions`);
-    return [status, { instance: found.name, project, why: shown(found.why), session }];
+    return [status, { instance: found.name, project, why: reads ? shown(found.why) : `it went to ${found.name}`, session }];
   };
 
   const get = (request, work) => (request.method === 'GET' ? work() : refuse(405, 'GET'));

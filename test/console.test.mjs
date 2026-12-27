@@ -84,7 +84,7 @@ test('the check-up of a page asks nothing twice in a minute', async () => {
 test('a person who may only talk sees their own sessions, opens and answers without a code, and gives one to accept', async () => {
   fresh(); const ana = person('ana', 'talk'); const bob = person('bob', 'read', 'talk'); openRequest('demo', 'from a terminal');
   await both({}, async (send) => {
-    const made = await send('POST', '/sessions', ana, { repo: 'ME/demo', text: 'double', instance: 'desk' }); assert.equal(made.code, 201, made.text); assert.deepEqual([made.body.instance, made.body.why, made.body.session.by], ['desk', 'you chose it', { person: 'ana', hub: 'desk' }]);
+    const made = await send('POST', '/sessions', ana, { repo: 'ME/demo', text: 'double', instance: 'desk' }); assert.equal(made.code, 201, made.text); assert.deepEqual([made.body.instance, made.body.why, made.body.session.by], ['desk', 'it went to desk', { person: 'ana', hub: 'desk' }]);
     assert.equal((await send('POST', '/sessions', bob, { repo: 'me/demo', text: 'halve', instance: 'desk' })).body.session.id, 'r3');
     const list = async (who) => { const a = await send('GET', '/sessions.json', who); assert.deepEqual(fits('sessions', a.body), []); assert.deepEqual(a.body.missing, []); return a.body.sessions.filter((s) => s.instance === 'desk').map((s) => s.id).sort(); };
     assert.deepEqual([await list(ana), await list(bob), await list(OWNER)], [['r2'], ['r1', 'r2', 'r3'], ['r1', 'r2', 'r3']]);
@@ -104,7 +104,7 @@ test('through a hub: opened without naming a machine, answered and accepted ther
   fresh(); const ana = person('ana', 'talk'); const paused = async () => ({ ...await running(), paused: 'lunch' });
   await both({ state: paused }, async (send) => {
     const made = await send('POST', '/sessions', ana, { repo: 'me/demo', text: 'double' }); assert.equal(made.code, 201, made.text); assert.deepEqual(fits('placed', made.body), []);
-    assert.deepEqual([made.body.instance, made.body.project, made.body.why, made.body.session.by], ['tower', 'demo', 'its loop runs, and that of desk is paused', { person: 'ana', hub: 'desk' }]);
+    assert.deepEqual([made.body.instance, made.body.project, made.body.why, made.body.session.by], ['tower', 'demo', 'it went to tower', { person: 'ana', hub: 'desk' }]);
     const at = '/instances/tower/requests/demo/r1'; assert.equal((await send('GET', at, ana)).body.by.person, 'ana'); assert.equal((await send('GET', at, person('bob', 'talk'))).code, 403);
     assert.equal((await send('POST', `${at}/messages`, ana, { text: 'twice', person: 'bob' })).body.events.at(-1).person, 'ana'); assert.equal((await send('POST', `${at}/messages`, person('bob', 'read', 'talk'), { text: 'mine' })).code, 403);
     propose('r1'); assert.equal((await send('POST', `${at}/accept`, ana, { revision: 1 })).code, 401); assert.equal((await send('POST', `${at}/accept`, ana, { revision: 2 }, CODE)).code, 409); assert.equal((await send('POST', `${at}/accept`, ana, { revision: 1 }, CODE)).body.status, 'accepted');
@@ -185,6 +185,15 @@ test('a link without "read" learns where a session can go, and nothing of what t
     assert.match((await get(['read'])).text, /dentist.*payment.*acme-bot/); assert.equal((await send('POST', '/sessions', OWNER, { repo: 'me/demo', text: 'x', instance: 'tower' })).code, 201, 'and it is enough to place one');
   }, { state });
   await closing(served(consoleWith({ self: () => 'tower', followed: () => [] }), { state }), (far) => closing(served(consoleWith(linked(far, { may: ['talk'] }))), async (port) => assert.equal((await sent(port, 'POST', '/sessions', { body: { repo: 'me/demo', text: 'x', instance: 'tower' }, ...as(OWNER) })).body.instance, 'tower')));
+});
+test('who may only talk learns where a session went, not the state of the machines', async () => {
+  fresh(); setValue('fleet', '{ name: desk, machines: { desk: { role: writer }, vault: { role: bench } } }'); const held = async () => ({ ...await running(), held: [{ text: 'GitHub refuses the token of acme-bot', remedy: 'x', since: 1 }] });
+  await both({ state: held }, async (send) => {
+    const ana = person('ana', 'talk'); const eve = person('eve', 'read', 'talk'); const ask = (who, more) => send('POST', '/sessions', who, { repo: 'me/demo', text: 'x', ...more });
+    for (const more of [{ repo: 'me/none' }, { instance: 'vault' }, { instance: 'nobody' }, { kind: 'film' }]) { const a = await ask(ana, more); assert.deepEqual([a.code, a.body.error], [409, 'no instance can take it'], JSON.stringify(more)); }
+    assert.equal((await ask(ana)).body.why, 'it went to tower'); assert.equal((await ask(ana, { instance: 'desk' })).body.why, 'it went to desk', 'nor what holds it back');
+    assert.match((await ask(eve, { repo: 'me/none' })).body.error, /desk does not work on it.*vault is not linked/); assert.match((await ask(eve)).body.why, /nothing holds it back, and desk waits: GitHub refuses/); assert.equal((await ask(eve, { instance: 'nobody' })).code, 404);
+  });
 });
 test('a link holds four waits however many people it names, and the whole server sixty-four', async () => {
   fresh(); openRequest('demo', 'x');

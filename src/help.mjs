@@ -5,6 +5,8 @@ export const COMMANDS = {
   Daily: {
     status: ['[--watch]', 'What is being done right now and for how long, what holds Peer back, what waits for you, and the other tasks. --watch stays up to date'],
     dashboard: ['', 'The same in a web page, on this machine only, until Ctrl-C. It prints the address, which holds your key: keep it to yourself. peer help config: port, write, hosts'],
+    'dashboard invite': ['<person>', 'Give a person of remote.people an address of their own, shown once; it pairs their authenticator app here if it is not yet. Each new one ends the one before'],
+    'dashboard forget': ['<person>', 'Remove that address and end their sessions'],
     logs: ['[engine|loop|<issue>]', 'Follow a log; an issue number shows that task\'s last stage'],
     start: ['[tool]', 'Work day and night, and come back with the Mac. With a tool (opencode, claude, codex or yours), every agent uses it'],
     stop: ['', 'Stop everything and free the model\'s memory; the current task resumes where it was'],
@@ -301,6 +303,7 @@ const TOPICS = {
   ${HOME}/app                       Peer itself
   ${HOME}/logs                      engine.log, loop.log
   ${HOME}/api-token                 what a program must show to use the API; delete it to change it
+  ${HOME}/console/people.json       who has an address of the page (never the address itself), and their wrong codes
   ${HOME}/remote                    the paired phones and what they did; readable by you alone
   ${HOME}/projects/<name>/repo      its clone, always on the base branch
   ${HOME}/projects/<name>/work      where the model works

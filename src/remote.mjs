@@ -250,6 +250,9 @@ const pair = async (name) => {
 
 Whoever holds both that phone and this secret commands Peer. Clear this screen afterwards. The loop must run: peer start`);
 };
+// Paired in the terminal of this machine, for the console (src/people.mjs): the app has shown a good code, and no phone has
+// spoken. `numbers: false` is no number at all, so nothing opens by SMS or WhatsApp until "peer remote pair".
+export const pairHere = (name, { secret, step, at }) => update((s) => { const rest = unpaired(s, name); return { state: { ...rest, paired: { ...rest.paired, [name]: { secret, since: at, lastStep: step, wrong: 0, numbers: false } } } }; });
 const show = () => {
   const { remote } = machine(); const s = stateNow(); const last = polled();
   if (Object.keys(remote.channels).length === 0) return console.log('Remote control is off: no channel in peer.yaml. "peer help remote" says how to open one.');

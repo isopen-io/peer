@@ -127,6 +127,17 @@ test('through a tunnel, the addresses of before the console ask for "admin" too,
     assert.deepEqual([(await send('POST', '/requests/demo/r9/cancel', away)).code, (await send('POST', '/requests/none/r1/cancel', away)).code, (await send('POST', '/requests/demo/r2', away)).code], [404, 404, 405]); assert.equal((await send('POST', '/requests/demo', { ...away, body: { text: 'more' } })).code, 201, 'what does not exist takes no code');
   });
 });
+test('a wait at an address of before the console takes one of the same four places', async () => {
+  origin('dashboard-waits'); agents({}); openRequest('demo', 'x'); let at = '127.0.0.1';
+  await serving({ settings: () => ({ write: true, hosts: ['mac.example.net'] }), state: stateNow }, async (send) => {
+    const { name } = JSON.parse((await send('GET', '/me')).text).instance; const old = '/requests/demo/r1?after=2&wait=60'; const ways = [old, `/instances/${name}${old}`, `/own${old}`];
+    const held = [old, old, ...ways.slice(1)].map((path) => send('GET', path, { host: at })); await new Promise((r) => setTimeout(r, 300)); at = 'mac.example.net';
+    for (const path of ways) { const no = await send('GET', path, { host: at }); assert.equal(no.code, 429, path); assert.match(no.error, /close one/); }
+    assert.equal((await send('GET', '/requests/demo/r1')).code, 200, 'reading without a wait goes on'); assert.equal((await send('GET', '/requests/demo/r1?wait=x')).code, 400);
+    note('demo', 'r1', { type: 'said', text: 'news' }); for (const a of await Promise.all(held)) assert.equal(a.code, 200);
+    note('demo', 'r1', { type: 'said', text: 'more' }); assert.equal((await send('GET', old)).code, 200, 'and the places are given back');
+  });
+});
 test('wrong codes with the machine\'s key are counted on disk, said, and twenty in a day close the tunnel until "peer dashboard" is run', async () => {
   let at = 1_900_000_000_000; const people = () => [{ name: 'ana', secret: SECRET, lastStep: -1, may: ['control'] }]; const file = join(home, 'console/tunnel.json'); for (const f of ['tunnel.json', 'journal.jsonl']) rmSync(join(home, 'console', f), { force: true });
   const good = () => codeAt(SECRET, stepAt(at)); const settings = () => ({ write: true, hosts: ['mac.example.net'] }); const heard = []; const log = console.log;

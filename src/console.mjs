@@ -12,6 +12,7 @@ import { journal, note } from './console-journal.mjs';
 import { asked, asksCode, bareSummary, both, byOf, codeRight, hasHole, isChange, isTheirs, leaving, nameOfCaller, names, notNow, nowhere, openedBy, placeFor, received, refusal, reposOf, rightFor, RIGHTS, sessionOf, silent, speaksOf, summaryOf, unlinked, viewFor, WHOLE, withAhead } from './console-rules.mjs';
 import { notePause, pauseProblem } from './console-pause.mjs';
 import { fits } from './console-shapes.mjs';
+import { waiting, waitOf, waits as ofServer } from './console-waits.mjs';
 import { me } from './fleet.mjs';
 import { APP, readTask, sleep, useProject } from './host.mjs';
 import { ask, followed, linksRoute, selfName } from './links.mjs';
@@ -115,33 +116,15 @@ const watching = (ask, patience) => {
   return { read, health, forget: (link) => { const e = of(link); e.turn += 1; e.said.clear(); e.asking = new Map(); } };
 };
 
-// --- a wait ------------------------------------------------------------------------------------------
-const WAIT = 30; const SLICE = 5; const WAITS = 4; const ALL_WAITS = 64;
-const waiting = () => {
-  const all = new Map(); let held = 0;
-  return async (caller, seconds, work) => {
-    if (!(seconds > 0)) return work();
-    // The person a hub names is the hub's own word: a link has the same places, however many it names.
-    const key = JSON.stringify([caller.kind, caller.hub, caller.kind === 'link' ? null : caller.person]); const now = all.get(key) ?? 0;
-    if (now >= WAITS) refuse(429, `${WAITS} conversations are already being waited for: close one`);
-    if (held >= ALL_WAITS) refuse(429, 'too many conversations are being waited for on this instance: ask again in a moment');
-    all.set(key, now + 1); held += 1;
-    try { return await work(); } finally { held -= 1; if (all.get(key) === 1) all.delete(key); else all.set(key, all.get(key) - 1); }
-  };
-};
-const waitOf = (url) => {
-  const [after, wait] = ['after', 'wait'].map((k) => Number(url.searchParams.get(k) ?? 0));
-  if (!(after >= 0) || !(wait >= 0)) refuse(400, 'after and wait are numbers');
-  return { after, wait: Math.min(wait, WAIT) };
-};
-
+// A wait on a followed instance is made of short ones, in seconds.
+const SLICE = 5;
 const DONE = { open: 'opened', answer: 'answered', accept: 'accepted', cancel: 'gave up', pause: 'paused', resume: 'resumed', retry: 'retried' };
 const inWords = ({ what, id, number }, where) => [DONE[what], id ?? (/^\d/.test(number) ? `#${number}` : number), where && `in ${where}`].filter(Boolean).join(' ');
 const enc = encodeURIComponent;
 
 // What a test gives in place of the links: `ask` and `followed` as in src/links.mjs, `self` → this instance's name.
-export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a) => peopleRoute(...a), ask: question = (...a) => ask(...a), followed: following = () => followed(), self = () => selfName(), patience = 2000 } = {}) => {
-  const watch = watching(question, patience); const waits = waiting();
+export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a) => peopleRoute(...a), ask: question = (...a) => ask(...a), followed: following = () => followed(), self = () => selfName(), patience = 2000, waits = waiting() } = {}) => {
+  const watch = watching(question, patience);
   const writes = ({ settings }) => Boolean(settings().write);
   const codes = (caller, ground) => writes(ground) && asksCode(caller, 'accept');
   // Asked last, once everything else is known to be right: a code serves once.
@@ -400,4 +383,4 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
 //            spend?(what) → nothing; it refuses (429) once this caller has used its changes of the hour,
 //            seal?(status, body) → the headers that prove an answer to a hub }
 // ground   { settings() → machine().dashboard, look() → this instance's state, gone() → whether the page left, clock() }
-export const consoleRoute = consoleWith();
+export const consoleRoute = consoleWith({ waits: ofServer });

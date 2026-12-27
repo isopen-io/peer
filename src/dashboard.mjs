@@ -15,6 +15,7 @@ import { HOME, machine, policyFor, Stop, stop } from './config.mjs';
 import { consoleRoute, openable, openerOf } from './console.mjs';
 import { note } from './console-journal.mjs';
 import { asked, codeRight } from './console-rules.mjs';
+import { waits } from './console-waits.mjs';
 import { HEADERS, pageFile } from './console-page.mjs';
 import { say } from './host.mjs';
 import { doctorLines as linkLines, hello, linkCaller } from './links.mjs';
@@ -159,7 +160,7 @@ export const dashboardServer = ({ settings = () => machine().dashboard, state = 
     if (caller.kind !== 'owner') refuse(404, 'no such address');
     const reading = request.method === 'GET'; const { write } = settings();
     if (reading && url.pathname === '/state.json') return [200, { ...await look(), write, code: write && caller.from === 'tunnel' }];
-    const [code, body] = reading && TALK.test(url.pathname) ? await route(request, url, () => response.destroyed) : await act(request, url, caller);
+    const [code, body] = reading && TALK.test(url.pathname) ? await waits(caller, Number(url.searchParams.get('wait')), () => route(request, url, () => response.destroyed)) : await act(request, url, caller);
     return [code, shown(body)];
   };
   return createServer(async (request, response) => {

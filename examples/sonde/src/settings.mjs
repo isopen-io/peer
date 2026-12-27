@@ -27,6 +27,9 @@ const quote = (x) => JSON.stringify(typeof x === 'string' ? x.slice(0, 80) : x ?
 // The kernel's own file: its folder may be reached through links, the file itself may not be one.
 const elsewhere = (m, file) => { const at = file.lastIndexOf('/'); const real = m.real(file); return real !== null && real === `${m.real(file.slice(0, at))}${file.slice(at)}` && /^(sys|proc\/sys)\//.test(real) ? null : `${file} leads elsewhere${real ? `, to ${real}` : ''}`; };
 
+// "Kept" is only said when nothing else has the last word.
+const keptAs = (can) => ({ kept: can.file, ...(can.others.length > 0 ? { keptWhy: `${can.others[0]} has the last word when the machine starts` } : {}) });
+
 const planSet = (ctx, { setting, value, keep, knows, back }) => {
   const { m } = ctx; const domain = typeof setting === 'string' ? DOMAINS.find((d) => d.id === setting.split('.')[0]) : null;
   const found = domain && survey(ctx, { only: domain.id }).defs.get(setting);
@@ -58,7 +61,7 @@ const planSet = (ctx, { setting, value, keep, knows, back }) => {
     if (back?.kept && keptFor(m, how)?.every((t, i) => t === back.texts[def.files[i]].now)) writeKept(m, how, back.keptWas ?? null);
     if (!keep || holding) return more;
     if (!took) return { ...more, keptWhy: `the kernel took ${spoken(more.now)} in its place` };
-    try { writeKept(m, how, texts); return { ...more, kept: can.file }; } catch (e) { if (same) throw e; return { ...more, keptWhy: whyOf(e) }; }
+    try { writeKept(m, how, texts); return { ...more, ...keptAs(can) }; } catch (e) { if (same) throw e; return { ...more, keptWhy: whyOf(e) }; }
   };
   return {
     verb: 'set', setting, name: s.name, was: s.value, value: to, writes: same ? [] : def.files.map((f, i) => ({ file: join(m.base, f), text: texts[i] })), command: null, leans: def.leans ?? [], undoable: true, undoWhy: null, holding,
@@ -94,7 +97,7 @@ const answer = (ctx, p) => {
     const found = survey(ctx, { only: a.domain }).defs.get(a.setting); const texts = found && textsOf(m, found.def);
     const can = found ? planKeep(m, found.how, texts, found.def.setBy) : { why: 'it is not there any more' };
     const why = can.why ?? (found.def.files.every((f, i) => a.texts[f]?.now === texts[i]) ? null : 'its value changed since');
-    try { if (why) throw new Error(why); writeKept(m, found.how, texts); more = { kept: can.file }; } catch (e) { more = { keptWhy: whyOf(e) }; }
+    try { if (why) throw new Error(why); writeKept(m, found.how, texts); more = keptAs(can); } catch (e) { more = { keptWhy: whyOf(e) }; }
   }
   try { note(m, { answer: a.id, stays: true, ...more }, ctx.now); } catch (e) { return { ...refuse(`the answer cannot be noted: ${whyOf(e)}`) }; }
   return { ...p, ...more, action: a.id, now: a.now };
@@ -138,5 +141,5 @@ export const domainOf = ({ m }, asked) => {
 export const told = (p) => {
   const { entry, act, after, holding, answers, none, device, risks, risky, ...rest } = p;
   const root = (p.writes ?? []).some(({ file }) => { try { accessSync(file, constants.W_OK); return false; } catch { return true; } });
-  return { ...rest, ...(device ? { device: { bus: device.bus, id: device.id, name: device.name, keeps: device.keeps } } : {}), ...(risks ? { risks } : {}), ...(risky ? { risky } : {}), ...(p.refused ? {} : { holds: holding ? HOLD / 1000 : null, needs: root ? 'root' : null, kept: p.kept ? (p.keep?.others ?? []).length === 0 : undefined, keptWhy: p.keptWhy ?? (p.kept && p.keep?.others?.length > 0 ? `${p.keep.others[0]} has the last word when the machine starts` : undefined) }) };
+  return { ...rest, ...(device ? { device: { bus: device.bus, id: device.id, name: device.name, keeps: device.keeps } } : {}), ...(risks ? { risks } : {}), ...(risky ? { risky } : {}), ...(p.refused ? {} : { holds: holding ? HOLD / 1000 : null, needs: root ? 'root' : null, kept: p.kept || p.keptWhy ? Boolean(p.kept) && !p.keptWhy : null, keptWhy: p.keptWhy ?? null }) };
 };

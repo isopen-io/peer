@@ -4,7 +4,7 @@ import { fact, group, look, spoken } from '../facts.mjs';
 import { actionsOf } from '../journal.mjs';
 
 export const sentence = (a) => (a.verb === 'set' ? `${a.about ?? a.setting}: ${spoken(a.was)} to ${spoken(a.now)}` : a.verb === 'service' ? `${a.do} ${a.unit}` : `${a.verb} ${a.device}, ${a.driver}`);
-const how = (a) => [a.state, a.undone && 'undone', a.until && !a.answered && !a.undone && a.state !== 'failed' && 'waits for "Keep it?"', a.kept && 'kept after restart', a.why].filter(Boolean).join(', ');
+const how = (a) => [a.state, a.undone && 'undone', a.until && !a.answered && !a.undone && a.state !== 'failed' && 'waits for "Keep it?"', a.kept && !a.keptWhy && 'kept after restart', a.keptWhy && `not kept: ${a.keptWhy}`, a.why].filter(Boolean).join(', ');
 
 export default {
   id: 'history', order: 90, name: 'History', summary: 'Every change made with Sonde, and the way back',

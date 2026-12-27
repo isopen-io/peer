@@ -1,0 +1,53 @@
+// THE STEERING: what a person asks of a task from outside its work, and what the page reads of its graph.
+//
+// The loop alone writes where a task stands. Whoever sends it back leaves a note beside it, which the loop takes up
+// between two steps: a page and a task under way never write the same file.
+
+import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { stop } from './config.mjs';
+import { issueGraph, returnsFor, walkOf } from './graph.mjs';
+import { P, readTask, say, taskFolder } from './host.mjs';
+import { flowNow } from './proven.mjs';
+import { wake } from './requests.mjs';
+import { nameOf } from './rules.mjs';
+
+const noteOf = (number) => join(P.state, String(number), 'sent-back.json');
+const read = (file) => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; } };
+const MOST = 4000;
+
+export const forgetSent = (number) => rmSync(noteOf(number), { force: true });
+// → { to, words }, or null. A step that is no longer behind the task, or no longer in the flow, is not a way back.
+export const sentTo = (number, flow, stage) => {
+  if (!existsSync(noteOf(number))) return null;
+  const note = read(noteOf(number));
+  if (note && typeof note.words === 'string' && returnsFor(flow, stage).includes(note.to)) return note;
+  forgetSent(number); say(`${nameOf(number)}: the way back to "${note?.to}" is no longer open, it is left out`);
+  return null;
+};
+// Where a person may send this task now. None once its branch is delivered, refused, or merged and only waiting for the CI.
+export const waysBack = (number) => { const t = readTask(number); return !t.branch || t.merged || t.stopped?.delivered || ['ready', 'assets', 'closed'].includes(t.stage) ? [] : returnsFor(flowNow(), t.stage); };
+export const sendBack = (number, to, words) => {
+  const ways = waysBack(number);
+  if (ways.length === 0) stop(`${nameOf(number)} has nothing to go back to`);
+  if (!ways.includes(to)) stop(`${nameOf(number)} can go back to ${ways.join(' or ')}: a step ahead is never skipped to`);
+  if (typeof words !== 'string' || words.trim() === '') stop('say what is wrong: these words are all that the next session gets from you');
+  if (words.length > MOST) stop(`${MOST} characters at most`);
+  const f = join(taskFolder(number), 'sent-back.json');
+  writeFileSync(`${f}.new`, JSON.stringify({ to, words: words.trim(), at: Date.now() })); renameSync(`${f}.new`, f);
+  wake(); say(`${nameOf(number)} goes back to "${to}" between two steps`);
+};
+
+// --- what is read ------------------------------------------------------------------------------------
+export const walkHere = (number) => {
+  const f = join(P.state, String(number), 'journal.jsonl');
+  return walkOf(existsSync(f) ? readFileSync(f, 'utf8').split('\n').flatMap((l) => { try { return l ? [JSON.parse(l)] : []; } catch { return []; } }) : []);
+};
+// The open issues as the loop last read them: the page never asks GitHub.
+const ISSUES = () => join(P.root, 'issues.json');
+export const keepIssues = (issues) => { try { writeFileSync(`${ISSUES()}.new`, JSON.stringify(issues.map(({ number, title, body }) => ({ number, title, body: (body.match(/^.*depends on.*$/gim) ?? []).join('\n') })))); renameSync(`${ISSUES()}.new`, ISSUES()); } catch { /* it only informs */ } };
+export const issuesHere = () => {
+  if (!existsSync(ISSUES())) return null;
+  const issues = read(ISSUES()) ?? []; const { nodes, ...rest } = issueGraph(issues); const titles = new Map(issues.map((i) => [i.number, i.title]));
+  return { at: statSync(ISSUES()).mtimeMs, ...rest, issues: nodes.map((n) => ({ ...n, title: titles.get(n.number) })) };
+};

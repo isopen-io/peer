@@ -17,6 +17,7 @@ import { fleetProblems, modelsFrom, ROLES } from './fleet.mjs';
 import { SYSTEMS } from './places.mjs';
 import { commandProblem, HOLDS } from './grants.mjs';
 import { sized, TIERS } from './tiers.mjs';
+import { joinProblems } from './graph.mjs';
 import { chooseAgents, DEFAULT_MODEL, flowProblems, KINDS, MARK_PLACEHOLDERS, MODEL_KINDS, PLACEHOLDERS, placeholdersIn, SETTINGS, toRegExp } from './rules.mjs';
 
 export const HOME = process.env.PEER_HOME ?? join(homedir(), '.peer');
@@ -65,7 +66,7 @@ const commands = list((v, at) => { const why = commandProblem(v); return why ? [
 // What the agents of one project may use: this machine lends it, and the project file may ask for less.
 const grants = shape({ shell: commands, web: flag, mcp: words });
 const agents = mapOf(shape({ tool: text, model: text, url: text, context: number, vision: flag, edit: flag, web: flag, search: text, deny_commands: words, mcp: mapOf(server), instructions: text, env: mapOf(text) }));
-const flow = list(shape({ step: text, kind: text, agent: text, model: text, prompt: text, when: patterns, tries: number, restarts: number, minutes: number }, ['step']));
+const flow = list(shape({ step: text, kind: text, agent: text, model: text, prompt: text, when: patterns, tries: number, restarts: number, minutes: number, join: text }, ['step']));
 // The numbers and the people of the remote control. A repository has no such section: only this machine names who commands it.
 const phone = (v, at) => (typeof v === 'string' && /^\+[1-9]\d{6,14}$/.test(v) ? [] : [`${at}: expected a number such as "+33600000000", between quotes`]);
 const remote = shape({
@@ -344,7 +345,7 @@ const checkMachine = (raw, at) => {
       ...Object.entries(all).flatMap(([n, a]) => Object.entries(isMap(a?.mcp) ? a.mcp : {}).filter(([, s]) => Boolean(s?.url) === Boolean(s?.command?.length)).map(([s]) => `${where}agents.${n}.mcp.${s}: give either "command" or "url"`)),
       ...chosen(own, where),
       ...(Array.isArray(steps) ? steps.flatMap((s) => named(s?.model, ['text'], `${where}flow: step "${s?.step}"`)) : []),
-      ...(Array.isArray(steps) ? flowProblems(steps, Object.keys(all)).map((p) => `${where}flow: ${p}`) : []),
+      ...(Array.isArray(steps) ? [...flowProblems(steps, Object.keys(all)), ...joinProblems(steps)].map((p) => `${where}flow: ${p}`) : []),
     ];
   };
   const servers = isMap(raw?.mcp) ? raw.mcp : {};

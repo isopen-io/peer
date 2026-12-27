@@ -17,7 +17,9 @@ export const withSecurity = (flow, zones) => {
   if (when.length === 0 || own.some((s) => kindOf(s) === 'security')) return own;
   let step = 'security'; while (own.some((s) => s.step === step)) step += '-zones';
   const at = own.findIndex((s) => kindOf(s) === 'acceptance'); const model = own.findLast((s) => kindOf(s) === 'review');
-  const added = { step, kind: 'security', agent: model?.agent ?? 'reviewer', ...(model?.model && { model: model.model }), ...(model?.minutes && { minutes: model.minutes }), when };
+  // Beside judges that read together, it reads with them.
+  const last = own[at < 0 ? own.length - 1 : at - 1];
+  const added = { step, kind: 'security', agent: model?.agent ?? 'reviewer', ...(last?.join && { join: last.join }), ...(model?.model && { model: model.model }), ...(model?.minutes && { minutes: model.minutes }), when };
   return at < 0 ? [...own, added] : own.toSpliced(at, 0, added);
 };
 // Stricter than another review: a severity it invents blocks, and an answer that says nothing usable is no answer.

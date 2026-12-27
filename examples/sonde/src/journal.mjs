@@ -1,6 +1,7 @@
 // THE ACTIONS FILE: one line before a write, one after. What is not noted is not done.
 //
-// A line opens an action ({ id, verb, … }), ends it ({ end, state, … }) or answers its "Keep it?" ({ answer, stays }).
+// A line opens an action ({ id, verb, … }), ends it ({ end, state, … }) or answers its "Keep it?" ({ answer, stays });
+// with `unanswered`, nobody did, and it could not go back. The process that guards a change signs it ({ guard, pid }).
 // The lines of the first Sonde, which only knew bind and unbind, read the same way.
 
 import { randomUUID } from 'node:crypto';
@@ -40,6 +41,16 @@ export const actionsOf = (m) => {
   return list.map((a) => ({ ...a, undone: undone.has(a.id) }));
 };
 
+// The changes that say they wait for an answer, from the oldest.
+export const waitingIn = (m) => actionsOf(m).filter((a) => a.until && !a.answered && !a.undone && a.state !== 'failed');
+// What became of an action: { is, entry, back }. "lost" is a look that failed, never an answer: the file does not say.
+export const fateOf = (m, id) => {
+  const all = actionsOf(m); const entry = all.find((a) => a.id === id); if (!entry) return { is: 'lost' };
+  if (entry.undone) return { is: 'undone', entry, back: all.findLast((a) => a.undoes === id && a.state !== 'failed' && !a.undone) };
+  return { is: entry.state === 'failed' ? 'failed' : entry.answered ? (entry.unanswered ? 'over' : 'answered') : entry.until ? 'waits' : 'over', entry };
+};
+export const signedIn = (m, id) => m.lines(JOURNAL).some((l) => { try { return JSON.parse(l)?.guard === id; } catch { return false; } });
+
 // The kernel's own file, or nothing: neither created nor followed.
 export const writeIn = (file, text) => { const f = openSync(file, constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_TRUNC); try { writeSync(f, text); } finally { closeSync(f); } };
 
@@ -51,9 +62,9 @@ export const lastAction = (m, verbs = KINDS) => actionsOf(m).findLast((a) => ver
 export const carry = (m, entry, act, now = Date.now, { anyway = false } = {}) => {
   const id = randomUUID(); let unnoted;
   try { note(m, { id, ...entry }, now); } catch (e) { unnoted = whyOf(e); if (!anyway) return { refused: [`the action cannot be noted, so nothing is done: ${unnoted}`] }; }
-  let failed; let own = false; let more = {};
-  try { more = act(id) ?? {}; } catch (e) { failed = whyOf(e); own = Boolean(e.own); }
+  let failed; let own = null; let more = {};
+  try { more = act(id) ?? {}; } catch (e) { failed = whyOf(e); own = e.own ?? null; }
   // Done, and the end cannot be noted: it stays "interrupted" in the list, and can still be undone.
   if (!unnoted) try { note(m, { end: id, state: failed ? 'failed' : 'done', ...(failed ? { why: failed } : more) }, now); } catch { /* the first line is there */ }
-  return failed ? { refused: [own ? `${failed}, so nothing is done` : `${entry.verb === 'service' ? 'systemd' : 'the kernel'} refused: ${failed}`] } : { action: id, ...more, ...(unnoted ? { unnoted } : {}) };
+  return failed ? { refused: [own === 'said' ? failed : own ? `${failed}, so nothing is done` : `${entry.verb === 'service' ? 'systemd' : 'the kernel'} refused: ${failed}`] } : { action: id, ...more, ...(unnoted ? { unnoted } : {}) };
 };

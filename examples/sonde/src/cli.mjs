@@ -7,12 +7,12 @@ import { parseArgs } from 'node:util';
 import { alive, kernel, makeDemo, madeUp } from './demo.mjs';
 import { CHANGED, DOMAINS, survey } from './domains.mjs';
 import { spoken } from './facts.mjs';
-import { actionsOf, lastAction } from './journal.mjs';
-import { actionsText, attentionText, driversText, scanText, servicesText, settingsText, settingText, settledText } from './print.mjs';
+import { actionsOf, fateOf, lastAction } from './journal.mjs';
+import { actionsText, attentionText, backText, driversText, fateText, scanText, servicesText, settingsText, settingText, settledText } from './print.mjs';
 import { HOLD } from './hold.mjs';
 import { machineAt } from './root.mjs';
 import { serve } from './serve.mjs';
-import { apply, contextOf, heldId, plan, settle, told } from './settings.mjs';
+import { apply, contextOf, heldId, plan, settle, settleAll, told } from './settings.mjs';
 import { savedState, stateOf } from './state.mjs';
 
 const HELP = `sonde: how this Linux machine is configured, its devices and their drivers, and a way back from every change
@@ -69,27 +69,31 @@ const change = async (ctx, asked, { applies, print, ask }) => {
   if (r.refused) return refusedText(r, print);
   print(titleOf(r)); r.leans.forEach((x) => print(`Careful: ${r.device ? 'it holds ' : ''}${x}.`));
   if (r.undoable === false) print(`This cannot be undone: ${r.undoWhy}.`);
-  const k = r.keep?.asked ? r.keep : null;
+  const k = r.keep?.asked ? r.keep : null; const u = r.unkeeps; const only = Boolean(u) && r.writes.length === 0;
   if (!applies) {
-    if (r.verb === 'set') print(`From ${spoken(r.was)} to ${spoken(r.value)}.`);
+    if (r.verb === 'set') print(only ? `It is already ${spoken(r.was)}, as it was before.` : `From ${spoken(r.was)} to ${spoken(r.value)}.`);
     r.writes.forEach((w) => print(`Would write "${w.text}" in ${w.file}${under}`)); if (r.command) print(`Would run: ${r.command.join(' ')}`);
+    u?.lines.forEach((l) => print(`Would take away "${l}" from ${u.file}`)); u?.again.forEach((l) => print(`Would put "${l}" there again`));
     k?.lines.forEach((l) => print(`Would keep it after a restart: "${l}" in ${k.file}`)); k?.others.forEach((f) => print(`But ${f} has the last word when the machine starts.`));
     if (r.holds) print(`It would then ask "Keep it?", and put back what was there after ${r.holds} seconds without an answer.`);
     print('Nothing was changed. Add --apply to do it.'); return 0;
   }
   r.writes.forEach((w) => print(`Written "${w.text}" in ${w.file}${under}`)); if (r.command) print(`Run: ${r.command.join(' ')}`);
   if (r.state === 'unknown') print(`Sonde did not see how it ended: ${r.why}.`);
-  if (r.held?.action === r.action) {
+  u?.lines.forEach((l) => print(`Taken away: "${l}", from ${u.file}`)); u?.again.forEach((l) => print(`"${l}" is there again`));
+  if (r.holds) {
+    // Remembered now: the actions file may go away before the answer.
+    const held = fateOf(ctx.m, r.action).entry; const fate = () => fateOf(ctx.m, r.action);
     print(`${isNow(r)} Keep it? Type yes within ${HOLD / 1000} seconds, or what was there comes back.`);
-    if (!await ask({ wait: Math.max(0, Date.parse(r.held.until) - ctx.now()), elsewhere: () => heldId(ctx) !== r.action })) {
-      const back = settle(ctx, { now: true, action: r.action });
-      // Answered from the page or another terminal while this one asked.
-      if (!back && actionsOf(ctx.m).some((a) => a.id === r.action && a.answered && !a.undone && !a.why)) { print('It was answered elsewhere: it stays.'); return 0; }
-      print(back?.later ? `Not put back yet: ${back.refused[0]}. Sonde tries again until it can.` : back?.refused ? `Not put back: ${back.refused[0]}.` : `No yes: what was there is back${back?.unnoted ? `, though it could not be noted: ${back.unnoted}` : ''}.`); return 1;
+    if (!await ask({ wait: Math.max(0, (r.held ? Date.parse(r.held.until) - ctx.now() : HOLD)), elsewhere: () => !['waits', 'lost'].includes(fate().is) })) {
+      const back = settle(ctx, { now: true, action: r.action, held }); if (back) { print(`${backText(back)}.`); return 1; }
+      // Answered or put back by somebody else while this one asked: the actions file says which.
+      const f = fate(); print(`${fateText(f)}.`); return f.is === 'answered' ? 0 : 1;
     }
-    const kept = tell(apply(ctx, { verb: 'keep', action: r.action })); if (kept.refused) return refusedText(kept, print);
+    const kept = tell(apply(ctx, { verb: 'keep', action: r.action })); if (kept.refused) { refusedText(kept, print); print(`${fateText(fate())}.`); return 1; }
     if (k) print(kept.kept ? `Kept after a restart, in ${k.file}` : `Not kept after a restart: ${kept.keptWhy}.`);
   } else if (k) print(r.kept ? `Kept after a restart, in ${k.file}` : `Not kept after a restart: ${r.keptWhy}.`);
+  if (only) { print(`It was already ${spoken(r.now)}: only the line for the next start changed.`); return 0; }
   print(`${isNow(r)}${r.undoable === false || r.undoes ? '' : ' To go back: sonde undo --apply'}`);
   return 0;
 };
@@ -134,8 +138,8 @@ export const main = async (argv, { print = console.log, env = process.env, width
   const more = demo ? { demo: true, played: kernel(m.base), ...madeUp() } : { guard };
   const ctx = contextOf(m, more);
   // What nobody answered in time is settled before anything else, whatever is asked.
-  let over = null; try { over = settle(ctx); } catch { /* the command says itself what cannot be read */ }
-  if (over && !v.json) print(`${settledText(over)}.`);
+  let over = []; try { over = settleAll(ctx); } catch { /* the command says itself what cannot be read */ }
+  if (!v.json) over.forEach((r) => print(`${settledText(r)}.`));
   if (command === 'serve') {
     const beat = demo ? setInterval(alive(m.base), 2000) : null;
     return serve(m, { port: Number(port), allow: allow.list, ...more, print, close: () => { clearInterval(beat); close(); } });

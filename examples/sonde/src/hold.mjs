@@ -5,8 +5,11 @@
 // The time is that of the machine since it started, which nobody sets: the clock on the wall may jump.
 
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { uptime } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { signedIn } from './journal.mjs';
+import { machineAt } from './root.mjs';
 
 export const HOLD = 60_000;
 export const upNow = () => Math.round(uptime() * 1000);
@@ -24,4 +27,22 @@ export const starter = ({ root, action }, start = spawn) => {
   const p = start(process.execPath, [fileURLToPath(new URL('../bin/minute.mjs', import.meta.url)), root, action], { detached: true, stdio: 'ignore', cwd: '/', env: {} });
   p.on('error', () => { /* said below: it has no number */ }); p.unref();
   if (!p.pid) throw Object.assign(new Error('the process that would put it back cannot start'), { own: true });
+  return p.pid;
 };
+
+// A number is not a guard: its program may be gone, or end at once. It signs the action in the actions file once it has
+// read it there, and this waits for that, a few seconds at most, before anything is written.
+const SIGNS = 5000;
+const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+// Linux says it at once; elsewhere the time runs out.
+const ended = (pid) => { try { return /\) Z /.test(readFileSync(`/proc/${pid}/stat`, 'utf8')); } catch { return false; } };
+export const signed = ({ root, action }, pid, most = SIGNS) => {
+  const m = machineAt(root); const end = performance.now() + most;
+  for (;;) {
+    // Looked at first: what it wrote before it ended is then read too, and does not count.
+    const over = ended(pid); if (!over && signedIn(m, action)) return;
+    if (over || performance.now() > end) throw Object.assign(new Error('the process that would put it back does not say that it holds this change'), { own: true });
+    sleep(20);
+  }
+};
+export const guard = (given) => signed(given, starter(given));

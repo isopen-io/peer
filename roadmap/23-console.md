@@ -12,14 +12,27 @@ them, and a place to ask for work without choosing a terminal. Two spaces, on on
 
 | Word | Means |
 |---|---|
-| instance | a machine that runs Peer. Its name is `fleet.name` when it has a `fleet`, its host name otherwise (lower case, `a-z0-9.-`) |
+| instance | a machine that runs Peer. Its name is chosen once (`fleet.name`, or the host name at that moment, lower case, `a-z0-9.-`) and kept in `~/.peer/console/self.json`: it no longer follows the host name. `peer link name <name>` changes it |
 | hub | the instance whose page a person has open. Any instance can be one |
 | link | the right of a hub to read and instruct another instance, with a key of its own. It has a direction: the hub *follows*, the instance is *followed* |
-| session | one conversation with one instance about one piece of work: a request (`r1`) of that instance, with who opened it and through which hub |
-| person | an entry of `remote.people`, paired with `peer remote pair` |
+| session | one conversation with one instance about one piece of work: a request (`r1`) of that instance, with who opened it and through which hub. A person holds as many as they like, on one instance or on several |
+| person | an entry of `remote.people`, paired by `peer remote pair` or by `peer dashboard invite` |
+| owner | whoever holds the machine's own key (`~/.peer/api-token`) |
 
 The `fleet` of `peer.yaml` stays what it is: machines that share repositories through git. A link adds sight and speech
 between two of them. A machine of `fleet.machines` that no link reaches is shown as "not linked".
+
+## Three lots, in this order
+
+| Lot | Gives | Lives in |
+|---|---|---|
+| 23a links | invitation, key, signed requests and proven answers, `peer link`, the Fleet, Instance and Administration places with the owner's key | `src/links.mjs`, `src/link-rules.mjs` |
+| 23b sessions | sessions of every instance in one list, a request sent without naming a machine, `placeFor` | `src/console.mjs`, `src/console-rules.mjs` |
+| 23c people | an address of one's own, a session of 12 hours, a code for each change that starts or stops work, the right `admin` | `src/people.mjs` |
+
+`src/dashboard.mjs` stays the server: it serves the files, finds who is calling, and hands the request over. The page is
+`templates/dashboard/`; `src/console-demo.mjs` is its invented fleet; `src/console-shapes.mjs` says what every answer holds,
+and both the real server and the demo are tested against it.
 
 ## Design
 
@@ -31,118 +44,215 @@ machines is a tunnel that their owner brings (`ssh -L`, a private network name i
 
 ### 2. A link
 
-- On the instance to follow: `peer link invite <hub> [--may read,talk,control,approve]` (default `read`). It needs a fixed
-  `dashboard.port`. It prints, once, an invitation that holds the instance's name, its addresses and a secret of 32
-  random bytes. Unused after 15 minutes, it is forgotten.
-- On the hub: the administrator's space, "Follow an instance", or `peer link add '<invitation>' [--at <address>]`.
-  The hub keeps the secret in `~/.peer/console/links.json` (0600) and says hello. The instance keeps it in the same
-  file of its own. The secret never travels again.
-- Every request is signed: `authorization: PeerLink <hub>`, `x-peer-at` (ms), `x-peer-nonce`, `x-peer-person`, and
-  `x-peer-sign` = HMAC-SHA256 of `["peer link v1", method, path with its query, at, nonce, person, sha256 of the body]`
-  as JSON. The instance refuses a clock more than 90 s away (and says its own time), a nonce already seen, an unknown
-  or removed link, and a right the link has not.
-- Every answer is proven: `x-peer-proof` = HMAC of `["peer link answer v1", nonce, status, sha256 of the body]`. The hub
-  shows nothing of an answer without its proof: another program holds that address.
-- What a link may ask, each with its right: the state and the check-up (`read`); the sessions: open, answer, read,
-  accept, give up (`talk`); pause, resume, retry (`control`); approve a finished film or track (`approve`). Never: the
-  links, the people, a setting, a command, a native approval, a merge. Any change also needs `dashboard.write` there.
-- `peer link` lists both directions; `peer link remove <name>` ends one at once, on either side. The hub tells the
-  instance when it can.
-- One hop: a hub shows the instances it follows, not the ones they follow.
-- The hub asks the instances only while a page looks, each on its own, with a time limit; one that fails is asked less
-  often (5, 10, 30, 60 s) and never holds up the others or the hub's own state.
+**Making one.**
+
+- On the instance to follow: `peer link invite <hub> [--may read,talk,control] [--projects <repo>,<repo>]`. Default:
+  `read`, and no project. It needs a fixed `dashboard.port`, and refuses a hub that already follows. It prints, once, an
+  invitation (`peer-link:` and one line) that holds the instance's name, its addresses and a secret of 32 random bytes,
+  and the list of what will leave the machine through this link. Unused after 15 minutes, it is forgotten.
+- On the hub: the administrator's space, "Follow an instance", or `peer link add [--as <name>] [--at <address>]`, which
+  reads the invitation from the terminal or from its input, never from its arguments. It refuses a name that is this
+  instance's or already followed.
+- The hello: the invitation's secret serves one hello. Each side gives 32 random bytes there; the link's key is
+  HMAC-SHA256(secret, `"peer link key v1"` + both), and the invitation is forgotten on both sides. Both show a short
+  fingerprint of the key. A second hello with an invitation already used is refused and said on the instance's screen;
+  inside its 15 minutes it also removes the link the first one made, since one of the two was not the hub.
+- An invitation made from the page by a person gives at most that person's own rights, and never `admin`.
+
+**Where it is kept.** `~/.peer/console/links.json` (0600), both directions. It is changed the way `remote/state.json`
+is: under a lock, read again, written beside and renamed; it is read at each request and never kept in memory, so
+that a link removed in a terminal is not written back by the page's server. `seen`, `ms` and `error` live in memory.
+
+**The address of a followed instance** is `http://127.0.0.1:<port>` or `https://<name>`, never one of this instance's
+own ports or its engine's. Only the owner, on the machine, gives an address other than those of the invitation. The hub
+follows no redirect, reads 2 MB at most, and waits 10 s at most (35 s for a wait asked by a page). Local ports of
+followed instances are closed to the sandbox like `dashboard.port`; `peer doctor` says where the system cannot.
+
+**Every request is signed.** `authorization: PeerLink <hub>`, `x-peer-at` (ms), `x-peer-nonce` (16 random bytes),
+`x-peer-person`, and `x-peer-sign` = HMAC-SHA256, with the link's key, of
+`["peer link v1", method, the request target as received, at, nonce, person, sha256 of the raw body]` as JSON.
+
+The instance checks in this order: the link, the signature, the clock (90 s), the nonce, the right. Only an answer to a
+good signature carries a proof, refusals included; before that, a bare 401, which the hub shows as `unknown`: a removed
+link and a program that is not Peer cannot be told apart, and nothing on that port gets an HMAC for a nonce it chose.
+Nonces of changes are kept in `~/.peer/console/nonces.jsonl` for three minutes; if that file cannot be read, changes
+through links wait three minutes. The hub signs with its own clock and never corrects it from an answer.
+
+**Every answer is proven.** `x-peer-proof` = HMAC of `["peer link answer v1", nonce, status, sha256 of the body]`. The hub
+shows nothing of an answer without its proof. It sends words (a request, a message) only to an address that proved
+itself, by a signed `GET /own/hello`, in the last 10 seconds.
+
+**What a link may ask**, each with its right, and only for its projects: the state and the check-up (`read`); the
+sessions: open, answer, read, accept, give up (`talk`); pause, resume, retry (`control`). Any change also needs
+`dashboard.write` on the instance. Never through a link: the links, the people, a setting, a command, an approval of
+any kind, a merge. A link makes 60 changes an hour at most.
+
+**What leaves through a link** is what `docs/remote.md` lists, plus questions and proposals in full. Every line goes
+through `outgoing()`; a folder of the machine is never sent. The check-up sent is the lines that ask nothing of the
+model, the network or GitHub, at most once a minute; the full one stays on the machine.
+
+**Ending one.** `peer link` lists both directions, each followed instance in one line, asked at that moment.
+`peer link remove <name>` ends one at once, on either side; the hub tells the instance when it can.
+
+One hop: a hub shows the instances it follows, not the ones they follow. The hub asks them only while a page looks,
+each on its own; one that fails is asked less often (5, 10, 30, 60 s) and never holds up the others or the hub's own
+state. Nothing is reported while no page looks: notices stay each machine's own.
 
 ### 3. Who may do what
 
 | Who | Proves it with | May |
 |---|---|---|
 | the owner, on the machine | the address that holds the key, as today | everything the page offers, where `dashboard.write` is on |
-| the owner's key, through a tunnel | as today | read; a change asks for the code of a paired person who has the right |
-| a person, through a tunnel | an address of their own (`peer dashboard invite <person>`, a key kept as a hash), then one code: a session of 12 hours, in memory | what `remote.people.<name>.may` says: `read`, `talk`, `control`, `approve`, and the new `admin` |
-| a hub | its link | what the link says, for the person the hub names |
+| the owner's key, through a tunnel | as today | read; a change asks for the code of a paired person who has the right, as today |
+| a person, through a tunnel or on the machine | an address of their own, then one code: a session of 12 hours | what `remote.people.<name>.may` says |
+| a hub | its link | what the link says, for its projects |
 
-A person's session reads and talks. It asks for a fresh code, which serves once, to: accept a proposal, approve, pause,
-resume, retry, and change anything in the administrator's space. Wrong codes are counted as today. Unpairing a
-person, or removing them from `peer.yaml`, ends their sessions at the next request.
+The rights of a person:
 
-The instance records who asked: the `opened` event of a session gains `by: { person, hub }`, and each later message its
-`person`. They are labels the hub gives; the right is the link's.
+| Right | Gives |
+|---|---|
+| `talk` | the user's space: ask, read and answer **their own** sessions, see which repositories can be asked about |
+| `read` | the Fleet and Instance places, and everybody's sessions |
+| `control` | pause, resume, retry |
+| `admin` | the Administration place: links, invitations, people (read), the journal. By SMS or WhatsApp it gives nothing |
+
+**A person's address.** `peer dashboard invite <person>` prints it once; the key in it is kept as a SHA-256 in
+`~/.peer/console/people.json`. Where the person is not paired yet, the same command pairs them in the terminal: it
+shows the authenticator secret, asks for the code the app shows, and keeps them as paired, without a number, through
+the remote control's own way of writing its state. `peer dashboard forget <person>` removes the address.
+
+**The server proves itself first.** Before it sends a key, a session or a code, the page asks `/who`, as today: for the
+owner, the HMAC with the key; for a person, the HMAC of `[at, n]` with the SHA-256 of their key, which is what the
+server keeps; for a session, with the SHA-256 of its secret. It asks again after any request that failed and before
+each change. Without the proof nothing is sent, and the page forgets what it held.
+
+**A session of the page** is `<id>.<32 random bytes>`, sent in `authorization: Session …`, never a cookie, kept in
+`sessionStorage`, good only under the host name it was given at, 12 hours, in the server's memory: a restart ends them
+all. `DELETE /signin` ends one. Unpairing a person, or removing them from `peer.yaml`, ends theirs at the next request.
+
+**Codes.** A session reads, opens and answers. A fresh code, which serves once, is asked to: accept a proposal, give a
+session up, pause, resume, retry, and change anything in the administrator's space. A code is checked against the
+person of the address or session only, wherever the request comes from. Wrong codes are counted for each person: five
+close that person's console for 15 minutes; twenty in a day remove their address, and the machine's screen says so.
+A person opens or answers 20 times an hour.
+
+**The journal.** Each change through the page or a link is noted in `~/.peer/console/journal.jsonl`: when, who, which
+hub, what, never the words. The Administration place shows it.
+
+**Who asked.** The `opened` event of a request gains `by: { owner: true, hub }` or `{ person, hub }`, and each later
+message its `person`. Through a link they are labels the hub gives; the right is the link's.
 
 ### 4. What the server answers (JSON, the page's contract)
 
+`src/console-shapes.mjs` is the reference; this is its summary. `<name>` is an instance, this one included.
+
 ```
-GET  /me                         { instance: { name, version, os }, as: "owner" | <person>, from: "here" | "tunnel",
-                                   may: [..], write, code, links: <count> }
-POST /signin                     authorization: Person <name>.<key>, { code } → { session, until }
-GET  /fleet.json                 { at, instances: [ summary ] }
-GET  /instances/<name>/state.json     what /state.json gives today, for that instance
-GET  /instances/<name>/doctor.json    { at, lines: [{ ok, text }] }
-GET  /sessions.json              { at, sessions: [ session ], missing: [ <instance> ] }
-POST /sessions                   { project, text, kind?, part?, instance? } → { instance, why, session }
-GET  /instances/<name>/requests/<project>/<id>?after=&wait=     the conversation, as the API gives it, with `by`
-POST /instances/<name>/requests/<project>/<id>/messages | accept | cancel | approve
-POST /instances/<name>/pause | resume
-POST /instances/<name>/retry/<project>/<number>
-GET  /links.json                 { name, port, addresses: [..], out: [ link ], in: [ link ] }
-POST /links                      { invitation, at? }            follow an instance
-POST /links/in                   { name, may: [..] } → { invitation, expires }     shown once
+GET    /me                  { instance: { name, version, os }, as: { owner: true } | { person }, from: "here" | "tunnel",
+                              may: [..], write, code: <whether a change asks for a code>, links: <count> }
+GET    /who?at=&n=[&as=<person> | &session=<id>]        { proof }
+POST   /signin              authorization: Person <name>.<key>, { code } → { session, until }
+DELETE /signin
+GET    /fleet.json          { at, instances: [ summary ] }
+GET    /sessions.json       { at, sessions: [ session ], missing: [ <instance> ] }
+POST   /sessions            { repo, text, kind?, part?, instance? } → { instance, project, why, session }
+GET    /repos.json          { repos: [{ repo, instances: [{ name, project, parts: [..], kinds: [..] }] }] }
+GET    /instances/<name>/state.json       what /state.json gives today, for that instance
+GET    /instances/<name>/doctor.json      { at, lines: [{ ok, text }] }
+GET    /instances/<name>/requests/<project>/<id>?after=&wait=       the conversation, with `by`
+POST   /instances/<name>/requests/<project>/<id>/messages | accept | cancel
+POST   /instances/<name>/pause | resume
+POST   /instances/<name>/retry/<project>/<number>
+GET    /links.json          { name, port, addresses: [..], out: [ link ], in: [ link ] }
+POST   /links               { invitation, as?, at? }                 follow an instance
+POST   /links/in            { name, may: [..], projects: [..] } → { invitation, expires }     shown once
 DELETE /links/out/<name> | /links/in/<name>
-GET  /people.json                [{ name, may: [..], paired, console, media: [..] }]     no number, no secret
+GET    /people.json         { people: [{ name, may: [..], paired, console, media: [..] }] }     no number, no secret
+GET    /journal.json        { lines: [{ at, who, hub, what, instance }] }
 ```
 
 ```
-summary  { name, self, link: null | { state, seen, ms, error, may: [..] }, os, version, role,
+summary  { name, self, at, link: null | { state, seen, ms, error, may: [..] }, os, version, role, write,
+           may: [..]   what this caller can do there,
            machine: { tier, memory, sandbox }, loop: "working" | "idle" | "paused" | "off", paused,
            now: [{ project, name, title, stage, stages, stageSince }], held: [{ text, remedy, since }],
-           waiting, stopped, sessions: { yours, thinking, accepted }, projects: [{ name, repo, enabled }] }
-link.state   "ok" | "late" | "unreachable" | "refused" | "not-peer" | "clock" | "none" (in `fleet`, not linked)
-session  { instance, project, id, kind, status, title, by, at, turn: "yours" | "peer" | "work" | "over",
-           task: null | { stage, stages, url, stopped }, ahead: <count before it>, count }
+           waiting: <count>, stopped: <count>, sessions: { yours, thinking, accepted },
+           projects: [{ name, repo, enabled, parts: [..] }] }
+link.state   "ok" | "late" | "unreachable" | "refused" | "unknown" | "clock" | "none" (in `fleet`, not linked)
+link     { name, may: [..], projects: [..], since, seen, state, address, fingerprint, expires }
+session  { instance, project, repo, id, kind, status, title, by, at, turn: "yours" | "peer" | "work" | "over",
+           task: null | { stage, stages, url, stopped }, issue, production: null | { step, stopped },
+           ahead: <accepted sessions of that instance, opened earlier, not started>, count }
 ```
 
-The old addresses (`/state.json`, `/requests/…`, `/pause`, `/resume`) keep answering for this instance.
+What a followed instance answers to its hub is the same thing under `/own/…` (`/own/hello`, `/own/summary.json`,
+`/own/state.json`, `/own/sessions.json`, `/own/doctor.json`, `/own/requests/…`, `/own/pause`, `/own/resume`,
+`/own/retry/…`): the hub's `/instances/<name>/…` answers from itself or passes the request on. A wait through a hub
+ends when the page leaves, lasts 30 s, and one caller holds four at most.
+
+The old addresses (`/state.json`, `/requests/…`, `/pause`, `/resume`) keep answering for this instance, with the
+owner's key, as today.
 
 ### 5. Where a new session goes
 
-`POST /sessions` without `instance` lets the fleet choose, by a rule without input or output (`placeFor`): among the
-instances that answer, may be talked to, and have the project enabled; a loop that runs before one that is paused or
-off; one that nothing holds back before one that waits; then the fewest sessions and tasks waiting; then this instance;
-then the name. The answer says where it went and why. No instance: a refusal that names what is missing.
+A project is named by its repository: each machine has its own names for them, and "shop" on one may be another
+repository on the next. `POST /sessions` without `instance` lets the fleet choose, by a rule without input or output
+(`placeFor`). It keeps only the instances that answer, may be talked to for this repository, take tasks (no `fleet`, or
+the role `writer`), have `dashboard.write` on, have the repository enabled and can make this kind. Among them: a loop
+that runs before one that is paused or off; one that nothing holds back before one that waits; then the fewest
+sessions and tasks waiting; then this instance; then the name. The answer says where it went, under which name, and
+why. No instance: a refusal that names what is missing for each.
 
 ### 6. The page
 
 One page, no framework, no build, nothing loaded from elsewhere, the strict policy of today (no inline script or style,
-no HTML built from text). A shell with four places:
+no HTML built from text). A shell with four places, each shown only to who may see it:
 
+- **Sessions** (the user's space): every session by whose turn it is; a conversation with its proposal, "Accept
+  revision N", an answer box, then the stages and the pull request; a composer with the repository, the instance ("let
+  the fleet choose" first) and the kind; after sending, where it went and why.
 - **Fleet**: one card for each instance (state, current task and its stage, what holds it back, what waits, the health
   of its link), a line that sums it up ("3 instances, 1 needs you"), filters. Alone, an instance opens on itself.
 - **Instance**: what the dashboard shows today, redrawn: now, what holds Peer back, waiting for you, projects, lately,
   and the check-up. Pause, resume and retry where allowed.
-- **Sessions**: every session of the fleet by whose turn it is; a conversation with its proposal, "Accept revision N",
-  an answer box, then the stages and the pull request; a composer with the project, the instance ("let the fleet
-  choose" first) and the kind.
-- **Administration**: the instances this one follows; who follows this one; inviting and removing; the people and
-  their rights (read); this instance's name, version, addresses and whether the page may change anything.
+- **Administration**: the instances this one follows, with the state of each link; who follows this one; inviting and
+  removing; the people and their rights (read); the journal; this instance's name, version, addresses and whether the
+  page may change anything.
 
 It works at 360 px and at 1920 px, light and dark, with a keyboard alone, and for a screen reader. A refresh never
 moves what a person is reading or typing. `peer dashboard --demo` serves an invented fleet from memory, where every
 state can be seen and nothing is read or written.
 
+## What this changes in what was decided
+
+- 07, point 4 said "a fleet dashboard is a local page per machine". It becomes: each machine keeps its own page, and
+  one of them can show the others, through links their owner made.
+- 14 refused a relay: "one more server to run and trust". A hub is not one: it is one of the owner's own instances,
+  one hop, no third party, nothing new to run.
+- `docs/peer-yaml.md` said machines share "git and GitHub, nothing else". It becomes: and, where their owner linked
+  them, what `peer link invite` lists.
+- "A one-time code for each change" becomes: a code for each change that starts, stops or gives up work; a session of
+  12 hours for reading and messages. A person who answers ten questions in a row would otherwise type ten codes, and
+  would stop using it.
+- The page still never approves media or a finished film, and a link never does.
+- New, each with its default, its check in `src/config.mjs`, its line in `docs/` and in `peer help`: the right `admin`;
+  `peer link` (`invite`, `add`, `remove`, `name`); `peer dashboard invite | forget | --demo`.
+
 ## Not in this lot
 
-Changing a setting, running a command, updating Peer or approving a native build from the page; hiding one person's
-sessions from another (whoever may read sees them all, "mine" is a filter); notices sent by the hub; pictures in a
-session opened from the page; a hub of hubs.
+Changing a setting, running a command, updating Peer or approving anything from the page or through a link; notices
+sent by the hub; pictures in a session opened from the page; a hub of hubs; a page that listens outside this machine.
 
 ## Proof
 
-- Rules without input or output: signing and checking a request and an answer, the rights of each kind of caller,
-  `placeFor`, the summary of an instance, whose turn a session is.
-- Two real servers on this machine, each with its own home: an invitation, a hello, a state read through the link, a
-  session opened, answered and accepted from the hub; then each refusal: wrong signature, old clock, nonce seen twice,
-  right missing, link removed, `dashboard.write` off, an answer without proof.
-- A person: an address of their own, one code for a session, a fresh code to accept, the same code refused twice,
-  unpairing ends the session.
+- Rules without input or output: signing and checking a request and an answer, the order of the checks, the rights of
+  each kind of caller, `placeFor`, the summary of an instance, whose turn a session is.
+- Two real servers on this machine, each with its own home (`PEER_HOME`): an invitation, a hello, a state read through
+  the link, a session opened, answered and accepted from the hub; then each refusal: wrong signature, old clock, nonce
+  seen twice (and after a restart), right missing, project not named, link removed, `dashboard.write` off, an answer
+  without proof, a redirect, an invitation used twice.
+- A person: an address of their own, the proof before the key, one code for a session, a fresh code to accept, the same
+  code refused twice, another person's code refused, five wrong codes, unpairing ends the session.
+- Every answer of the real server and of the demo fits `src/console-shapes.mjs`.
 - The page: the demo opened in a browser at 390 and 1440 px, light and dark, each place looked at; what it computes
   (groups, ages, filters) tested without a browser.
 
@@ -151,3 +261,8 @@ session opened from the page; a hub of hubs.
 From one page, a person sees three instances, sends a request without naming a machine, reads where it went and why,
 answers its questions, accepts its proposal with a code, and follows it to its pull request; and an administrator
 adds and removes an instance without opening `peer.yaml`.
+
+## Not proven
+
+A real tunnel between two machines, a real authenticator app, Safari, a screen reader. Until then every link was two
+servers on one machine, and every code came from the test's own clock.

@@ -22,7 +22,9 @@ export const closeAll = () => document.querySelectorAll('dialog[open]').forEach(
 export const digits = (more = {}) => h('input', { class: 'digits', type: 'text', name: 'code', inputmode: 'numeric', autocomplete: 'one-time-code', pattern: '[0-9]{6}', maxlength: 6, required: true, ...more });
 export const wrongLine = (text, id) => h('p', { class: 'wrong', id, role: 'alert' }, text && [icon('alert'), h('span', {}, sentence(text))]);
 
-const askCode = ({ what, error }) => open((box) => h('form', { onsubmit: (e) => { e.preventDefault(); box.close(e.target.elements.code.value); } },
+// Closed: too many wrong codes. The words say what to do, and nothing is asked.
+const noCode = ({ what, error }) => open((box) => [what && h('p', { class: 'soft' }, `${what}: not done.`), wrongLine(error, 'code-wrong'), h('div', { class: 'row end' }, h('button', { type: 'button', class: 'main', autofocus: true, onclick: () => box.close() }, 'Close'))], { title: 'No code is taken now' });
+const askCode = ({ what, error, closed }) => closed ? noCode({ what, error }) : open((box) => h('form', { onsubmit: (e) => { e.preventDefault(); box.close(e.target.elements.code.value); } },
   h('p', { class: 'soft', id: 'code-what' }, what ? [h('strong', {}, `${what}.`), ' '] : '', 'Type the 6 digits your authenticator app shows now. Each code serves once.'),
   h('label', { for: 'code', class: 'unseen' }, 'Your code'), digits({ id: 'code', autofocus: true, 'aria-describedby': 'code-what code-wrong', 'aria-invalid': error ? 'true' : undefined, oninput: (e) => { if (/^\d{6}$/.test(e.target.value)) e.target.form.requestSubmit(); } }),
   wrongLine(error, 'code-wrong'),

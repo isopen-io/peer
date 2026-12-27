@@ -6,11 +6,11 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { FILES, HEADERS, pageFile } from '../src/console-page.mjs';
 import { APP } from '../src/host.mjs';
-import { addressOf, answers, answerText, blocksOf, choices, counted, fleetLine, groups, hashOf, inOrder, isMine, mayGoOn, mayRead, needsCode, news, placesFor, rank, routeOf, sieve, spent, standing, stateOf, track, upTo, when } from '../templates/dashboard/words.js';
+import { addressOf, answers, answerText, blocksOf, choices, counted, figuresOf, fleetLine, groups, hashFor, hashOf, inOrder, inviteSays, isMine, knowsState, mayGoOn, mayInvite, mayRead, nameLine, needsCode, news, ownerHere, placeHint, placesFor, rank, reposLine, restLine, routeOf, sieve, spent, standing, stateOf, track, upTo, when, whoOpened, whoSaid, whyLine } from '../templates/dashboard/words.js';
 
 const read = (name) => pageFile(name).bytes.toString('utf8');
 const me = (more = {}) => ({ instance: { name: 'desk', version: '1', os: 'linux' }, as: { owner: true }, from: 'here', may: ['read', 'talk', 'control', 'admin'], write: true, code: false, links: 2, ...more });
-const session = (id, more = {}) => ({ instance: 'desk', project: 'shop', repo: 'acme/shop', id, kind: 'software', status: 'asks', title: `Title ${id}`, by: { person: 'ana', hub: 'desk' }, at: 1, turn: 'yours', task: null, issue: null, production: null, ahead: 0, count: 2, ...more });
+const session = (id, more = {}) => ({ instance: 'desk', project: 'shop', repo: 'acme/shop', id, kind: 'software', status: 'asks', title: `Title ${id}`, by: { person: 'ana', hub: null }, at: 1, turn: 'yours', task: null, issue: null, production: null, ahead: 0, count: 2, ...more });
 const instance = (name, more = {}) => ({ name, self: false, link: { state: 'ok', seen: 1, ms: 9, error: null, may: [] }, loop: 'idle', paused: false, now: [], held: [], waiting: 0, stopped: 0, sessions: { yours: 0, thinking: 0, accepted: 0 }, projects: [], may: ['read'], ...more });
 
 test('every file of the folder is served, every file that is asked for exists, and nothing else is', () => {
@@ -48,7 +48,7 @@ test('a code is asked for what starts or ends work; the machine’s key through 
 test('sessions are grouped by whose turn it is, the last opened first, and found by words or by person', () => {
   const all = [session('r1', { turn: 'over' }), session('r2', { at: 5 }), session('r3', { at: '2026-01-01T00:00:00Z' }), session('r4', { turn: 'peer', by: null, repo: 'acme/api' })];
   assert.deepEqual(groups(all).map((g) => [g.turn, g.sessions.map((s) => s.id)]), [['yours', ['r3', 'r2']], ['peer', ['r4']], ['over', ['r1']]]);
-  assert.deepEqual(sieve(all, { text: 'API title', as: { owner: true } }).map((s) => s.id), ['r4']); assert.deepEqual(sieve(all, { whose: 'mine', as: { owner: true } }).map((s) => s.id), ['r4'], 'what was opened in a terminal is the owner’s'); assert.ok(isMine(all[0], { person: 'ana' }));
+  assert.deepEqual(sieve(all, { text: 'API title', me: me() }).map((s) => s.id), ['r4']); assert.deepEqual(sieve(all, { whose: 'mine', me: me() }).map((s) => s.id), ['r4'], 'what was opened in a terminal is the owner’s'); assert.ok(isMine(all[0], me({ as: { person: 'ana' } })));
   assert.ok(mayGoOn(all[0], me({ as: { person: 'ana' } }))); assert.ok(!mayGoOn(session('r9', { by: { person: 'ana', hub: 'atlas' } }), me({ as: { person: 'ana' } })), 'another hub’s ana is somebody else'); assert.ok(mayGoOn(all[3], me())); assert.ok(!mayGoOn(all[3], me({ write: false })));
 });
 test('a session says where it stands, with an icon and a word', () => {
@@ -110,4 +110,57 @@ test('a long list of sessions never pushes the answer and its buttons out of the
 });
 test('whoever signs in again finds the conversation of the address open', () => {
   assert.match(read('/app.js'), /if \(open !== inside\) \{ inside = open; if \(open\) routeChanged\(\); else closeTalk\(\); \}/);
+});
+test('"you" is only what the person who looks opened: another hub, or another machine, is named', () => {
+  const owner = me(); const ana = me({ as: { person: 'ana' } }); const says = (by, m, instance = 'desk') => whoOpened(session('r1', { by, instance }), m);
+  assert.deepEqual([says({ owner: true, hub: null }, owner), says({ owner: true, hub: 'desk' }, owner, 'tower'), says({ owner: true, hub: 'atlas' }, owner), says({ person: 'mia', hub: 'atlas' }, owner), says({ person: 'ana', hub: null }, owner)], ['you', 'you', 'the owner of atlas', 'mia at atlas', 'ana']);
+  assert.deepEqual([says({ person: 'ana', hub: null }, ana), says({ person: 'ana', hub: 'desk' }, ana), says({ person: 'ana', hub: 'desk' }, ana, 'tower'), says({ person: 'ana', hub: 'atlas' }, ana), says({ owner: true, hub: null }, ana), says(null, ana)], ['you', 'you', 'you', 'ana at atlas', 'the owner', 'the owner']);
+  assert.deepEqual([says({ person: 'ana', hub: null }, ana, 'tower'), says({ owner: true, hub: null }, owner, 'tower'), says(null, owner, 'tower'), says(null, owner)], ['ana at tower', 'the owner of tower', 'the owner of tower', 'you'], 'the page of another machine is not this one');
+  const s = session('r1', { by: { person: 'mia', hub: 'atlas' } }); assert.ok(!isMine(s, owner)); assert.ok(mayGoOn(s, owner), 'the owner goes on with everything'); assert.ok(!mayGoOn(s, me({ as: { person: 'mia' } })));
+});
+test('each message says who wrote it, and an owner who may be another one is not "you"', () => {
+  const theirs = (by, instance = 'desk') => session('r1', { by, instance }); const mia = theirs({ person: 'mia', hub: 'atlas' });
+  assert.deepEqual(whoSaid({}, true, mia, me()), { mine: false, who: 'mia at atlas' }, 'the first message is of who opened it, named or not'); assert.deepEqual(whoSaid({ person: 'mia' }, false, mia, me()).who, 'mia at atlas');
+  assert.deepEqual(whoSaid({}, false, mia, me()), { mine: false, who: 'the owner' }, 'this owner, or the one of atlas'); assert.deepEqual(whoSaid({}, false, theirs({ person: 'leo', hub: null }), me()), { mine: true, who: 'you' });
+  assert.deepEqual(['you', 'the owner of atlas', 'mia at atlas', 'youssef'].map(nameLine), ['You', 'The owner of atlas', 'mia at atlas', 'youssef']);
+  assert.deepEqual(whoSaid({}, false, theirs({ owner: true, hub: 'atlas' }), me()), { mine: false, who: 'the owner of atlas' }); assert.deepEqual(whoSaid({}, false, theirs({ owner: true, hub: 'desk' }, 'tower'), me()).mine, true); assert.deepEqual(whoSaid({ person: 'leo' }, false, theirs({ person: 'leo', hub: null }), me({ as: { person: 'leo' } })), { mine: true, who: 'you' });
+});
+test('only the owner, on the machine, is offered to invite a hub and to give an address', () => {
+  const admin = me({ as: { person: 'ana' }, code: true }); const tunnel = me({ from: 'tunnel', code: true });
+  assert.deepEqual([me(), admin, me({ as: { person: 'ana' }, from: 'here' }), tunnel, me({ write: false })].map(mayInvite), [true, false, false, false, false]); assert.deepEqual([me(), admin, tunnel, me({ write: false })].map(ownerHere), [true, false, false, true]);
+  const page = read('/admin.js'); assert.match(page, /mayInvite\(S\.me\) && act\('Invite a hub'/); assert.match(page, /!mayInvite\(S\.me\) &&[^\n]*peer link invite <hub>/); assert.match(page, /ownerHere\(S\.me\) \? \[h\('label', \{ for: 'f-at'/); assert.match(page, /projects: which === 'all' \? 'all'/);
+});
+test('an invitation says what each choice lets the hub do, and only every repository gives the whole machine', () => {
+  const says = (may, which) => inviteSays(may, which).join(' '); const every = ['read', 'talk', 'control'];
+  assert.match(says(every, 'all'), /can pause and resume this whole machine/); for (const which of ['none', 'some']) assert.match(says(every, which), /cannot pause or resume this machine: that takes every repository/); assert.match(says(['read', 'talk'], 'all'), /cannot pause, resume or retry/);
+  assert.match(says(['read'], 'none'), /the name of no repository/); assert.match(says(['talk'], 'none'), /can ask for nothing/); assert.doesNotMatch(says(['control'], 'none'), /can retry/); assert.match(says(['control'], 'some'), /can retry a task of these/);
+  assert.deepEqual([['all'], ['acme/shop', 'acme/api'], []].map(reposLine), ['every repository', 'acme/shop, acme/api', 'no repository']);
+});
+test('what a summary does not say is not shown: no figure that is not known, no empty reason', () => {
+  const few = instance('cabin', { may: ['talk'], loop: 'working' }); assert.ok(!knowsState(few)); assert.equal(restLine(few), 'Its link does not show what it does.'); assert.equal(stateOf(few).text, 'Working');
+  assert.ok(knowsState(instance('desk', { self: true, may: [] }))); assert.equal(restLine(instance('a', { loop: 'paused', paused: true })), 'Nothing new starts until it is resumed.'); assert.deepEqual([figuresOf(few), figuresOf(instance('a'))].map((f) => f.map(([, word]) => word)), [['wait for you', 'to come'], ['wait for you', 'stopped', 'to come']]);
+  const place = { name: 'cabin', project: 'handbook' }; assert.deepEqual([placeHint(place, few, me()), placeHint(place, undefined, me()), placeHint(place, instance('cabin', { loop: 'paused', may: ['talk'] }), me()), placeHint({ name: 'desk', project: 'shop' }, null, me()), placeHint({ name: 'cabin' }, undefined, me())], ['As "handbook"', 'As "handbook"', 'As "handbook", paused', 'This instance', '']);
+  assert.deepEqual([whyLine({ instance: 'tower', why: 'tower' }), whyLine({ instance: 'tower', why: 'it went to tower' }), whyLine({ instance: 'tower' }), whyLine({ instance: 'tower', why: 'you chose it' })], ['', '', '', 'You chose it.']);
+});
+test('whoever is led elsewhere than they asked reads where they are in the address', () => {
+  const talker = me({ as: { person: 'leo' }, may: ['talk'] }); const said = (hash, m) => hashFor(routeOf(hash, m));
+  assert.deepEqual([said('#/admin', talker), said('#/fleet/tower', talker), said('#/admin', me()), said('#/sessions/new', me()), said('#/fleet/tower', me()), said('#/sessions/desk/shop/r7', talker), said('#/x', me({ may: [] }))], ['#/sessions', '#/sessions', '#/admin', '#/sessions/new', '#/fleet/tower', '#/sessions/desk/shop/r7', '#/']);
+  for (const hash of [hashOf('sessions', 'my desk', 'a/b', 'r1'), hashOf('fleet')]) assert.equal(said(hash, me()), hash, 'an address that is right stays as it is');
+});
+test('too many wrong codes: the box says what to do and asks for nothing more', async () => {
+  const kept = new Map(); const was = { ...Object.fromEntries(['sessionStorage', 'document', 'location'].map((k) => [k, globalThis[k]])) };
+  Object.assign(globalThis, { sessionStorage: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) }, document: { addEventListener: () => {}, hidden: true }, location: { host: '127.0.0.1:1', hash: '' } });
+  const real = globalThis.fetch;
+  try {
+    const { change, codesFrom, GIVEN_UP, S, take } = await import('../templates/dashboard/store.js'); const { createHmac } = await import('node:crypto'); const key = 'k'.repeat(32); take(key); S.me = me({ from: 'tunnel', code: true });
+    let sent = 0; globalThis.fetch = async (path) => { const u = new URL(path, 'http://127.0.0.1:1'); if (u.pathname === '/who') return Response.json({ proof: createHmac('sha256', key).update(`peer dashboard ${JSON.stringify([u.searchParams.get('at'), u.searchParams.get('n')])}`).digest('hex') }); sent += 1; return Response.json({ error: 'twenty wrong codes today: run "peer dashboard" on the machine' }, { status: 429 }); };
+    const asked = []; codesFrom(async (q) => { asked.push(q); return q.closed ? null : '000000'; });
+    assert.equal(await change('pause', '/instances/desk/pause', { what: 'Pause desk' }), GIVEN_UP); assert.equal(sent, 1); assert.equal(asked.length, 2); assert.deepEqual([asked[1].closed, asked[1].error], [true, 'twenty wrong codes today: run "peer dashboard" on the machine']);
+  } finally { globalThis.fetch = real; Object.assign(globalThis, was); }
+});
+test('a press that takes the button away puts the keyboard on what comes next', () => {
+  const talk = read('/talk.js'); assert.match(read('/pieces.js'), /land\(from, \[\.\.\.next, '#content h1'\]\)/); assert.match(talk, /press\.run\('accept'[^\n]*\['#standing'\]\)/); assert.match(talk, /press\.run\('send'[^\n]*\['#answer'\]\)/); assert.match(talk, /id: 'standing', tabindex: -1/);
+});
+test('the button that confirms a long form stays in sight while the form scrolls', () => {
+  assert.match(read('/parts.css'), /\.row\.stays \{ position: sticky;/); assert.match(read('/places.css'), /\n\.send-row \{[^}]*position: sticky/, 'at any width'); assert.match(read('/admin.js'), /class: 'row end stays'/);
 });

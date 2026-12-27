@@ -7,7 +7,7 @@ import { icon } from './icons.js';
 import { Failed } from './key.js';
 import { age, exact, loading, note, pill, presser, steps, title, trouble } from './pieces.js';
 import { at, call, change, GIVEN_UP, redraw, S, wrong } from './store.js';
-import { answerText, blocksOf, hashOf, keyOf, kindWord, many, mayGoOn, sentence, standing, upTo } from './words.js';
+import { answerText, blocksOf, hashOf, keyOf, kindWord, many, mayGoOn, nameLine, sentence, standing, upTo, whoOpened, whoSaid, whyLine } from './words.js';
 
 let T = null; const drafts = {}; const press = presser(() => redraw());
 
@@ -43,8 +43,6 @@ const block = (b) => ({
   title: () => h('h4', {}, inline(b.text)), text: () => h('p', { class: 'lines' }, inline(b.text)), code: () => h('pre', { tabindex: 0 }, b.lines.join('\n')),
   list: () => h('ul', { class: b.items.some((i) => i.box) ? 'boxes' : '' }, b.items.map((i) => h('li', {}, i.box && icon('box'), h('span', {}, inline(i.text))))),
 }[b.type]());
-const name = (person, mine) => (mine ? 'You' : person ?? 'The owner');
-const sayer = (e, read) => { const person = e.person ?? read.by?.person; return { mine: S.me.as.owner ? !person : person === S.me.as.person, person }; };
 
 const questions = (e, live) => h('div', { class: 'questions' }, (e.questions ?? []).map((q, i) => h('fieldset', { key: i, disabled: !live }, h('legend', {}, (e.questions.length > 1 ? `${i + 1}. ` : '') + q.question),
   q.options?.length > 0 ? h('div', { class: 'options' }, q.options.map((o, k) => h('label', { class: 'option', key: k }, h('input', { type: 'radio', name: `q-${e.at}-${i}`, checked: live && T.picks[i] === k, onchange: () => { T.picks[i] = k; redraw(); } }), h('span', {}, o)))) : live && h('p', { class: 'soft small' }, 'In your own words, below.'))));
@@ -52,7 +50,7 @@ const bubble = (who, mine, when, ...inside) => h('div', { class: `said ${mine ? 
 const event = (e, i, read) => {
   const lastAsk = read.events.findLastIndex((x) => x.type === 'asked'); const lastPlan = read.events.findLastIndex((x) => x.type === 'proposed');
   const made = {
-    said: () => { const { mine, person } = sayer(e, read); return bubble(name(person, mine), mine, e.at, h('p', { class: 'words lines' }, e.text), e.pictures?.length > 0 && h('p', { class: 'soft small' }, many(e.pictures.length, 'picture'))); },
+    said: () => { const { mine, who } = whoSaid(e, i === read.events.findIndex((x) => x.type === 'said'), { ...read, instance: T.instance }, S.me); return bubble(nameLine(who), mine, e.at, h('p', { class: 'words lines' }, e.text), e.pictures?.length > 0 && h('p', { class: 'soft small' }, many(e.pictures.length, 'picture'))); },
     asked: () => bubble('Peer', false, e.at, questions(e, i === lastAsk && read.status === 'asks')),
     proposed: () => h('article', { class: `proposal${i === lastPlan && read.proposal ? '' : ' old'}`, 'aria-label': `Proposal, revision ${e.revision}` },
       i === lastPlan && read.proposal ? [h('header', {}, h('p', { class: 'soft small' }, `Proposal, revision ${e.revision} · `, age(e.at, { after: ' ago' })), h('h3', {}, e.title)), h('div', { class: 'proposal-body' }, blocksOf(e.body).map(block))]
@@ -65,7 +63,7 @@ const event = (e, i, read) => {
 };
 
 // --- the work -----------------------------------------------------------------------------------------
-const retry = (s) => press.run('retry', async () => { if (await change('retry', `/instances/${encodeURIComponent(s.instance)}/retry/${encodeURIComponent(s.project)}/${encodeURIComponent(s.id)}`, { what: `Retry ${s.id}` }) !== GIVEN_UP) toast(`${s.id} will be taken again at the same step`); });
+const retry = (s) => press.run('retry', async () => { if (await change('retry', `/instances/${encodeURIComponent(s.instance)}/retry/${encodeURIComponent(s.project)}/${encodeURIComponent(s.id)}`, { what: `Retry ${s.id}` }) !== GIVEN_UP) toast(`${s.id} will be taken again at the same step`); }, ['#standing']);
 const work = (s) => {
   if (!s || s.status !== 'accepted') return null; const { task: t, production: p } = s; const url = t?.url ?? null; const stopped = t?.stopped ?? p?.stopped;
   return h('section', { class: 'work', 'aria-label': 'The work' },
@@ -81,11 +79,11 @@ const work = (s) => {
 const send = (e) => {
   e.preventDefault(); const mine = T; const box = document.getElementById('answer'); const asks = mine.read.status === 'asks';
   const text = answerText(asks ? mine.read.questions : [], mine.picks, box.value); if (text === '') { press.error = asks ? 'Pick an option or write your answer first.' : 'Write your answer first.'; redraw(); box.focus(); return; }
-  press.run('send', async () => { const read = await change('answer', `${at.talk(mine)}/messages`, { body: { text }, what: 'Send your answer' }); if (read === GIVEN_UP) return; delete drafts[keyOf(mine)]; box.value = ''; mine.picks = {}; if (T === mine) { T.low = true; show(read); log().scrollTop = log().scrollHeight; } });
+  const from = document.activeElement; press.run('send', async () => { const read = await change('answer', `${at.talk(mine)}/messages`, { body: { text }, what: 'Send your answer' }); if (read === GIVEN_UP) return; delete drafts[keyOf(mine)]; box.value = ''; mine.picks = {}; if (T === mine) { T.low = true; show(read); log().scrollTop = log().scrollHeight; if ([document.body, from].includes(document.activeElement)) box.focus({ preventScroll: true }); } }, ['#answer']);
 };
 // The proposal that is accepted is the one on the screen, never a later one.
-const agree = (revision) => { const mine = T; press.run('accept', async () => { const read = await change('accept', `${at.talk(mine)}/accept`, { body: { revision }, what: `Accept revision ${revision}: the work starts` }); if (read === GIVEN_UP) return; toast('Accepted. The work starts on its own.'); if (T === mine) show(read); }); };
-const drop = async () => { const mine = T; if (!await sure({ title: 'Give up this session?', text: 'Peer stops here and develops nothing. The conversation stays readable. A new session can ask for it again.', yes: 'Give it up' })) return; press.run('drop', async () => { const read = await change('cancel', `${at.talk(mine)}/cancel`, { what: 'Give this session up' }); if (read !== GIVEN_UP && T === mine) show(read); }); };
+const agree = (revision) => { const mine = T; press.run('accept', async () => { const read = await change('accept', `${at.talk(mine)}/accept`, { body: { revision }, what: `Accept revision ${revision}: the work starts` }); if (read === GIVEN_UP) return; toast('Accepted. The work starts on its own.'); if (T === mine) show(read); }, ['#standing']); };
+const drop = async () => { const mine = T; if (!await sure({ title: 'Give up this session?', text: 'Peer stops here and develops nothing. The conversation stays readable. A new session can ask for it again.', yes: 'Give it up' })) return; press.run('drop', async () => { const read = await change('cancel', `${at.talk(mine)}/cancel`, { what: 'Give this session up' }); if (read !== GIVEN_UP && T === mine) show(read); }, ['#standing']); };
 const LABELS = { asks: 'Your answer, or anything to add', proposed: 'What to change, if anything', thinking: 'Add something', failed: 'Say it another way' };
 const reply = (read) => h('form', { class: 'reply', onsubmit: send, key: 'reply' }, press.error && h('p', { class: 'wrong', role: 'alert' }, icon('alert'), h('span', {}, press.error)),
   h('label', { for: 'answer', class: 'small soft' }, LABELS[read.status]),
@@ -95,13 +93,13 @@ const reply = (read) => h('form', { class: 'reply', onsubmit: send, key: 'reply'
 export const drawTalk = (listed) => {
   if (!T) return loading(3); const { read, error } = T;
   // The conversation is waited for, the list is read now and then: what the first says is newer.
-  const s = listed && read && listed.status !== read.status ? upTo(listed, read) : listed; const about = s ?? T; const mayAnswer = mayGoOn(read ?? {}, S.me); const going = read && !['accepted', 'cancelled'].includes(read.status); const went = placed.key === keyOf(T) ? placed : null;
+  const s = listed && read && listed.status !== read.status ? upTo(listed, read) : listed; const about = s ?? T; const mayAnswer = mayGoOn({ ...read, instance: T.instance }, S.me); const going = read && !['accepted', 'cancelled'].includes(read.status); const went = placed.key === keyOf(T) ? placed : null;
   return h('div', { class: 'talk', key: keyOf(T) },
     h('header', { class: 'talk-head' }, h('a', { class: 'back quiet round button', href: hashOf('sessions'), 'aria-label': 'Back to the sessions' }, icon('back')),
-      h('div', { class: 'talk-title' }, title(s?.title || `${T.project} ${T.id}`), h('p', { class: 'soft small' }, [s?.repo, S.me.links > 0 && `on ${T.instance}`, T.id].filter(Boolean).join(' · '))), s && pill(standing(s)),
+      h('div', { class: 'talk-title' }, title(s?.title || `${T.project} ${T.id}`), h('p', { class: 'soft small' }, [s?.repo, S.me.links > 0 && `on ${T.instance}`, T.id, read && whoOpened({ ...read, instance: T.instance }, S.me) !== 'you' && `opened by ${whoOpened({ ...read, instance: T.instance }, S.me)}`].filter(Boolean).join(' · '))), s && pill(standing(s), { id: 'standing', tabindex: -1 }),
       going && mayAnswer && h('button', { type: 'button', class: 'quiet round', 'aria-label': 'Give this session up', title: 'Give this session up', disabled: press.busy !== null, onclick: drop }, icon('trash'))),
     h('div', { class: 'log', id: 'log', key: 'log', tabindex: 0, role: 'log', 'aria-label': 'Conversation' }, h('div', { class: 'log-in' },
-      went && h('div', { class: 'note went', 'data-tone': 'work', key: 'went' }, icon('choose'), h('div', {}, h('p', {}, h('strong', {}, `${went.chosen ? 'The fleet chose' : 'Sent to'} ${went.instance}`)), h('p', { class: 'soft' }, `${sentence(went.why)}.`))),
+      went && h('div', { class: 'note went', 'data-tone': 'work', key: 'went' }, icon('choose'), h('div', {}, h('p', {}, h('strong', {}, `${went.chosen ? 'The fleet chose' : 'Sent to'} ${went.instance}`)), whyLine(went) && h('p', { class: 'soft' }, whyLine(went)))),
       read ? h('ol', { class: 'events', role: 'list', key: 'events' }, read.events.map((e, i) => event(e, i, read)).filter(Boolean)) : error ? trouble(wrong(error), error.code === 404 ? 'It may have been removed on that machine.' : 'This page tries again by itself.') : loading(3),
       read?.status === 'thinking' && h('p', { class: 'thinking', key: 'thinking' }, h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), 'Peer reads the repository. Under a task, it answers between two steps.'),
       read && error && h('p', { class: 'soft small', key: 'late' }, `${about.instance} does not answer right now. This is what it said last.`), work(s))),

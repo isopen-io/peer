@@ -1,6 +1,6 @@
 // What the page holds, what it asks for and how often, and what it does when Peer stops answering.
 import { asking, Failed } from './key.js';
-import { mayRead, news, needsCode, placesFor, routeOf } from './words.js';
+import { hashFor, mayRead, news, needsCode, placesFor, routeOf } from './words.js';
 
 // --- who is asking ----------------------------------------------------------------------------------
 // The key comes after the #, which no request carries. It is taken out of the address bar, and lives as long as this tab.
@@ -60,6 +60,9 @@ const ended = (e) => {
   forget(); lock('This key is not the one of this machine any more. Run "peer dashboard" there again, and open the address it prints.'); return true;
 };
 
+// The place the address asks for, or the first this caller has: the address then says that one.
+export const steer = () => { S.route = routeOf(location.hash, S.me); const is = hashFor(S.route); if (location.hash.startsWith('#/') && location.hash !== is) history.replaceState(null, '', is); };
+
 let timer; let busy = false; let again = false;
 export const refresh = async ({ all = false } = {}) => {
   clearTimeout(timer);
@@ -68,7 +71,7 @@ export const refresh = async ({ all = false } = {}) => {
   if (busy) { again ||= all; return undefined; }
   busy = true;
   try {
-    if (!S.me) { await asked('/me'); S.route = routeOf(location.hash, S.me); }
+    if (!S.me) { await asked('/me'); steer(); }
     const due = needs(S).filter(([p, every]) => all || !S.got[p]?.asked || Date.now() - S.got[p].asked >= every - 100);
     const done = await Promise.allSettled(due.map(([p]) => asked(p)));
     const failed = done.flatMap((d) => (d.status === 'rejected' ? [d.reason] : [])); const end = failed.find((e) => e.code === 'stranger' || e.code === 'unsafe' || e.code === 401);
@@ -102,6 +105,8 @@ export const change = async (action, path, { method, body = {}, what }) => {
     let code; if (wants) { code = await askCode({ what, error }); if (code === null) return GIVEN_UP; }
     try { const answer = await call(path, { method: method ?? 'POST', body, code }); refresh({ all: true }); return answer; } catch (e) {
       if (e.code === 'stranger' || e.code === 'unsafe') { ended(e); draw(); }
+      // Too many wrong codes: the box says what to do, and asks for no other.
+      if (e.code === 429 && wants) { await askCode({ what, error: e.message, closed: true }); return GIVEN_UP; }
       if (e.code !== 401) throw e;
       // Is it the code, or the session itself? The server still says who we are in the first case.
       try { await call('/me'); } catch (own) { if (ended(own)) draw(); throw own; }

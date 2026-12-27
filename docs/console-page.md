@@ -3,11 +3,18 @@
 One page to follow this instance, or a fleet, and to ask it for work. See it first on a fleet that does not exist:
 
 ```
-peer dashboard --demo              # prints three addresses: owner, administrator, user
+peer dashboard --demo              # prints an address for each role
 peer dashboard --demo --port 8791
 ```
 
 Nothing there is real and nothing is written on the disk: it all goes with Ctrl-C. Any six digits are a good code, once each; `000000` is always a wrong one.
+
+What the demo shows that is easy to miss:
+
+- **owner** may invite a hub; **admin** may not, and reads why. The demo prints an invitation to paste in "Follow an instance".
+- **tunnel** is the owner's key through a tunnel: each change asks for a code. Seventeen wrong ones came today already: type `000000` three times to see the page stop asking.
+- `tower` can be paused and resumed from here: its link is for every repository. `studio` was paused by its owner, and refuses to be resumed. `nook`, once followed, refuses both: its link names one repository.
+- `cabin` gives its sessions and not its state. The hub `atlas` opened two sessions of `desk`: one by its owner, one by mia.
 
 ## The places
 
@@ -22,6 +29,12 @@ Each person sees only the places their rights open.
 
 A new session needs only words. The fleet chooses the machine and says why, or you choose.
 
+**Who opened it.** "You" is only what you opened, from this page or through it. Anybody else is named, with the hub they came through: "mia at atlas", "the owner of atlas". An answer written by an owner is "the owner" where it may be the one of either machine.
+
+**Inviting a hub** is offered to the owner, on the machine itself, and to nobody else: the others read `peer link invite <hub>`, to be run there. The box says what each choice lets the hub do. With *every repository* and *control*, it can pause and resume the whole machine; otherwise it cannot.
+
+**Following an instance.** An invitation never holds an address of a machine itself. With a tunnel, the owner types its end, `http://127.0.0.1:<port>`; for anybody else, only the https addresses of the invitation are tried.
+
 The page reads again by itself, and less often when its tab is hidden. An instance that stops answering keeps its last state, marked as old.
 
 ## Keyboard
@@ -33,6 +46,6 @@ The page reads again by itself, and less often when its tab is hidden. An instan
 - No framework and no build: the files of `templates/dashboard/` are served as they are. Nothing comes from another server, and the page may talk only to the one that served it. No text ever becomes HTML.
 - The key is in the part of the address after `#`, which a browser never sends. It leaves the address bar at once and stays in this tab only.
 - Before each change, and before each group of reads, the page asks the server to prove that it knows the key. A program that took the port receives nothing.
-- A person signs in with a code for 12 hours. Accepting, giving up, pausing, resuming, retrying and administering ask for a new code each time.
+- A person signs in with a code for 12 hours. Accepting, giving up, pausing, resuming, retrying and administering ask for a new code each time. When too many were wrong, the box says what to do and stops asking.
 
 To change the page, start the demo and reload: the files are read again at each request.

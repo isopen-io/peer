@@ -13,7 +13,7 @@ export const routeChanged = () => { const { route: r } = S; if (r.place === 'ses
 const open = (s) => S.route.id === s.id && S.route.instance === s.instance && S.route.project === s.project;
 const entry = (s) => h('li', { key: keyOf(s) }, h('a', { href: hashOf('sessions', s.instance, s.project, s.id), class: 'entry', 'data-entry': '', 'data-turn': s.turn, 'aria-current': open(s) ? 'true' : undefined },
   h('span', { class: 'entry-top' }, h('span', { class: 'entry-title' }, s.title || 'No title yet'), age(s.at)),
-  h('span', { class: 'entry-mid soft small' }, s.repo, s.kind !== 'software' && `, a ${kindWord(s.kind)}`, ' · ', S.me.links > 0 && `${s.instance} · `, whoOpened(s, S.me.as) === 'you' ? s.id : `${s.id} by ${whoOpened(s, S.me.as)}`),
+  h('span', { class: 'entry-mid soft small' }, s.repo, s.kind !== 'software' && `, a ${kindWord(s.kind)}`, ' · ', S.me.links > 0 && `${s.instance} · `, whoOpened(s, S.me) === 'you' ? s.id : `${s.id} by ${whoOpened(s, S.me)}`),
   h('span', { class: 'entry-state' }, pill(standing(s)), s.turn === 'work' && s.task?.stage && s.task.stages.length > 0 && steps(s.task))));
 const group = (g) => {
   const folded = g.turn === 'over' && !view.over && g.sessions.length > 2;
@@ -23,7 +23,7 @@ const group = (g) => {
 const canAsk = () => S.me.write && S.me.may.includes('talk');
 
 const listPane = (all) => {
-  const everybody = S.me.may.includes('read'); const shown = sieve(all.sessions, { ...view, as: S.me.as }); const made = groups(shown);
+  const everybody = S.me.may.includes('read'); const shown = sieve(all.sessions, { ...view, me: S.me }); const made = groups(shown);
   return [
     title('Sessions', canAsk() && h('a', { class: 'button main', href: hashOf('sessions', 'new') }, icon('plus'), 'New session')),
     all.sessions.length > 0 && h('div', { class: 'sieve' },

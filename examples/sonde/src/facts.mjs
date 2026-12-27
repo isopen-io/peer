@@ -13,6 +13,8 @@
 //   keep        { sysctl: key } | { tmpfiles: files, udev } | { never: why }
 //   setBy       the services that set it themselves when they run
 
+import { plainPath } from './keep.mjs';
+
 export { lasting, memory, size, spoken } from './print.mjs';
 
 export const fact = (id, name, value, more = {}) => (value === null || value === undefined || value === '' ? null : { id, name, value, unit: null, kind: 'text', max: null, state: null, detail: null, ...more });
@@ -23,6 +25,11 @@ export const words = (text) => (text ?? '').split(/\s+/).filter(Boolean);
 export const choices = (text) => words(text?.replace(/[[\]]/g, ''));
 // The name of a device that goes in a setting's name and in a path.
 export const plain = (name) => /^[A-Za-z0-9_.:-]{1,64}$/.test(name) && !/^\.+$/.test(name);
+
+// Where a device hangs in the machine, to read and write it there: the number the kernel gave it (eth0, sda, rfkill1) may be
+// another one's after a restart, and an undo only goes back to the very files that were noted. The first of these names
+// that can be written down: its real place, `others`, then the name it was given.
+export const placeOf = (m, named, ...others) => [m.real(named), ...others].find((p) => p && plainPath(p) && m.there(p)) ?? named;
 
 const picked = (text) => text.match(/\[([^\]]+)\]/)?.[1] ?? null;
 export const textsOf = (m, def) => def.files.map((f) => { const t = m.shown(f); return t === null ? null : def.listed ? picked(t) : t; });

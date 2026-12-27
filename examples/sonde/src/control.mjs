@@ -24,12 +24,15 @@ const driverFor = (device, drivers, asked) => {
 };
 
 // → { refused: [reasons] } or { write: { file, text }, … }. It reads, and changes nothing.
-export const plan = (m, { verb, bus, id, driver, knows }) => {
+// `was` is the device an action was made on: going back is for that one, not for another that took its name.
+export const plan = (m, { verb, bus, id, driver, knows, was }) => {
   if (!VERBS.includes(verb)) return refuse(`"${verb}" is neither bind nor unbind`);
   if (!Object.hasOwn(BUSES, bus ?? '')) return refuse(`"${bus}" is not one of ${Object.keys(BUSES).join(', ')}`);
   if (typeof id !== 'string' || !BUSES[bus].test(id)) return refuse(`${JSON.stringify(id ?? '')} is not the name of a ${bus} device`);
   const devices = devicesOf(m); const device = devices.find((d) => d.bus === bus && d.id === id);
   if (!device) return refuse(`no device ${id} on the ${bus} bus`);
+  if (was?.path && was.numbers !== device.numbers) return refuse(`${id} was ${was.numbers}, and is ${device.numbers} now: another device has its name`);
+  if (was?.path && was.path !== device.path) return refuse(`${id} is somewhere else in the machine now: another device has its name`);
   if (knows !== undefined && knows !== id) return refuse(`you confirmed ${JSON.stringify(knows)}, and the device is ${id}`);
   const drivers = driversOf(m, devices); const reasons = [];
   if (verb === 'bind' && device.driver) reasons.push(`${device.driver} already holds it: unbind it first`);
@@ -46,7 +49,7 @@ export const plan = (m, { verb, bus, id, driver, knows }) => {
 };
 
 // What the actions file says of it, and the write itself. `played` stands for the kernel on a machine that is only files.
-export const entryOf = (p) => ({ verb: p.verb, domain: 'devices', bus: p.device.bus, device: p.device.id, driver: p.driver, ...(p.risks.length > 0 ? { risks: p.risks } : {}) });
+export const entryOf = (p) => ({ verb: p.verb, domain: 'devices', bus: p.device.bus, device: p.device.id, numbers: p.device.numbers, path: p.device.path, driver: p.driver, ...(p.risks.length > 0 ? { risks: p.risks } : {}) });
 export const play = (m, p, played) => { writeIn(join(m.base, p.write.file), p.write.text); played?.(p); };
 export const holder = (m, { bus, id }) => m.linked(`sys/bus/${bus}/devices/${id}/driver`);
 
@@ -57,5 +60,5 @@ export const apply = (m, asked, { undoes, played } = {}) => {
   return done.refused ? { refused: done.refused, device: p.device } : { ...p, action: done.action, now: holder(m, p.device) };
 };
 
-export const backwards = (a, knows) => ({ verb: other[a.verb], bus: a.bus, id: a.device, driver: a.driver, knows });
+export const backwards = (a, knows) => ({ verb: other[a.verb], bus: a.bus, id: a.device, driver: a.driver, knows, was: { numbers: a.numbers ?? null, path: a.path ?? null } });
 export const reverse = (m, { knows } = {}) => { const a = lastAction(m, VERBS); return a ? { undoes: a.id, asked: backwards(a, knows) } : null; };

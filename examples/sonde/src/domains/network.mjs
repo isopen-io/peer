@@ -2,7 +2,7 @@
 // waits for "Keep it?", and the radio that leads outside is never switched off.
 
 import { carriersOf } from '../critical.mjs';
-import { fact, group, look, plain, size, words } from '../facts.mjs';
+import { fact, group, look, placeOf, plain, size, words } from '../facts.mjs';
 import { networksOf } from '../scan.mjs';
 
 const MANAGERS = ['NetworkManager.service', 'systemd-networkd.service', 'connman.service', 'dhcpcd.service', 'networking.service'];
@@ -16,7 +16,7 @@ const hasIpv6 = (m, n) => m.lines('proc/net/if_inet6').some((l) => words(l).at(-
 
 const mtu = (m, n, carriers, most) => {
   const file = `sys/class/net/${n}/mtu`; const outside = carriers.includes(n);
-  return { id: `network.mtu.${n}`, name: `${n}: MTU`, help: 'The largest packet it sends. Too large for the road, some pages never load.', kind: 'number', values: { min: hasIpv6(m, n) ? 1280 : 576, max: most ?? 65_535, step: 1, unit: 'bytes' }, files: [file], holds: true, risk: outside ? 'careful' : null, leans: outside ? [`${n} is the way to the network`] : [], confirm: n, keep: { tmpfiles: [file] }, setBy: MANAGERS };
+  return { id: `network.mtu.${n}`, name: `${n}: MTU`, help: 'The largest packet it sends. Too large for the road, some pages never load.', kind: 'number', values: { min: hasIpv6(m, n) ? 1280 : 576, max: most ?? 65_535, step: 1, unit: 'bytes' }, files: [`${placeOf(m, `sys/class/net/${n}`)}/mtu`], source: `/${file}`, holds: true, risk: outside ? 'careful' : null, leans: outside ? [`${n} is the way to the network`] : [], confirm: n, keep: { tmpfiles: [file] }, setBy: MANAGERS };
 };
 
 // A radio that cannot be told from the one in use is taken for it.
@@ -28,8 +28,9 @@ const carries = (m, radio, type, carriers) => {
 };
 const radiosOf = (m, carriers) => m.list('sys/class/rfkill').filter((r) => /^rfkill\d+$/.test(r)).map((r) => {
   const at = `sys/class/rfkill/${r}`; const type = m.text(`${at}/type`); if (!Object.hasOwn(RADIO, type ?? '')) return null;
-  const [, word] = RADIO[type]; const used = carries(m, r, type, carriers);
-  return { id: `network.radio.${r}`, name: `${word} (${m.shown(`${at}/name`) ?? r})`, help: type === 'wlan' ? 'The radio of the wireless network.' : 'The radio of keyboards, mice and headphones without a wire.', kind: 'toggle', values: [false, true], on: '0', off: '1', files: [`${at}/soft`], holds: true,
+  // Its last three words say its kind and its name: ieee80211/phy0/rfkill0, bluetooth/hci0/rfkill1.
+  const place = placeOf(m, at, `sys/class/${m.real(at).split('/').slice(-3).join('/')}`); const [, word] = RADIO[type]; const used = carries(m, r, type, carriers);
+  return { id: `network.radio.${r}`, name: `${word} (${m.shown(`${at}/name`) ?? r})`, help: type === 'wlan' ? 'The radio of the wireless network.' : 'The radio of keyboards, mice and headphones without a wire.', kind: 'toggle', values: [false, true], on: '0', off: '1', files: [`${place}/soft`], source: `/${at}/soft`, holds: true,
     stuck: m.text(`${at}/hard`) === '1' ? 'a switch or a key of the machine holds it off' : null, check: (on) => (!on && used ? `this radio carries the way to the network (${used})` : null), keep: { never: 'the system gives each radio back its last state by itself (systemd-rfkill)' } };
 }).filter(Boolean);
 

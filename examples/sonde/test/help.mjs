@@ -23,7 +23,8 @@ export const world = (t, { change = (x) => x, units, past = false } = {}) => {
   return {
     root, m, ctx, heard, clock, clocks, guarded, base: m.base,
     file: (path) => readFileSync(join(root, path), 'utf8').trim(),
-    put: (path, text, mode = 0o644) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), text); chmodSync(join(root, path), mode); },
+    // A file of the tree may be one that nobody writes: it is taken away first, as only root could write over it.
+    put: (path, text, mode = 0o644) => { const f = join(root, path); mkdirSync(dirname(f), { recursive: true }); rmSync(f, { force: true }); writeFileSync(f, text); chmodSync(f, mode); },
     there: (path) => existsSync(join(root, path)), journal: () => (existsSync(join(root, JOURNAL)) ? readFileSync(join(root, JOURNAL), 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []),
   };
 };

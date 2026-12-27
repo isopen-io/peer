@@ -46,7 +46,7 @@ const asked = async (path) => {
   try {
     const value = await call(path);
     if (typeof value.at === 'number' && ['/fleet.json', '/sessions.json'].includes(path)) S.skew = Date.now() - value.at;
-    if (path === '/me') S.me = value; else announce(news(before?.value, value));
+    if (path === '/me') S.me = value; else announce(news(before?.value, value, got('/fleet.json')?.instances));
     if (S.got[path] === mine) S.got[path] = { value, asked: mine.asked, read: Date.now() };
   } catch (e) { mine.error = e instanceof Failed ? e : new Failed('away', 'no answer'); throw mine.error; }
 };

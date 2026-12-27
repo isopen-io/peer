@@ -98,7 +98,7 @@ test('what a machine says reads as a sentence on the page', async () => {
 test('an instance whose link gives no "read" is not asked for its state, and says so', () => {
   const all = [instance('desk', { self: true }), instance('tower', { may: ['read', 'talk'] }), instance('nook', { may: ['talk'] })];
   assert.deepEqual(['desk', 'tower', 'nook'].map((n) => mayRead(all, n)), [true, true, false]); assert.ok(mayRead(null, 'desk'), 'alone, there is no fleet to ask');
-  assert.match(read('/instance.js'), /Its state is not shown here/); assert.match(read('/store.js'), /mayRead\(/);
+  assert.match(read('/instance.js'), /Its state is not shown here/); assert.match(read('/store.js'), /mayRead\(/); assert.match(read('/store.js'), /announce\(news\(before\?\.value, value, got\('\/fleet\.json'\)\?\.instances\)\)/, 'what is said aloud knows whether the loop runs');
 });
 test('the end of a tunnel is typed without http, and any other address stays as it was typed', () => {
   assert.deepEqual(['127.0.0.1:8013', '127.0.0.1:8013/', 'http://127.0.0.1:8013', 'nook.example.net'].map(addressOf), ['http://127.0.0.1:8013', 'http://127.0.0.1:8013', 'http://127.0.0.1:8013', 'nook.example.net']);

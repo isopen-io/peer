@@ -63,7 +63,7 @@ const codeOf = (person) => codeAt(person.secret, stepAt(Date.now() + skew));
 const wrongFor = (person) => ['000000', '111111', '222222', '333333'].find((c) => ![-1, 0, 1].some((d) => codeAt(person.secret, stepAt(Date.now() + skew) + d) === c));
 
 let desk; let tower; let mini; let owner; let there; let ana; let leo; let invited;
-const follow = async (from, given) => { const { invitation } = await from.as(from.token)('/links/in', { body: { name: 'desk', ...given } }); const link = await owner('/links', { body: { invitation } }); return { invitation, link }; };
+const follow = async (from, given) => { const { invitation } = await from.as(from.token)('/links/in', { body: { name: 'desk', ...given } }); const link = await owner('/links', { body: { invitation, at: `http://${from.at}` } }); return { invitation, link }; };
 const enter = async (person) => desk.as({ session: (await desk.as({ person: person.address })('/signin', { body: { code: codeOf(person) } })).session });
 const inTower = (id) => `/instances/tower/requests/storefront/${id}`;
 before(async () => {
@@ -96,11 +96,11 @@ test('a session placed on another instance: opened, read, answered, accepted, an
   // Each journal names the repository, never what was written.
   const [here, far] = [await owner('/journal.json'), await there('/journal.json')]; const line = (j) => j.lines.find((l) => l.what === `accepted ${session.id} in acme/shop`); assert.equal(line(here)?.instance, 'tower'); assert.equal(line(far)?.hub, 'desk'); assert.doesNotMatch(JSON.stringify([here, far]), /save a cart|Everybody|kept/);
 });
-test('a pause of another instance shows at once, and once only in the journals', async () => {
-  const loop = async () => (await owner('/fleet.json')).instances.find((i) => i.name === 'tower').loop; const state = async () => (await owner('/instances/tower/state.json')).paused; assert.notEqual(await loop(), 'paused'); assert.equal(await state(), false);
-  await owner('/instances/tower/pause', { body: {} }); assert.ok(existsSync(join(tower.home, 'paused'))); assert.deepEqual([await loop(), await state()], ['paused', true]);
-  await owner('/instances/tower/resume', { body: {} }); assert.ok(!existsSync(join(tower.home, 'paused'))); assert.notEqual(await loop(), 'paused'); assert.equal(await state(), false);
-  assert.deepEqual((await there('/journal.json')).lines.slice(0, 2).map((l) => l.what), ['resumed', 'paused']);
+test('a link that names repositories pauses nothing, and lifts no pause of the machine; that pause shows at once', async () => {
+  const loop = async () => (await owner('/fleet.json')).instances.find((i) => i.name === 'tower').loop; const state = async () => (await owner('/instances/tower/state.json')).paused; const file = join(tower.home, 'paused'); assert.equal(await state(), false);
+  await assert.rejects(owner('/instances/tower/pause', { body: {} }), refused(403, /--projects all/)); assert.ok(!existsSync(file)); await there('/instances/tower/pause', { body: {} }); await new Promise((d) => setTimeout(d, 1100)); assert.deepEqual([await loop(), await state()], ['paused', true]);
+  await assert.rejects(owner('/instances/tower/resume', { body: {} }), refused(403)); assert.ok(existsSync(file)); await there('/instances/tower/resume', { body: {} }); assert.ok(!existsSync(file));
+  assert.deepEqual((await there('/journal.json')).lines.slice(0, 2).map((l) => [l.what, l.hub]), [['resumed', null], ['paused', null]]);
 });
 test('who may only talk has their own sessions wherever they are, and nothing else', async () => {
   const l = await enter(leo); assert.deepEqual((await l('/me')).may, ['talk']); assert.deepEqual((await l('/sessions.json')).sessions, []); fit('repos', await l('/repos.json'));
@@ -113,15 +113,17 @@ test('who may only talk has their own sessions wherever they are, and nothing el
   await l('/signin', { method: 'DELETE' }); await assert.rejects(l('/me'), (e) => [401, 'stranger'].includes(e.code));
 });
 test('an administrator gives a fresh code for each change, and a code serves once, whatever the instance', async () => {
-  await minute(); const a = await enter(ana); await assert.rejects(a('/instances/tower/pause', { body: {}, code: codeOf(ana) }), refused(401, /already used/), 'the code of the way in'); await minute();
-  await assert.rejects(a('/instances/tower/pause', { body: {} }), refused(401)); await assert.rejects(a('/instances/tower/pause', { body: {}, code: wrongFor(ana) }), refused(401, /wrong/));
-  const code = codeOf(ana); await a('/instances/tower/pause', { body: {}, code }); await assert.rejects(a('/instances/desk/pause', { body: {}, code }), refused(401, /already used/)); assert.ok(!existsSync(join(desk.home, 'paused')));
-  await minute(); await a('/instances/tower/resume', { body: {}, code: codeOf(ana) }); assert.deepEqual((await there('/journal.json')).lines.slice(0, 2).map((l) => [l.who, l.hub, l.what]), [['ana', 'desk', 'resumed'], ['ana', 'desk', 'paused']]);
-  // What cannot be an invitation is refused before the code is spent.
-  await minute(); const fresh = codeOf(ana); await assert.rejects(a('/links', { body: { invitation: 'hello' }, code: fresh }), refused(400)); fit('invited', await a('/links/in', { body: { name: 'shed', may: ['read'], projects: [] }, code: fresh }));
+  await minute(); const a = await enter(ana); const made = async (instance) => { const { session } = await a('/sessions', { body: { repo: 'acme/shop', text: 'A sale', instance } }); return [session.id, `/instances/${instance}/requests/${session.project}/${session.id}/cancel`]; };
+  const [first, far] = await made('tower'); const [second, near] = await made('desk'); await assert.rejects(a(far, { body: {}, code: codeOf(ana) }), refused(401, /already used/), 'the code of the way in'); await minute();
+  await assert.rejects(a(far, { body: {} }), refused(401)); await assert.rejects(a(far, { body: {}, code: wrongFor(ana) }), refused(401, /wrong/));
+  const code = codeOf(ana); await a(far, { body: {}, code }); await assert.rejects(a(near, { body: {}, code }), refused(401, /already used/)); assert.equal((await a(near.replace('/cancel', ''))).status, 'thinking');
+  assert.deepEqual((await there('/journal.json')).lines.slice(0, 1).map((l) => [l.who, l.hub, l.what]), [['ana', 'desk', `gave up ${first} in acme/shop`]]);
+  // What cannot be done is refused before the code is spent, here and there.
+  await minute(); const fresh = codeOf(ana); await assert.rejects(a('/links', { body: { invitation: 'hello' }, code: fresh }), refused(400)); await assert.rejects(a('/instances/tower/pause', { body: {}, code: fresh }), refused(403)); await assert.rejects(a(far.replace('cancel', 'accept'), { body: { revision: 1 }, code: fresh }), refused(409));
+  assert.equal((await a(near, { body: {}, code: fresh })).status, 'cancelled'); assert.equal((await owner('/journal.json')).lines[0].what, `gave up ${second} in acme/shop`);
 });
 test('a hub invited under another name is still "you" on its own page', async () => {
-  const { invitation } = await mini.as(mini.token)('/links/in', { body: { name: 'laptop', may: ['read', 'talk'], projects: ['acme/api'] } }); await owner('/links/out/mini', { method: 'DELETE' }); await owner('/links', { body: { invitation, as: 'nook' } });
+  const { invitation } = await mini.as(mini.token)('/links/in', { body: { name: 'laptop', may: ['read', 'talk'], projects: ['acme/api'] } }); await owner('/links/out/mini', { method: 'DELETE' }); await owner('/links', { body: { invitation, as: 'nook', at: `http://${mini.at}` } });
   assert.deepEqual((await owner('/journal.json')).lines.slice(0, 2).map((l) => [l.what, l.instance]), [['followed nook', null], ['stopped following mini', null]]);
   const l = await (await minute(), enter(leo)); const { session } = await l('/sessions', { body: { repo: 'acme/api', text: 'A search' } }); assert.deepEqual([session.instance, session.by], ['nook', { person: 'leo', hub: 'desk' }]);
   assert.deepEqual((await l(`/instances/nook/requests/api/${session.id}`)).by, { person: 'leo', hub: 'desk' }); assert.ok((await l('/sessions.json')).sessions.some((s) => s.instance === 'nook' && s.by.hub === 'desk'));

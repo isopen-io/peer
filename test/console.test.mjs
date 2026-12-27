@@ -1,7 +1,7 @@
 // The console's addresses: this instance and the ones it follows, for the owner, a person and a hub.
 import { agents, home, host, origin, put } from './scene.mjs';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createServer, request as call } from 'node:http';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -25,10 +25,10 @@ const closing = async (server, work) => { const port = await listen(server, 0); 
 
 // What src/dashboard.mjs does around the console, with a caller that the test names instead of proving it.
 const CODE = '123456';
-const served = (route, { settings = () => ON, state = running, clock = Date.now } = {}) => createServer(async (request, response) => {
+const served = (route, { settings = () => ON, state = running, clock = Date.now, asks = () => {} } = {}) => createServer(async (request, response) => {
   const send = (code, body) => { if (response.destroyed) return; response.writeHead(code, { 'content-type': 'application/json' }); response.end(JSON.stringify(body)); };
   const caller = { person: null, hub: null, projects: null, ...JSON.parse(request.headers['x-caller']) };
-  caller.code = (right) => { if (request.headers['x-peer-code'] !== CODE) refuse(401, 'a code'); return caller.may.includes(right) ? caller.person ?? 'eve' : refuse(403, 'no'); };
+  caller.code = (right) => { asks(right); if (request.headers['x-peer-code'] !== CODE) refuse(401, 'a code'); return caller.may.includes(right) ? caller.person ?? 'eve' : refuse(403, 'no'); };
   if (caller.kind !== 'owner') caller.spend = (what) => { (caller.left ?? 1) > 0 || what !== 'talk' || refuse(429, `no more ${what}`); };
   try { send(...await route(request, new URL(request.url, 'http://localhost'), caller, { settings, look: state, gone: () => response.destroyed, clock }) ?? [404, { error: 'no such address' }]); } catch (e) {
     if (e instanceof Refused || e instanceof Stop) return send(e.code ?? 409, { error: e.message });
@@ -40,11 +40,11 @@ const as = (caller, code) => ({ headers: { 'x-caller': JSON.stringify(caller), .
 const OWNER = { kind: 'owner', from: 'here', may: ALL }; const person = (name, ...may) => ({ kind: 'person', from: 'tunnel', person: name, may });
 const hub = (may, more = {}) => ({ kind: 'link', from: 'link', hub: 'desk', may, projects: ['me/demo'], ...more });
 // A followed instance, "tower", that answers through a real server; the others are made up by `also`.
-const linked = (port, { may = ['read', 'talk', 'control'], also = {} } = {}) => ({
-  self: () => 'desk', patience: 150, followed: () => [{ name: 'tower', address: 'http://tower', may, projects: ['me/demo'], since: 1, fingerprint: 'f' }, ...Object.keys(also).map((name) => ({ name, address: `http://${name}`, may, projects: [], since: 1, fingerprint: 'f' }))],
+const linked = (port, { may = ['read', 'talk', 'control'], also = {}, projects = null } = {}) => ({
+  self: () => 'desk', patience: 150, followed: () => [{ name: 'tower', address: 'http://tower', may, projects, since: 1, fingerprint: 'f' }, ...Object.keys(also).map((name) => ({ name, address: `http://${name}`, may, projects: [], since: 1, fingerprint: 'f' }))],
   ask: async (name, { method = 'GET', path, body, person: who = null }) => {
     if (also[name]) return also[name]({ method, path, body });
-    const a = await sent(port, method, path, { body, ...as(hub(may, { person: who })) }); return { state: 'ok', status: a.code, body: a.body, ms: 3 };
+    const a = await sent(port, method, path, { body, ...as(hub(may, { person: who, projects })) }); return { state: 'ok', status: a.code, body: a.body, ms: 3 };
   },
 });
 const both = (options, work, tower = {}) => closing(served(consoleWith({ self: () => 'tower', followed: () => [] }), tower), (far) => closing(served(consoleWith(linked(far, options)), options), (port) => work((method, path, caller, body, code) => sent(port, method, path, { body, ...as(caller, code) }), far)));
@@ -115,7 +115,7 @@ test('through a hub: opened without naming a machine, answered and accepted ther
     assert.equal((await send('POST', '/instances/tower/retry/demo/8', OWNER, {})).code, 409); assert.equal((await send('POST', '/instances/tower/retry/demo/..%2f7', OWNER, {})).code, 404);
     assert.equal((await send('GET', '/instances/tower/state.json', OWNER)).body.projects[0].name, 'demo'); assert.deepEqual(fits('doctor', (await send('GET', '/instances/tower/doctor.json', OWNER)).body), []);
   });
-  const lines = said(); assert.ok(lines.some((l) => l.join() === 'ana,desk,opened r1 in me/demo,tower'), 'kept by the instance'); assert.ok(lines.some((l) => l.join() === 'ana,,opened r1 in me/demo,tower'), 'and by the hub'); assert.ok(lines.some((l) => l[2] === 'retried #7 in demo'));
+  const lines = said(); assert.ok(lines.some((l) => l.join() === 'ana,desk,opened r1 in me/demo,tower'), 'kept by the instance'); assert.ok(lines.some((l) => l.join() === 'ana,,opened r1 in me/demo,tower'), 'and by the hub'); assert.ok(lines.some((l) => l[2] === 'retried #7 in me/demo'));
 });
 test('one instance answers, one is late, one refuses, one is not Peer: none holds up the others, and each says what it is', async () => {
   fresh(); let asks = 0; let at = Date.now();
@@ -206,6 +206,36 @@ test('a hub named like the instance is never taken for its own people, and a new
     name = 'office'; assert.deepEqual((await seen()).slice(0, 2), [['r1'], ['r1']], 'only what was written under the former name, before, is no longer known as hers'); assert.equal((await send('POST', '/instances/office/requests/demo/r1/messages', ana, { text: 'more' })).code, 200);
   });
 });
+test('a link for one repository pauses nothing, and no link lifts a pause that it did not set', async () => {
+  fresh(); const { pause, resume } = await import('../src/loop.mjs'); const paused = () => existsSync(host.PAUSE_FILE);
+  await closing(served(consoleWith({ self: () => 'tower', followed: () => [] })), async (port) => {
+    const send = async (what, caller, body = {}, code) => { const a = await sent(port, 'POST', `/own/${what}`, { body, ...as(caller, code) }); return a.code; }; const whole = (name) => ({ ...hub(['control'], { projects: null }), hub: name });
+    assert.deepEqual([await send('pause', hub(['control'])), paused()], [403, false]); assert.deepEqual([await send('pause', whole('desk')), paused(), await send('resume', whole('shed')), await send('resume', hub(['control'])), paused()], [200, true, 409, 403, true]);
+    assert.equal(statSync(join(home, 'console/pause.json')).mode & 0o777, 0o600); assert.deepEqual([await send('resume', whole('desk')), paused()], [200, false], 'the one that set it lifts it');
+    // In a terminal, after a hub's: it is the owner's from then on.
+    await send('pause', whole('desk'), { why: 'lunch' }); await new Promise((r) => setTimeout(r, 20)); pause('lunch'); assert.deepEqual([await send('resume', whole('desk')), await send('pause', whole('desk')), paused()], [409, 409, true]); resume();
+    await send('pause', OWNER); assert.equal(await send('resume', whole('desk')), 409); await send('resume', OWNER); await send('pause', whole('desk')); assert.deepEqual([await send('resume', person('ana', 'control'), {}, CODE), paused()], [200, false], 'at its own page, a person lifts any');
+  });
+});
+test('a code is asked only for what would be done with it, here and through the hub', async () => {
+  fresh(); let codes = 0; const ana = person('ana', 'talk', 'control'); const bob = person('bob', 'talk', 'control'); const away = { ...OWNER, from: 'tunnel' }; const off = [];
+  await both({ asks: () => { codes += 1; } }, async (send) => {
+    for (const [at, id] of [['desk', 'r1'], ['tower', 'r2']]) {
+      const made = await send('POST', '/sessions', ana, { repo: 'me/demo', text: 'x', instance: at }); assert.equal(made.body.session.id, id); const path = `/instances/${at}/requests/demo/${id}`; codes = 0;
+      const no = async (code, caller, where, body, words = /./) => { const a = await send('POST', where, caller, body, CODE); assert.equal(a.code, code, `${where} ${a.text}`); assert.match(a.body.error, words); assert.equal(codes, 0, `${where} took a code`); };
+      await no(409, ana, `${path}/accept`, { revision: 1 }, /no proposal to accept yet: it is thinking/); propose(id); await no(409, ana, `${path}/accept`, { revision: 2 }, /read proposal 1 first/); await no(400, ana, `${path}/accept`, {});
+      await no(403, bob, `${path}/accept`, { revision: 1 }, /not one of yours/); await no(403, bob, `${path}/cancel`, {}); await no(404, ana, `/instances/${at}/requests/demo/r9/cancel`, {}); await no(404, ana, `/instances/${at}/retry/none/7`, {});
+      await no(409, away, `${path}/messages`, { text: ' ' }); await no(409, away, '/sessions', { repo: 'me/demo', text: 'x'.repeat(20_001), instance: at });
+      assert.equal((await send('POST', `${path}/accept`, ana, { revision: 1 }, CODE)).body.status, 'accepted'); assert.equal(codes, 1); codes = 0; await no(409, away, `${path}/messages`, { text: 'more' }, /is accepted/);
+      put(host.P.state, `${id}/task.json`, JSON.stringify({ stage: 'code', branch: 'x' })); await no(409, ana, `${path}/cancel`, {}, /has started/);
+    }
+    codes = 0; assert.equal((await send('POST', '/instances/desk/retry/demo/8', ana, {}, CODE)).code, 409); assert.equal(codes, 0);
+  });
+  await both({ asks: () => { off.push(1); } }, async (send) => { assert.equal((await send('POST', '/instances/tower/pause', ana, {}, CODE)).code, 403); assert.deepEqual(off, [], 'that instance changes nothing'); }, { settings: () => ({ ...ON, write: false }) });
+  await closing(served(consoleWith({ self: () => 'tower', followed: () => [] })), (far) => closing(served(consoleWith(linked(far, { projects: ['me/demo'] })), { asks: () => { off.push(1); } }), async (port) => {
+    const a = await sent(port, 'POST', '/instances/tower/pause', { body: {}, ...as(ana, CODE) }); assert.equal(a.code, 403); assert.match(a.body.error, /--projects all/); assert.deepEqual(off, []);
+  }));
+});
 test('a link holds four waits however many people it names, and the whole server sixty-four', async () => {
   fresh(); openRequest('demo', 'x');
   await closing(served(consoleWith({ self: () => 'tower', followed: () => [] })), async (port) => {
@@ -222,6 +252,12 @@ test('more people than the link has places look at another instance: nobody is r
   await both({}, async (send) => {
     const held = ['a', 'b', 'c', 'd', 'e', 'f'].map((n) => send('GET', '/instances/tower/requests/demo/r1?after=2&wait=20', person(n, 'read'))); await new Promise((r) => setTimeout(r, 700)); propose('r1');
     for (const a of await Promise.all(held)) assert.deepEqual([a.code, a.body.status], [200, 'proposed']);
+  });
+});
+test('a wait ends as soon as its link is gone, before what is said next', async () => {
+  fresh(); openRequest('demo', 'x'); let gone = false; const route = consoleWith({ self: () => 'tower', followed: () => [] });
+  await closing(served((request, url, caller, ground) => route(request, url, caller, { ...ground, gone: () => gone })), async (port) => {
+    const start = Date.now(); const waiting = sent(port, 'GET', '/own/requests/demo/r1?after=2&wait=30', as(hub(['talk']))); await new Promise((r) => setTimeout(r, 300)); gone = true; await waiting; assert.ok(Date.now() - start < 3000);
   });
 });
 test('one that refuses to say what it can make is still asked for software, and what a link does not give is not asked', async () => {

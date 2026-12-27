@@ -26,7 +26,7 @@ and the rule that a profile never changes a verdict, only its speed.
 
 ## What was asked, and where it stands
 
-Read in the code on 26 December 2026. "Tested" means unit tests with scripted
+Read in the code on 27 December 2026. "Tested" means unit tests with scripted
 models, imitated services and real processes, played on Linux. "Proven" means
 run for real, on the machine it is meant for.
 
@@ -38,6 +38,7 @@ run for real, on the machine it is meant for.
 | Peer on Linux, and on Windows through WSL2 | yes | the sandbox on Linux; no installer, no service, no WSL2 | 13 |
 | Checks on a CI without a model | yes, `peer ci` | Peer's own CI; not the generated workflow | 22 |
 | Follow and control it from a browser, WhatsApp or SMS | yes | the page in a browser; no phone, no Twilio | 07, 14 |
+| One page for one instance or a fleet: an administrator links instances and reads their state, a person asks and the fleet places the request | yes; read by an independent reviewer, 16 defects closed | three servers linked on one machine, in Chromium; no real tunnel, no second machine, no authenticator app | 23 |
 | Several tasks, several machines | yes, one writer by default | two real processes; no gain measured, no second machine | 03, 04 |
 | Music from an idea | yes | no | 15, 18 |
 | Film from an idea | yes | no | 15, 19 |
@@ -47,9 +48,14 @@ run for real, on the machine it is meant for.
 | Large models with colibri | yes, offered where it helps | no | 21 |
 | `peer update` and `peer upgrade` | yes | not on a Mac | 15 |
 
-`examples/sonde/` is the example product: a Linux tool that reads components
-and drivers, with a web dashboard and a kernel module that is built, never
-loaded.
+`examples/sonde/` is the example product: a Linux tool that reads how a
+machine is set, by domain (devices and drivers, kernel, power and heat,
+storage, network, services, identity), and changes it through one way to
+change: a plan, a write that is noted, an undo, "Keep it?" for what can cut
+you off. A page for all of it, and a kernel module that is built, never
+loaded. Lot 24: written and tested, read by an independent reviewer (17
+defects closed); every write was seen on made-up trees only, never as root on
+a real machine.
 
 ## What is left
 
@@ -64,6 +70,12 @@ proof, and it needs real machines, in this order:
 4. **A second machine**, WSL2 or Linux (`03-fleet.md`, `13-windows-linux.md`).
 5. **Music and film**: 20 tracks and a 60 s film (`18-music-to-maturity.md`,
    `19-film-to-maturity.md`).
+6. **The console between two machines**: `peer link invite` on one,
+   "Follow an instance" on the other, through a real tunnel, with a real
+   authenticator app (`23-console.md`).
+7. **Sonde as root on a real Linux machine**: the governor from the page,
+   then a change of the network that is not answered, with the terminal
+   closed (`24-sonde-control-centre.md`).
 
 A defect found there becomes an issue, before anything new is written.
 
@@ -76,6 +88,8 @@ A defect found there becomes an issue, before anything new is written.
 | "At the same time" on one Mac? | Taking turns: a pull request, then an hour of studio | Two heavy models do not fit in 48 GB |
 | Work beside the task? | Only what reads: `peer design`, `peer draft`, `peer review`; one at a time, never on 40 GB or less | The model answers one request at a time, and changing it would stop the task |
 | Who may act from a phone? | The people paired on the machine, with a one-time code for each change | A phone number can be forged |
+| Who links two instances? | The owner of the one that is followed, on that machine. Nobody from the page far away, whatever their rights | A link is a standing right that asks for no code afterwards |
+| May a hub stop a machine? | Only through a link for every repository, and it lifts only its own pause | A pause stops everybody's work, not one repository's |
 | Default text model? | Muse stays, on every profile that holds it | 34.8 % against 21.2 % on Terminal-Bench 4.1; Qwen4 stays a choice for simple parts |
 | May an agent start a generator? | No. It asks with a list, Peer makes it, you approve | A generator runs outside the sandbox |
 | A model chosen by hand that looks too big? | Peer warns and measures, it does not refuse, unless it exceeds the memory of the machine | Free choice was asked for |

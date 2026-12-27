@@ -46,10 +46,17 @@ machines is a tunnel that their owner brings (`ssh -L`, a private network name i
 
 **Making one.**
 
-- On the instance to follow: `peer link invite <hub> [--may read,talk,control] [--projects <repo>,<repo>]`. Default:
-  `read`, and no project. It needs a fixed `dashboard.port`, and refuses a hub that already follows. It prints, once, an
-  invitation (`peer-link:` and one line) that holds the instance's name, its addresses and a secret of 32 random bytes,
-  and the list of what will leave the machine through this link. Unused after 15 minutes, it is forgotten.
+- On the instance to follow: `peer link invite <hub> [--may read,talk,control] [--projects <repo>,<repo> | all]`.
+  Default: `read`, and no project. It needs a fixed `dashboard.port`, and refuses a hub that already follows, or one
+  named like this instance. It prints, once, an invitation (`peer-link:` and one line) that holds the instance's name,
+  its `https://` addresses and a secret of 32 random bytes, and the list of what will leave the machine through this
+  link. Unused after 15 minutes, it is forgotten, and its secret leaves the disk.
+- **Only the owner invites, on the machine**: this command, or the page opened there. A person with `admin`, the
+  owner's key through a tunnel and a link are refused, with the words that say where it is done. A link is a standing
+  right that needs no code afterwards, so it is never made with one code from far away.
+- An invitation never holds an address of the machine itself (`127.0.0.1`). Where the instance has no name in
+  `dashboard.hosts`, the command prints the `peer link add --at http://127.0.0.1:<port>` to use at the other end of a
+  tunnel.
 - On the hub: the administrator's space, "Follow an instance", or `peer link add [--as <name>] [--at <address>]`, which
   reads the invitation from the terminal or from its input, never from its arguments. It refuses a name that is this
   instance's or already followed.
@@ -57,14 +64,17 @@ machines is a tunnel that their owner brings (`ssh -L`, a private network name i
   HMAC-SHA256(secret, `"peer link key v1"` + both), and the invitation is forgotten on both sides. Both show a short
   fingerprint of the key. A second hello with an invitation already used is refused and said on the instance's screen;
   inside its 15 minutes it also removes the link the first one made, since one of the two was not the hub.
-- An invitation made from the page by a person gives at most that person's own rights, and never `admin`.
+- `peer link name` refuses the name of a hub that follows or is invited: a hub is never taken for the instance.
 
 **Where it is kept.** `~/.peer/console/links.json` (0600), both directions. It is changed the way `remote/state.json`
 is: under a lock, read again, written beside and renamed; it is read at each request and never kept in memory, so
 that a link removed in a terminal is not written back by the page's server. `seen`, `ms` and `error` live in memory.
 
-**The address of a followed instance** is `http://127.0.0.1:<port>` or `https://<name>`, never one of this instance's
-own ports or its engine's. Only the owner, on the machine, gives an address other than those of the invitation. The hub
+**The address of a followed instance** is an `https://<name>` of the invitation, or what the owner gives on the machine
+with `--at` (`http://127.0.0.1:<port>`, the end of a tunnel); never one of this instance's own ports or its engine's.
+For anyone but the owner on the machine, only the invitation's `https://` addresses are tried, and one refusal text is
+given whatever happened at the other end: an invitation is unsigned text, and must not choose what the hub calls. The
+same hello, with the same random bytes, goes to every address tried. The hub
 follows no redirect, reads 2 MB at most, and waits 10 s at most (35 s for a wait asked by a page). Local ports of
 followed instances are closed to the sandbox like `dashboard.port`; `peer doctor` says where the system cannot.
 
@@ -72,19 +82,23 @@ followed instances are closed to the sandbox like `dashboard.port`; `peer doctor
 `x-peer-person`, and `x-peer-sign` = HMAC-SHA256, with the link's key, of
 `["peer link v1", method, the request target as received, at, nonce, person, sha256 of the raw body]` as JSON.
 
-The instance checks in this order: the link, the signature, the clock (90 s), the nonce, the right. Only an answer to a
+The instance reads the whole request before it looks the name up, then checks in this order: the link, the signature,
+the clock (90 s), the right and the hourly count, the nonce: what is refused writes nothing. Only an answer to a
 good signature carries a proof, refusals included; before that, a bare 401, which the hub shows as `unknown`: a removed
 link and a program that is not Peer cannot be told apart, and nothing on that port gets an HMAC for a nonce it chose.
 Nonces of changes are kept in `~/.peer/console/nonces.jsonl` for three minutes; if that file cannot be read, changes
-through links wait three minutes. The hub signs with its own clock and never corrects it from an answer.
+through links wait three minutes. The hub signs with its own clock and never corrects it from an answer. The link is
+read again before an answer leaves, and while one is waited for: a link removed meanwhile hears the bare 401.
 
 **Every answer is proven.** `x-peer-proof` = HMAC of `["peer link answer v1", nonce, status, sha256 of the body]`. The hub
 shows nothing of an answer without its proof. It sends words (a request, a message) only to an address that proved
 itself, by a signed `GET /own/hello`, in the last 10 seconds.
 
 **What a link may ask**, each with its right, and only for its projects: the state and the check-up (`read`); the
-sessions: open, answer, read, accept, give up (`talk`); pause, resume, retry (`control`). Any change also needs
-`dashboard.write` on the instance. Never through a link: the links, the people, a setting, a command, an approval of
+sessions: open, answer, read, accept, give up (`talk`); retry (`control`). Pause and resume stop the whole machine: they
+go only through a link for every repository (`--projects all`, with `control`), and a hub lifts only a pause set
+through its own link. Without `read`, a link learns where a session can go (counts, and the loop in one word) and
+nothing of what the machine does. Any change also needs `dashboard.write` on the instance. Never through a link: the links, the people, a setting, a command, an approval of
 any kind, a merge. A link makes 60 changes an hour at most.
 
 **What leaves through a link** is what `docs/remote.md` lists, plus questions and proposals in full. Every line goes
@@ -114,7 +128,7 @@ The rights of a person:
 | `talk` | the user's space: ask, read and answer **their own** sessions, see which repositories can be asked about |
 | `read` | the Fleet and Instance places, and everybody's sessions |
 | `control` | pause, resume, retry |
-| `admin` | the Administration place: links, invitations, people (read), the journal. By SMS or WhatsApp it gives nothing |
+| `admin` | the Administration place: links (read, follow an instance, remove), people (read), the journal. Never an invitation. By SMS or WhatsApp it gives nothing |
 
 **A person's address.** `peer dashboard invite <person>` prints it once; the key in it is kept as a SHA-256 in
 `~/.peer/console/people.json`. Where the person is not paired yet, the same command pairs them in the terminal: it
@@ -134,13 +148,19 @@ all. `DELETE /signin` ends one. Unpairing a person, or removing them from `peer.
 session up, pause, resume, retry, and change anything in the administrator's space. A code is checked against the
 person of the address or session only, wherever the request comes from. Wrong codes are counted for each person: five
 close that person's console for 15 minutes; twenty in a day remove their address, and the machine's screen says so.
-A person opens or answers 20 times an hour.
+A person opens or answers 20 times an hour. A code is asked last, once everything else is known to be right.
+
+**The owner's key through a tunnel** reads. Each change takes the code of a paired person who has the right; what
+somebody else opened goes on only with the code of a person who has `admin`. Wrong codes there are counted for the
+tunnel, on disk: five close it for 15 minutes, twenty in a day until the owner runs `peer dashboard` on the machine.
 
 **The journal.** Each change through the page or a link is noted in `~/.peer/console/journal.jsonl`: when, who, which
 hub, what, never the words. The Administration place shows it.
 
 **Who asked.** The `opened` event of a request gains `by: { owner: true, hub }` or `{ person, hub }`, and each later
-message its `person`. Through a link they are labels the hub gives; the right is the link's.
+message its `person`. `hub` is the name of the hub, and `null` at the instance's own page: no name given to a hub, or
+to the instance later, makes a session somebody else's. Through a link they are labels the hub gives; the right is the
+link's.
 
 ### 4. What the server answers (JSON, the page's contract)
 
@@ -164,7 +184,7 @@ POST   /instances/<name>/pause | resume
 POST   /instances/<name>/retry/<project>/<number>
 GET    /links.json          { name, port, addresses: [..], out: [ link ], in: [ link ] }
 POST   /links               { invitation, as?, at? }                 follow an instance
-POST   /links/in            { name, may: [..], projects: [..] } → { invitation, expires }     shown once
+POST   /links/in            { name, may: [..], projects: [..] | "all" } → { invitation, expires }     the owner on the machine; shown once
 DELETE /links/out/<name> | /links/in/<name>
 GET    /people.json         { people: [{ name, may: [..], paired, console, media: [..] }] }     no number, no secret
 GET    /journal.json        { lines: [{ at, who, hub, what, instance }] }
@@ -187,7 +207,8 @@ session  { instance, project, repo, id, kind, status, title, by, at, turn: "your
 What a followed instance answers to its hub is the same thing under `/own/…` (`/own/hello`, `/own/summary.json`,
 `/own/state.json`, `/own/sessions.json`, `/own/doctor.json`, `/own/requests/…`, `/own/pause`, `/own/resume`,
 `/own/retry/…`): the hub's `/instances/<name>/…` answers from itself or passes the request on. A wait through a hub
-ends when the page leaves, lasts 30 s, and one caller holds four at most.
+ends when the page leaves, lasts 30 s, and one caller holds four at most: a link is one caller, whatever people it
+names, and an instance holds sixty-four in all.
 
 The old addresses (`/state.json`, `/requests/…`, `/pause`, `/resume`) keep answering for this instance, with the
 owner's key, as today.
@@ -200,7 +221,8 @@ repository on the next. `POST /sessions` without `instance` lets the fleet choos
 the role `writer`), have `dashboard.write` on, have the repository enabled and can make this kind. Among them: a loop
 that runs before one that is paused or off; one that nothing holds back before one that waits; then the fewest
 sessions and tasks waiting; then this instance; then the name. The answer says where it went, under which name, and
-why. No instance: a refusal that names what is missing for each.
+why. No instance: a refusal that names what is missing for each. Who may not read is told only where it went, or that
+no instance can take it.
 
 ### 6. The page
 
@@ -256,6 +278,17 @@ sent by the hub; pictures in a session opened from the page; a hub of hubs; a pa
 - The page: the demo opened in a browser at 390 and 1440 px, light and dark, each place looked at; what it computes
   (groups, ages, filters) tested without a browser.
 
+## Reviewed
+
+Once assembled, the console was tried on three real servers linked on one machine, then read by an independent
+reviewer who looked for ways in: sixteen defects, fifteen shown by a script. Each is closed with a test that failed
+before. What changed in this plan because of it: who invites, no address of the machine in an invitation, pause and
+resume through a link, `by.hub`, the order of the checks, the tunnel's wrong codes, what is told without `read`.
+
+Known and left: through a hub, a code is still spent before the other instance refuses to lift a pause the hub did not
+set, or to retry a task it does not know. A tunnel that shows itself as `localhost` and adds no header, as `ssh -L`
+does, counts as the machine.
+
 ## Done when
 
 From one page, a person sees three instances, sends a request without naming a machine, reads where it went and why,
@@ -264,5 +297,6 @@ adds and removes an instance without opening `peer.yaml`.
 
 ## Not proven
 
-A real tunnel between two machines, a real authenticator app, Safari, a screen reader. Until then every link was two
-servers on one machine, and every code came from the test's own clock.
+A real tunnel between two machines, a real authenticator app, Safari, Firefox, a screen reader. Until then every link
+was two or three servers on one machine, every code came from the test's own clock, and the page was looked at in
+Chromium only.

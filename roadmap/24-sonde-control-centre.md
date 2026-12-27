@@ -42,14 +42,23 @@ setting  { id: "power.governor", domain, group, name, help,
 One way to change any of them, the one bind and unbind already follow:
 
 - `plan` reads and changes nothing. It answers what would be written (files and their text, or one command as a list of
-  words), what the value was, what leans on it, whether it can be undone, or why it is refused.
+  words), what the value was, what leans on it, whether it can be undone, or why it is refused. A file is named as the
+  machine names it (`/sys/…`); a root that is not `/` is said apart (`root`).
 - `apply` notes the action in `var/lib/sonde/actions.jsonl` first, with what was there (`was`) and what it writes
   (`now`), then writes, reads back, and says what is true now.
-- `undo` is a new plan: the journal names the setting and the value that was there, and every refusal applies again.
+- `undo` is a new plan: the journal names the setting and the value that was there. The exact value that was noted
+  comes back, even outside the range Sonde offers; whether it can is tried when the change is planned, not promised.
   It is refused when the value now is not the one that action wrote: someone changed it since, and Sonde does not
-  write last month's value over it. Undoing a change removes its kept line in the same action.
+  write last month's value over it. Undoing a change removes its kept line, once the undo itself is answered.
 - **The hold.** A change of the network, a radio or a service holds for 60 seconds: Sonde asks "Keep it?", and without
   an answer it writes back what was there, as a noted action. Whoever cut their own way to the machine gets it back.
+  The 60 seconds belong to a small process of their own, started before the write and detached: it outlives the server,
+  the terminal and the ssh session, and counts by the machine's uptime, not by a clock that can be set. If it cannot
+  start, nothing is written. Every command settles what is overdue before anything else, `sonde keep [action]` answers
+  yes from a terminal, and after a restart a hold is over, with nothing written back, and Sonde says so.
+- A setting that lowers a protection (`kptr_restrict`, `perf_event_paranoid`, `dmesg_restrict`, SysRq) asks for its
+  name to be repeated, in that direction only, and is never kept. A command that did not answer in time ends as
+  `unknown`: still held, still undoable.
 
 Only a setting listed by a domain is written. A value that is a path or a command, a file that only triggers, and a
 switch the kernel does not give back are never listed. A domain is one file under `src/domains/` that gives its
@@ -61,7 +70,7 @@ facts, its settings and its refusals; adding one touches nothing else.
 |---|---|---|
 | Overview | the machine, what to look at, live gauges | nothing |
 | Devices and drivers | as today | bind, unbind |
-| Kernel | version, command line, taint, modules and their parameters, every file of `/proc/sys` | a named set of parameters, each with its type and range: swappiness, dirty ratios, cache pressure, IPv4 and IPv6 forwarding, congestion control among those listed, queue discipline, inotify watches and instances, file handles, SysRq, `dmesg_restrict`, `kptr_restrict`, `perf_event_paranoid`. Every other file of `/proc/sys` and every module parameter is shown, never written |
+| Kernel | version, command line, taint, modules and their parameters, every file of `/proc/sys` | a named set of parameters, each with its type and range: swappiness, dirty ratios, cache pressure, congestion control among those listed, queue discipline, inotify watches and instances, file handles, SysRq, `dmesg_restrict`, `kptr_restrict`, `perf_event_paranoid`. IPv4 and IPv6 forwarding are shown, never written: the kernel changes other settings with them and does not give them back. Every other file of `/proc/sys` and every module parameter is shown, never written |
 | Power and heat | governors, energy preference, turbo, platform profile, battery and its thresholds, backlight, `mem_sleep`, temperatures, fans | governor, energy preference, turbo, platform profile, battery thresholds, backlight (never below 1), `mem_sleep`. Never a fan, a thermal zone's mode, policy or trip point, `sys/power/state` |
 | Storage | disks, partitions, mounts and how full, scheduler, read-ahead | scheduler, read-ahead. Never a mount, a format or a partition |
 | Network | interfaces, state, speed, MTU, addresses, default route, name servers, radio switches | MTU, radio switches (Wi-Fi, Bluetooth) |
@@ -79,7 +88,9 @@ function refuses, and the demo and the tests give a made-up one. Full path, empt
 
 **A unit** is one systemd has just listed, by its exact name, ending in `.service`. Never a target, mount, swap,
 socket or timer, a new instance of a template, `systemd-*`, `modprobe@*`, `debug-shell`, `emergency`, `rescue`, a
-getty, `user@*`, or a firewall. `restart`, and starting a unit that runs once, cannot be undone: the plan says so.
+getty, `user@*`, a firewall, what carries the network or a VPN without its name being repeated, or what holds storage
+together (`blk-availability`, `iscsi*`, `zfs-*`, `lvm2-*`, `multipathd`, `mdmonitor`). `restart`, and starting a unit
+that runs once and does not stay, cannot be undone: the plan says so.
 Enable and disable note `is-enabled` first; undo is refused unless it was exactly `enabled` or `disabled`.
 
 ### 3. Keeping a value after restart
@@ -120,6 +131,7 @@ sonde get <setting>
 sonde set <setting> <value> [--apply] [--keep] [--i-know <name>]
 sonde services [--json]
 sonde service <start|stop|restart|enable|disable> <unit> [--apply] [--i-know <name>]
+sonde keep [action]                         answers yes to "Keep it?" from a terminal
 sonde serve [--allow <domains>] [--allow-bind] [--state <file>]
 ```
 
@@ -139,7 +151,7 @@ fact      { id, name, value, unit, kind: "text" | "gauge" | "bar" | "state" | "l
 settings  { <id>: setting }
 services  [{ unit, description, runs: "active" | "inactive" | "failed" | …, starts: "enabled" | "disabled" | "static" | …,
              leans: <why Sonde keeps it, or null>, may: [ "start" | "stop" | "restart" | "enable" | "disable" ] }]
-held      null | { action, setting, until }        a change that waits for "Keep it?"
+held      null | { action, setting, until, by }    a change that waits for "Keep it?", and who holds it
 ```
 
 `POST /api/action` takes, beside bind, unbind and undo: `{ verb: "set", setting, value, keep }`,
@@ -181,6 +193,19 @@ to the zone `control` of `.peer/project.yaml`: that is the zone Peer reviews twi
 - The demo opened in a browser at 390 and 1440 px, light and dark, each domain looked at.
 - `peer ci --file examples/sonde/.peer/project.yaml` still judges it; the kernel module still builds.
 
+## Reviewed
+
+Once written, Sonde was read by an independent reviewer who looked for what could cut a person off from their own
+machine, or leave it changed without a trace: seventeen defects, proven on made-up trees and, for forwarding, on a
+real kernel in a throwaway network namespace. None gave a write outside the lists or a command of the caller's
+choosing. Each is closed with a test. What changed in this plan because of it: the hold's own process and its clock,
+forwarding shown only, the exact old value on undo, the protections that ask for their name, the units refused,
+`unknown`, `sonde keep`.
+
+Known and left: where logind ends every process of a session (`KillUserProcesses=yes`), the hold's process ends with
+it, and the next Sonde command settles the change. A write that fails while a value is put back is noted and not tried
+again.
+
 ## Done when
 
 On the demo and on one real Linux machine, a person changes the CPU governor from the page, sees what was written,
@@ -190,4 +215,5 @@ does not hold.
 ## Not proven
 
 Until someone runs it as root on a real machine, every write was only seen on made-up trees, and every service only
-through a made-up `systemctl`.
+through a made-up `systemctl`. Closing a real terminal or a real ssh session during a hold was not tried either: the
+detached process was started for real only on made-up trees.

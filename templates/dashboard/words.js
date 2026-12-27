@@ -1,0 +1,159 @@
+// What the page works out from what Peer answers: groups, ages, filters, sentences. No screen here, no request, no clock of
+// its own, so each rule is tested without a browser.
+
+// --- time -------------------------------------------------------------------------------------------
+export const when = (at) => (typeof at === 'number' ? at : typeof at === 'string' ? Date.parse(at) || null : null);
+export const spent = (ms) => {
+  const s = Math.max(0, Math.round(ms / 1000)); if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60); if (m < 60) return `${m} min`;
+  const hours = Math.floor(m / 60); return hours < 48 ? `${hours} h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}` : ''}` : `${Math.floor(hours / 24)} days`;
+};
+const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
+export { many };
+
+// --- where the page is -------------------------------------------------------------------------------
+// What a caller sees. An instance that follows nobody has no fleet: it opens on itself.
+export const placesFor = (me) => {
+  const may = (r) => me.may.includes(r);
+  return [
+    ...(may('talk') || may('read') ? [{ id: 'sessions', label: 'Sessions', icon: 'chat' }] : []),
+    ...(may('read') ? [me.links > 0 ? { id: 'fleet', label: 'Fleet', icon: 'fleet' } : { id: 'instance', label: 'Instance', icon: 'machine' }] : []),
+    ...(may('admin') ? [{ id: 'admin', label: 'Administration', icon: 'admin' }] : []),
+  ];
+};
+const safe = (s) => { try { return decodeURIComponent(s); } catch { return ''; } };
+export const hashOf = (...parts) => `#/${parts.map(encodeURIComponent).join('/')}`;
+// The address says the place; one that this caller does not have becomes their first.
+export const routeOf = (hash, me) => {
+  const [place, a, b, c] = hash.replace(/^#\/?/, '').split('/').map(safe); const has = placesFor(me).map((p) => p.id);
+  if (place === 'sessions' && has.includes('sessions')) return a === 'new' ? { place, compose: true } : a && b && c ? { place, instance: a, project: b, id: c } : { place };
+  if (place === 'fleet' && a && me.may.includes('read')) return { place: 'instance', instance: a };
+  if (place === 'admin' && has.includes('admin')) return { place };
+  const home = me.may.includes('read') ? (me.links > 0 ? 'fleet' : 'instance') : has[0] ?? 'none';
+  return home === 'instance' ? { place: home, instance: me.instance.name } : { place: home };
+};
+export const sameRoute = (a, b) => ['place', 'instance', 'project', 'id', 'compose'].every((k) => a?.[k] === b?.[k]);
+
+// A session reads, opens and answers. The machine's key through a tunnel asks for a code at each change.
+export const needsCode = (me, action) => me.code && (Boolean(me.as.owner) || !['open', 'answer'].includes(action));
+
+// --- sessions ---------------------------------------------------------------------------------------
+export const TURNS = [
+  { turn: 'yours', title: 'Your turn' }, { turn: 'peer', title: 'Peer is thinking' }, { turn: 'work', title: 'At work' }, { turn: 'over', title: 'Over' },
+];
+export const keyOf = (s) => `${s.instance}/${s.project}/${s.id}`;
+export const groups = (sessions) => TURNS.map((t) => ({ ...t, sessions: sessions.filter((s) => s.turn === t.turn).sort((a, b) => (when(b.at) ?? 0) - (when(a.at) ?? 0)) })).filter((g) => g.sessions.length > 0);
+// Opened in a terminal, before the console or by the API: it is the owner's.
+export const isMine = (s, as) => (as.owner ? !s.by?.person : s.by?.person === as.person);
+// Only who opened a session goes on with it, besides the owner. The same name behind another hub is somebody else.
+export const mayGoOn = (s, me) => me.write && me.may.includes('talk') && (Boolean(me.as.owner) || (s.by?.person === me.as.person && s.by.hub === me.instance.name));
+export const whoOpened = (s, as) => (isMine(s, as) ? 'you' : s.by?.person ?? 'the owner');
+export const sieve = (sessions, { whose = 'all', text = '', as }) => {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  return sessions.filter((s) => (whose === 'all' || isMine(s, as)) && words.every((w) => `${s.title} ${s.repo} ${s.project} ${s.id} ${s.instance} ${s.by?.person ?? ''}`.toLowerCase().includes(w)));
+};
+const KIND = { film: 'film', music: 'piece of music' };
+// Where one stands, in a few words. → { tone, icon, text }
+export const standing = (s) => {
+  const it = (tone, icon, text) => ({ tone, icon, text }); const { task: t, production: p } = s;
+  if (s.status === 'cancelled') return it('calm', 'close', 'Given up');
+  if (s.status === 'asks') return it('you', 'question', 'Asks you');
+  if (s.status === 'proposed') return it('you', 'doc', 'Proposal to read');
+  if (s.status === 'failed') return it('bad', 'alert', 'No answer found');
+  if (s.status === 'thinking') return it('think', 'dots', 'Peer reads and thinks');
+  if (t?.stopped || p?.stopped) return it('bad', 'stopped', 'Stopped');
+  if (p) return { studio: it('work', 'bolt', 'Being made'), finished: it('you', 'play', 'Ready to approve'), changed: it('you', 'alert', 'Changed since'), approved: it('good', 'done', 'Approved') }[p.step] ?? it('work', 'bolt', p.step);
+  if (t?.stage === 'closed') return it('good', 'done', 'Delivered');
+  if (t?.stage === 'open') return it(s.turn === 'over' ? 'good' : 'you', 'pull', 'Pull request open');
+  if (t?.stage) return it('work', 'bolt', `At ${t.stage}`);
+  return it('calm', 'clock', s.ahead > 0 ? `After ${many(s.ahead, 'other')}` : 'Starts next');
+};
+export const kindWord = (kind) => KIND[kind] ?? 'software';
+export const track = ({ stage, stages }) => {
+  const at = ['open', 'closed'].includes(stage) ? stages.length : stages.indexOf(stage);
+  return stages.map((name, i) => ({ name, state: i < at ? 'done' : i === at ? 'now' : 'next' }));
+};
+
+// One answer from the options that were picked and the words that were typed.
+export const answerText = (questions, picks, words) => [
+  ...questions.flatMap((q, i) => (picks[i] === undefined || !q.options?.[picks[i]] ? [] : [questions.length === 1 ? q.options[picks[i]] : `${i + 1}. ${q.options[picks[i]]}`])), words.trim(),
+].filter(Boolean).join('\n');
+
+// The text of a proposal, as blocks: titles, lists, boxes, lines. What is not recognised stays as it is written.
+export const blocksOf = (text) => {
+  const blocks = []; let fence = null;
+  for (const line of String(text).split('\n')) {
+    if (/^\s*```/.test(line)) { if (fence) fence = null; else { fence = { type: 'code', lines: [] }; blocks.push(fence); } continue; }
+    if (fence) { fence.lines.push(line); continue; }
+    const title = /^#{1,6}\s+(.*)$/.exec(line); const item = /^\s*(?:[-*]|\d+[.)])\s+(?:\[([ xX])\]\s+)?(.*)$/.exec(line); const last = blocks.at(-1);
+    if (title) blocks.push({ type: 'title', text: title[1] });
+    else if (item) { const one = { box: item[1] !== undefined, text: item[2] }; if (last?.type === 'list') last.items.push(one); else blocks.push({ type: 'list', items: [one] }); }
+    else if (line.trim() === '') { if (last?.type === 'text') blocks.push({ type: 'gap' }); }
+    else if (last?.type === 'text') last.text += `\n${line}`;
+    else if (last?.type === 'list' && /^\s+/.test(line)) last.items.at(-1).text += ` ${line.trim()}`;
+    else blocks.push({ type: 'text', text: line });
+  }
+  return blocks.filter((b) => b.type !== 'gap');
+};
+
+// --- instances --------------------------------------------------------------------------------------
+const LOST = {
+  late: 'Slow to answer', unreachable: 'Does not answer', refused: 'Refuses this page', unknown: 'Not recognised', clock: 'Its clock is off', none: 'Not linked',
+};
+// What to do about a link that is not well, in one sentence.
+export const LINK_HELP = {
+  ok: 'The link works.', late: 'It took more than 10 seconds. It is asked again by itself.',
+  unreachable: 'Check that the machine is on, that Peer runs there and that the tunnel is open.', refused: 'The link no longer gives this right. Its owner can invite this instance again.',
+  unknown: 'What answers there does not know this link: it was removed, or another program holds the port.', clock: 'Set the clock of that machine, or of this one: they differ by more than 90 seconds, so nothing it says is believed.',
+  none: 'It is one of the fleet’s machines, and no link reaches it. On that machine: "peer link invite", then follow it from here.',
+};
+export const answers = (s) => s.self || s.link?.state === 'ok' || s.link === null;
+export const stateOf = (s) => {
+  const it = (key, tone, icon, text) => ({ key, tone, icon, text });
+  if (!answers(s)) return it('silent', s.link.state === 'none' ? 'calm' : 'bad', { clock: 'clock', none: 'link', refused: 'lock' }[s.link.state] ?? 'silent', LOST[s.link.state]);
+  if (s.loop === 'off') return it('off', 'bad', 'stopped', 'Loop off');
+  if (s.loop === 'paused') return it('paused', 'you', 'pause', s.now.length > 0 ? 'Pausing' : 'Paused');
+  if (s.loop === 'working' || s.now.length > 0) return it('working', 'work', 'bolt', 'Working');
+  if (s.held.length > 0) return it('held', 'you', 'hold', 'Held back');
+  return it('idle', 'calm', 'moon', 'Idle');
+};
+export const needsYou = (s) => answers(s) && (s.waiting > 0 || s.stopped > 0);
+export const FILTERS = [
+  { id: 'all', label: 'All', test: () => true }, { id: 'you', label: 'Need you', test: needsYou }, { id: 'working', label: 'Working', test: (s) => stateOf(s).key === 'working' },
+  { id: 'held', label: 'Held back', test: (s) => ['paused', 'held', 'off'].includes(stateOf(s).key) }, { id: 'silent', label: 'No answer', test: (s) => !answers(s) },
+];
+export const counted = (instances) => FILTERS.map((f) => ({ ...f, count: instances.filter(f.test).length })).filter((f) => f.id === 'all' || f.count > 0);
+// "3 instances, 1 needs you, 1 does not answer"
+export const fleetLine = (instances) => {
+  const need = instances.filter(needsYou).length; const lost = instances.filter((s) => !answers(s) && s.link.state !== 'none').length;
+  return { count: many(instances.length, 'instance'), need: need === 0 ? 'nothing waits for you' : need === 1 ? '1 needs you' : `${need} need you`, lost: lost === 0 ? '' : lost === 1 ? '1 does not answer' : `${lost} do not answer`, calm: need === 0 };
+};
+// The first to look at comes first; the order holds between two refreshes that say the same.
+export const inOrder = (instances) => { const rank = (s) => (s.self ? 0 : needsYou(s) ? 1 : answers(s) ? 2 : s.link.state === 'none' ? 4 : 3); return [...instances].sort((a, b) => rank(a) - rank(b) || (a.name < b.name ? -1 : 1)); };
+export const machineLine = (s) => [({ macos: 'macOS', linux: 'Linux', windows: 'Windows' })[s.os] ?? s.os, s.machine?.memory && `${s.machine.memory} GB`, s.version && `Peer ${s.version}`].filter(Boolean).join(' · ');
+
+// --- the composer -----------------------------------------------------------------------------------
+// What can be asked about this repository, and where. A kind that no machine makes is not offered.
+export const choices = (repo, instance) => {
+  const places = (repo?.instances ?? []).filter((p) => !instance || p.name === instance);
+  return { places: repo?.instances ?? [], kinds: [...new Set(places.flatMap((p) => p.kinds))], parts: [...new Set(places.flatMap((p) => p.parts))] };
+};
+
+// --- what changed, said once to who does not see the screen -------------------------------------------
+export const news = (before, after) => {
+  const was = new Map((before?.sessions ?? []).map((s) => [keyOf(s), s])); const were = new Map((before?.instances ?? []).map((s) => [s.name, s]));
+  const said = (after.sessions ?? []).filter((s) => was.has(keyOf(s)) && standing(was.get(keyOf(s))).text !== standing(s).text).map((s) => `${s.title}: ${standing(s).text}`);
+  const seen = (after.instances ?? []).filter((s) => were.has(s.name) && answers(were.get(s.name)) !== answers(s)).map((s) => (answers(s) ? `${s.name} answers again` : `${s.name} stopped answering`));
+  return [...seen, ...said].slice(0, 3).join('. ');
+};
+
+// --- the command palette ----------------------------------------------------------------------------
+// Every word must be there; the start of the name counts most, then the start of a word.
+export const rank = (items, query) => {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean); if (words.length === 0) return items.filter((i) => !i.hidden);
+  return items.map((item) => {
+    const label = item.label.toLowerCase(); const all = `${label} ${(item.hint ?? '').toLowerCase()} ${item.group.toLowerCase()}`;
+    const score = words.reduce((n, w) => (n < 0 || !all.includes(w) ? -1 : n + (label.startsWith(w) ? 4 : label.includes(` ${w}`) ? 3 : label.includes(w) ? 2 : 1)), 0);
+    return { item, score };
+  }).filter((r) => r.score > 0).sort((a, b) => b.score - a.score).map((r) => r.item);
+};

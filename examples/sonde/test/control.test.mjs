@@ -113,3 +113,24 @@ test('what the kernel refuses is said, noted, and not undone', (t) => {
   const { m } = world(t); const r = apply(m, pci('bind', READER), { played: () => { throw Object.assign(new Error('x'), { code: 'ENODEV' }); } });
   assert.match(r.refused[0], /the kernel refused: the driver does not take this device/); assert.equal(actionsOf(m)[0].state, 'failed'); assert.equal(reverse(m), null);
 });
+
+// A keyboard has every key of the first row up to S: this is what the kernel shows of one.
+const KEYS = '1000000000007 ff9f207ac14057ff febeffdfffefffff fffffffffffffffe'; const HUB = 'sys/devices/pci0000:00/0000:00:14.0/usb1';
+const typed = (...at) => (l) => ({ ...withFiles(Object.fromEntries(at.flatMap(([path, keys, bus = '0003']) => [[`${path}/capabilities/key`, keys], [`${path}/id/bustype`, bus]])))(l), links: { ...l.links, ...Object.fromEntries(at.map(([path], i) => [`sys/class/input/input${i + 3}`, path])) } });
+const usb = (id) => ({ verb: 'unbind', bus: 'usb', id });
+
+test('a keyboard, and every hub and controller on the way to it, ask for their name; a mouse and a button do not', (t) => {
+  const { m } = world(t, typed([`${HUB}/1-3/1-3:1.0/0003:046D:C33F.0001/input/input3`, KEYS], [`${HUB}/1-4/1-4:1.0/0003:046D:C077.0002/input/input4`, '1f0000 0 0 0 0'], ['sys/devices/platform/rtc_cmos/input/input5', '10000000000000 0']));
+  for (const asked of [usb('1-3:1.0'), usb('1-3'), pci('unbind', '0000:00:14.0')]) { const p = plan(m, asked); assert.deepEqual([p.refused, p.risky], [['it holds a keyboard'], true], asked.id); assert.equal(plan(m, { ...asked, knows: asked.id }).refused, undefined); }
+  assert.equal(plan(m, usb('1-4:1.0')).refused, undefined); assert.equal(plan(m, { verb: 'unbind', bus: 'platform', id: 'rtc_cmos' }).refused, undefined);
+});
+
+test('the keyboard of a laptop is found on its board, on 32 bits too; one that only a program makes is no device', (t) => {
+  const { m } = world(t, typed(['sys/devices/platform/thinkpad_acpi/serio0/input/input3', '20000 ffffffff fffffffe'], ['sys/devices/virtual/input/input4', KEYS, '0006'])); assert.deepEqual(plan(m, { verb: 'unbind', bus: 'platform', id: 'thinkpad_acpi' }).refused, ['it holds a keyboard']);
+  assert.equal(plan(m, usb('1-10:1.0')).refused, undefined);
+});
+
+test('a Bluetooth keyboard does not say which adapter it came through: each one is kept', (t) => {
+  const { m } = world(t, (l) => { const l2 = typed(['sys/devices/virtual/misc/uhid/0005:046D:B342.0004/input/input3', KEYS, '0005'])(l); return { ...l2, links: { ...l2.links, 'sys/class/bluetooth/hci0': `${HUB}/1-10/1-10:1.0/bluetooth/hci0` } }; });
+  assert.match(plan(m, usb('1-10:1.0')).refused[0], /the way to a Bluetooth keyboard/); assert.equal(plan(m, usb('1-3:1.0')).refused, undefined);
+});

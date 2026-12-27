@@ -1,4 +1,4 @@
-// WHAT KEEPS THE MACHINE UP: the disks in use, the way to the network, the display it started on.
+// WHAT KEEPS THE MACHINE UP: the disks in use, the way to the network, the display it started on, the keyboards.
 //
 // A device is kept when one of these hangs below it, so the bridge or the hub on the way is kept too. When Sonde cannot
 // tell which device it is, it keeps all of that kind: a doubt never lets a disk go.
@@ -69,9 +69,19 @@ const displays = (m) => [
   ...m.list('sys/class/graphics').filter((f) => /^fb\d+$/.test(f)).map((f) => m.real(`sys/class/graphics/${f}`)),
 ].filter(isReal).map((path) => ({ why: 'the display the machine started on', path }));
 
+// A keyboard is an input device that has every key from Escape to S, the rule of udev: a mouse, a button or a remote
+// control has not. Its lowest keys are the end of the last word. Which one a person types on is not told: each is kept.
+const typesOn = (m, input) => { const last = m.text(`${input}/capabilities/key`)?.split(' ').at(-1); return /^[0-9a-f]{1,16}$/.test(last ?? '') && (BigInt(`0x${last}`) & 0xfffffffen) === 0xfffffffen; };
+const keyboards = (m) => {
+  const found = m.list('sys/class/input').filter((i) => /^input\d+$/.test(i)).map((i) => m.real(`sys/class/input/${i}`)).filter((p) => p && typesOn(m, p));
+  // One that speaks Bluetooth hangs below no adapter: it may have come through any of them.
+  const byAir = found.some((p) => !isReal(p) && m.text(`${p}/id/bustype`) === '0005');
+  return [...found.filter(isReal).map((path) => ({ why: 'a keyboard', path })), ...(byAir ? m.list('sys/class/bluetooth').filter((h) => /^hci\d+$/.test(h)).map((h) => ({ why: 'the way to a Bluetooth keyboard', path: m.real(`sys/class/bluetooth/${h}`) })) : []).filter((k) => isReal(k.path))];
+};
+
 // → ({ path, kind }) => the reasons to leave this device alone.
 export const keepers = (m) => {
-  const { kept: held, sure } = disks(m); const kept = [...held, ...ways(m), ...displays(m)];
+  const { kept: held, sure } = disks(m); const kept = [...held, ...ways(m), ...displays(m), ...keyboards(m)];
   const blocks = sure ? [] : m.list('sys/class/block').map((b) => m.real(`sys/class/block/${b}`)).filter(isReal);
   const holds = (path, other) => other === path || other.startsWith(`${path}/`);
   return ({ path, kind }) => (path === null ? ['its place in the machine cannot be read'] : [...new Set([

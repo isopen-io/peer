@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { bodyOf, Refused, refuse, route, told } from './api.mjs';
 import { HOME, machine, policyFor, Stop } from './config.mjs';
 import { journal, note } from './console-journal.mjs';
-import { asked, asksCode, bareSummary, both, byOf, hasHole, isChange, isTheirs, leaving, nameOfCaller, names, nowhere, placeFor, received, refusal, reposOf, rightFor, RIGHTS, sessionOf, silent, speaksOf, summaryOf, unlinked, viewFor, withAhead } from './console-rules.mjs';
+import { asked, asksCode, bareSummary, both, byOf, hasHole, isChange, isTheirs, leaving, nameOfCaller, names, nowhere, openedBy, placeFor, received, refusal, reposOf, rightFor, RIGHTS, sessionOf, silent, speaksOf, summaryOf, unlinked, viewFor, withAhead } from './console-rules.mjs';
 import { fits } from './console-shapes.mjs';
 import { me } from './fleet.mjs';
 import { APP, sleep, useProject } from './host.mjs';
@@ -38,10 +38,12 @@ const kindsOf = (project) => {
   return ['software', ...Object.keys(KIND_WORDS).filter((k) => { const m = models[use[makes[k]]]; return m?.kind === makes[k] && (!m.run || present(m.run)); })];
 };
 const reposHere = (name, projects) => ({ repos: projects.filter((p) => p.enabled).map((p) => ({ repo: p.repo, instances: [{ name, project: p.name, parts: p.parts, kinds: kindsOf(p.name) }] })) });
+// A request as this instance tells it, called `self` when it is asked.
+const telling = (self) => (r) => ({ ...told(r), by: openedBy(r.events.find((e) => e.type === 'opened'), self) });
 const sessionsHere = (instance, view, projects) => withAhead(projects.flatMap(({ name, repo }) => {
   const tasks = view.projects.find((p) => p.name === name)?.tasks ?? []; const flows = new Map();
   const stagesOf = (part) => { if (!flows.has(part)) flows.set(part, sequence(policyFor(name, part).flow)); return flows.get(part); };
-  return requests(name).map((r) => sessionOf(told(r), { instance, repo, stages: stagesOf(r.part), later: Boolean(tasks.find((t) => t.number === r.number)?.later), issue: r.issue ?? null }));
+  return requests(name).map((r) => sessionOf(telling(instance)(r), { instance, repo, stages: stagesOf(r.part), later: Boolean(tasks.find((t) => t.number === r.number)?.later), issue: r.issue ?? null }));
 }));
 
 const MINUTE = 60_000;
@@ -154,12 +156,12 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     const { repo } = all[project]; const at = { repo, write: writes(ground) }; const known = self();
     no(refusal(caller, what, at));
     const onlyMine = caller.kind === 'person' ? isChange(what) || !caller.may.includes('read') : url.searchParams.get('mine') === '1';
-    const theirs = (by) => !onlyMine || isTheirs(caller, by, known);
-    const answer = (search = '') => route(request, new URL(`/requests/${enc(project)}${id === undefined ? '' : `/${enc(id)}`}${{ answer: '/messages', accept: '/accept', cancel: '/cancel' }[what] ?? ''}${search}`, 'http://localhost'), ground.gone, byOf(caller, known));
+    const theirs = (by) => !onlyMine || isTheirs(caller, by);
+    const answer = (search = '') => route(request, new URL(`/requests/${enc(project)}${id === undefined ? '' : `/${enc(id)}`}${{ answer: '/messages', accept: '/accept', cancel: '/cancel' }[what] ?? ''}${search}`, 'http://localhost'), ground.gone, byOf(caller), telling(known));
     if (what === 'list') { const [status, body] = await answer(); return [status, { requests: body.requests.filter((r) => theirs(r.by)) }]; }
     if (id !== undefined) {
       const r = requests(project).find((x) => x.number === id) ?? refuse(404, `no request "${id}"`);
-      no(refusal(caller, what, { ...at, theirs: theirs(told(r).by) }));
+      no(refusal(caller, what, { ...at, theirs: theirs(telling(known)(r).by) }));
       if (what === 'accept' && caller.kind === 'link' && r.proposal && hasHole(r.proposal, { places: [HOME] })) refuse(409, 'part of this proposal was held back and did not leave its machine: accept it there');
     }
     if (what === 'conversation') { const { after, wait } = waitOf(url); return waits(caller, wait, () => answer(`?after=${after}&wait=${wait}`)); }
@@ -193,7 +195,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     const sessions = sessionsHere(name, whole, projectsHere()).filter((s) => names(caller.projects, s.repo));
     if (what === 'summary') { const all = summarised(caller, ground, { view: viewFor(whole, caller.projects), sessions, projects }); return caller.may.includes('read') ? all : bareSummary(all); }
     const onlyMine = caller.kind === 'person' ? !caller.may.includes('read') : url.searchParams.get('mine') === '1';
-    return { at: ground.clock(), sessions: sessions.filter((s) => !onlyMine || isTheirs(caller, s.by, name)), missing: [] };
+    return { at: ground.clock(), sessions: sessions.filter((s) => !onlyMine || isTheirs(caller, s.by)), missing: [] };
   };
   const here = async (request, url, caller, ground, act) => {
     const places = { places: [HOME] };
@@ -282,7 +284,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     const found = await Promise.all(asks.map(async (l) => ({ l, said: await sessionsThere(l, caller, ground) })));
     return {
       at: ground.clock(), missing: found.filter((f) => !f.said).map((f) => f.l.name),
-      sessions: [...sessions.filter((s) => !mine || isTheirs(caller, s.by, name)), ...found.flatMap(({ l, said }) => (said?.sessions ?? []).filter((s) => !mine || s.by?.person === caller.person).map((s) => ({ ...ours(l, s), instance: l.name })))]
+      sessions: [...sessions.filter((s) => !mine || isTheirs(caller, s.by)), ...found.flatMap(({ l, said }) => (said?.sessions ?? []).filter((s) => !mine || s.by?.person === caller.person).map((s) => ({ ...ours(l, s), instance: l.name })))]
         .sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0)),
     };
   };
@@ -314,7 +316,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     if (found.missing) refuse(409, reads ? nowhere(repo, found.missing) : none);
     const noted = permit(caller, 'open'); let said; let status = 201; let others; const { project } = found;
     if (found.name === name) {
-      said = shown(told(openRequest(project, text, part, { kind: kind === 'software' ? undefined : kind, by: byOf(caller, name) })));
+      said = shown(told(openRequest(project, text, part, { kind: kind === 'software' ? undefined : kind, by: byOf(caller) })));
       ground.look.forget?.(); others = sessionsHere(name, await ground.look(), projectsHere());
     } else {
       const link = linkTo(found.name);

@@ -39,11 +39,14 @@ export const rightFor = (what) => RIGHT[what] ?? 'read';
 export const asksCode = (caller, what) => isChange(what) && (caller.kind === 'owner' ? caller.from === 'tunnel' : caller.kind === 'person' && FRESH.includes(what));
 
 export const nameOfCaller = (caller) => caller.person ?? 'owner';
-export const byOf = (caller, self) => ({ ...(caller.person ? { person: caller.person } : { owner: true }), hub: caller.hub ?? self });
+// `hub` is null at this instance's own page: no name given to a hub, or to this instance later, is ever that.
+export const byOf = (caller) => ({ ...(caller.person ? { person: caller.person } : { owner: true }), hub: caller.hub ?? null });
+// Before that, the instance wrote its own name there. What came through a link is marked by `openRequest` since.
+export const openedBy = ({ by, link } = {}, self) => (!isMap(by) ? null : !link && by.hub === self ? { ...by, hub: null } : by);
 // A person with the same name behind another hub is somebody else.
-export const isTheirs = (caller, by, self) => {
+export const isTheirs = (caller, by) => {
   if (caller.kind === 'owner') return true;
-  const mine = byOf(caller, self);
+  const mine = byOf(caller);
   return isMap(by) && by.hub === mine.hub && (mine.owner ? by.owner === true : by.person === mine.person);
 };
 export const names = (projects, repo) => projects === null || projects.some((p) => same(p, repo));

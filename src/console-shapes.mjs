@@ -21,8 +21,9 @@ export const SHAPES = {
   right: 'read|talk|control|admin',
   // Who asks, as the page shows it.
   who: (v) => (KINDS.object(v) && (v.owner === true || typeof v.person === 'string') ? [] : ['expected { owner: true } or { person }']),
-  // Who opened a session, and through which hub. Null: opened before the console, in a terminal or by the API.
-  by: (v) => (KINDS.object(v) && (v.owner === true || typeof v.person === 'string') && typeof v.hub === 'string' ? [] : ['expected { owner: true, hub } or { person, hub }']),
+  // Who opened a session, and through which hub, as the instance that holds it knows it; `hub` is null at that instance's own
+  // page. All of it null: opened before the console, in a terminal or by the API.
+  by: (v) => (KINDS.object(v) && (v.owner === true || typeof v.person === 'string') && (v.hub === null || typeof v.hub === 'string') ? [] : ['expected { owner: true, hub } or { person, hub }, hub being a name or null']),
 
   me: { instance: { name: 'string', version: 'string', os: 'string' }, as: 'who', from: 'here|tunnel', may: '[right]', write: 'boolean', code: 'boolean', links: 'number' },
   proof: { proof: 'string' },

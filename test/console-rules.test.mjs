@@ -1,7 +1,7 @@
 // The console's rules, alone: who may do what, what a link shows, whose turn it is, and where a session goes.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { asked, asksCode, both, byOf, hasHole, isTheirs, leaving, nowhere, placeFor, received, refusal, reposOf, sessionOf, silent, summaryOf, turnOf, unlinked, viewFor, withAhead } from '../src/console-rules.mjs';
+import { asked, asksCode, both, byOf, hasHole, isTheirs, leaving, nowhere, openedBy, placeFor, received, refusal, reposOf, sessionOf, silent, summaryOf, turnOf, unlinked, viewFor, withAhead } from '../src/console-rules.mjs';
 import { fits } from '../src/console-shapes.mjs';
 
 const owner = { kind: 'owner', from: 'here', person: null, hub: null, may: ['read', 'talk', 'control', 'admin'], projects: null };
@@ -31,9 +31,11 @@ test('each right gives what the plan says, and no more', () => {
 test('somebody else\'s session is read with "read", and goes on with nobody but who opened it or the owner', () => {
   const others = { theirs: false };
   assert.deepEqual([code(person('talk'), 'conversation', others), code(person('read'), 'conversation', others), code(person('read', 'talk'), 'answer', others), code(person('read', 'talk'), 'accept', others), code(owner, 'accept')], [403, null, 403, 403, null]);
-  assert.deepEqual([byOf(owner, 'desk'), byOf(person(), 'desk'), byOf(link([], null, 'ana'), 'tower'), byOf(link([]), 'tower')], [{ owner: true, hub: 'desk' }, { person: 'ana', hub: 'desk' }, { person: 'ana', hub: 'desk' }, { owner: true, hub: 'desk' }]);
-  assert.ok(isTheirs(person(), { person: 'ana', hub: 'desk' }, 'desk')); assert.ok(isTheirs(link([], null, 'ana'), { person: 'ana', hub: 'desk' }, 'tower')); assert.ok(isTheirs(owner, null, 'desk'));
-  for (const by of [null, { owner: true, hub: 'desk' }, { person: 'bob', hub: 'desk' }, { person: 'ana', hub: 'elsewhere' }]) assert.ok(!isTheirs(person(), by, 'desk'), JSON.stringify(by));
+  assert.deepEqual([byOf(owner), byOf(person()), byOf(link([], null, 'ana')), byOf(link([]))], [{ owner: true, hub: null }, { person: 'ana', hub: null }, { person: 'ana', hub: 'desk' }, { owner: true, hub: 'desk' }]);
+  assert.ok(isTheirs(person(), { person: 'ana', hub: null })); assert.ok(isTheirs(link([], null, 'ana'), { person: 'ana', hub: 'desk' })); assert.ok(!isTheirs(link([], null, 'ana'), { person: 'ana', hub: null })); assert.ok(isTheirs(owner, null));
+  for (const by of [null, { owner: true, hub: null }, { person: 'bob', hub: null }, { person: 'ana', hub: 'desk' }]) assert.ok(!isTheirs(person(), by), JSON.stringify(by));
+  // Written before `null` said "here": the instance's own name of now is read as it; a link's never is.
+  assert.deepEqual([openedBy({ by: { person: 'ana', hub: 'desk' } }, 'desk'), openedBy({ by: { person: 'ana', hub: 'desk' }, link: true }, 'desk'), openedBy({ by: { person: 'ana', hub: 'desk' } }, 'tower'), openedBy({}, 'desk')], [{ person: 'ana', hub: null }, { person: 'ana', hub: 'desk' }, { person: 'ana', hub: 'desk' }, null]);
 });
 test('a link reaches only the repositories it names', () => {
   assert.equal(code(link(['talk']), 'open', { repo: 'ACME/shop' }), null); assert.equal(code(link(['talk']), 'open', { repo: 'acme/other' }), 403); assert.equal(code(link(['talk'], []), 'conversation', { repo: 'acme/shop' }), 403);

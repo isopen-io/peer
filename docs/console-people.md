@@ -2,7 +2,7 @@
 
 The address that `peer dashboard` prints holds the key of the machine: it is the owner's. Everybody else gets an address of their own, signs in with one code of an authenticator app, and does what `peer.yaml` lets them do.
 
-> Tested with a clock and codes that belong to the tests. No real authenticator app and no real tunnel has gone through it yet.
+> Tested with a clock and codes that belong to the tests, and once through a real ssh tunnel with codes computed by a program apart. No real authenticator app has gone through it yet.
 
 ## Invite a person
 

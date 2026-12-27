@@ -214,11 +214,17 @@ forwarding shown only, the exact old value on undo, the protections that ask for
 A second review read these corrections themselves and found ten more things. Seven were in the hold, the journal and the
 undo: two changes that both waited, a journal that goes away during a hold, "what was there is back" said when it was
 not, a made-up line carried out, a server ending another server's hold, a guard taken for running because it had a
-number, and a kept line that undo left behind. Each is closed with a test.
+number, and a kept line that undo left behind. Three were in the services, the radios and the lists: one look at
+systemd that failed at second 60 ended the way back for good, an undo reached another radio once the kernel had
+numbered them the other way, and the lists of units and of what the machine leans on were shorter than this plan
+said. Each is closed with a test.
 
 Known and left: where logind ends every process of a session (`KillUserProcesses=yes`), the hold's process ends with
 it, and the next Sonde command settles the change. A write that fails while a value is put back is noted and not tried
-again.
+again. The lists of units are never whole: a service they do not know stops without its name being asked, and is held
+60 seconds like any other. A line kept after a restart still names a disk or an interface by the number the kernel
+gave it. A made-up line of the actions file that looks in every way like one of Sonde's own, for a setting Sonde
+holds, is carried out as `sonde undo` would: that file belongs to root.
 
 ## Done when
 
@@ -226,8 +232,22 @@ On the demo and on one real Linux machine, a person changes the CPU governor fro
 restarts nothing, and undoes it; `sonde scan` and the page say the same; and nothing was written that the journal
 does not hold.
 
+## Tried for real
+
+On 27 December 2026, as root on a Linux virtual machine (kernel 6.18, virtio devices, no systemd): `sonde scan`, every
+domain and the page read the machine as it is, and the page showed no error. A kernel parameter was changed from the
+terminal and from the page, kept after a restart in `/etc/sysctl.d/90-sonde.conf`, then undone: the value and the
+file went back. Every driver there but one lets nobody unbind a device by hand, and Sonde said so; the one left
+carries the network, and was refused. In a throwaway network namespace, on an interface made for it, a change of MTU
+was left unanswered: with its terminal killed, then with the page's server killed, the value came back between 60 and
+62 seconds later, written by the hold's own process, which then ended. A real terminal that was closed put its change
+back at once; a typed `yes`, `sonde keep` from another terminal and a second change during a hold did what this plan
+says.
+
+It found one defect, corrected since: a terminal that closed put back the change another terminal had just made.
+
 ## Not proven
 
-Until someone runs it as root on a real machine, every write was only seen on made-up trees, and every service only
-through a made-up `systemctl`. Closing a real terminal or a real ssh session during a hold was not tried either: the
-detached process was started for real only on made-up trees.
+A service through a real systemd, a driver unbound and bound again for real, a radio, a backlight, a CPU governor:
+the machine at hand had none of them to give, so they were seen on made-up trees only, and through a made-up
+`systemctl`. A restart of the machine during a hold. A real ssh session that drops. A laptop.

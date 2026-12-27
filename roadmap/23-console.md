@@ -303,8 +303,23 @@ From one page, a person sees three instances, sends a request without naming a m
 answers its questions, accepts its proposal with a code, and follows it to its pull request; and an administrator
 adds and removes an instance without opening `peer.yaml`.
 
+## Tried for real
+
+On 27 December 2026, on one Linux, as two machines: two network stacks, each with its own loopback, host name and
+Peer home, joined by one cable, with a real `sshd` on one and `ssh -N -L` from the other. Nothing of the instance
+could be reached from the hub but through the tunnel. `peer link invite` on one and `peer link add --at` on the other
+made the link, with the same fingerprint on both sides; without `--at` the hub refused the invitation, which names no
+`https://` address. From the hub's page in a browser: the fleet, the instance and its check-up; a pause refused while
+the link named one repository, then made and lifted once it had them all; a pause set on the instance itself, which
+the hub could not lift; the tunnel closed ("does not answer", "last seen"), then open again; a request sent by the
+owner, then by an invited person on a page the size of a phone, signed in with codes from a program that shares
+nothing with Peer (RFC 6238 written apart). The journal of the instance named each of them, and the hub.
+
+It found two things the page said wrong, corrected since: a session shown as "Peer reads and thinks" on an instance
+whose loop is off, and "Nothing known yet" on an instance that was seen seconds before.
+
 ## Not proven
 
-A real tunnel between two machines, a real authenticator app, Safari, Firefox, a screen reader. Until then every link
-was two or three servers on one machine, every code came from the test's own clock, and the page was looked at in
-Chromium only.
+Two machines apart, with a network between them that loses and delays, and two clocks: the tunnel that was tried ran
+between two network stacks of one kernel. A real authenticator app on a real phone. Safari, Firefox, a screen reader.
+A request followed to its pull request through a link, which needs a model on the instance.

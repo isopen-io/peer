@@ -4,7 +4,8 @@ const NARROW = '\u00a0';
 const number = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
 // The kernel's way to say that there is no limit.
 const ENDLESS = '9223372036854775807';
-export const upper = (t) => (t ? t[0].toUpperCase() + t.slice(1) : '');
+// The name of a thing, such as wlan0, keeps its own letters.
+export const upper = (t) => (t && !/^\S*(\d|[./_]\S)/.test(t) ? t[0].toUpperCase() + t.slice(1) : t ?? '');
 export const ended = (t) => (/[.!?]$/.test(t) ? t : `${t}.`);
 
 export const spoken = (v, unit = null) => {

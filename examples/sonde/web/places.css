@@ -48,3 +48,5 @@ summary { cursor: pointer; color: var(--soft); font-size: var(--t-small); font-w
 .door { min-height: 70dvh; display: grid; place-items: center; } .loading { display: grid; gap: var(--s4); padding-top: var(--s4); } .bone { height: 5rem; border-radius: var(--r3); background: var(--calm-tint); &:nth-of-type(n + 3) { opacity: .6; } }
 @media (prefers-reduced-motion: no-preference) { .bone { animation: breathe 1.6s ease-in-out infinite; } dialog[open] { animation: enter .2s cubic-bezier(.2, .8, .3, 1); } .notice, .held { animation: enter .24s cubic-bezier(.2, .8, .3, 1); } @media (width < 45rem) { .sheet[open] { animation: rise .26s cubic-bezier(.2, .8, .3, 1); } } } @keyframes rise { from { translate: 0 40%; opacity: 0; } }
 @media (forced-colors: active) { .found[aria-selected=true] { outline: 2px solid Highlight; } .dial .now, .count-down .now { stroke: Highlight; } .dial .ground { stroke: GrayText; } }
+/* Without its key or its server, there is no part to go to. */
+body:has(.door) { & .rail { display: none; } & .shell { grid-template-columns: minmax(0, 1fr); } }

@@ -6,7 +6,7 @@ import { stateOf } from '../src/state.mjs';
 import { entriesOf, holds, search } from '../web/find.js';
 import { closedOf, doneOf, isClosed, sheetOf, together, typed } from '../web/plan.js';
 import { aheadOf, allowing, changed, heldEnded, heldNow, levelOf, pace, pressing, targetOf, wants } from '../web/watch.js';
-import { actionOf, canUndo, commandOf, controlOf, dayName, nameIn, rangeOf, spoken, valueOf, wrongWith } from '../web/words.js';
+import { actionOf, canUndo, commandOf, controlOf, dayName, nameIn, rangeOf, spoken, upper, valueOf, wrongWith } from '../web/words.js';
 import { world } from './help.mjs';
 
 const SOME = ['kernel', 'power', 'network', 'services', 'devices'];
@@ -29,6 +29,7 @@ test('a value is said with its unit, and each setting gets the control its kind 
   assert.deepEqual([spoken(true), spoken(false), spoken(null), spoken(1500, 'bytes'), spoken('9223372036854775807'), spoken('bbr')], ['on', 'off', 'several values', '1,500\u00a0bytes', 'no limit', 'bbr']);
   assert.equal(valueOf(settings['kernel.dirty_ratio']), '20\u00a0%'); assert.equal(rangeOf(settings['network.mtu.enp0s31f6']), '576 to 9,000\u00a0bytes'); assert.equal(rangeOf(settings['kernel.file_handles']), '65,536 or more'); assert.match(rangeOf(settings['storage.read_ahead.nvme0n1']), /in steps of 4$/);
   assert.deepEqual(['power.governor', 'power.energy', 'power.turbo', 'kernel.swappiness', 'power.backlight.intel_backlight', 'kernel.sysrq', 'kernel.kptr_restrict', 'network.mtu.wlan0'].map((id) => controlOf(settings[id])), ['segments', 'list', 'switch', 'slider', 'slider', 'field', 'segments', 'field']);
+  assert.deepEqual(['the network', 'wlan0 is the way', 'cups.service runs', ''].map(upper), ['The network', 'wlan0 is the way', 'cups.service runs', '']);
   const ahead = settings['storage.read_ahead.nvme0n1']; assert.equal(wrongWith(ahead, '256'), null); assert.equal(wrongWith(ahead, '130'), 'A multiple of 4'); for (const bad of ['', '-4', '1e3', '99999999', '12.5']) assert.match(wrongWith(ahead, bad), /^A whole number/, bad);
   assert.equal(nameIn('nvme0n1', ahead.name), 'Read ahead'); assert.equal(nameIn('Battery', 'BAT0: stop charging at'), 'BAT0: stop charging at');
 });

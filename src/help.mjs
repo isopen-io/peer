@@ -4,7 +4,10 @@ import { HOME, MACHINE_FILE } from './config.mjs';
 export const COMMANDS = {
   Daily: {
     status: ['[--watch]', 'What is being done right now and for how long, what holds Peer back, what waits for you, and the other tasks. --watch stays up to date'],
-    dashboard: ['', 'The same in a web page, on this machine only, until Ctrl-C. It prints the address, which holds your key: keep it to yourself. peer help config: port, write, hosts'],
+    dashboard: ['', 'The same in a web page, on this machine only, until Ctrl-C. It prints the address, which holds your key: keep it to yourself. peer help config: port, write, hosts. docs/console.md shows each place'],
+    'dashboard invite': ['<person>', 'Give a person of remote.people an address of their own, shown once; it pairs their authenticator app here if it is not yet. Each new one ends the one before. docs/console-people.md says what each right gives'],
+    'dashboard forget': ['<person>', 'Remove that address and end their sessions'],
+    'dashboard --demo': ['[--port <n>]', 'The page on an invented fleet, in memory: every place and every state, nothing read from this machine and nothing written. peer help dashboard says the real one'],
     logs: ['[engine|loop|<issue>]', 'Follow a log; an issue number shows that task\'s last stage'],
     start: ['[tool]', 'Work day and night, and come back with the Mac. With a tool (opencode, claude, codex or yours), every agent uses it'],
     stop: ['', 'Stop everything and free the model\'s memory; the current task resumes where it was'],
@@ -53,6 +56,7 @@ export const COMMANDS = {
   },
   Setup: {
     fleet: ['', 'The machines that work on the same projects, what each does, and which one serves each model'],
+    link: ['[invite <hub> [--may read,talk,control] [--projects <repository>,…|all] | add [--as <name>] [--at <address>] | remove <name> | name <name>]', 'One page for several instances: let a hub read this one and instruct it, or follow another from here. Alone: both directions, each followed instance asked now. invite prints an invitation once; add reads it from the terminal, never as an argument. remove ends a link at once. name renames this instance'],
     init: ['<owner/name> [branch]', 'Add a project: clone it, write a starter description, create its label'],
     setup: ['', 'Install or repair the services and what each project needs'],
     doctor: ['', 'Check every part, change nothing'],
@@ -138,6 +142,21 @@ const TOPICS = {
 
   The programs run with your rights. The text model writes the plan; its words never become a command.
   docs/studio.md lists every key of production.yaml.`,
+  link: `The page of one instance, the hub, shows the instances it follows and asks them for work. Each link has its own key.
+
+    on the instance to follow    peer config set dashboard.port 8012
+                                 peer link invite laptop --may read,talk --projects me/shop
+    on the hub, laptop           ssh -N -L 9012:127.0.0.1:8012 tower
+                                 peer link add --as tower --at http://127.0.0.1:9012
+
+  may        read (the default): the state and the check-up · talk: the sessions, asking and accepting · control: pause, resume, retry
+             talk and control also need dashboard.write on the instance
+  projects   the repositories it may see and talk about; none by default; all: every one, those added later too
+  Who        only the owner invites, on the machine itself; a person with "admin" ends a link, or follows by an https:// name
+  address    http://127.0.0.1:<port>, the end of your tunnel, or https://<name>. No instance listens to the network
+  Once       an invitation serves one hello, within 15 minutes. Used twice, it ends the link it made
+  Never      through a link: the links, the people, a setting, a command, an approval, a merge
+  peer link remove <name>, on either side, ends it at once. docs/links.md says what leaves this machine.`,
   together: `Several people, sessions and machines work at once. Nobody waits, nobody holds a lock.
 
   Peer
@@ -286,6 +305,8 @@ const TOPICS = {
   ${HOME}/app                       Peer itself
   ${HOME}/logs                      engine.log, loop.log
   ${HOME}/api-token                 what a program must show to use the API; delete it to change it
+  ${HOME}/console/people.json       who has an address of the page (never the address itself), and their wrong codes
+  ${HOME}/console/tunnel.json       the wrong codes sent through a tunnel with this machine's key; "peer dashboard" clears it
   ${HOME}/remote                    the paired phones and what they did; readable by you alone
   ${HOME}/projects/<name>/repo      its clone, always on the base branch
   ${HOME}/projects/<name>/work      where the model works

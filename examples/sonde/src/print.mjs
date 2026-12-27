@@ -29,4 +29,15 @@ export const scanText = (s, width) => {
   ].join('\n');
 };
 export const driversText = (s, width) => table(['BUS', 'DRIVER', 'MODULE', 'HOLDS', 'COULD TAKE'], s.drivers.map((d) => [d.bus, d.name, d.module ?? 'in the kernel', d.holds.join(' ') || '-', d.could.join(' ') || '-']), width).join('\n');
-export const actionsText = (list, width) => table(['WHEN', 'ACTION', 'DEVICE', 'DRIVER', 'STATE'], list.map((a) => [a.at.slice(0, 19).replace('T', ' '), `${a.undoes ? 'undo: ' : ''}${a.verb}`, `${a.bus} ${a.device}`, a.driver, `${a.state}${a.undone ? ', undone' : ''}${a.why ? `: ${a.why}` : ''}`]), width).join('\n');
+export const spoken = (v) => (v === true ? 'on' : v === false ? 'off' : v === null || v === undefined ? 'several values' : String(v));
+const range = (s) => (Array.isArray(s.values) ? s.values.map(spoken).join(', ') : `${s.values.min} to ${s.values.max}${s.values.unit ? ` ${s.values.unit}` : ''}`);
+export const settingsText = (state, width) => state.domains.filter((d) => d.groups.some((g) => g.settings.length > 0)).flatMap((d, i) => [
+  ...(i > 0 ? [''] : []), d.name, ...table(['SETTING', 'VALUE', 'LASTS', 'WHAT', 'MAY BE'], d.groups.flatMap((g) => g.settings).map((id) => { const s = state.settings[id]; return [id, `${spoken(s.value)}${s.boot !== s.value ? ` (was ${spoken(s.boot)})` : ''}`, s.lasts, s.name, s.writable ? range(s) : `not now: ${s.why}`]; }), width),
+]).join('\n') || '  none';
+export const settingText = (s) => [spoken(s.value), `  ${s.id}: ${s.name}. ${s.help}`, `  May be: ${range(s)}${s.writable ? '' : `. Not now: ${s.why}`}`, `  Lasts: ${s.lasts}. When Sonde first saw it: ${spoken(s.boot)}`, `  Read from: ${s.source}`].join('\n');
+export const servicesText = (list, width) => table(['SERVICE', 'RUNS', 'STARTS', 'KEEP', 'WHAT'], list.map((u) => [u.unit, u.runs, u.starts, u.leans ? 'yes' : '', u.description || '-']), width).join('\n');
+export const attentionText = (domains, width) => { const own = domains.filter((d) => d.id !== 'overview' && d.id !== 'devices').flatMap((d) => d.attention.map((a) => [d.name, a.text])); return own.length === 0 ? [] : ['', 'And in its settings', ...table(['PART', 'WHAT'], own, Math.max(width, 160))]; };
+const change = (a) => (a.verb === 'set' ? `${spoken(a.was)} to ${spoken(a.now)}` : a.verb === 'service' ? `${a.was} to ${a.now}` : a.driver);
+export const actionsText = (list, width) => table(['WHEN', 'ACTION', 'ID', 'ON', 'WHAT', 'STATE'], list.map((a) => [a.at.slice(0, 19).replace('T', ' '), `${a.undoes ? 'undo: ' : ''}${a.do ?? a.verb}`, a.id.slice(0, 8), a.unit ?? a.setting ?? `${a.bus} ${a.device}`, change(a), `${a.state}${a.undone ? ', undone' : ''}${a.kept && !a.keptWhy ? ', kept' : ''}${a.why ? `: ${a.why}` : ''}`]), width).join('\n');
+// How the time to answer ended, for whoever looks next.
+export const settledText = (r) => { const it = r.name ?? r.unit ?? 'a change'; return r.later ? `${it} waited for "Keep it?" and nobody answered: it cannot go back yet, and Sonde tries again` : r.restarted ? `${it} waited for "Keep it?", and ${r.refused[0]}` : r.refused ? `${it} waited for "Keep it?" and nobody answered. It was not put back: ${r.refused[0]}` : `${it} waited for "Keep it?" and nobody answered: what was there was put back${r.unnoted ? `, though it could not be noted: ${r.unnoted}` : ''}`; };

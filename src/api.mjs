@@ -23,30 +23,37 @@ export const same = (given, wanted) => { const [a, b] = [given, wanted].map((x) 
 export class Refused extends Error { constructor(code, message) { super(message); this.code = code; } }
 export const refuse = (code, message) => { throw new Refused(code, message); };
 const BODY = 100_000;
+// The bytes of a request are read once: whoever checks a signature over them reads them before the address is known.
+const RAW = new WeakMap();
+export const rawOf = (request) => {
+  if (!RAW.has(request)) RAW.set(request, (async () => { const parts = []; let size = 0; for await (const b of request) { size += b.length; if (size > BODY) refuse(413, 'the message is too long'); parts.push(b); } return Buffer.concat(parts); })());
+  return RAW.get(request);
+};
 export const bodyOf = async (request) => {
   if (!/^application\/json\b/.test(request.headers['content-type'] ?? '')) refuse(415, 'send JSON, with content-type: application/json');
-  const parts = []; let size = 0;
-  for await (const b of request) { size += b.length; if (size > BODY) refuse(413, 'the message is too long'); parts.push(b); }
-  let read; try { read = JSON.parse(Buffer.concat(parts).toString('utf8')); } catch { refuse(400, 'this is not JSON'); }
+  const bytes = await rawOf(request);
+  let read; try { read = JSON.parse(bytes.toString('utf8')); } catch { refuse(400, 'this is not JSON'); }
   return read !== null && typeof read === 'object' && !Array.isArray(read) ? read : refuse(400, 'expected a JSON object');
 };
 const taskOf = (project, id) => { const f = join(HOME, 'projects', project, 'state', id, 'task.json'); if (!existsSync(f)) return null; const { stage, url, stopped } = JSON.parse(readFileSync(f, 'utf8')); return { stage, url: url ?? null, stopped: stopped?.reason ?? null }; };
-const told = ({ number, project, status, questions, proposal, why, events, kind, pictures }) => ({
-  id: number, project, kind: kind ?? 'software', status, questions, proposal, why: status === 'failed' ? why : null, ...(kind ? { production: productionOf(project, { number, kind, status, proposal, pictures }) } : { task: taskOf(project, number) }), count: events.length,
-  events: events.map(({ key, read, ...e }) => e),
+// `by` is null for a request opened in a terminal or by this API.
+export const told = ({ number, project, status, questions, proposal, why, events, kind, pictures }) => ({
+  id: number, project, repo: machine().projects[project]?.repo ?? null, by: events.find((e) => e.type === 'opened')?.by ?? null, kind: kind ?? 'software', status, questions, proposal, why: status === 'failed' ? why : null, ...(kind ? { production: productionOf(project, { number, kind, status, proposal, pictures }) } : { task: taskOf(project, number) }), count: events.length,
+  events: events.map(({ key, read, link, ...e }) => e),
 });
-const brief = (r) => { const { events, ...rest } = told(r); return rest; };
+const brief = ({ events, ...rest }) => rest;
 
 const known = (project) => (Object.hasOwn(machine().projects, project) ? project : refuse(404, `unknown project "${project}"`));
-// The dashboard answers these addresses too, behind its own checks.
-export const route = async (request, url, gone) => {
+// The dashboard answers these addresses too, behind its own checks; the console says who asks (`by`), and how it
+// tells a request (`tell`).
+export const route = async (request, url, gone, by, tell = told) => {
   const [head, project, id, action, ...rest] = url.pathname.split('/').slice(1).map((s) => { try { return decodeURIComponent(s); } catch { return refuse(400, 'unreadable address'); } });
   const { method } = request;
-  if (head === 'projects' && project === undefined && method === 'GET') return [200, { paused: existsSync(PAUSE_FILE), projects: Object.entries(machine().projects).map(([name, p]) => ({ name, parts: (p.parts ?? []).map((x) => x.part), enabled: p.enabled !== false })) }];
+  if (head === 'projects' && project === undefined && method === 'GET') return [200, { paused: existsSync(PAUSE_FILE), projects: Object.entries(machine().projects).map(([name, p]) => ({ name, repo: p.repo, parts: (p.parts ?? []).map((x) => x.part), enabled: p.enabled !== false })) }];
   if (head !== 'requests' || project === undefined || rest.length > 0) return refuse(404, 'no such address: "peer api" lists them');
   known(project);
-  if (id === undefined && method === 'GET') return [200, { requests: requests(project).map(brief) }];
-  if (id === undefined && method === 'POST') { const { text, part, kind } = await bodyOf(request); return [201, told(openRequest(project, text, part, { kind: kind === 'software' ? undefined : kind }))]; }
+  if (id === undefined && method === 'GET') return [200, { requests: requests(project).map((r) => brief(tell(r))) }];
+  if (id === undefined && method === 'POST') { const { text, part, kind } = await bodyOf(request); return [201, tell(openRequest(project, text, part, { kind: kind === 'software' ? undefined : kind, by }))]; }
   if (id === undefined) return refuse(405, 'GET or POST');
   if (!requests(project).some((r) => r.number === id)) refuse(404, `no request "${id}"`);
   if (action === undefined && method === 'GET') {
@@ -54,12 +61,12 @@ export const route = async (request, url, gone) => {
     const [after, wait] = ['after', 'wait'].map((k) => Number(url.searchParams.get(k) ?? 0));
     if (!(after >= 0) || !(wait >= 0)) refuse(400, 'after and wait are numbers');
     for (const end = Date.now() + Math.min(wait, 60) * 1000; Date.now() < end && !gone() && requestOf(project, id).events.length <= after;) await sleep(500);
-    return [200, told(requestOf(project, id))];
+    return [200, tell(requestOf(project, id))];
   }
   if (method !== 'POST') return refuse(405, 'POST');
   const body = await bodyOf(request);
-  if (action === 'messages') return [200, told(answer(project, id, body.text))];
-  if (action === 'accept') return [200, told(accept(project, id, Number.isInteger(body.revision) ? body.revision : refuse(400, 'give the "revision" of the proposal you have read')))];
+  if (action === 'messages') return [200, tell(answer(project, id, body.text, { person: by?.person }))];
+  if (action === 'accept') return [200, tell(accept(project, id, Number.isInteger(body.revision) ? body.revision : refuse(400, 'give the "revision" of the proposal you have read')))];
   if (action === 'approve') {
     // Like a proposal, the file is named: what was finished since is another one.
     const { step, sha256 } = productionOf(project, requestOf(project, id)) ?? refuse(409, `${id} is not an accepted film or piece of music`);
@@ -67,9 +74,9 @@ export const route = async (request, url, gone) => {
     if (body.sha256 !== sha256) refuse(409, `give the "sha256" of the finished file: it is ${sha256} now`);
     if (body.take !== undefined && !Number.isInteger(body.take)) refuse(400, '"take" is a number');
     approveProduction(project, id, { take: body.take === undefined ? undefined : String(body.take) });
-    return [200, told(requestOf(project, id))];
+    return [200, tell(requestOf(project, id))];
   }
-  if (action === 'cancel') return [200, told(cancel(project, id))];
+  if (action === 'cancel') return [200, tell(cancel(project, id))];
   return refuse(404, 'no such address: "peer api" lists them');
 };
 

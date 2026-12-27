@@ -1,0 +1,101 @@
+// THE INVENTED FLEET AT WORK: what each session, instance and list looks like at a given moment, and how the made-up Peer
+// answers. A world in memory and a clock: no file, no network, no timer. What is due is done when somebody looks.
+
+import { beginning } from './console-demo-fleet.mjs';
+import { viewOf } from './dashboard.mjs';
+import { conversationOf } from './rules.mjs';
+
+const THINKS = 4000; const STEP = 6000;
+const iso = (at) => new Date(at).toISOString();
+const said = (s) => s.events.filter((e) => e.type === 'said');
+const short = (text) => { const line = text.replace(/\s+/g, ' ').trim(); return line.length > 90 ? `${line.slice(0, 89)}…` : line; };
+
+export const world = ({ clock = Date.now, version = '0.1.0' } = {}) => {
+  const w = beginning(clock()); const self = w.instances[0];
+  const named = (name) => w.instances.find((i) => i.name === name); const well = (i) => i.link === null || i.link.state === 'ok';
+  const note = (who, what, instance = self.name) => w.journal.unshift({ at: clock(), who, hub: null, what, instance });
+  const find = (instance, project, id) => w.sessions.find((s) => s.instance === instance && s.project === project && s.id === id);
+
+  // --- what is due by now -----------------------------------------------------------------------------
+  const answerTo = (s, at) => {
+    const words = said(s); const plans = s.events.filter((e) => e.type === 'proposed').length; const read = s.events.length;
+    const put = (e) => s.events.push({ ...e, read, at: iso(at) }); const title = short(words[0].text);
+    if (plans === 0 && !s.events.some((e) => e.type === 'asked')) return put({ type: 'asked', questions: [{ question: 'Who is this for first?', options: ['Everybody', 'People who are signed in', 'The team only'] }, { question: 'How will you know that it works?', options: [] }] });
+    const last = short(words.at(-1).text);
+    return put({ type: 'proposed', revision: plans + 1, title, body: `## Context\nThe repository was read. Nothing there does this yet.\n\n## Done when\n- [ ] ${title}\n- [ ] ${plans === 0 ? 'a test that failed before shows it' : `what you asked to change is there: ${last}`}\n\n## Assumptions\n- You answered: ${last}\n\n## Left out\n- Anything else that this could bring: each is another session.` });
+  };
+  const settle = () => {
+    const at = clock();
+    for (const s of w.sessions) {
+      const c = conversationOf(s.events); const last = s.events.at(-1);
+      if (c.status === 'thinking' && !s.slow && at - Date.parse(last.at) >= THINKS) answerTo(s, Date.parse(last.at) + THINKS);
+      if (s.started && !s.task?.stopped && s.kind === 'software') {
+        const n = Math.floor((at - s.started) / STEP); if (n < 1) continue; const stage = w.stages[n - 1] ?? 'open';
+        s.task = { stage, url: stage === 'open' ? `https://github.com/${repoOf(s)}/pull/${300 + Number(s.id.slice(1))}` : null, stopped: null };
+      }
+      if (s.started && s.kind !== 'software' && !s.production) s.production = { step: 'studio', stopped: null };
+    }
+  };
+
+  // --- a session, an instance ---------------------------------------------------------------------------
+  const repoOf = (s) => named(s.instance).projects.find((p) => p.name === s.project).repo;
+  const taskOf = (s) => { if (s.task?.stage !== 'moving') return s.task; const { stage, since, every } = named(s.instance).move; const n = w.stages.indexOf(stage) + Math.floor((clock() - w.at) / every); return { ...s.task, stage: w.stages[Math.min(n, w.stages.length - 1)], since: n === w.stages.indexOf(stage) ? since : w.at + (n - w.stages.indexOf(stage)) * every }; };
+  const turnOf = (s, status) => {
+    if (status === 'cancelled') return 'over'; if (status === 'thinking') return 'peer'; if (status !== 'accepted') return 'yours';
+    if (s.production) return s.production.step === 'approved' ? 'over' : s.production.stopped || s.production.step === 'finished' ? 'yours' : 'work';
+    const t = taskOf(s); return t?.stopped || t?.stage === 'open' ? 'yours' : t?.stage === 'closed' ? 'over' : 'work';
+  };
+  const unstarted = (s) => s.kind === 'software' && !s.task && conversationOf(s.events).status === 'accepted';
+  const sessionOf = (s) => {
+    const c = conversationOf(s.events); const t = taskOf(s);
+    return {
+      instance: s.instance, project: s.project, repo: repoOf(s), id: s.id, kind: s.kind, status: c.status, title: c.proposal?.title ?? short(said(s)[0].text), by: s.by, at: s.opened, turn: turnOf(s, c.status),
+      task: t && { stage: t.stage, stages: w.stages, url: t.url, stopped: t.stopped }, issue: s.issue, production: s.production, count: s.events.length,
+      ahead: unstarted(s) ? w.sessions.filter((o) => o !== s && o.instance === s.instance && o.opened < s.opened && unstarted(o)).length : 0,
+    };
+  };
+  const toldOf = (s) => {
+    const c = conversationOf(s.events); const t = taskOf(s);
+    return { id: s.id, project: s.project, kind: s.kind, status: c.status, questions: c.questions, proposal: c.proposal, why: c.status === 'failed' ? c.why : null, ...(s.kind === 'software' ? { task: t && { stage: t.stage, url: t.url, stopped: t.stopped } } : { production: s.production }), by: s.by, count: s.events.length, events: s.events.map(({ key, read, ...e }) => e) };
+  };
+  const working = (i) => (i.paused ? [] : w.sessions.filter((s) => s.instance === i.name && s.task && !s.task.stopped && !['open', 'closed'].includes(taskOf(s).stage)));
+  const sinceOf = (s) => taskOf(s).since ?? s.started + Math.floor((clock() - s.started) / STEP) * STEP;
+  const stateOf = (i) => {
+    const [first] = working(i);
+    const now = first ? { project: first.project, number: first.id, title: sessionOf(first).title, stage: taskOf(first).stage, attempt: 1, tries: 4, stageSince: sinceOf(first), doing: 'npm test -- src/price', since: clock() - 40_000, usual: 95, last: 'ok 41 - the price keeps two digits for the yen' } : null;
+    const projects = i.projects.map((p) => {
+      const mine = w.sessions.filter((s) => s.instance === i.name && s.project === p.name);
+      return {
+        ...p, base: 'main', requests: mine.map((s) => ({ ...conversationOf(s.events), number: s.id, events: s.events, ...(s.kind === 'software' ? {} : { kind: s.kind, production: s.production && { ...s.production, file: 'takes/slow-piano.wav' } }) })),
+        tasks: [...(w.issues[i.name]?.[p.name] ?? []), ...mine.filter((s) => s.task).map((s) => { const t = taskOf(s); return { number: s.id, stage: t.stage, branch: `peer/${s.id}-${sessionOf(s).title.toLowerCase().replace(/[^a-z]+/g, '-').slice(0, 28)}`, url: t.url, ...(t.stopped ? { stopped: { reason: t.stopped } } : {}) }; })],
+      };
+    });
+    const at = clock(); const journal = first ? w.stages.slice(1, w.stages.indexOf(taskOf(first).stage)).reverse().map((step, n) => ({ project: first.project, number: first.id, at: iso(sinceOf(first) - n * 9 * 60_000), type: 'step-done', facts: { step } })) : i.name === 'studio' ? [] : [{ project: i.projects[0].name, number: 91, at: iso(at - 42 * 60_000), type: 'step-done', facts: { step: 'pr' } }];
+    return viewOf({ engine: 'running', loop: i.on ? 'running' : 'off', paused: i.paused, hindrances: i.held, now, projects }, { at, machine: i.machine, flows: Object.fromEntries(i.projects.map((p) => [p.name, w.stages])), journal });
+  };
+  // Without "read", a caller learns that it is there and one word for its loop: no title and no reason.
+  const reduced = (s) => ({ ...s, machine: null, paused: s.loop === 'paused', now: [], held: [], stopped: 0 });
+  const summaryOf = (i, may) => { const s = wholeOf(i, may); return !well(i) || s.may.includes('read') ? s : reduced(s); };
+  const wholeOf = (i, may) => {
+    const base = { name: i.name, self: i === self, link: i.link && { ...i.link, seen: well(i) ? clock() - 900 : i.link.seen }, os: i.os, role: i.role, write: i.write };
+    if (!well(i)) return { ...base, at: null, version: null, may: [], machine: null, loop: null, paused: false, now: [], held: [], waiting: 0, stopped: 0, sessions: { yours: 0, thinking: 0, accepted: 0 }, projects: [] };
+    const v = stateOf(i); const mine = w.sessions.filter((s) => s.instance === i.name).map(sessionOf); const count = (turn) => mine.filter((s) => s.turn === turn).length;
+    return {
+      ...base, at: v.at, version, may: i.link ? may.filter((r) => i.link.may.includes(r)) : may, machine: i.machine, loop: v.loop === 'off' ? 'off' : i.paused ? 'paused' : v.now.length > 0 ? 'working' : 'idle', paused: v.paused,
+      now: v.now.map(({ project, name, title, stage, stages, stageSince }) => ({ project, name, title, stage, stages, stageSince })), held: v.held, waiting: v.waiting.filter((x) => !x.quiet).length, stopped: v.projects.flatMap((p) => p.tasks).filter((t) => t.stopped).length,
+      sessions: { yours: count('yours'), thinking: count('peer'), accepted: count('work') }, projects: i.projects.map(({ name, repo, enabled, parts }) => ({ name, repo, enabled, parts })),
+    };
+  };
+
+  // --- where a new one goes, in short: the rule itself is src/console-rules.mjs ----------------------------
+  const places = () => w.instances.filter((i) => well(i) && i.write && (!i.link || i.link.may.includes('talk'))).flatMap((i) => i.projects.map((p) => ({ i, p })));
+  const reposOf = () => [...new Set(places().map(({ p }) => p.repo))].sort().map((repo) => ({ repo, instances: places().filter(({ p }) => p.repo === repo).map(({ i, p }) => ({ name: i.name, project: p.name, parts: p.parts, kinds: i.kinds })) }));
+  const queue = (i) => { const { sessions, waiting } = summaryOf(i, ['read']); return sessions.thinking + sessions.accepted + waiting; };
+  const placeFor = ({ repo, kind, instance }) => {
+    const good = places().filter(({ i, p }) => p.repo === repo && i.kinds.includes(kind) && (!instance || i.name === instance)).sort((a, b) => Number(Boolean(a.i.paused)) - Number(Boolean(b.i.paused)) || a.i.held.length - b.i.held.length || queue(a.i) - queue(b.i));
+    if (good.length === 0) return null; const [a, b] = good;
+    return { ...a, why: instance ? 'you chose it' : !b ? 'it is the only one that can take it now' : b.i.paused ? `its loop runs, and that of ${b.i.name} is paused` : `it has less waiting than ${b.i.name} (${queue(a.i)} against ${queue(b.i)})` };
+  };
+
+  return { w, self, version, named, well, find, note, settle, sessionOf, toldOf, stateOf, summaryOf, reposOf, placeFor, iso, clock };
+};

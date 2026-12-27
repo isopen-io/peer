@@ -48,19 +48,22 @@ const disks = (m) => {
   return { kept, sure: kept.some((k) => k.root) && !lost };
 };
 
-const ways = (m) => {
+// The interfaces that lead outside: those of a default route, and what they stand on.
+const leading = (m) => {
   const names = m.list('sys/class/net');
   const named = [
     ...fields(m, 'proc/net/route').slice(1).filter((f) => f[1] === '00000000' && f[7] === '00000000').map((f) => f[0]),
     ...fields(m, 'proc/net/ipv6_route').filter((f) => /^0{32}$/.test(f[0]) && f[1] === '00').map((f) => f.at(-1)),
   ].filter((n) => n !== 'lo' && names.includes(n));
-  // A bridge, a bond or a VLAN stands on other interfaces.
-  const down = (n, depth = 0) => { const under = m.list(`sys/class/net/${n}`).filter((f) => f.startsWith('lower_')).map((f) => f.slice(6)); return depth < 8 && under.length > 0 ? under.flatMap((u) => down(u, depth + 1)) : [n]; };
-  const paths = (list, why) => [...new Set(list.flatMap((n) => down(n)))].map((n) => ({ why: `${why} (${n})`, path: m.real(`sys/class/net/${n}`) })).filter((k) => isReal(k.path));
-  const known = paths(named, 'the way to the network');
+  // A bridge, a bond or a VLAN stands on other interfaces: each level is on the way.
+  const down = (n, depth = 0) => { const under = m.list(`sys/class/net/${n}`).filter((f) => f.startsWith('lower_')).map((f) => f.slice(6)); return [n, ...(depth < 8 ? under.flatMap((u) => down(u, depth + 1)) : [])]; };
+  const ends = (list) => [...new Set(list.flatMap((n) => down(n)))].filter((n) => isReal(m.real(`sys/class/net/${n}`)));
+  const known = ends(named);
   // A tunnel, or no default route at all: every interface that is up may be the one a person came through.
-  return known.length > 0 ? known : paths(names.filter((n) => m.text(`sys/class/net/${n}/operstate`) === 'up'), 'a network in use');
+  return { named: named.flatMap((n) => down(n)), sure: known.length > 0, ends: known.length > 0 ? known : ends(names.filter((n) => m.text(`sys/class/net/${n}/operstate`) === 'up')) };
 };
+export const carriersOf = (m) => { const { named, ends } = leading(m); return [...new Set([...named, ...ends])]; };
+const ways = (m) => { const { sure, ends } = leading(m); return ends.map((n) => ({ why: `${sure ? 'the way to the network' : 'a network in use'} (${n})`, path: m.real(`sys/class/net/${n}`) })); };
 const displays = (m) => [
   ...m.list('sys/bus/pci/devices').filter((d) => m.text(`sys/bus/pci/devices/${d}/boot_vga`) === '1').map((d) => m.real(`sys/bus/pci/devices/${d}`)),
   ...m.list('sys/class/graphics').filter((f) => /^fb\d+$/.test(f)).map((f) => m.real(`sys/class/graphics/${f}`)),

@@ -1,0 +1,78 @@
+# The console: one instance or a fleet
+
+`peer dashboard` serves one page for one machine, or for all the ones it [follows](peer-yaml.md#dashboard). The page asks this machine and nothing else; this machine asks the others. This page says which addresses answer, who may do what, and where a new session goes. What each answer holds is written once, in `src/console-shapes.mjs`.
+
+A **session** is one [request](requests.md) of one instance, with who opened it and through which hub. A **hub** is the instance whose page is open.
+
+## Who may do what
+
+| Who | Sees | Changes |
+|---|---|---|
+| the owner, on the machine | everything | everything below |
+| the owner's key, through a tunnel | everything | the same, each change with the code of a paired person who has the right; what somebody else opened, with the code of a person who has `admin`. No invitation: that is made on the machine |
+| a person with `talk` | which repositories can be asked about, and their own sessions | opens and answers their own sessions; accepts or gives them up with a fresh code |
+| … with `read` | the fleet, each instance, everybody's sessions | nothing |
+| … with `control` | | pauses, resumes, retries, each with a fresh code |
+| … with `admin` | links, people, the journal | follows an instance, removes a link, each with a fresh code. Invites no hub: only the owner does, on the machine |
+| a hub, through its link | what its link says, for the repositories it names | the same; the hub has asked for the code. Pause and resume: only through a link for every repository |
+
+- Every change needs `dashboard.write` on the instance that changes. The page of a hub also changes nothing, anywhere, while the hub's own `dashboard.write` is off.
+- `read` shows somebody else's session; only who opened it, or the owner, goes on with it. A session belongs to the name of the person **and** to where they opened it: `by.hub` is the name of the hub, and `null` for the page of the instance itself. So no hub is taken for the people of the instance, whatever its name, and `peer link name` takes nobody's sessions away. Those opened before that was so hold the instance's name of that day: they are known while it keeps it.
+- A pause stops the whole machine. A hub lifts only a pause set through its own link; the page of the instance, or its terminal, lifts any.
+- A code serves once: it is asked last, when everything else is known to be right.
+- A session opened in a terminal or by [the API](requests.md#from-another-program) belongs to the owner.
+- Nothing is approved here: neither native code, nor a film, nor a merge.
+
+## Addresses
+
+On the hub, for the owner and for people:
+
+```
+GET  /me                    who you are, what you may do, whether a change asks for a code
+GET  /fleet.json            this instance and each one it follows, in one summary each
+GET  /sessions.json         the sessions you may see, newest first; "missing": the instances that did not answer
+GET  /repos.json            the repositories that can be asked about, and the name each instance gives them
+POST /sessions              {"repo":"acme/shop","text":"…","kind":"film","part":"…","instance":"tower"}
+GET  /journal.json          each change made through the page or a link: who, what, when, never the words
+```
+
+`kind`, `part` and `instance` may be left out. The answer says where it went, under which project, and why; without `read`, only where, or that no instance can take it.
+
+One instance, this one or a followed one:
+
+```
+GET  /instances/<name>/state.json                          what the page of that machine shows
+GET  /instances/<name>/doctor.json                         its check-up, without what asks the model, the network or GitHub
+GET  /instances/<name>/requests/<project>                  its sessions for that project
+POST /instances/<name>/requests/<project>                  {"text":"…"}
+GET  /instances/<name>/requests/<project>/<id>             the conversation; ?after=<count>&wait=30 waits for what comes next
+POST /instances/<name>/requests/<project>/<id>/messages    {"text":"…"}
+POST /instances/<name>/requests/<project>/<id>/accept      {"revision":1}
+POST /instances/<name>/requests/<project>/<id>/cancel      {}
+POST /instances/<name>/pause | resume                      {"why":"…"} | {}
+POST /instances/<name>/retry/<project>/<number>            {}
+```
+
+A wait lasts 30 seconds at most and ends when the page leaves; one caller holds four at the same time, a link counting as one whoever it names, and an instance holds sixty-four in all. When the link's four are taken, the hub looks every two seconds instead.
+
+What a hub asks of a followed instance is the same under `/own/…`, with `/own/summary.json`, `/own/sessions.json` and `/own/repos.json`. `?mine=1` keeps to the sessions of the person the hub names. Through a link without `read`, the summary holds what placing a session needs (its loop in one word, its repositories, how much waits) and neither the work, nor the reason of a pause, nor what holds the machine back.
+
+## What leaves through a link
+
+What the page shows, for the repositories the link names, and nothing of the others: that the machine is busy with something else is said, not with what. Each line is read as for [a phone](remote.md): what looks like a secret and any folder of the machine are held back. A proposal with a held part cannot be accepted through the link: accept it on its machine.
+
+## When an instance does not answer
+
+It keeps its name, with the state of its link: `late`, `unreachable`, `refused`, `unknown` (the link was removed, or another program answers there), `clock`, or `none` (in `fleet`, not linked). The others are shown without waiting for it, and it is asked less and less often: after 5, 10, 30, then 60 seconds. A request sent to one that answers too late is not sent again: look at its sessions first.
+
+## Where a new session goes
+
+Without `instance`, the fleet chooses. A repository is known by its name on GitHub, whatever each machine calls it. Only an instance that can take it counts: it answers, you may talk to it, it has the repository enabled, it takes tasks (no `fleet`, or the role `writer`), its `dashboard.write` is on, and it can make this kind (a film or music needs its generator installed there). Among those, in this order:
+
+1. a loop that runs, before one that is paused or off;
+2. one that nothing holds back;
+3. the one with the least waiting: sessions Peer has to answer or to make, and what waits for a person;
+4. this instance;
+5. the first by name.
+
+If none can take it, nothing is opened, and the answer says what each one lacks to who may `read`.

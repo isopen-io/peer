@@ -6,20 +6,25 @@
 // its own copy of every module, so that a page never moves the ground under the work, and never holds the loop up.
 
 import { createHmac, randomBytes } from 'node:crypto';
-import { closeSync, existsSync, openSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { bodyOf, Refused, refuse, route, same, token } from './api.mjs';
 import { HOME, machine, policyFor, Stop, stop } from './config.mjs';
-import { APP, say } from './host.mjs';
+import { consoleRoute } from './console.mjs';
+import { note } from './console-journal.mjs';
+import { HEADERS, pageFile } from './console-page.mjs';
+import { say } from './host.mjs';
+import { doctorLines as linkLines, hello, linkCaller } from './links.mjs';
 import { waitingFor } from './notify.mjs';
+import { forgetCommand, inviteCommand, personCaller, proofFor, signin } from './people.mjs';
 import { platform } from './platform.mjs';
-import { exact, nameOf, sequence } from './rules.mjs';
+import { nameOf, sequence, shown } from './rules.mjs';
 import { mergesLater, plain } from './status.mjs';
 import { memoryHere, tierOf } from './tiers.mjs';
-import { verify } from './totp.mjs';
 import { secretIn } from './trust.mjs';
+import { codeKeeper, openAgain } from './tunnel-codes.mjs';
 
 // --- what the page shows ----------------------------------------------------------------------------
 // One line of what a program or a model said, with nothing in it that looks like a secret.
@@ -70,8 +75,8 @@ export const stateNow = async () => {
   const seen = picture();
   return viewOf(seen, { machine: profile(), flows: Object.fromEntries(seen.projects.map((p) => [p.name, sequence(policyFor(p.name).flow)])), journal: recent(seen.projects) });
 };
-// Several pages open at once ask the machine once.
-const kept = (work, ms = 1000) => { let last; return () => { if (!last || Date.now() - last.at > ms) { const mine = { at: Date.now(), value: work() }; last = mine; mine.value.catch(() => { if (last === mine) last = undefined; }); } return last.value; }; };
+// Several pages open at once ask the machine once. What was just changed is asked again: `forget`.
+const kept = (work, ms = 1000) => { let last; const ask = () => { if (!last || Date.now() - last.at > ms) { const mine = { at: Date.now(), value: work() }; last = mine; mine.value.catch(() => { if (last === mine) last = undefined; }); } return last.value; }; return Object.assign(ask, { forget: () => { last = undefined; } }); };
 
 // --- who may change something -----------------------------------------------------------------------
 const LOCAL = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/;
@@ -91,36 +96,14 @@ export const pairedPeople = () => {
   return Object.entries(paired).filter(([name, p]) => Object.hasOwn(people, name) && typeof p?.secret === 'string' && (!p.numbers || Object.entries(p.numbers).some(([medium, n]) => people[name][medium] === n)))
     .map(([name, p]) => ({ name, secret: p.secret, lastStep: p.lastStep ?? -1, may: people[name].may ?? [] }));
 };
-// The codes used here, kept apart: that file belongs to the remote control, which may be writing it.
-const STEPS = join(HOME, 'dashboard-codes.json');
-const usedHere = () => { try { return JSON.parse(readFileSync(STEPS, 'utf8')) ?? {}; } catch { return {}; } };
-const noteUsed = (all) => { writeFileSync(`${STEPS}.${process.pid}`, JSON.stringify(all), { mode: 0o600 }); renameSync(`${STEPS}.${process.pid}`, STEPS); };
-const WRONG = 5; const REST = 15 * 60_000;
-export const codeKeeper = ({ people = pairedPeople, clock = Date.now } = {}) => {
-  let wrong = []; const steps = {};
-  return (code, right) => {
-    const at = clock(); wrong = wrong.filter((t) => at - t < REST);
-    if (wrong.length >= WRONG) refuse(429, 'too many wrong codes: wait a quarter of an hour, or use the machine itself');
-    if (code === undefined) refuse(401, 'from here, each change asks for the 6-digit code of your authenticator app');
-    const all = people(); const used = usedHere();
-    if (all.length === 0) refuse(403, 'nobody is paired: "peer remote pair <person>" on the machine, first');
-    for (const p of all) {
-      const step = verify(p.secret, code, at, Math.max(p.lastStep, used[p.name] ?? -1, steps[p.name] ?? -1));
-      if (step === null) continue;
-      steps[p.name] = step; noteUsed({ ...used, [p.name]: step });
-      return p.may.includes(right) ? p.name : refuse(403, `peer.yaml does not let ${p.name} do this (remote.people.${p.name}.may)`);
-    }
-    wrong.push(at);
-    return refuse(401, 'this code is wrong, or was already used: wait for the next one');
-  };
-};
+export { codeKeeper };
 
 // --- the server -------------------------------------------------------------------------------------
-const PAGE = join(APP, 'templates/dashboard');
-const FILES = { '/': ['index.html', 'text/html'], '/app.css': ['app.css', 'text/css'], '/app.js': ['app.js', 'text/javascript'], '/key.js': ['key.js', 'text/javascript'] };
-const HEADERS = {
-  'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin', 'cross-origin-opener-policy': 'same-origin',
-  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'",
+// What the addresses of before the console did, as the journal says it.
+const wordsOf = (pathname) => {
+  const [head, project, id, action] = pathname.split('/').slice(1).map((p) => { try { return decodeURIComponent(p); } catch { return '?'; } });
+  if (head !== 'requests') return head === 'pause' ? 'paused' : 'resumed';
+  return id === undefined ? `opened a request in ${project}` : `${{ messages: 'answered', accept: 'accepted', cancel: 'gave up' }[action]} ${id} in ${project}`;
 };
 const TALK = /^\/requests\/[^/]+(\/[^/]+(\/(messages|accept|cancel))?)?$/;
 const proof = (at, nonce) => createHmac('sha256', token()).update(`peer dashboard ${JSON.stringify([at, nonce])}`).digest('hex');
@@ -129,41 +112,70 @@ const who = (url, port) => {
   const [at, n] = ['at', 'n'].map((k) => url.searchParams.get(k) ?? '');
   if (at === '' || n === '') refuse(400, 'give "at", the host of the page, and "n"');
   if (LOCAL.test(at.toLowerCase()) && Number(at.match(/:(\d+)$/)?.[1] ?? 80) !== port) refuse(409, `Peer serves this page on port ${port}: open it there, and give a tunnel the same number at both ends`);
-  return { proof: proof(at, n) };
+  // A person's page asks with what it holds: the machine's key is not theirs to check.
+  return proofFor(url) ?? { proof: proof(at, n) };
 };
-// What a person or a model wrote, with its hidden characters shown: a proposal is accepted from what is read here.
-const shown = (v) => (typeof v === 'string' ? exact(v) : Array.isArray(v) ? v.map(shown) : v !== null && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, shown(x)])) : v);
+
+// Who is calling: the owner with the machine's key, a person with their session, or a hub with its link.
+// → the caller that src/console.mjs describes.
+const OWNER = ['read', 'talk', 'control', 'admin'];
+const callerOf = async (request, url, { from, allowed, clock, settings }) => {
+  const [, scheme, given] = /^(\w+) (.+)$/.exec(request.headers.authorization ?? '') ?? [];
+  if (scheme === 'PeerLink') return linkCaller(request, url, given, { write: settings().write });
+  if (scheme === 'Session') return personCaller(request, url, { given, from, clock });
+  if (scheme !== 'Bearer' || !same(given, token())) refuse(401, 'show the key: "peer dashboard" prints the address that holds it');
+  // From a tunnel the key reads; a change asks for the code of a paired person who has the right.
+  return { kind: 'owner', from, person: null, hub: null, may: OWNER, projects: null, code: (right) => (from === 'tunnel' ? allowed(request.headers['x-peer-code'], right) : null) };
+};
 
 export const dashboardServer = ({ settings = () => machine().dashboard, state = stateNow, people = pairedPeople, clock = Date.now } = {}) => {
   const look = kept(state); const allowed = codeKeeper({ people, clock });
-  const act = async (request, url, from) => {
+  // The addresses of before the console: this instance, with the machine's key.
+  const act = async (request, url, caller) => {
     const loop = ['/pause', '/resume'].includes(url.pathname);
     // Off, these addresses do not exist.
     if (!settings().write || !(loop || TALK.test(url.pathname))) refuse(404, 'no such address');
     if (request.method !== 'POST') refuse(405, 'POST');
-    if (from === 'tunnel') allowed(request.headers['x-peer-code'], loop ? 'control' : 'talk');
-    if (!loop) return route(request, url, () => false);
+    const person = caller.code(loop ? 'control' : 'talk');
+    note({ who: person ?? 'owner', what: wordsOf(url.pathname) });
+    if (!loop) return route(request, url, () => false).finally(look.forget);
     const { why } = await bodyOf(request);
     const { pause, resume } = await import('./loop.mjs');
     if (url.pathname === '/pause') pause(typeof why === 'string' ? plain(why).slice(0, 200) : ''); else resume();
-    return [200, { done: true }];
+    look.forget(); return [200, { done: true }];
+  };
+  const before = async (request, response, url, caller) => {
+    if (caller.kind !== 'owner') refuse(404, 'no such address');
+    const reading = request.method === 'GET'; const { write } = settings();
+    if (reading && url.pathname === '/state.json') return [200, { ...await look(), write, code: write && caller.from === 'tunnel' }];
+    const [code, body] = reading && TALK.test(url.pathname) ? await route(request, url, () => response.destroyed) : await act(request, url, caller);
+    return [code, shown(body)];
   };
   return createServer(async (request, response) => {
-    const send = (code, type, body) => { if (response.destroyed) return; response.writeHead(code, { ...HEADERS, 'content-type': `${type}; charset=utf-8`, ...(code === 413 ? { connection: 'close' } : {}) }); response.end(body); };
-    const json = (code, body) => send(code, 'application/json', `${JSON.stringify(body)}\n`);
+    // A hub checks the proof of every answer: `seal` gives its headers once the link is known.
+    let seal = null; let holds = () => true; let over = 'no such link';
+    const send = (code, type, body, more = {}) => { if (response.destroyed) return; response.writeHead(code, { ...HEADERS, 'content-type': `${type}; charset=utf-8`, ...(code === 413 ? { connection: 'close' } : {}), ...more, ...(seal?.(code, body) ?? {}) }); response.end(body); };
+    const write = (code, body, more) => send(code, 'application/json', `${JSON.stringify(body)}\n`, more);
+    // A link that was removed while its answer was being made, or waited for, is told what any stranger is; a person, that
+    // their session is over.
+    const json = (...answer) => { if (holds()) return write(...answer); seal = null; return write(401, { error: over }); };
     try {
-      const { hosts, write } = settings();
+      const { hosts } = settings();
       const from = cameFrom(request.headers, hosts);
       if (from === null) refuse(403, 'this name is not in dashboard.hosts');
       const url = new URL(request.url, 'http://localhost'); const reading = request.method === 'GET';
-      if (reading && Object.hasOwn(FILES, url.pathname)) { const [file, type] = FILES[url.pathname]; return send(200, type, readFileSync(join(PAGE, file))); }
-      // Proves to the page and to `peer dashboard` that Peer holds the port, before anybody shows the key there.
+      const file = reading ? pageFile(url.pathname) : null;
+      if (file) return send(200, file.type, file.bytes);
+      // Proves to the page and to `peer dashboard` that Peer holds the port, before anybody shows a key there.
       if (reading && url.pathname === '/who') return json(200, who(url, request.socket.localPort));
-      const given = /^Bearer (.+)$/.exec(request.headers.authorization ?? '')?.[1];
-      if (given === undefined || !same(given, token())) refuse(401, 'show the key: "peer dashboard" prints the address that holds it');
-      if (reading && url.pathname === '/state.json') return json(200, { ...await look(), write, code: write && from === 'tunnel' });
-      const [code, body] = reading && TALK.test(url.pathname) ? await route(request, url, () => response.destroyed) : await act(request, url, from);
-      return json(code, shown(body));
+      if (url.pathname === '/signin') return json(...await signin(request, url, { from, clock }));
+      if (url.pathname === '/link/hello') return json(...await hello(request, url));
+      const caller = await callerOf(request, url, { from, allowed, clock, settings });
+      seal = caller.seal ?? null; holds = caller.holds ?? holds; over = caller.over ?? over;
+      // A hub is told why, with a proof: a refusal that comes after a good signature is thrown only once the answer can be sealed.
+      if (caller.refused) refuse(caller.refused.code, caller.refused.words);
+      const ground = { settings, look, gone: () => response.destroyed || !holds(), clock };
+      return json(...await consoleRoute(request, url, caller, ground) ?? await before(request, response, url, caller));
     } catch (e) {
       if (e instanceof Refused) return json(e.code, { error: e.message });
       if (e instanceof Stop) return json(409, { error: e.message });
@@ -182,14 +194,18 @@ const holdsPeer = async (port) => {
 };
 // The part after # stays in the browser: it is in no request and in no log.
 export const addresses = (port, { hosts }, key) => [`http://127.0.0.1:${port}/#${key}`, ...hosts.map((h) => `https://${h}/#${key}`)];
-export const dashboard = async () => {
+export const dashboard = async (args = []) => {
+  if (args.includes('--demo')) return (await import('./console-demo.mjs')).demo(args.filter((a) => a !== '--demo'));
+  if (args[0] === 'invite') return inviteCommand(args.slice(1));
+  if (args[0] === 'forget') return forgetCommand(args.slice(1));
+  if (args.length > 0) stop('peer dashboard [--demo | invite <person> | forget <person>]');
   const { dashboard: mine } = machine(); let { port } = mine; let there = false;
   try { port = await listen(dashboardServer(), port); } catch (e) {
     if (e.code !== 'EADDRINUSE') throw e;
     there = await holdsPeer(port) || stop(`port ${port} is held by another program: peer config set dashboard.port <another>`);
   }
-  const [here, ...away] = addresses(port, mine, token());
-  console.log(`${here}\n${away.map((a) => `through your tunnel   ${a}\n`).join('')}\nOpen it in a browser. It holds your key: whoever has this address sees your work${mine.write ? ' and can ask for more' : ''}.\n${mine.write ? '' : 'Read-only. To pause, talk and accept from the page: peer config set dashboard.write true\n'}${there ? 'The loop serves it already.' : 'Ctrl-C to close it; Peer goes on.'}`);
+  const wrong = openAgain(); const [here, ...away] = addresses(port, mine, token());
+  console.log(`${wrong ? `${wrong}\n\n` : ''}${here}\n${away.map((a) => `through your tunnel   ${a}\n`).join('')}\nOpen it in a browser. It holds your key: whoever has this address sees your work${mine.write ? ' and can ask for more' : ''}.\n${mine.write ? '' : 'Read-only. To pause, talk and accept from the page: peer config set dashboard.write true\n'}${there ? 'The loop serves it already.' : 'Ctrl-C to close it; Peer goes on.'}`);
 };
 
 // --- beside the loop --------------------------------------------------------------------------------
@@ -221,5 +237,5 @@ export const doctorLines = () => {
   const { port, write, hosts } = machine().dashboard;
   const text = `dashboard: ${port ? `port ${port} of this machine only` : 'only with "peer dashboard"'}, ${write ? 'a person can act from it' : 'read-only'}`;
   const unpaired = write && hosts.length > 0 && pairedPeople().length === 0;
-  return [{ ok: !unpaired, good: text, bad: `${text}; from ${hosts.join(', ')} nothing can be changed until somebody is paired: "peer remote pair <person>"` }];
+  return [{ ok: !unpaired, good: text, bad: `${text}; from ${hosts.join(', ')} nothing can be changed until somebody is paired: "peer remote pair <person>"` }, ...linkLines()];
 };

@@ -193,7 +193,14 @@ const othersPorts = () => {
 };
 // Those a person's key is shown to: code of a project must not wait there for Peer to stop, and take the place. A kernel
 // that cannot close a port runs without: the page asks for a proof before it shows the key.
-const keyPorts = () => { const { api, dashboard } = machine(); return !closesPorts() ? [] : [api.port, dashboard.port].filter((p) => p > 0); };
+const keyPorts = () => {
+  if (!closesPorts()) return [];
+  const { api, dashboard } = machine();
+  // The ends of the tunnels to the instances this one follows. A file that cannot be read links nobody: nothing is sent there.
+  let out = {}; try { ({ out = {} } = JSON.parse(readFileSync(join(HOME, 'console/links.json'), 'utf8'))); } catch { /* no link */ }
+  const followed = Object.values(out ?? {}).map((l) => Number(/^http:\/\/127\.0\.0\.1:(\d+)$/.exec(l?.address)?.[1] ?? 0));
+  return [...new Set([api.port, dashboard.port, ...followed])].filter((p) => p > 0);
+};
 const FOLDERS = ['tmp', 'config', 'data', 'cache', 'state'];
 // The model could try to put a link in the place of a folder it may write: what this machine does there would follow it.
 export const genuine = () => {

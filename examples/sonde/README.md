@@ -1,6 +1,6 @@
 # Sonde
 
-See every device of a Linux machine and the driver that holds it, and bind or unbind one with care. In a terminal, or on a page of your own machine. Node 22 or later, and nothing to install.
+See how a Linux machine is configured: its devices and drivers, kernel, power, storage, network and services. Change a value knowing what will be written, and take it back. In a terminal, or on a page of your own machine. Node 22 or later, and nothing to install.
 
 It is also an example of a product [Peer](../../README.md) can develop: a command, an API, a dashboard and a kernel module in one repository, with a [`.peer/project.yaml`](.peer/project.yaml) that says how each part is checked, and where.
 
@@ -13,30 +13,63 @@ node bin/sonde.mjs scan              # this machine
 |---|---|
 | `sonde scan` | what to look at, then the devices, temperatures, disks and networks. `--json` for a program |
 | `sonde drivers` | each driver: its module, what it holds, what it could take |
+| `sonde settings [domain]` | every setting: its value, what it may take, whether it lasts |
+| `sonde get <setting>` | one of them |
+| `sonde set <setting> <value>` | says what it would write; `--apply` does it, `--keep` keeps it after a restart |
+| `sonde services` | the services of systemd: what runs, what starts with the machine |
+| `sonde service <do> <unit>` | `start`, `stop`, `restart`, `enable` or `disable`: what it would run; `--apply` does it |
 | `sonde bind <bus> <device> [driver]` | says what it would write; `--apply` does it |
 | `sonde unbind <bus> <device>` | the same, the other way |
-| `sonde undo` | the last action backwards; `--apply` does it |
+| `sonde undo [action]` | the last action backwards, or the one named; `--apply` does it |
+| `sonde keep [action]` | answers yes to "Keep it?" from any terminal: the change that waits stays |
 | `sonde actions` | what was done here |
-| `sonde serve` | the dashboard, on `127.0.0.1:7333`. `--allow-bind` lets it bind and unbind |
+| `sonde serve` | the dashboard, on `127.0.0.1:7333`. `--allow kernel,power` says what it may change |
 
 `<bus>` is `pci`, `usb`, `virtio` or `platform`. Reading needs no right; writing needs root. Names come from `pci.ids` and `usb.ids` (package `hwdata`) when they are installed, and from the numbers otherwise.
 
+## How a change goes
+
+1. Without `--apply`, Sonde only says what it would write or run, what the value was, what leans on it, and whether it can be undone.
+2. With it, the action is noted in `/var/lib/sonde/actions.jsonl`, then done, then read back: what the kernel really took is what Sonde says.
+3. A change of the network, a radio or a service asks "Keep it?". Without an answer in 60 seconds, what was there comes back: if the change cut your way in, you get it back. The 60 seconds belong to a small process of its own, started with the change: it outlives the page's server, the terminal and the SSH session, and a clock that is set wrong does not change them. `sonde keep` answers yes from any terminal, and every command first settles what nobody answered in time. After a restart of the machine such a change no longer waits: nothing is written back, and Sonde says so.
+4. `sonde undo` is a new plan that every rule judges again. It is refused when the value is no longer the one Sonde wrote: someone changed it since. The old value comes back as it was, even one Sonde itself would not choose.
+5. When a service takes longer than 20 seconds to stop or start, Sonde says it did not see how it ended. The change still waits for its answer and can still be undone.
+
+A value lasts until the machine restarts, unless `--keep` writes it in a file that is Sonde's alone: `/etc/sysctl.d/90-sonde.conf` for the kernel's parameters, `/etc/tmpfiles.d/90-sonde.conf` for the rest. When another file has the last word, Sonde names it and does not say "kept". When a service that runs sets the value itself (NetworkManager, power-profiles-daemon, TLP, tuned), it cannot be kept here.
+
 ## What it refuses
 
-Unbinding the wrong device takes away your disk, your network or your screen. Sonde refuses:
+It writes only the settings it lists, with the values the kernel lists or the range it states. It never writes IPv4 or IPv6 forwarding, which it only shows (the kernel does not give back all that changing them takes away), a fan, a trip point, `sys/power/state`, a mount or a partition, never loads a module, and never shows a file that only root may read. It refuses:
+
+- switching off the radio that leads to the network. The MTU of that interface needs `--i-know <interface>`;
+- a value that protects less than the one now (SysRq, `dmesg_restrict`, `kptr_restrict`, `perf_event_paranoid`), without `--i-know <setting>`. It is never kept after a restart;
+- a limit of open files too close to what is open now;
+- any unit that is not a service systemd has just listed, systemd's own services, consoles, sessions, firewalls, and what disks stand on (LVM, iSCSI, ZFS, multipath, RAID). The bus, the network, a VPN, the screen people sign in on, and the remote shell while someone is signed in through it need `--i-know <unit>`;
+- to keep a value in a file that is a link, or that is not its own;
+- to read or write outside the tree of `--root`, whatever its links say.
+
+Unbinding the wrong device takes away your disk, your network or your screen. Sonde also refuses:
 
 - a name that has not the exact form of its bus, a device that is not there, a driver that is not there, or a file that is not exactly `sys/bus/<bus>/drivers/<driver>/{bind,unbind}` once links are followed;
 - any device that holds a mounted disk, swap or a btrfs volume (through LVM, LUKS and RAID too), the default route, or the display the machine started on, and every bridge and hub on the way to it. `--i-know <device>` goes on if you repeat its name;
 - any storage at all, when it cannot tell which disk holds the system, or a mount or a swap that is in use (ZFS, bcachefs…);
-- to write when it cannot first note the action in `/var/lib/sonde/actions.jsonl`.
+- to write when it cannot first note the action in `/var/lib/sonde/actions.jsonl`. Only the way back of a change nobody answered goes on without it: that change was already noted.
 
 It does not know everything: the only keyboard, a disk in use without being mounted (a virtual machine, a ZFS pool with nothing mounted), or a VPN's own needs are yours to know. It never loads a module: it says the `modprobe` to type.
 
 ## The dashboard
 
-It listens on `127.0.0.1` only, loads nothing from elsewhere, and only reads. With `--allow-bind` it prints an address that holds a token: whoever has the address may bind and unbind. From another machine, use a tunnel: `ssh -L 7333:127.0.0.1:7333 machine`.
+It listens on `127.0.0.1` only, loads nothing from elsewhere, and only reads. With `--allow` and one or more of `devices`, `kernel`, `power`, `storage`, `network` and `services`, it prints an address that holds a token: whoever has the address may change those, and nobody reads without it. `--allow-bind` is `--allow devices`. `--state <file>` shows what `sonde scan --json` saved, on this machine or another. From another machine, use a tunnel: `ssh -L 7333:127.0.0.1:7333 machine`.
 
-`GET /api/state` gives everything; `/api/devices`, `/api/drivers`, `/api/modules`, `/api/temperatures`, `/api/disks`, `/api/networks`, `/api/findings`, `/api/machine` and `/api/actions` give one part.
+The overview says what to look at first, then shows the gauges that move. Each part of the machine has its place: its facts, its settings with the control each calls for, and a mark on what is no longer as it was at startup. `Ctrl+K` (or `Cmd+K`) searches devices, settings, services and every parameter of the kernel.
+
+Nothing is written at the press of a control. A sheet first says what Sonde will do: the file and the text, or the command, what leans on it, whether it lasts and whether it can be undone. Only then is there an Apply, and after it a notice with Undo. A change that waits for its answer stays on the screen with its count-down, wherever you go in the page and after it is loaded again. Read-only, the same sheet says what the page knows of the change, the address to start it with, and the command that shows the whole plan. History keeps every change, with who made it and the way back.
+
+`web/` is made of plain modules, with no framework and no build step. What it computes (`words.js`, `watch.js`, `find.js`, `plan.js`) touches no page, so its tests need no browser.
+
+`GET /api/state` gives everything; `/api/devices`, `/api/drivers`, `/api/modules`, `/api/temperatures`, `/api/disks`, `/api/networks`, `/api/findings`, `/api/machine`, `/api/actions`, `/api/domains`, `/api/settings`, `/api/services` and `/api/held` (the change that waits for "Keep it?", until when and who asked) give one part.
+
+`POST /api/action` takes `bind`, `unbind`, `set` (`setting`, `value`, `keep`), `service` (`unit`, `do`), `keep` (`action`: yes to "Keep it?") and `undo` (`action`, or the last one), each with `apply` and `knows`. Without `apply`, it answers the plan. A plan names each file as the machine does, and its `root` when that is not `/`. A service whose end was not seen answers `state: "unknown"`.
 
 ## Try it for real, without risk
 
@@ -56,6 +89,6 @@ sudo rmmod sonde_dummy
 npm test             # made-up machines in temporary folders; no real device is ever written to
 ```
 
-`src/root.mjs` reads the machine under one root, `src/scan.mjs` says what is there, `src/critical.mjs` what must stay, `src/control.mjs` what may be written.
+`src/root.mjs` reads the machine under one root, `src/scan.mjs` says what is there, `src/critical.mjs` what must stay, `src/control.mjs` how a device is bound. `src/domains/` holds one file for each part of the machine: its facts, its settings and what it refuses; adding a file there adds a domain. `src/settings.mjs` is the one way to plan, apply and undo, `src/keep.mjs` what lasts, `src/run.mjs` the only place that runs a command, `src/hold.mjs` how the 60 seconds are counted and `src/minute.mjs` the process that counts them.
 
-Not proven yet: no real device has been bound or unbound with it, and the module has not been compiled by its authors. Reading was tried on one virtual machine.
+Not proven yet: every write was only seen on made-up trees, and every service only through a made-up `systemctl`. No kept value was seen after a real restart: a line for a device that appears late may come too early. A system that ends every process of a session when it closes (`KillUserProcesses=yes` of systemd-logind, which few distributions set) would end the process that holds a change too: the next command of Sonde then settles it. No real device has been bound or unbound with it, and the module has not been compiled by its authors. Reading was tried on one virtual machine.

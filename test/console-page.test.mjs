@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { FILES, HEADERS, pageFile } from '../src/console-page.mjs';
 import { APP } from '../src/host.mjs';
-import { addressOf, answers, answerText, blocksOf, choices, counted, fleetLine, groups, hashFor, hashOf, inOrder, inviteSays, isMine, knowsState, mayGoOn, mayInvite, mayRead, needsCode, news, ownerHere, placeHint, placesFor, rank, reposLine, restLine, routeOf, sieve, spent, standing, stateOf, track, upTo, when, whoOpened, whoSaid, whyLine } from '../templates/dashboard/words.js';
+import { addressOf, answers, answerText, blocksOf, choices, counted, figuresOf, fleetLine, groups, hashFor, hashOf, inOrder, inviteSays, isMine, knowsState, mayGoOn, mayInvite, mayRead, nameLine, needsCode, news, ownerHere, placeHint, placesFor, rank, reposLine, restLine, routeOf, sieve, spent, standing, stateOf, track, upTo, when, whoOpened, whoSaid, whyLine } from '../templates/dashboard/words.js';
 
 const read = (name) => pageFile(name).bytes.toString('utf8');
 const me = (more = {}) => ({ instance: { name: 'desk', version: '1', os: 'linux' }, as: { owner: true }, from: 'here', may: ['read', 'talk', 'control', 'admin'], write: true, code: false, links: 2, ...more });
@@ -122,6 +122,7 @@ test('each message says who wrote it, and an owner who may be another one is not
   const theirs = (by, instance = 'desk') => session('r1', { by, instance }); const mia = theirs({ person: 'mia', hub: 'atlas' });
   assert.deepEqual(whoSaid({}, true, mia, me()), { mine: false, who: 'mia at atlas' }, 'the first message is of who opened it, named or not'); assert.deepEqual(whoSaid({ person: 'mia' }, false, mia, me()).who, 'mia at atlas');
   assert.deepEqual(whoSaid({}, false, mia, me()), { mine: false, who: 'the owner' }, 'this owner, or the one of atlas'); assert.deepEqual(whoSaid({}, false, theirs({ person: 'leo', hub: null }), me()), { mine: true, who: 'you' });
+  assert.deepEqual(['you', 'the owner of atlas', 'mia at atlas', 'youssef'].map(nameLine), ['You', 'The owner of atlas', 'mia at atlas', 'youssef']);
   assert.deepEqual(whoSaid({}, false, theirs({ owner: true, hub: 'atlas' }), me()), { mine: false, who: 'the owner of atlas' }); assert.deepEqual(whoSaid({}, false, theirs({ owner: true, hub: 'desk' }, 'tower'), me()).mine, true); assert.deepEqual(whoSaid({ person: 'leo' }, false, theirs({ person: 'leo', hub: null }), me({ as: { person: 'leo' } })), { mine: true, who: 'you' });
 });
 test('only the owner, on the machine, is offered to invite a hub and to give an address', () => {
@@ -135,11 +136,11 @@ test('an invitation says what each choice lets the hub do, and only every reposi
   assert.match(says(['read'], 'none'), /the name of no repository/); assert.match(says(['talk'], 'none'), /can ask for nothing/); assert.doesNotMatch(says(['control'], 'none'), /can retry/); assert.match(says(['control'], 'some'), /can retry a task of these/);
   assert.deepEqual([['all'], ['acme/shop', 'acme/api'], []].map(reposLine), ['every repository', 'acme/shop, acme/api', 'no repository']);
 });
-test('what a summary does not say is not shown: no figure to believe, no empty reason', () => {
+test('what a summary does not say is not shown: no figure that is not known, no empty reason', () => {
   const few = instance('cabin', { may: ['talk'], loop: 'working' }); assert.ok(!knowsState(few)); assert.equal(restLine(few), 'Its link does not show what it does.'); assert.equal(stateOf(few).text, 'Working');
-  assert.ok(knowsState(instance('desk', { self: true, may: [] }))); assert.equal(restLine(instance('a', { loop: 'paused', paused: true })), 'Nothing new starts until it is resumed.'); assert.match(read('/fleet.js'), /knowsState\(s\) && h\('ul', \{ class: 'figures'/);
+  assert.ok(knowsState(instance('desk', { self: true, may: [] }))); assert.equal(restLine(instance('a', { loop: 'paused', paused: true })), 'Nothing new starts until it is resumed.'); assert.deepEqual([figuresOf(few), figuresOf(instance('a'))].map((f) => f.map(([, word]) => word)), [['wait for you', 'to come'], ['wait for you', 'stopped', 'to come']]);
   const place = { name: 'cabin', project: 'handbook' }; assert.deepEqual([placeHint(place, few, me()), placeHint(place, undefined, me()), placeHint(place, instance('cabin', { loop: 'paused', may: ['talk'] }), me()), placeHint({ name: 'desk', project: 'shop' }, null, me()), placeHint({ name: 'cabin' }, undefined, me())], ['As "handbook"', 'As "handbook"', 'As "handbook", paused', 'This instance', '']);
-  assert.deepEqual([whyLine({ instance: 'tower', why: 'tower' }), whyLine({ instance: 'tower', why: '' }), whyLine({ instance: 'tower' }), whyLine({ instance: 'tower', why: 'you chose it' })], ['', '', '', 'You chose it.']);
+  assert.deepEqual([whyLine({ instance: 'tower', why: 'tower' }), whyLine({ instance: 'tower', why: 'it went to tower' }), whyLine({ instance: 'tower' }), whyLine({ instance: 'tower', why: 'you chose it' })], ['', '', '', 'You chose it.']);
 });
 test('whoever is led elsewhere than they asked reads where they are in the address', () => {
   const talker = me({ as: { person: 'leo' }, may: ['talk'] }); const said = (hash, m) => hashFor(routeOf(hash, m));
@@ -161,5 +162,5 @@ test('a press that takes the button away puts the keyboard on what comes next', 
   const talk = read('/talk.js'); assert.match(read('/pieces.js'), /land\(from, \[\.\.\.next, '#content h1'\]\)/); assert.match(talk, /press\.run\('accept'[^\n]*\['#standing'\]\)/); assert.match(talk, /press\.run\('send'[^\n]*\['#answer'\]\)/); assert.match(talk, /id: 'standing', tabindex: -1/);
 });
 test('the button that confirms a long form stays in sight while the form scrolls', () => {
-  assert.match(read('/parts.css'), /\.row\.stays \{ position: sticky;/); assert.match(read('/admin.js'), /class: 'row end stays'/);
+  assert.match(read('/parts.css'), /\.row\.stays \{ position: sticky;/); assert.match(read('/places.css'), /\n\.send-row \{[^}]*position: sticky/, 'at any width'); assert.match(read('/admin.js'), /class: 'row end stays'/);
 });

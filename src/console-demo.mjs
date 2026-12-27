@@ -59,7 +59,7 @@ export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
     'sessions.json': (c) => ({ at: clock(), sessions: w.sessions.filter((s) => c.may.includes('read') || theirs(c, s)).map(d.sessionOf), missing: w.instances.filter((i) => !d.well(i) && i.link.state !== 'none').map((i) => i.name) }),
     'repos.json': () => ({ repos: d.reposOf() }),
     'fleet.json': (c) => { needs(c, 'read'); return { at: clock(), instances: w.instances.map((i) => d.summaryOf(i, c.may)) }; },
-    'links.json': (c) => { needs(c, 'admin'); return { name: self.name, port: 8012, addresses: ['http://127.0.0.1:8012', 'https://desk.example.net'], out: w.links.out.map((l) => { const i = d.named(l.name); return { ...l, state: i.link.state, seen: d.well(i) ? clock() - 900 : i.link.seen }; }), in: w.links.in.filter((l) => !l.expires || l.expires > clock()) }; },
+    'links.json': (c) => { needs(c, 'admin'); return { name: self.name, port: 8012, addresses: ['https://desk.example.net'], out: w.links.out.map((l) => { const i = d.named(l.name); return { ...l, state: i.link.state, seen: d.well(i) ? clock() - 900 : i.link.seen }; }), in: w.links.in.filter((l) => !l.expires || l.expires > clock()) }; },
     'people.json': (c) => { needs(c, 'admin'); return { people: PEOPLE }; },
     'journal.json': (c) => { needs(c, 'admin'); return { lines: w.journal.slice(0, 200) }; },
   };
@@ -95,7 +95,7 @@ export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
   const openOne = async (caller, request) => {
     const { repo, text, kind = 'software', part, instance } = await bodyOf(request); allow(caller, 'open', request);
     if (typeof text !== 'string' || text.trim() === '') refuse(409, 'say what you want first');
-    const place = d.placeFor({ repo, kind, instance }) ?? refuse(409, caller.may.includes('read') ? `no instance can take work for ${repo}: ${instance ?? 'none'} may do it now` : 'no instance can take it'); const { i, p } = place; const why = caller.may.includes('read') ? place.why : i.name;
+    const place = d.placeFor({ repo, kind, instance }) ?? refuse(409, caller.may.includes('read') ? `no instance can take work for ${repo}: ${instance ?? 'none'} may do it now` : 'no instance can take it'); const { i, p } = place; const why = caller.may.includes('read') ? place.why : `it went to ${i.name}`;
     const id = `r${Math.max(0, ...w.sessions.filter((s) => s.instance === i.name && s.project === p.name).map((s) => Number(s.id.slice(1)))) + 1}`; const at = d.iso(clock());
     const s = { instance: i.name, project: p.name, id, kind, by: { ...caller.as, hub: i === self ? null : self.name }, opened: clock(), issue: null, task: null, production: null, events: [{ type: 'opened', ...(part ? { part } : {}), at }, { type: 'said', text: text.trim(), ...caller.as.person && { person: caller.as.person }, at }] };
     w.sessions.push(s); d.note(nameOf(caller), `opened ${id} in ${repo}`, i.name);

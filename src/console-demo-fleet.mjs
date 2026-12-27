@@ -74,6 +74,7 @@ export const beginning = (at) => {
       session('tower', 'api', 'r7', 'leo', 4 * D, done('Every error answers with the same shape', 'leo', 4 * D), { task: task('closed', { url: 'https://github.com/acme/api/pull/88' }) }),
       session('tower', 'api', 'r5', null, 6 * D, done('Old tokens stop working after a month', undefined, 6 * D), { task: task('closed', { url: 'https://github.com/acme/api/pull/81' }) }),
       session('desk', 'shop', 'r8', 'mia@atlas', 50 * M, (t) => t.said(50 * M, 'Gift cards should work at the payment too', 'mia').asked(44 * M, ['Can one order use several cards?', 'Yes', 'One at most']).said(12 * M, 'One at most', 'mia').proposed(6 * M, 1, 'A gift card pays for an order', plain('A gift card pays for an order'))),
+      session('cabin', 'handbook', 'r1', 'ana', 20 * M, (t) => t.said(20 * M, 'List the words we never use', 'ana').asked(18 * M, ['Where is the list kept?'])),
       session('desk', 'handbook', 'r4', '@atlas', 7 * H, (t) => t.said(7 * H, 'Say how a hub is invited').asked(6.9 * H, ['Who reads it?', 'Administrators', 'Everybody'])),
       session('desk', 'shop', 'r1', 'leo', 8 * D, (t) => t.said(8 * D, 'A dark theme for the shop', 'leo').cancelled(8 * D - H)),
     ],

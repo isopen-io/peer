@@ -58,6 +58,8 @@ export const whoOpened = (s, me) => {
   const at = openedAt(s); const elsewhere = at !== me.instance.name;
   return s.by?.person ? `${s.by.person}${elsewhere ? ` at ${at}` : ''}` : `the owner${elsewhere ? ` of ${at}` : ''}`;
 };
+// At the start of a line. The name of a person or of a machine stays as it is written.
+export const nameLine = (who) => (/^(you$|the owner)/.test(who) ? sentence(who) : who);
 // Who wrote one message. Only a person signs theirs: without a name it is the one who opened the session, or else an owner,
 // and no answer says which one when two machines are concerned. → { mine, who }
 export const whoSaid = (event, first, s, me) => {
@@ -162,8 +164,10 @@ export const fleetLine = (instances) => {
 export const inOrder = (instances) => { const rank = (s) => (s.self ? 0 : needsYou(s) ? 1 : answers(s) ? 2 : s.link.state === 'none' ? 4 : 3); return [...instances].sort((a, b) => rank(a) - rank(b) || (a.name < b.name ? -1 : 1)); };
 export const machineLine = (s) => [({ macos: 'macOS', linux: 'Linux', windows: 'Windows' })[s.os] ?? s.os, s.machine?.memory && `${s.machine.memory} GB`, s.version && `Peer ${s.version}`].filter(Boolean).join(' · ');
 
-// What a link lets through is all this page may say: without "read" there is one word for the loop, and no figure to believe.
+// What a link lets through is all this page may say: without "read" there are two counts and one word for the loop.
 export const knowsState = (s) => s.self || s.may.includes('read');
+// The figures of a card, and none that its link does not give. → [number, word, tone]
+export const figuresOf = (s) => [[s.waiting, 'wait for you', 'you'], ...(knowsState(s) ? [[s.stopped, 'stopped', 'bad']] : []), [s.sessions.thinking + s.sessions.accepted, 'to come', '']];
 // What a card says when no task and nothing that holds it back is known.
 export const restLine = (s) => {
   if (!knowsState(s)) return 'Its link does not show what it does.';
@@ -198,7 +202,7 @@ export const choices = (repo, instance) => {
 // Under the name of an instance: what is known of it, and nothing for what is not.
 export const placeHint = (place, summary, me) => [place.name === me.instance.name ? 'This instance' : place.project && `As "${place.project}"`, summary && ['paused', 'off', 'held'].includes(stateOf(summary).key) && stateOf(summary).text.toLowerCase()].filter(Boolean).join(', ');
 // Why it went there. Who may not read the fleet is told where, and no more: said twice, it is noise.
-export const whyLine = ({ instance, why }) => (why && why !== instance ? `${sentence(why)}.` : '');
+export const whyLine = ({ instance, why }) => (why && ![instance, `it went to ${instance}`].includes(why) ? `${sentence(why)}.` : '');
 
 // --- what changed, said once to who does not see the screen -------------------------------------------
 export const news = (before, after) => {

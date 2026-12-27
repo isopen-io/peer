@@ -7,7 +7,7 @@ import { icon } from './icons.js';
 import { Failed } from './key.js';
 import { age, exact, loading, note, pill, presser, steps, title, trouble } from './pieces.js';
 import { at, call, change, GIVEN_UP, redraw, S, wrong } from './store.js';
-import { answerText, blocksOf, hashOf, keyOf, kindWord, many, mayGoOn, sentence, standing, upTo, whoOpened, whoSaid, whyLine } from './words.js';
+import { answerText, blocksOf, hashOf, keyOf, kindWord, many, mayGoOn, nameLine, sentence, standing, upTo, whoOpened, whoSaid, whyLine } from './words.js';
 
 let T = null; const drafts = {}; const press = presser(() => redraw());
 
@@ -50,7 +50,7 @@ const bubble = (who, mine, when, ...inside) => h('div', { class: `said ${mine ? 
 const event = (e, i, read) => {
   const lastAsk = read.events.findLastIndex((x) => x.type === 'asked'); const lastPlan = read.events.findLastIndex((x) => x.type === 'proposed');
   const made = {
-    said: () => { const { mine, who } = whoSaid(e, i === read.events.findIndex((x) => x.type === 'said'), { ...read, instance: T.instance }, S.me); return bubble(sentence(who), mine, e.at, h('p', { class: 'words lines' }, e.text), e.pictures?.length > 0 && h('p', { class: 'soft small' }, many(e.pictures.length, 'picture'))); },
+    said: () => { const { mine, who } = whoSaid(e, i === read.events.findIndex((x) => x.type === 'said'), { ...read, instance: T.instance }, S.me); return bubble(nameLine(who), mine, e.at, h('p', { class: 'words lines' }, e.text), e.pictures?.length > 0 && h('p', { class: 'soft small' }, many(e.pictures.length, 'picture'))); },
     asked: () => bubble('Peer', false, e.at, questions(e, i === lastAsk && read.status === 'asks')),
     proposed: () => h('article', { class: `proposal${i === lastPlan && read.proposal ? '' : ' old'}`, 'aria-label': `Proposal, revision ${e.revision}` },
       i === lastPlan && read.proposal ? [h('header', {}, h('p', { class: 'soft small' }, `Proposal, revision ${e.revision} · `, age(e.at, { after: ' ago' })), h('h3', {}, e.title)), h('div', { class: 'proposal-body' }, blocksOf(e.body).map(block))]
@@ -79,7 +79,7 @@ const work = (s) => {
 const send = (e) => {
   e.preventDefault(); const mine = T; const box = document.getElementById('answer'); const asks = mine.read.status === 'asks';
   const text = answerText(asks ? mine.read.questions : [], mine.picks, box.value); if (text === '') { press.error = asks ? 'Pick an option or write your answer first.' : 'Write your answer first.'; redraw(); box.focus(); return; }
-  press.run('send', async () => { const read = await change('answer', `${at.talk(mine)}/messages`, { body: { text }, what: 'Send your answer' }); if (read === GIVEN_UP) return; delete drafts[keyOf(mine)]; box.value = ''; mine.picks = {}; if (T === mine) { T.low = true; show(read); log().scrollTop = log().scrollHeight; } }, ['#answer']);
+  const from = document.activeElement; press.run('send', async () => { const read = await change('answer', `${at.talk(mine)}/messages`, { body: { text }, what: 'Send your answer' }); if (read === GIVEN_UP) return; delete drafts[keyOf(mine)]; box.value = ''; mine.picks = {}; if (T === mine) { T.low = true; show(read); log().scrollTop = log().scrollHeight; if ([document.body, from].includes(document.activeElement)) box.focus({ preventScroll: true }); } }, ['#answer']);
 };
 // The proposal that is accepted is the one on the screen, never a later one.
 const agree = (revision) => { const mine = T; press.run('accept', async () => { const read = await change('accept', `${at.talk(mine)}/accept`, { body: { revision }, what: `Accept revision ${revision}: the work starts` }); if (read === GIVEN_UP) return; toast('Accepted. The work starts on its own.'); if (T === mine) show(read); }, ['#standing']); };

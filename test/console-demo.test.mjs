@@ -36,7 +36,7 @@ test('the fleet shows every state, and one silent instance hides nothing of the 
   const state = await call('/instances/desk/state.json'); assert.equal(state.now[0].stage, 'code'); assert.ok(state.waiting.some((w) => w.talk)); assert.ok(state.projects[0].tasks.length > 0); await assert.rejects(call('/instances/loft/state.json'), refused(502)); await assert.rejects(call('/instances/nowhere/state.json'), refused(404));
 }));
 test('a session is opened without naming a machine, answered, accepted, and followed to its pull request', () => serving(async (as, later) => {
-  const call = as('demo=user'); const made = await call('/sessions', { body: { repo: 'acme/shop', text: 'Let people save a cart for later' } }); fit('placed', made); assert.equal(made.instance, 'tower'); assert.equal(made.why, 'tower', 'without "read", where it went and nothing of the others'); assert.deepEqual(made.session.by, { person: 'leo', hub: 'desk' }); await assert.rejects(call('/sessions', { body: { repo: 'acme/none', text: 'x' } }), (e) => e.message === 'no instance can take it'); assert.equal(made.session.turn, 'peer');
+  const call = as('demo=user'); const made = await call('/sessions', { body: { repo: 'acme/shop', text: 'Let people save a cart for later' } }); fit('placed', made); assert.equal(made.instance, 'tower'); assert.equal(made.why, 'it went to tower', 'without "read", where it went and nothing of the others'); assert.deepEqual(made.session.by, { person: 'leo', hub: 'desk' }); await assert.rejects(call('/sessions', { body: { repo: 'acme/none', text: 'x' } }), (e) => e.message === 'no instance can take it'); assert.equal(made.session.turn, 'peer');
   const path = `/instances/tower/requests/storefront/${made.session.id}`; const early = await call(path); assert.equal(early.status, 'thinking');
   later(5000); const asks = await call(`${path}?after=${early.count}&wait=30`); assert.equal(asks.status, 'asks'); assert.equal(asks.questions.length, 2);
   await call(`${path}/messages`, { body: { text: 'Everybody' } }); later(5000); const plan = await call(path); assert.equal(plan.status, 'proposed');
@@ -76,9 +76,9 @@ test('the owner on the machine invites for no repository, one, or every one; thr
 test('a machine paused by its owner is not resumed through a link; one that a link paused is', () => serving(async (as) => {
   const call = as('demo=owner'); const go = (what) => call(what, { body: {} }); await assert.rejects(go('/instances/studio/resume'), (e) => e.code === 403 && /its owner paused it/.test(e.message)); await go('/instances/tower/pause'); await go('/instances/tower/resume'); await go('/instances/desk/pause'); await go('/instances/desk/resume');
 }));
-test('a link without "read" shows one word for the loop: no title, no reason, no figure', () => serving(async (as) => {
+test('a link without "read" shows one word for the loop: two counts, no title and no reason', () => serving(async (as) => {
   const call = as('demo=owner'); const cabin = (await call('/fleet.json')).instances.find((i) => i.name === 'cabin'); fit('summary', cabin);
-  assert.deepEqual([cabin.may, cabin.loop, cabin.paused, cabin.now, cabin.held, cabin.machine, cabin.waiting, cabin.projects.length], [['talk'], 'idle', false, [], [], null, 0, 1]); await assert.rejects(call('/instances/cabin/state.json'), refused(403));
+  assert.deepEqual([cabin.may, cabin.loop, cabin.paused, cabin.now, cabin.held, cabin.machine, cabin.waiting, cabin.stopped, cabin.projects.length], [['talk'], 'idle', false, [], [], null, 1, 0, 1]); await assert.rejects(call('/instances/cabin/state.json'), refused(403));
 }));
 test('sessions opened at another hub are there, by its owner and by one of its people, and only the owner here goes on with them', () => serving(async (as) => {
   const { sessions } = await as('demo=admin')('/sessions.json'); const by = (id, project) => sessions.find((s) => s.instance === 'desk' && s.project === project && s.id === id).by;

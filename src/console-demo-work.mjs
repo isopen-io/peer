@@ -73,8 +73,8 @@ export const world = ({ clock = Date.now, version = '0.1.0' } = {}) => {
     const at = clock(); const journal = first ? w.stages.slice(1, w.stages.indexOf(taskOf(first).stage)).reverse().map((step, n) => ({ project: first.project, number: first.id, at: iso(sinceOf(first) - n * 9 * 60_000), type: 'step-done', facts: { step } })) : i.name === 'studio' ? [] : [{ project: i.projects[0].name, number: 91, at: iso(at - 42 * 60_000), type: 'step-done', facts: { step: 'pr' } }];
     return viewOf({ engine: 'running', loop: i.on ? 'running' : 'off', paused: i.paused, hindrances: i.held, now, projects }, { at, machine: i.machine, flows: Object.fromEntries(i.projects.map((p) => [p.name, w.stages])), journal });
   };
-  // Without "read", a caller learns that it is there and one word for its loop: no title, no reason, no figure.
-  const reduced = (s) => ({ ...s, machine: null, paused: s.loop === 'paused', now: [], held: [], waiting: 0, stopped: 0, sessions: { yours: 0, thinking: 0, accepted: 0 } });
+  // Without "read", a caller learns that it is there and one word for its loop: no title and no reason.
+  const reduced = (s) => ({ ...s, machine: null, paused: s.loop === 'paused', now: [], held: [], stopped: 0 });
   const summaryOf = (i, may) => { const s = wholeOf(i, may); return !well(i) || s.may.includes('read') ? s : reduced(s); };
   const wholeOf = (i, may) => {
     const base = { name: i.name, self: i === self, link: i.link && { ...i.link, seen: well(i) ? clock() - 900 : i.link.seen }, os: i.os, role: i.role, write: i.write };

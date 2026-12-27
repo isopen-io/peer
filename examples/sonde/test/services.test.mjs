@@ -31,7 +31,7 @@ test('plan runs nothing that changes; apply gives systemctl these words and no o
 test('a service waits for an answer, and comes back without one; enabled and disabled too', (t) => {
   const { ctx, clock, heard } = world(t); apply(ctx, go('stop', 'cups.service')); clock.at += 60_000; assert.equal(settle(ctx).now, 'active'); assert.deepEqual(did(heard).at(-1), ['systemctl', 'start', '--', 'cups.service']);
   const r = apply(ctx, go('disable', 'cups.service')); assert.deepEqual([r.was, r.now, r.lasts], ['enabled', 'disabled', 'kept']); assert.ok(heard.some((w) => w[1] === 'is-enabled')); apply(ctx, { verb: 'keep', action: r.action });
-  ctx.run(['systemctl', 'enable', '--', 'cups.service']); assert.match(why(apply(ctx, { verb: 'undo', action: r.action })), /is enabled now, and Sonde left it disabled: someone changed it since/);
+  ctx.run(['systemctl', 'enable', '--', 'cups.service']); assert.match(why(apply(ctx, { verb: 'undo', action: r.action })), /is already enabled, as it was before/);
   ctx.run(['systemctl', 'disable', '--', 'cups.service']); assert.equal(apply(ctx, { verb: 'undo', action: r.action }).now, 'enabled');
 });
 

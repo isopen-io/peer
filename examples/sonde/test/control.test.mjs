@@ -19,9 +19,9 @@ const withFiles = (files) => (l) => ({ ...l, files: { ...l.files, ...files } });
 
 test('it says what it would write, and writes nothing until told', async (t) => {
   const { m, root, file, driver } = world(t);
-  assert.deepEqual(plan(m, pci('bind', READER)).write, { file: join(m.base, 'sys/bus/pci/drivers/rtsx_pci/bind'), text: READER });
+  assert.deepEqual(plan(m, pci('bind', READER)).write, { file: '/sys/bus/pci/drivers/rtsx_pci/bind', text: READER });
   const said = []; const run = (...a) => main([...a, '--root', root], { print: (x) => said.push(x), env: {} });
-  assert.equal(await run('unbind', 'pci', GPU), 0); assert.match(said.join('\n'), /Would write "0000:01:00\.0" in .*nouveau\/unbind\nNothing was changed/);
+  assert.equal(await run('unbind', 'pci', GPU), 0); assert.match(said.join('\n'), /Would write "0000:01:00\.0" in \/sys\/bus\/pci\/drivers\/nouveau\/unbind, under \/.*\nNothing was changed/);
   assert.equal(file('nouveau', 'unbind'), ''); assert.equal(existsSync(join(root, JOURNAL)), false);
   assert.equal(await run('unbind', 'pci', GPU, '--apply'), 0); assert.equal(file('nouveau', 'unbind'), GPU); assert.equal(driver(GPU), 'nouveau', 'these files have no kernel behind them');
 });

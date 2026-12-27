@@ -50,7 +50,7 @@ export const settled = (l) => ({
   },
 });
 
-// unit: [description, active, starts, type]
+// unit: [description, active, starts, type, id, whether it counts as running once it has run]
 const UNITS = {
   'NetworkManager.service': ['Network Manager', 'active', 'enabled', 'dbus'], 'wpa_supplicant.service': ['WPA supplicant', 'active', 'disabled', 'dbus'], 'dbus.service': ['D-Bus System Message Bus', 'active', 'static', 'notify'], 'gdm.service': ['GNOME Display Manager', 'active', 'enabled', 'simple'],
   'sshd.service': ['OpenSSH server daemon', 'active', 'enabled', 'notify'], 'systemd-logind.service': ['User Login Management', 'active', 'static', 'notify'], 'firewalld.service': ['firewalld - dynamic firewall daemon', 'active', 'enabled', 'dbus'], 'getty@tty1.service': ['Getty on tty1', 'active', 'enabled', 'idle'], 'user@1000.service': ['User Manager for UID 1000', 'active', 'static', 'notify'],
@@ -60,16 +60,16 @@ const UNITS = {
 const no = (why) => ({ code: 1, out: '', why });
 // Answers as systemctl and ip do, and remembers. `heard`, when given, is a list that takes every command.
 export const madeUp = ({ units = UNITS, heard = [] } = {}) => {
-  const all = new Map(Object.entries(units).map(([u, [description, runs, starts, type = 'simple', id = u]]) => [u, { description, runs, starts, type, id }]));
+  const all = new Map(Object.entries(units).map(([u, [description, runs, starts, type = 'simple', id = u, remains = false]]) => [u, { description, runs, starts, type, id, remains }]));
   const run = (words) => {
     heard.push(words); const [program, word] = words; const ok = (out) => ({ code: 0, out, why: null });
     if (program === 'ip') return ok(JSON.stringify([{ ifname: 'lo', addr_info: [{ local: '127.0.0.1', prefixlen: 8 }] }, { ifname: 'wlan0', max_mtu: 2304, addr_info: [{ local: '10.0.0.42', prefixlen: 24 }, { local: 'fe80::1234:5678:90ab:cdef', prefixlen: 64 }] }, { ifname: 'enp0s31f6', max_mtu: 9000, addr_info: [] }]));
     if (word === 'list-units') return ok([...all].map(([u, x]) => `${u} ${x.starts === 'masked' ? 'masked' : 'loaded'} ${x.runs} ${x.runs === 'active' ? 'running' : x.runs === 'failed' ? 'failed' : 'dead'} ${x.description}`).join('\n'));
     if (word === 'list-unit-files') return ok([...all].map(([u, x]) => `${u} ${x.starts} enabled`).concat('getty@.service enabled enabled').join('\n'));
     const unit = words.at(-1); const x = all.get(unit); if (!x) return no(`Unit ${unit} could not be found.`);
-    if (word === 'show') return ok(`Id=${x.id}\nType=${x.type}\nActiveState=${x.runs}\nRefuseManualStart=no\nRefuseManualStop=no`);
+    if (word === 'show') return ok(`Id=${x.id}\nType=${x.type}\nRemainAfterExit=${x.remains ? 'yes' : 'no'}\nActiveState=${x.runs}\nRefuseManualStart=no\nRefuseManualStop=no`);
     if (word === 'is-enabled') return { ...ok(x.starts), code: x.starts === 'enabled' ? 0 : 1 };
-    if (word === 'start' || word === 'restart') x.runs = x.type === 'oneshot' ? 'inactive' : 'active'; else if (word === 'stop') x.runs = 'inactive'; else if (word === 'enable') x.starts = 'enabled'; else if (word === 'disable') x.starts = 'disabled'; else return no(`Unknown command verb ${word}.`);
+    if (word === 'start' || word === 'restart') x.runs = x.type === 'oneshot' && !x.remains ? 'inactive' : 'active'; else if (word === 'stop') x.runs = 'inactive'; else if (word === 'enable') x.starts = 'enabled'; else if (word === 'disable') x.starts = 'disabled'; else return no(`Unknown command verb ${word}.`);
     return ok('');
   };
   const GB = 1e9; const rooms = { '/': [105, 74], '/home': [878, 829], '/boot/efi': [0.535, 0.071] };

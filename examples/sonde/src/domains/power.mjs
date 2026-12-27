@@ -45,7 +45,7 @@ export default {
           fact(`battery.${b.id}`, b.id, b.charge, { unit: '%', kind: 'bar', max: 100, state: b.status === 'Discharging' && b.charge <= 15 ? 'bad' : 'good', detail: b.status }),
           fact(`battery.${b.id}.health`, `${b.id}: what it still holds`, b.health, { unit: '%', kind: 'bar', max: 100, state: b.health < 60 ? 'bad' : b.health < 80 ? 'warn' : 'good', detail: b.cycles ? `after ${b.cycles} charges` : null }),
         ]), batteries.flatMap((b) => thresholds(m, b))),
-        group('screen', 'Screen and sleep', [], [...backlights(m), { id: 'power.sleep', name: 'Kind of sleep', help: '"deep" spends the least; "s2idle" wakes sooner.', kind: 'choice', listed: true, values: choices(m.shown('sys/power/mem_sleep')), files: ['sys/power/mem_sleep'], keep: { tmpfiles: ['sys/power/mem_sleep'] } }]),
+        group('screen', 'Screen and sleep', [], [...backlights(m), { id: 'power.sleep', name: 'Kind of sleep', help: '"deep" spends the least; "s2idle" wakes sooner.', kind: 'choice', listed: true, values: choices(m.shown('sys/power/mem_sleep')), files: ['sys/power/mem_sleep'], keep: { tmpfiles: ['sys/power/mem_sleep'] }, setBy: ['tlp.service'] }]),
         group('heat', 'Temperatures', temperaturesOf(m).map((t) => fact(`heat.${t.id}`, t.name, Math.round(t.now * 10) / 10, { unit: '°C', kind: 'gauge', max: t.limit, state: t.limit ? (t.now >= t.limit - 10 ? 'bad' : t.now >= t.limit - 20 ? 'warn' : 'good') : null }))),
         group('fans', 'Fans', fans(m)),
       ],

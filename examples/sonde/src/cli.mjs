@@ -8,10 +8,11 @@ import { alive, kernel, makeDemo, madeUp } from './demo.mjs';
 import { CHANGED, DOMAINS, survey } from './domains.mjs';
 import { spoken } from './facts.mjs';
 import { actionsOf, lastAction } from './journal.mjs';
-import { actionsText, attentionText, driversText, scanText, servicesText, settingsText, settingText } from './print.mjs';
+import { actionsText, attentionText, driversText, scanText, servicesText, settingsText, settingText, settledText } from './print.mjs';
+import { HOLD } from './hold.mjs';
 import { machineAt } from './root.mjs';
 import { serve } from './serve.mjs';
-import { apply, contextOf, HOLD, plan, settle, told } from './settings.mjs';
+import { apply, contextOf, heldId, plan, settle, told } from './settings.mjs';
 import { savedState, stateOf } from './state.mjs';
 
 const HELP = `sonde: how this Linux machine is configured, its devices and their drivers, and a way back from every change
@@ -26,6 +27,7 @@ const HELP = `sonde: how this Linux machine is configured, its devices and their
   sonde bind <bus> <device> [driver]        the same
   sonde unbind <bus> <device> [driver]      the same, the other way
   sonde undo [action]                       the last action backwards, or the one named; --apply does it
+  sonde keep [action]                       yes to "Keep it?", from any terminal: the change that waits stays
   sonde actions [--json]                    what was done here
   sonde serve [--port 7333]                 the same in a browser, on this machine only, and read-only
 
@@ -42,7 +44,7 @@ const HELP = `sonde: how this Linux machine is configured, its devices and their
 
 const options = { json: { type: 'boolean' }, apply: { type: 'boolean' }, keep: { type: 'boolean' }, 'i-know': { type: 'string' }, root: { type: 'string' }, demo: { type: 'boolean' }, port: { type: 'string' }, allow: { type: 'string' }, 'allow-bind': { type: 'boolean' }, state: { type: 'string' }, help: { type: 'boolean', short: 'h' } };
 // How many words each command takes, at least and at most.
-const TAKES = { scan: [0, 0], drivers: [0, 0], settings: [0, 1], get: [1, 1], set: [2, 2], services: [0, 0], service: [2, 2], bind: [2, 3], unbind: [2, 3], undo: [0, 1], actions: [0, 0], serve: [0, 0] };
+const TAKES = { scan: [0, 0], drivers: [0, 0], settings: [0, 1], get: [1, 1], set: [2, 2], services: [0, 0], service: [2, 2], bind: [2, 3], unbind: [2, 3], undo: [0, 1], keep: [0, 1], actions: [0, 0], serve: [0, 0] };
 // The options that only mean something to some commands: elsewhere they would be a promise not kept.
 const ONLY = { keep: ['set'], allow: ['serve'], 'allow-bind': ['serve'], state: ['serve'], apply: ['set', 'service', 'bind', 'unbind', 'undo'] };
 
@@ -59,7 +61,7 @@ const refusedText = (r, print) => { const title = titleOf(r); if (title) print(t
 const isNow = (r) => (r.verb === 'set' ? `It is ${spoken(r.now)} now, and was ${spoken(r.was)}.` : r.verb === 'service' ? `It is ${r.now} now.` : r.now ? `Held by ${r.now} now.` : 'No driver holds it now.');
 
 const change = async (ctx, asked, { applies, print, ask }) => {
-  const r = told((applies ? apply : plan)(ctx, asked));
+  const tell = (x) => told(x, ctx.m.base); const r = tell((applies ? apply : plan)(ctx, asked)); const under = r.root ? `, under ${r.root}` : '';
   if (r.none || (r.refused && r.refused[0] === 'nothing to undo')) { print('Nothing to undo.'); return 0; }
   if (r.refused) return refusedText(r, print);
   print(titleOf(r)); r.leans.forEach((x) => print(`Careful: ${r.device ? 'it holds ' : ''}${x}.`));
@@ -67,19 +69,34 @@ const change = async (ctx, asked, { applies, print, ask }) => {
   const k = r.keep?.asked ? r.keep : null;
   if (!applies) {
     if (r.verb === 'set') print(`From ${spoken(r.was)} to ${spoken(r.value)}.`);
-    r.writes.forEach((w) => print(`Would write "${w.text}" in ${w.file}`)); if (r.command) print(`Would run: ${r.command.join(' ')}`);
+    r.writes.forEach((w) => print(`Would write "${w.text}" in ${w.file}${under}`)); if (r.command) print(`Would run: ${r.command.join(' ')}`);
     k?.lines.forEach((l) => print(`Would keep it after a restart: "${l}" in ${k.file}`)); k?.others.forEach((f) => print(`But ${f} has the last word when the machine starts.`));
     if (r.holds) print(`It would then ask "Keep it?", and put back what was there after ${r.holds} seconds without an answer.`);
     print('Nothing was changed. Add --apply to do it.'); return 0;
   }
-  r.writes.forEach((w) => print(`Written "${w.text}" in ${w.file}`)); if (r.command) print(`Run: ${r.command.join(' ')}`);
+  r.writes.forEach((w) => print(`Written "${w.text}" in ${w.file}${under}`)); if (r.command) print(`Run: ${r.command.join(' ')}`);
+  if (r.state === 'unknown') print(`Sonde did not see how it ended: ${r.why}.`);
   if (r.held?.action === r.action) {
     print(`${isNow(r)} Keep it? Type yes within ${HOLD / 1000} seconds, or what was there comes back.`);
-    if (!await ask({ wait: Math.max(0, Date.parse(r.held.until) - ctx.now()) })) { const back = settle(ctx, { now: true }); print(back?.refused ? `Not put back: ${back.refused[0]}.` : 'No yes: what was there is back.'); return 1; }
-    const kept = told(apply(ctx, { verb: 'keep', action: r.action })); if (kept.refused) return refusedText(kept, print);
+    if (!await ask({ wait: Math.max(0, Date.parse(r.held.until) - ctx.now()) })) { 
+      const back = settle(ctx, { now: true });
+      // Answered from the page or another terminal while this one asked.
+      if (!back && actionsOf(ctx.m).some((a) => a.id === r.action && a.answered && !a.undone && !a.why)) { print('It was answered elsewhere: it stays.'); return 0; }
+      print(back?.later ? `Not put back yet: ${back.refused[0]}. Sonde tries again until it can.` : back?.refused ? `Not put back: ${back.refused[0]}.` : `No yes: what was there is back${back?.unnoted ? `, though it could not be noted: ${back.unnoted}` : ''}.`); return 1;
+    }
+    const kept = tell(apply(ctx, { verb: 'keep', action: r.action })); if (kept.refused) return refusedText(kept, print);
     if (k) print(kept.kept ? `Kept after a restart, in ${k.file}` : `Not kept after a restart: ${kept.keptWhy}.`);
   } else if (k) print(r.kept ? `Kept after a restart, in ${k.file}` : `Not kept after a restart: ${r.keptWhy}.`);
   print(`${isNow(r)}${r.undoable === false || r.undoes ? '' : ' To go back: sonde undo --apply'}`);
+  return 0;
+};
+
+// Yes from a terminal, to a change asked from the page or from a terminal that is gone.
+const keep = (ctx, action, print) => {
+  if (!action) { print('No change waits for an answer.'); return 1; }
+  const r = told(apply(ctx, { verb: 'keep', action })); if (r.refused) return refusedText(r, print);
+  print(`${r.name ?? r.setting}: it stays, ${spoken(r.now)}.`);
+  if (r.keptWhy || r.kept) print(r.kept ? 'Kept after a restart.' : `Not kept after a restart: ${r.keptWhy}.`);
   return 0;
 };
 
@@ -88,7 +105,7 @@ const allowed = (v) => {
   return wrong ? { why: `--allow: "${wrong}" is not one of ${CHANGED.join(', ')}` } : v.allow !== undefined && list.length === 0 ? { why: `--allow: name one or more of ${CHANGED.join(', ')}` } : { list: [...new Set(list)] };
 };
 
-export const main = async (argv, { print = console.log, env = process.env, width = process.stdout.columns ?? 120, ask = inTerminal } = {}) => {
+export const main = async (argv, { print = console.log, env = process.env, width = process.stdout.columns ?? 120, ask = inTerminal, guard } = {}) => {
   // "-1" is a value here, not an option.
   const at = argv.indexOf('set'); const words = at === 0 && /^-\d+$/.test(argv[2] ?? '') ? [...argv.slice(0, 2), ...argv.slice(3), '--', argv[2]] : argv;
   let given; try { given = parseArgs({ args: words, options, allowPositionals: true }); } catch (e) { print(e.message); return 2; }
@@ -111,12 +128,16 @@ export const main = async (argv, { print = console.log, env = process.env, width
   const demo = v.demo ? makeDemo() : null; const root = demo?.root ?? v.root ?? env.SONDE_ROOT ?? '/';
   if (!existsSync(join(root, 'sys/bus'))) { print(`${join(root, 'sys')} is missing: Sonde reads a Linux machine. To see it at work anywhere: sonde ${command} --demo`); return 1; }
   const m = machineAt(root); const close = () => demo?.leave();
-  const more = demo ? { demo: true, played: kernel(m.base), ...madeUp() } : {};
+  const more = demo ? { demo: true, played: kernel(m.base), ...madeUp() } : { guard };
+  const ctx = contextOf(m, more);
+  // What nobody answered in time is settled before anything else, whatever is asked.
+  let over = null; try { over = settle(ctx); } catch { /* the command says itself what cannot be read */ }
+  if (over && !v.json) print(`${settledText(over)}.`);
   if (command === 'serve') {
     const beat = demo ? setInterval(alive(m.base), 2000) : null;
     return serve(m, { port: Number(port), allow: allow.list, ...more, print, close: () => { clearInterval(beat); close(); } });
   }
-  const ctx = contextOf(m, more); const json = (x) => { print(JSON.stringify(x, null, 2)); return 0; };
+  const json = (x) => { print(JSON.stringify(x, null, 2)); return 0; };
   try {
     if (command === 'scan') { const s = stateOf(ctx); return v.json ? json(s) : (print([scanText(s, width), ...attentionText(s.domains, width)].join('\n')), 0); }
     if (command === 'drivers') { const s = stateOf(ctx); return v.json ? json(s.drivers) : (print(driversText(s, width)), 0); }
@@ -124,13 +145,14 @@ export const main = async (argv, { print = console.log, env = process.env, width
     if (command === 'settings') { const s = survey(ctx, { only: rest[0] }); return v.json ? json(s.settings) : (print(settingsText(s, width)), 0); }
     if (command === 'get') { const s = survey(ctx, { only: rest[0].split('.')[0] }).settings; if (!Object.hasOwn(s, rest[0])) { print(`No setting "${rest[0]}": "sonde settings" lists them.`); return 1; } return v.json ? json(s[rest[0]]) : (print(settingText(s[rest[0]])), 0); }
     if (command === 'services') { const s = survey(ctx, { only: 'services' }); if (v.json) return json(s.services); if (s.services.length === 0) { print(`systemd gives no list here: ${s.domains[0].groups[0]?.facts[0]?.detail ?? 'no answer'}`); return 1; } print(servicesText(s.services, width)); return 0; }
-    let action;
-    if (command === 'undo') {
+    let action = command === 'keep' && !rest[0] ? heldId(ctx) : undefined;
+    if (command === 'undo' || rest[0] && command === 'keep') {
       const all = actionsOf(m); const those = rest[0] ? all.filter((a) => a.id.startsWith(rest[0])) : [];
       if (rest[0] && (rest[0].length < 4 || those.length !== 1)) { print(`${those.length > 1 ? 'Several actions start' : 'No action starts'} with "${rest[0]}": "sonde actions" lists them, by at least 4 characters of their ID.`); return 1; }
       const a = those[0] ?? lastAction(m); action = a?.id;
-      if (a) print(`${those[0] ? 'Action' : 'Last action'}: ${a.do ?? a.verb} ${a.unit ?? a.setting ?? `${a.bus} ${a.device}, ${a.driver}`}, ${a.at.slice(0, 19).replace('T', ' ')}`);
+      if (a && command === 'undo') print(`${those[0] ? 'Action' : 'Last action'}: ${a.do ?? a.verb} ${a.unit ?? a.setting ?? `${a.bus} ${a.device}, ${a.driver}`}, ${a.at.slice(0, 19).replace('T', ' ')}`);
     }
+    if (command === 'keep') return keep(ctx, action, print);
     const asked = { verb: command, bus: rest[0], id: rest[1], driver: rest[2], setting: rest[0], value: rest[1], keep: v.keep === true, do: rest[0], unit: rest[1], action, knows: v['i-know'] };
     return await change(ctx, asked, { applies: v.apply === true, print, ask });
   } finally { close(); }

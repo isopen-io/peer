@@ -13,8 +13,8 @@ const set = (setting, value, more) => ({ verb: 'set', setting, value, ...more })
 const why = (r) => r.refused?.join('; ') ?? 'accepted';
 
 test('plan says what would be written, and writes nothing', (t) => {
-  const { ctx, base, file, journal } = world(t); const p = told(plan(ctx, set('kernel.swappiness', 30)));
-  assert.deepEqual([p.writes, p.was, p.value, p.undoable, p.holds, p.lasts, p.command], [[{ file: join(base, SWAP), text: '30' }], 10, 30, true, null, 'until restart', null]);
+  const { ctx, file, journal } = world(t); const p = told(plan(ctx, set('kernel.swappiness', 30)));
+  assert.deepEqual([p.writes, p.was, p.value, p.undoable, p.holds, p.lasts, p.command], [[{ file: `/${SWAP}`, text: '30' }], 10, 30, true, null, 'until restart', null]);
   assert.equal(file(SWAP), '10'); assert.deepEqual(journal(), []); assert.equal(JSON.stringify(p).includes('texts'), false);
 });
 
@@ -47,13 +47,13 @@ test('undo is a new plan: it goes back, once, and never over a newer value', (t)
   put(SWAP, '30'); const back = apply(ctx, { verb: 'undo', action: a.action }); assert.equal(file(SWAP), '10');
   assert.match(why(plan(ctx, { verb: 'undo', action: a.action })), /undone already/); assert.match(why(plan(ctx, { verb: 'undo', action: back.action })), /itself an undo/);
   assert.match(why(plan(ctx, { verb: 'undo' })), /nothing to undo/); assert.match(why(plan(ctx, { verb: 'undo', action: 'x' })), /no action "x"/);
-  // Every rule judges it again: the journal's word is not enough.
-  const b = apply(ctx, set('kernel.swappiness', 40)); const text = file('var/lib/sonde/actions.jsonl'); put('var/lib/sonde/actions.jsonl', text.replaceAll('"was":"10"', '"was":"9000"')); assert.match(why(apply(ctx, { verb: 'undo', action: b.action })), /not a whole number from 0 to 200/);
+  // What the journal says was there is written back as it is, but never what has not the form of a value.
+  const b = apply(ctx, set('kernel.swappiness', 40)); const text = file('var/lib/sonde/actions.jsonl'); put('var/lib/sonde/actions.jsonl', text.replaceAll('"was":"10"', '"was":"10; x"')); assert.match(why(apply(ctx, { verb: 'undo', action: b.action })), /is not something Sonde can write back/);
 });
 
 test('a change of the network waits for an answer: none in 60 seconds, and what was there comes back', (t) => {
   const { ctx, clock, file, journal } = world(t); const r = apply(ctx, set('network.mtu.enp0s31f6', 9000));
-  assert.equal(told(r).holds, 60); assert.deepEqual(r.held, { action: r.action, setting: 'network.mtu.enp0s31f6', until: new Date(clock.at + 60_000).toISOString() }); assert.deepEqual(heldOf(ctx), r.held);
+  assert.equal(told(r).holds, 60); assert.deepEqual(r.held, { action: r.action, setting: 'network.mtu.enp0s31f6', until: new Date(clock.at + 60_000).toISOString(), by: 'terminal' }); assert.deepEqual(heldOf(ctx), r.held);
   assert.match(why(apply(ctx, set('network.radio.rfkill1', true))), /still waits for "Keep it\?"/); assert.equal(why(plan(ctx, set('kernel.swappiness', 30))), 'accepted');
   clock.at += 59_999; assert.equal(settle(ctx), null); assert.equal(file(CABLE), '9000');
   clock.at += 1; assert.equal(settle(ctx).now, 1500); assert.equal(file(CABLE), '1500'); assert.equal(heldOf(ctx), null); assert.equal(settle(ctx), null);
@@ -76,7 +76,7 @@ test('what is refused, whatever is asked', (t) => {
   const { ctx, root, journal, put } = world(t); const no = (setting, value, more) => why(apply(ctx, set(setting, value, more)));
   for (const id of ['kernel.max_map_count', 'vm.swappiness', 'power.fan', '../swappiness', '__proto__', 'constructor.x', '', undefined, 7, { a: 1 }]) assert.match(no(id, 1), /no setting/, String(id));
   for (const v of [201, -1, '1e1', '10.5', ' 5', '5\n6', 'x', '', null, undefined, {}, [], 'a'.repeat(100), Number.NaN]) assert.match(no('kernel.swappiness', v), /not a whole number|takes one value/, String(v));
-  assert.match(no('power.governor', 'userspace'), /not one of performance, powersave/); assert.match(no('kernel.sysrq', 512), /0 to 511/); assert.match(no('kernel.ipv4_forwarding', 'maybe'), /neither on nor off/); assert.match(no('storage.read_ahead.nvme0n1', 129), /not a multiple of 4/);
+  assert.match(no('power.governor', 'userspace'), /not one of performance, powersave/); assert.match(no('kernel.sysrq', 512), /0 to 511/); assert.match(no('kernel.dmesg_restrict', 'maybe'), /neither on nor off/); assert.match(no('kernel.ipv4_forwarding', true), /no setting/); assert.match(no('storage.read_ahead.nvme0n1', 129), /not a multiple of 4/);
   assert.match(no('power.backlight.intel_backlight', 0), /from 1 to 1060/); assert.match(no('power.battery.BAT0.end', 0), /from 1 to 100/); assert.match(no('kernel.swappiness', 10), /already 10/);
   assert.match(no('network.mtu.enp0s31f6', 575), /from 576/); assert.match(no('network.mtu.wlan0', 1279, { knows: 'wlan0' }), /from 1280/);
   assert.match(no('network.radio.rfkill0', false), /carries the way to the network \(wlan0\)/); assert.match(no('network.radio.rfkill0', false, { knows: 'wlan0' }), /asks for no name|carries/);
@@ -104,16 +104,16 @@ test('the lines of the first Sonde still read, beside the new ones, and a device
   const r = apply(ctx, { verb: 'bind', bus: 'pci', id: '0000:08:00.0' }); assert.equal(r.now, 'rtsx_pci'); assert.equal(apply(ctx, { verb: 'undo' }).now, null); assert.equal(plan(ctx, { verb: 'undo' }).setting, 'kernel.swappiness');
 });
 
-const run = async (root, argv, ask) => { const said = []; const code = await main([...argv, '--root', root], { print: (x) => said.push(x), env: {}, width: 160, ask }); return { code, text: said.join('\n') }; };
+const run = async (root, argv, ask) => { const said = []; const code = await main([...argv, '--root', root], { print: (x) => said.push(x), env: {}, width: 160, ask, guard: () => {} }); return { code, text: said.join('\n') }; };
 test('the command line: settings, get, set, undo; without --apply nothing is written', async (t) => {
   const { root, file, there } = world(t);
   assert.match((await run(root, ['settings', 'power'])).text, /power\.governor +powersave/); assert.equal(JSON.parse((await run(root, ['settings', 'power', '--json'])).text)['power.governor'].value, 'powersave');
   assert.match((await run(root, ['get', 'kernel.swappiness'])).text, /^10\n/); assert.equal((await run(root, ['get', 'kernel.nothing'])).code, 1);
-  const would = await run(root, ['set', 'kernel.swappiness', '30']); assert.equal(would.code, 0); assert.match(would.text, /Would write "30" in .*swappiness\nNothing was changed/); assert.equal(file(SWAP), '10'); assert.equal(there('var/lib/sonde/actions.jsonl'), false);
+  const would = await run(root, ['set', 'kernel.swappiness', '30']); assert.equal(would.code, 0); assert.match(would.text, /Would write "30" in \/proc\/sys\/vm\/swappiness, under \/.*\nNothing was changed/); assert.equal(file(SWAP), '10'); assert.equal(there('var/lib/sonde/actions.jsonl'), false);
   assert.match((await run(root, ['set', 'kernel.swappiness', '30', '--apply'])).text, /It is 30 now, and was 10\. To go back/); assert.equal(file(SWAP), '30');
   assert.match((await run(root, ['actions'])).text, /kernel\.swappiness +10 to 30 +done/);
   assert.equal((await run(root, ['undo', 'zzzz', '--apply'])).code, 1); assert.equal((await run(root, ['undo', '--apply'])).code, 0); assert.equal(file(SWAP), '10');
-  assert.match((await run(root, ['set', 'kernel.perf_event_paranoid', '-1'])).text, /From 2 to -1/); assert.equal((await run(root, ['set', 'kernel.swappiness', '900'])).code, 1);
+  assert.match((await run(root, ['set', 'kernel.perf_event_paranoid', '-1', '--i-know', 'kernel.perf_event_paranoid'])).text, /From 2 to -1/); assert.equal((await run(root, ['set', 'kernel.swappiness', '900'])).code, 1);
   for (const wrong of [['set', 'kernel.swappiness'], ['get'], ['settings', 'nothing'], ['scan', '--keep'], ['get', 'x', '--apply'], ['serve', '--allow', 'overview'], ['serve', '--allow', ''], ['scan', '--allow', 'kernel']]) assert.equal((await run(root, wrong)).code, 2, wrong.join(' '));
 });
 test('the command line asks "Keep it?", and without a yes puts it back', async (t) => {

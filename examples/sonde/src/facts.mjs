@@ -7,6 +7,8 @@
 //   stuck       why nobody can change it now
 //   check       (value) => why this value is refused, or null
 //   leans       what leans on it: `confirm` must then be repeated to go on
+//   lowers      (value, now) => whether this value protects less than the one now: it then asks for the setting's name,
+//               and is never kept; `loses` says what is lost
 //   risk, holds as in the plan
 //   keep        { sysctl: key } | { tmpfiles: files, udev } | { never: why }
 //   setBy       the services that set it themselves when they run
@@ -50,4 +52,5 @@ export const readValue = (def, given) => {
   }
   return def.kind === 'choice' && def.values.includes(said) ? { text: said, value: said } : { why: `${JSON.stringify(said)} is not one of ${def.values?.join(', ') ?? 'its values'}` };
 };
-export const backText = (def, text) => readValue(def, def.kind === 'toggle' ? fromText(def, text) : text);
+// What was there comes back exactly as it was noted, even where Sonde itself would not go; only its form is judged.
+export const backText = (def, text) => (typeof text === 'string' && (def.kind === 'number' ? /^-?\d{1,20}$/ : /^[\w.:+-]{1,64}$/).test(text) ? { text, value: fromText(def, text) } : { why: `what was there, ${JSON.stringify(text ?? null).slice(0, 80)}, is not something Sonde can write back` });

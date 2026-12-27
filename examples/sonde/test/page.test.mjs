@@ -11,7 +11,7 @@ import { world } from './help.mjs';
 
 const TOKEN = 'a-token-of-the-right-size'; const SWAP = 'proc/sys/vm/swappiness'; const CABLE = 'sys/class/net/enp0s31f6/mtu';
 const open = async (t, given = {}, more) => {
-  const w = world(t, more); const answers = handler(given.saved ? null : w.m, { played: kernel(w.base), ...madeUp({ heard: w.heard }), now: () => w.clock.at, ...given }); const server = createServer(answers);
+  const w = world(t, more); const answers = handler(given.saved ? null : w.m, { played: kernel(w.base), ...madeUp({ heard: w.heard }), ...w.clocks, ...given }); const server = createServer(answers);
   await new Promise((done) => server.listen(0, '127.0.0.1', done)); const base = `http://127.0.0.1:${server.address().port}`; t.after(() => { server.close(); server.closeAllConnections(); });
   const mine = given.token ? { authorization: `Bearer ${given.token}` } : {};
   const get = async (path, headers = mine) => { const r = await fetch(base + path, { headers }); return { code: r.status, text: await r.text() }; };
@@ -68,7 +68,7 @@ test('a state saved by "scan --json" is shown read-only, and what is not one is 
 });
 
 test('whoever ends the server gets back what waited for an answer', async (t) => {
-  const w = world(t); const said = []; let port; const ended = serve(w.m, { port: 0, allow: ['network'], played: kernel(w.base), ...madeUp(), close: () => {}, print: (x) => { said.push(x); port ??= x.match(/^http:\/\/127\.0\.0\.1:(\d+)\/#(.+)$/)?.slice(1); } });
+  const w = world(t); const said = []; let port; const ended = serve(w.m, { port: 0, allow: ['network'], played: kernel(w.base), ...madeUp(), guard: () => {}, close: () => {}, print: (x) => { said.push(x); port ??= x.match(/^http:\/\/127\.0\.0\.1:(\d+)\/#(.+)$/)?.slice(1); } });
   while (!port) await new Promise((r) => setTimeout(r, 5));
   const r = await fetch(`http://127.0.0.1:${port[0]}/api/action`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${port[1]}` }, body: JSON.stringify(set('network.mtu.enp0s31f6', 9000, { apply: true })) }); assert.equal(r.status, 200); assert.equal(w.file(CABLE), '9000');
   process.emit('SIGTERM'); assert.equal(await ended, 0); assert.equal(w.file(CABLE), '1500'); assert.match(said.join('\n'), /was put back/); assert.match(said.join('\n'), /may change: network/);

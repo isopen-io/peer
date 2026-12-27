@@ -26,7 +26,8 @@ test('every domain is there, has the plan\'s shape, and wants something looked a
 test('kernel: only the named parameters can be set, every other one is shown, and a secret never is', (t) => {
   const { ctx, put } = world(t); put('proc/sys/kernel/only_root', 'hidden', 0o600);
   const { settings, facts } = look(ctx, 'kernel');
-  assert.deepEqual(Object.keys(settings).map((x) => x.slice(7)).sort(), ['cache_pressure', 'congestion_control', 'dirty_background_ratio', 'dirty_ratio', 'dmesg_restrict', 'file_handles', 'inotify_instances', 'inotify_watches', 'ipv4_forwarding', 'ipv6_forwarding', 'kptr_restrict', 'perf_event_paranoid', 'queue_discipline', 'swappiness', 'sysrq']);
+  assert.deepEqual(Object.keys(settings).map((x) => x.slice(7)).sort(), ['cache_pressure', 'congestion_control', 'dirty_background_ratio', 'dirty_ratio', 'dmesg_restrict', 'file_handles', 'inotify_instances', 'inotify_watches', 'kptr_restrict', 'perf_event_paranoid', 'queue_discipline', 'swappiness', 'sysrq']);
+  assert.deepEqual([facts.ipv4_forwarding.value, facts.ipv6_forwarding.value], ['off', 'off']); assert.match(facts.ipv4_forwarding.detail, /Shown only: the kernel does not give back/);
   assert.equal(facts['parameter.vm/max_map_count'].value, '1048576'); assert.equal(facts['parameter.vm/swappiness'].name, 'vm.swappiness'); assert.deepEqual(facts['module.i915'].value, ['enable_psr = -1']);
   for (const hidden of ['net/ipv6/conf/wlan0/stable_secret', 'net/ipv4/tcp_fastopen_key', 'kernel/only_root']) assert.equal(facts[`parameter.${hidden}`], undefined, hidden);
   // Even when the kernel would let anyone read them.

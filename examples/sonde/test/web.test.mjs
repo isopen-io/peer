@@ -37,7 +37,7 @@ test('a value is said with its unit, and each setting gets the control its kind 
 test('the search finds devices, settings, services and every parameter, the best name first', (t) => {
   const all = entriesOf(page(t).state()); const first = (text) => search(all, text)[0];
   assert.deepEqual([first('swap').row, first('swap').kind], ['kernel.swappiness', 'setting']); assert.equal(first('vm.swappiness').row, 'parameter.vm/swappiness'); assert.equal(first('cups').row, 'service.cups.service'); assert.equal(first('iwlwifi').row.split('.')[0], 'module');
-  assert.equal(first('card reader').row, 'device.pci.0000:08:00.0'); assert.equal(first('0000:08:00.0').domain, 'devices'); assert.equal(first('storage').kind, 'domain'); assert.equal(first('governor').row, 'power.governor'); assert.ok(search(all, 'ip_forward').some((e) => e.row === 'kernel.ipv4_forwarding'), 'by the file it writes');
+  assert.equal(first('card reader').row, 'device.pci.0000:08:00.0'); assert.equal(first('0000:08:00.0').domain, 'devices'); assert.equal(first('storage').kind, 'domain'); assert.equal(first('governor').row, 'power.governor'); assert.ok(search(all, 'ip_forward').some((e) => e.row === 'parameter.net/ipv4/ip_forward'));
   assert.deepEqual(search(all, 'no such thing at all'), []); assert.ok(search(all, '  ').every((e) => e.kind === 'domain')); assert.ok(search(all, 'e', { each: 3 }).filter((e) => e.kind === 'parameter').length <= 3); assert.equal(holds('intel 14', 'Intel Corporation', '0000:00:14.0'), true);
 });
 

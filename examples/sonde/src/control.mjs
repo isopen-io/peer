@@ -42,18 +42,18 @@ export const plan = (m, { verb, bus, id, driver, knows }) => {
   if (really === null) return { refused: [`the driver ${found.name} lets nobody ${verb} a device by hand`], device };
   if (really !== file) return { refused: [`${file} leads elsewhere, to ${really}`], device };
   if (device.keeps.length > 0 && knows !== id) return { refused: device.keeps.map((k) => `it holds ${k}`), risky: true, device, driver: found.name };
-  return { verb, device, driver: found.name, write: { file: join(m.base, file), text: id }, risks: device.keeps };
+  return { verb, device, driver: found.name, write: { file: `/${file}`, text: id }, risks: device.keeps };
 };
 
 // What the actions file says of it, and the write itself. `played` stands for the kernel on a machine that is only files.
 export const entryOf = (p) => ({ verb: p.verb, domain: 'devices', bus: p.device.bus, device: p.device.id, driver: p.driver, ...(p.risks.length > 0 ? { risks: p.risks } : {}) });
-export const play = (p, played) => { writeIn(p.write.file, p.write.text); played?.(p); };
+export const play = (m, p, played) => { writeIn(join(m.base, p.write.file), p.write.text); played?.(p); };
 export const holder = (m, { bus, id }) => m.linked(`sys/bus/${bus}/devices/${id}/driver`);
 
 export const apply = (m, asked, { undoes, played } = {}) => {
   const p = plan(m, asked);
   if (p.refused) return p;
-  const done = carry(m, { ...entryOf(p), ...(undoes ? { undoes } : {}) }, () => play(p, played));
+  const done = carry(m, { ...entryOf(p), ...(undoes ? { undoes } : {}) }, () => play(m, p, played));
   return done.refused ? { refused: done.refused, device: p.device } : { ...p, action: done.action, now: holder(m, p.device) };
 };
 

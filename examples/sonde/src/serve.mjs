@@ -6,6 +6,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { settledText } from './print.mjs';
 import { apply, contextOf, domainOf, plan, settle, told } from './settings.mjs';
 import { stateOf } from './state.mjs';
 
@@ -24,8 +25,8 @@ const VERBS = ['bind', 'unbind', 'set', 'service', 'keep', 'undo'];
 const bodyOf = async (q) => { let text = ''; for await (const piece of q) { text += piece; if (text.length > 4096) throw new Error('too long'); } const o = JSON.parse(text); if (o === null || typeof o !== 'object' || Array.isArray(o)) throw new Error('not a map'); return o; };
 
 // What the token may change is a list of domains. A state that was saved is only shown.
-export const handler = (m, { token, allow = token ? ['devices'] : [], played, demo = false, run, room, now, saved }) => {
-  const ctx = saved ? null : contextOf(m, { demo, played, run, room, now, by: 'page' });
+export const handler = (m, { token, allow = token ? ['devices'] : [], played, demo = false, run, room, now, up, guard, saved }) => {
+  const ctx = saved ? null : contextOf(m, { demo, played, run, room, now, up, guard, by: 'page' });
   // Every page that is open asks at its own time: they share one reading for a second.
   let kept = { at: -Infinity };
   const state = () => { if (saved) return saved; if (performance.now() - kept.at > 1000) kept = { value: stateOf(ctx, { allow }), at: performance.now() }; return kept.value; };
@@ -47,9 +48,10 @@ export const handler = (m, { token, allow = token ? ['devices'] : [], played, de
     const r = (b.apply === true ? apply : plan)(ctx, asked);
     if (b.apply === true) kept = { at: -Infinity };
     // Asked what it would do, a refusal is the answer; asked to do it, it is a failure.
-    return say(r.refused && (b.apply === true || r.none) ? 409 : 200, told(r));
+    return say(r.refused && (b.apply === true || r.none) ? 409 : 200, told(r, m.base));
   };
-  const tick = (more) => { const r = ctx && token ? settle(ctx, more) : null; if (r) kept = { at: -Infinity }; return r; };
+  // A look that fails does not end the server: the next one tries again, and the change has its own guard.
+  const tick = (more) => { let r = null; try { r = ctx && token ? settle(ctx, more) : null; } catch { return null; } if (r) kept = { at: -Infinity }; return r; };
   const answers = async (q, r) => {
     const send = (code, type, body, more = {}) => { r.writeHead(code, { ...HEADERS, 'content-type': `${type}; charset=utf-8`, ...more }); r.end(q.method === 'HEAD' ? undefined : body); };
     const say = (code, value, more) => send(code, 'application/json', JSON.stringify(value), more);
@@ -68,19 +70,21 @@ export const handler = (m, { token, allow = token ? ['devices'] : [], played, de
   return Object.assign(answers, { tick });
 };
 
-export const serve = (m, { port, allow = [], played, demo, run, room, saved, print, close }) => new Promise((done) => {
+// A terminal that is closed, or a session that is cut, ends it as a person does.
+const ENDS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+export const serve = (m, { port, allow = [], played, demo, run, room, guard, saved, print, close }) => new Promise((done) => {
   const token = allow.length > 0 ? randomBytes(18).toString('base64url') : null;
-  const answers = handler(m, { token, allow, played, demo, run, room, saved }); const server = createServer(answers);
+  const answers = handler(m, { token, allow, played, demo, run, room, guard, saved }); const server = createServer(answers);
   let code = 0; let beat;
   // Whoever ends it can no longer answer "Keep it?" from the page: what was there comes back now.
-  const end = () => { clearInterval(beat); if (answers.tick({ now: true })) print('The change that waited for "Keep it?" was put back.'); server.close(); server.closeAllConnections(); };
+  const end = () => { clearInterval(beat); const r = answers.tick({ now: true }); server.close(); server.closeAllConnections(); if (r) print(settledText(r)); };
   server.on('error', (e) => { clearInterval(beat); print(e.code === 'EADDRINUSE' ? `Port ${port} is taken: choose another one with --port` : e.message); code = 1; close(); done(code); });
-  server.on('close', () => { process.off('SIGINT', end); process.off('SIGTERM', end); close(); done(code); });
+  server.on('close', () => { ENDS.forEach((s) => process.off(s, end)); close(); done(code); });
   server.listen(port, '127.0.0.1', () => {
     print(`http://127.0.0.1:${server.address().port}/${token ? `#${token}` : ''}`);
     print(token ? `Whoever has this address may change: ${allow.join(', ')}. Keep it to yourself.` : saved ? 'A saved state: it can only be read.' : 'Read-only. To change things from the page: --allow and what may change, such as --allow kernel,power');
     print('Ctrl+C ends it.');
-    answers.tick(); beat = setInterval(() => answers.tick(), 1000);
-    process.on('SIGINT', end); process.on('SIGTERM', end);
+    const over = answers.tick(); if (over) print(settledText(over)); beat = setInterval(() => answers.tick(), 1000);
+    ENDS.forEach((s) => process.on(s, end));
   });
 });

@@ -71,7 +71,7 @@ test('on a real server, every address answers the owner with its shape, and the 
     assert.equal((await sent(port, 'GET', '/nothing.json', key)).code, 404); assert.equal((await sent(port, 'GET', '/sessions', key)).code, 405); assert.equal((await sent(port, 'POST', '/own/requests/demo/r1/approve', { ...key, body: {} })).code, 404);
     assert.equal((await sent(port, 'GET', `/instances/${name}/summary.json`, key)).code, 404); assert.equal((await sent(port, 'GET', '/instances/nobody/state.json', key)).code, 404); assert.equal((await sent(port, 'GET', '/own/%ff', key)).code, 400);
   });
-  assert.deepEqual(said().map((l) => l[2]), ['accepted r2 in me/demo', 'opened r2 in me/demo'], 'never the words');
+  assert.deepEqual(said().map((l) => l[2]), ['resumed', 'paused', 'answered r1 in demo', 'accepted r2 in me/demo', 'opened r2 in me/demo'], 'never the words');
 });
 test('the check-up of a page asks nothing twice in a minute', async () => {
   fresh(); let at = Date.now() + 3_600_000; const route = consoleWith({ self: () => 'desk', followed: () => [] });

@@ -44,7 +44,7 @@ test('the checks come in this order: the link, the signature, the clock, the non
 });
 test('each address asks its right, and what no link may do has none', () => {
   const right = (m, p) => asksFor(m, p)?.right ?? null;
-  assert.deepEqual(['/own/hello', '/own/summary.json', '/own/state.json', '/own/doctor.json', '/own/sessions.json', '/own/requests/shop/r1'].map((p) => right('GET', p)), ['any', 'read', 'read', 'read', 'talk', 'talk']);
+  assert.deepEqual(['/own/hello', '/own/summary.json', '/own/state.json', '/own/doctor.json', '/own/sessions.json', '/own/repos.json', '/own/requests/shop/r1'].map((p) => right('GET', p)), ['any', 'any', 'read', 'read', 'talk', 'talk', 'talk']);
   assert.deepEqual(['/own/leave', '/own/requests/shop', '/own/requests/shop/r1/accept', '/own/pause', '/own/resume', '/own/retry/shop/7'].map((p) => right('POST', p)), ['any', 'talk', 'talk', 'control', 'control', 'control']);
   for (const [m, p] of [['GET', '/links.json'], ['POST', '/links'], ['DELETE', '/links/in/laptop'], ['GET', '/people.json'], ['GET', '/journal.json'], ['GET', '/state.json'], ['POST', '/own/requests/shop/r1/approve'], ['POST', '/own/state.json'], ['GET', '/own/pause'], ['GET', '/own/links.json'], ['GET', '/own/requests/%zz'], ['GET', '/instances/x/state.json']]) assert.equal(asksFor(m, p), null, `${m} ${p}`);
   assert.equal(asksFor('GET', '/own/requests/my%20shop/r1').project, 'my shop'); assert.equal(covers(['me/shop'], 'ME/shop'), true); assert.equal(covers(['me/shop'], null), false); assert.equal(covers([], 'me/shop'), false);

@@ -13,6 +13,7 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 import { bodyOf, Refused, refuse, route, same, token } from './api.mjs';
 import { HOME, machine, policyFor, Stop, stop } from './config.mjs';
 import { consoleRoute } from './console.mjs';
+import { note } from './console-journal.mjs';
 import { HEADERS, pageFile } from './console-page.mjs';
 import { say } from './host.mjs';
 import { hello, linkCaller } from './links.mjs';
@@ -120,6 +121,12 @@ export const codeKeeper = ({ people = pairedPeople, clock = Date.now } = {}) => 
 };
 
 // --- the server -------------------------------------------------------------------------------------
+// What the addresses of before the console did, as the journal says it.
+const wordsOf = (pathname) => {
+  const [head, project, id, action] = pathname.split('/').slice(1).map((p) => { try { return decodeURIComponent(p); } catch { return '?'; } });
+  if (head !== 'requests') return head === 'pause' ? 'paused' : 'resumed';
+  return id === undefined ? `opened a request in ${project}` : `${{ messages: 'answered', accept: 'accepted', cancel: 'gave up' }[action]} ${id} in ${project}`;
+};
 const TALK = /^\/requests\/[^/]+(\/[^/]+(\/(messages|accept|cancel))?)?$/;
 const proof = (at, nonce) => createHmac('sha256', token()).update(`peer dashboard ${JSON.stringify([at, nonce])}`).digest('hex');
 // Never for another port of this machine: who holds that one could ask here, and pass for Peer there.
@@ -151,7 +158,8 @@ export const dashboardServer = ({ settings = () => machine().dashboard, state = 
     // Off, these addresses do not exist.
     if (!settings().write || !(loop || TALK.test(url.pathname))) refuse(404, 'no such address');
     if (request.method !== 'POST') refuse(405, 'POST');
-    caller.code(loop ? 'control' : 'talk');
+    const person = caller.code(loop ? 'control' : 'talk');
+    note({ who: person ?? 'owner', what: wordsOf(url.pathname) });
     if (!loop) return route(request, url, () => false);
     const { why } = await bodyOf(request);
     const { pause, resume } = await import('./loop.mjs');
@@ -183,6 +191,8 @@ export const dashboardServer = ({ settings = () => machine().dashboard, state = 
       if (url.pathname === '/link/hello') return json(...await hello(request, url));
       const caller = await callerOf(request, url, { from, allowed, clock });
       seal = caller.seal ?? null;
+      // A hub is told why, with a proof: a refusal that comes after a good signature is thrown only once the answer can be sealed.
+      if (caller.refused) refuse(caller.refused.code, caller.refused.words);
       const ground = { settings, look, gone: () => response.destroyed, clock };
       return json(...await consoleRoute(request, url, caller, ground) ?? await before(request, response, url, caller));
     } catch (e) {

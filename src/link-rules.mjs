@@ -81,8 +81,9 @@ export const signedBy = (key, { method, target, headers, body }) => {
 // 'any': whatever the link may do. An address that is not here is not given through a link.
 const ASKS = [
   ['GET', /^\/own\/hello$/, 'any'], ['POST', /^\/own\/leave$/, 'any'],
-  ['GET', /^\/own\/(summary|state|doctor)\.json$/, 'read'],
-  ['GET', /^\/own\/sessions\.json$/, 'talk'],
+  // What a hub must know to place a session: a link that may only talk still learns whether its repositories can be asked about.
+  ['GET', /^\/own\/summary\.json$/, 'any'], ['GET', /^\/own\/(state|doctor)\.json$/, 'read'],
+  ['GET', /^\/own\/(sessions|repos)\.json$/, 'talk'],
   ['GET', /^\/own\/requests\/([^/]+)(\/[^/]+)?$/, 'talk'], ['POST', /^\/own\/requests\/([^/]+)(\/[^/]+\/(messages|accept|cancel))?$/, 'talk'],
   ['POST', /^\/own\/(pause|resume)$/, 'control'], ['POST', /^\/own\/retry\/([^/]+)\/[^/]+$/, 'control'],
 ];

@@ -14,6 +14,7 @@ import { world } from './console-demo-work.mjs';
 import { HEADERS, pageFile } from './console-page.mjs';
 import { cameFrom, listen } from './dashboard.mjs';
 import { APP } from './host.mjs';
+import { addressProblem } from './link-rules.mjs';
 import { conversationOf } from './rules.mjs';
 
 // The keys are the names of the roles, and open nothing but this: the page asks for the proof of them as of any other.
@@ -69,8 +70,9 @@ export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
       return [201, { invitation: `peer-link:${Buffer.from(JSON.stringify(['invented', self.name, 'http://127.0.0.1:8012', randomBytes(32).toString('base64url')])).toString('base64url')}`, expires }];
     }
     if (!/^peer-link:.{8,}/.test(body.invitation ?? '')) refuse(400, 'this is not an invitation: paste the whole line, from "peer-link:"');
+    const wrong = body.at === undefined ? null : addressProblem(body.at); if (wrong) refuse(400, wrong);
     const as = body.as ?? 'nook'; if (!NAME.test(as) || w.instances.some((i) => i.name === as)) refuse(409, `"${as}" is already the name of an instance here: give another`);
-    w.links.out.push({ name: as, may: ['read', 'talk'], projects: ['acme/handbook'], since: clock(), seen: clock(), state: 'ok', address: body.at ? `http://${body.at.replace(/^https?:\/\//, '')}` : 'http://127.0.0.1:8019', fingerprint: randomBytes(4).toString('hex').replace(/^(.{4})/, '$1-'), expires: null });
+    w.links.out.push({ name: as, may: ['read', 'talk'], projects: ['acme/handbook'], since: clock(), seen: clock(), state: 'ok', address: body.at ?? 'http://127.0.0.1:8019', fingerprint: randomBytes(4).toString('hex').replace(/^(.{4})/, '$1-'), expires: null });
     w.instances.push({ name: as, os: 'linux', role: 'writer', write: true, machine: { tier: 24, memory: 32, sandbox: 'bubblewrap' }, on: true, paused: false, held: [], link: { state: 'ok', seen: clock(), ms: 21, error: null, may: ['read', 'talk'] }, projects: [{ name: 'handbook', repo: 'acme/handbook', enabled: true, parts: [] }], kinds: ['software'] });
     d.note(nameOf(caller), `followed ${as}`); return [201, { name: as }];
   };

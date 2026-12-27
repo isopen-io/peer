@@ -9,6 +9,7 @@ import { drawInstance } from './instance.js';
 import { drawFleet } from './fleet.js';
 import { drawAdmin } from './admin.js';
 import { drawSessions, routeChanged } from './sessions.js';
+import { closeTalk } from './talk.js';
 import { drawnBy, got, refresh, S, signOut, take } from './store.js';
 import { hashOf, placesFor, routeOf, sameRoute, spent } from './words.js';
 
@@ -49,8 +50,11 @@ const banners = () => [
 
 const PLACES = { sessions: drawSessions, fleet: drawFleet, instance: drawInstance, admin: drawAdmin, none: () => h('p', {}, 'Your address gives no right here. Its owner can change that: remote.people in peer.yaml.') };
 const NAMES = { sessions: 'Sessions', fleet: 'Fleet', instance: 'Instance', admin: 'Administration', none: 'Nothing' };
+// Whoever comes in, by a key or by a code, finds the conversation of the address open; whoever is out follows none.
+let inside = false;
 const render = () => {
   const open = Boolean(S.me) && !S.locked;
+  if (open !== inside) { inside = open; if (open) routeChanged(); else closeTalk(); }
   $('shell').hidden = !open; $('gate').hidden = open;
   if (!open) { closeAll(); patch($('gate'), gate()); document.title = 'Peer'; return; }
   patch($('gate'), []); patch($('rail'), rail()); patch($('top'), top());
@@ -84,4 +88,4 @@ addEventListener('keydown', (e) => {
 // Ages go on between two refreshes.
 setInterval(() => { if (S.me && !S.locked && !document.hidden) render(); }, 1000);
 if (location.hash.length > 1 && !location.hash.startsWith('#/')) { take(location.hash); history.replaceState(null, '', location.pathname); }
-refresh().then(() => routeChanged());
+refresh();

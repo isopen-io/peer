@@ -4,7 +4,7 @@ import { h } from './dom.js';
 import { icon } from './icons.js';
 import { age, empty, exact, loading, pill, presser, title, trouble } from './pieces.js';
 import { change, GIVEN_UP, got, now, redraw, S, troubleWith, wrong } from './store.js';
-import { hashOf, LINK_HELP, spent, stateOf } from './words.js';
+import { addressOf, hashOf, LINK_HELP, spent, stateOf } from './words.js';
 
 const press = presser(() => redraw()); const enc = encodeURIComponent; const RIGHTS = [['read', 'Read', 'the state and the check-up'], ['talk', 'Talk', 'read, open, answer and accept the sessions of these repositories'], ['control', 'Control', 'pause, resume and retry']];
 const rights = (may) => h('span', { class: 'rights-line' }, may.length === 0 ? h('span', { class: 'soft' }, 'no right') : may.map((r) => h('span', { class: 'tag', key: r }, r)));
@@ -18,8 +18,8 @@ const followOne = async () => { const done = await form('Follow an instance', ()
   h('ol', { class: 'how' }, h('li', {}, 'On the machine to follow, run ', h('code', {}, `peer link invite ${S.me.instance.name}`), '. It lists what will leave that machine.'), h('li', {}, 'Paste here the line it prints, within 15 minutes.')),
   h('label', { for: 'f-invitation' }, 'Invitation'), h('textarea', { id: 'f-invitation', name: 'invitation', rows: 3, required: true, autofocus: true, spellcheck: 'false', placeholder: 'peer-link:' }),
   h('label', { for: 'f-as' }, 'Its name here, if you want another'), h('input', { id: 'f-as', name: 'as', autocomplete: 'off', pattern: '[a-z0-9][a-z0-9.\\-]*', title: 'lower-case letters, digits, dots and dashes' }),
-  S.me.as.owner && S.me.from === 'here' && [h('label', { for: 'f-at' }, 'Its address, if not one of the invitation’s'), h('input', { id: 'f-at', name: 'at', autocomplete: 'off', placeholder: `127.0.0.1:8013`, 'aria-describedby': 'f-at-hint' }), h('p', { class: 'soft small', id: 'f-at-hint' }, 'The end of your tunnel on this machine.')],
-], (data) => { const given = Object.fromEntries([...data].map(([k, v]) => [k, v.trim()]).filter(([, v]) => v)); return change('admin', '/links', { body: given, what: 'Follow an instance' }); }); if (done) toast('This instance is followed now'); };
+  S.me.as.owner && S.me.from === 'here' && [h('label', { for: 'f-at' }, 'Its address, if not one of the invitation’s'), h('input', { id: 'f-at', name: 'at', autocomplete: 'off', placeholder: '127.0.0.1:8013', 'aria-describedby': 'f-at-hint' }), h('p', { class: 'soft small', id: 'f-at-hint' }, 'The end of your tunnel on this machine.')],
+], (data) => { const given = Object.fromEntries([...data].map(([k, v]) => [k, v.trim()]).filter(([, v]) => v)); if (given.at) given.at = addressOf(given.at); return change('admin', '/links', { body: given, what: 'Follow an instance' }); }); if (done) toast('This instance is followed now'); };
 
 const shown = ({ invitation, expires }, name) => open((box) => { let copied = false; return h('div', { class: 'invited' }, h('p', {}, 'On ', h('strong', {}, name), ', open Administration, "Follow an instance", and paste this. It is shown once, and works once.'),
   h('p', { class: 'secret', tabindex: 0 }, invitation), h('p', { class: 'soft small' }, `Unused, it is forgotten at ${new Date(expires).toLocaleTimeString([], { timeStyle: 'short' })}.`),

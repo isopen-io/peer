@@ -6,12 +6,12 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { FILES, HEADERS, pageFile } from '../src/console-page.mjs';
 import { APP } from '../src/host.mjs';
-import { answers, answerText, blocksOf, choices, counted, fleetLine, groups, hashOf, inOrder, isMine, mayGoOn, needsCode, news, placesFor, rank, routeOf, sieve, spent, standing, stateOf, track, when } from '../templates/dashboard/words.js';
+import { addressOf, answers, answerText, blocksOf, choices, counted, fleetLine, groups, hashOf, inOrder, isMine, mayGoOn, mayRead, needsCode, news, placesFor, rank, routeOf, sieve, spent, standing, stateOf, track, upTo, when } from '../templates/dashboard/words.js';
 
 const read = (name) => pageFile(name).bytes.toString('utf8');
 const me = (more = {}) => ({ instance: { name: 'desk', version: '1', os: 'linux' }, as: { owner: true }, from: 'here', may: ['read', 'talk', 'control', 'admin'], write: true, code: false, links: 2, ...more });
 const session = (id, more = {}) => ({ instance: 'desk', project: 'shop', repo: 'acme/shop', id, kind: 'software', status: 'asks', title: `Title ${id}`, by: { person: 'ana', hub: 'desk' }, at: 1, turn: 'yours', task: null, issue: null, production: null, ahead: 0, count: 2, ...more });
-const instance = (name, more = {}) => ({ name, self: false, link: { state: 'ok', seen: 1, ms: 9, error: null, may: [] }, loop: 'idle', paused: false, now: [], held: [], waiting: 0, stopped: 0, sessions: { yours: 0, thinking: 0, accepted: 0 }, projects: [], ...more });
+const instance = (name, more = {}) => ({ name, self: false, link: { state: 'ok', seen: 1, ms: 9, error: null, may: [] }, loop: 'idle', paused: false, now: [], held: [], waiting: 0, stopped: 0, sessions: { yours: 0, thinking: 0, accepted: 0 }, projects: [], may: ['read'], ...more });
 
 test('every file of the folder is served, every file that is asked for exists, and nothing else is', () => {
   const served = Object.values(FILES).map(([f]) => f).sort(); assert.deepEqual(served, readdirSync(join(APP, 'templates/dashboard')).sort());
@@ -57,6 +57,9 @@ test('a session says where it stands, with an icon and a word', () => {
     ['Asks you', 'After 2 others', 'Starts next', 'At the code', 'Stopped', 'Pull request open', 'Ready to approve']);
   assert.deepEqual(track({ stage: 'b', stages: ['a', 'b', 'c'] }).map((s) => s.state), ['done', 'now', 'next']); assert.ok(track({ stage: 'open', stages: ['a', 'b'] }).every((s) => s.state === 'done')); assert.ok(track({ stage: 'elsewhere', stages: ['a'] }).every((s) => s.state === 'next'));
 });
+test('an open conversation that moved says it in its title before the list does', () => {
+  const s = upTo(session('r1', { status: 'thinking' }), { status: 'accepted', proposal: { title: 'Refunds' }, task: null }); assert.deepEqual([s.status, s.title, s.id], ['accepted', 'Refunds', 'r1']);
+});
 test('the fleet is summed up in one line, filtered, and what needs a person comes first', () => {
   const lost = instance('loft', { loop: null, link: { state: 'unreachable', seen: null, ms: null, error: 'x', may: [] } }); const none = instance('attic', { loop: null, link: { state: 'none', seen: null, ms: null, error: null, may: [] } });
   const fleet = [none, lost, instance('b'), instance('a', { waiting: 1 }), instance('desk', { self: true, link: null, loop: 'working' })];
@@ -91,4 +94,20 @@ test('what a machine says reads as a sentence on the page', async () => {
   assert.equal(words.sentence('connection refused'), 'Connection refused'); assert.equal(words.sentence(''), '');
   assert.equal(words.said('asks you 3 question(s)'), 'asks you 3 questions'); assert.equal(words.said('asks you 1 question(s)'), 'asks you 1 question');
   assert.equal(words.atStep('hidden'), 'At the hidden tests'); assert.equal(words.atStep('acceptance'), 'At acceptance');
+});
+test('an instance whose link gives no "read" is not asked for its state, and says so', () => {
+  const all = [instance('desk', { self: true }), instance('tower', { may: ['read', 'talk'] }), instance('nook', { may: ['talk'] })];
+  assert.deepEqual(['desk', 'tower', 'nook'].map((n) => mayRead(all, n)), [true, true, false]); assert.ok(mayRead(null, 'desk'), 'alone, there is no fleet to ask');
+  assert.match(read('/instance.js'), /Its state is not shown here/); assert.match(read('/store.js'), /mayRead\(/);
+});
+test('the end of a tunnel is typed without http, and any other address stays as it was typed', () => {
+  assert.deepEqual(['127.0.0.1:8013', '127.0.0.1:8013/', 'http://127.0.0.1:8013', 'nook.example.net'].map(addressOf), ['http://127.0.0.1:8013', 'http://127.0.0.1:8013', 'http://127.0.0.1:8013', 'nook.example.net']);
+});
+test('a long list of sessions never pushes the answer and its buttons out of the screen', () => {
+  const css = read('/places.css').replace(/\s+/g, ' '); const rule = (name) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, who]) => who.split(',').some((w) => w.trim().endsWith(name))).map((m) => m[2]).join(' ');
+  assert.match(rule('.desk'), /grid-template: minmax\(0, 1fr\)/, 'the row is as high as the screen, not as the list'); assert.match(rule('.talk-pane'), /grid-template-rows: minmax\(0, 1fr\)/);
+  for (const pane of ['.list-pane', '.compose', '.talk']) assert.match(rule(pane), /position: relative/, `${pane} holds what is hidden inside it`);
+});
+test('whoever signs in again finds the conversation of the address open', () => {
+  assert.match(read('/app.js'), /if \(open !== inside\) \{ inside = open; if \(open\) routeChanged\(\); else closeTalk\(\); \}/);
 });

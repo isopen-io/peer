@@ -145,6 +145,9 @@ export const fleetLine = (instances) => {
 export const inOrder = (instances) => { const rank = (s) => (s.self ? 0 : needsYou(s) ? 1 : answers(s) ? 2 : s.link.state === 'none' ? 4 : 3); return [...instances].sort((a, b) => rank(a) - rank(b) || (a.name < b.name ? -1 : 1)); };
 export const machineLine = (s) => [({ macos: 'macOS', linux: 'Linux', windows: 'Windows' })[s.os] ?? s.os, s.machine?.memory && `${s.machine.memory} GB`, s.version && `Peer ${s.version}`].filter(Boolean).join(' · ');
 
+// The end of a tunnel, as a person types it. Any other address stays as it is, and Peer says what is wrong with it.
+export const addressOf = (text) => (/^127\.0\.0\.1:\d+\/?$/.test(text) ? `http:${'//'}${text}` : text).replace(/\/$/, '');
+
 // --- the composer -----------------------------------------------------------------------------------
 // What can be asked about this repository, and where. A kind that no machine makes is not offered.
 export const choices = (repo, instance) => {

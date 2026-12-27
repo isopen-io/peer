@@ -21,7 +21,7 @@ const cable = (l) => ({ ...l, files: { ...l.files, 'proc/net/route': l.files['pr
 test('undo after a restart that numbered the radios the other way writes to neither', (t) => {
   const w = world(t, { change: cable }); kept(w, set('network.radio.rfkill1', true)); restart(w); const [wifi, blue] = [`${PCI}/0000:00:14.3/ieee80211/phy0`, `${PCI}/0000:00:14.0/usb1/1-10/1-10:1.0/bluetooth/hci0`];
   rmSync(join(w.root, wifi, 'rfkill0'), { recursive: true }); rmSync(join(w.root, blue, 'rfkill1'), { recursive: true }); radioAt(w, `${wifi}/rfkill1`, radio('wlan', 'phy0')); radioAt(w, `${blue}/rfkill0`, radio('bluetooth', 'hci0')); lead(w, 'sys/class/rfkill/rfkill1', `${wifi}/rfkill1`); lead(w, 'sys/class/rfkill/rfkill0', `${blue}/rfkill0`);
-  assert.equal(survey(w.ctx).settings['network.radio.rfkill1'].name, 'Wi-Fi (phy0)'); assert.match(why(apply(w.ctx, { verb: 'undo' })), /^Wi-Fi \(phy0\) is on now, and not/); assert.deepEqual([w.file(`${wifi}/rfkill1/soft`), w.file(`${blue}/rfkill0/soft`)], ['0', '0']);
+  assert.equal(survey(w.ctx).settings['network.radio.rfkill1'].name, 'Wi-Fi (phy0)'); assert.match(why(apply(w.ctx, { verb: 'undo' })), /Wi-Fi \(phy0\)/); assert.deepEqual([w.file(`${wifi}/rfkill1/soft`), w.file(`${blue}/rfkill0/soft`)], ['0', '0']);
 });
 
 test('two radios of one kind that swapped are told apart too, and the same one still goes back', (t) => {

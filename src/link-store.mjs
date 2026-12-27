@@ -28,14 +28,20 @@ const locked = async (name, work) => {
 };
 
 // It holds the keys. What cannot be read links nobody, and is never written over.
-export const linksNow = ({ now = Date.now() } = {}) => {
+const written = () => {
   if (!existsSync(LINKS)) return NO_LINKS;
   if (process.platform !== 'win32' && (statSync(LINKS).mode & 0o077) !== 0) stop(`${LINKS} can be read by others: chmod 600 it, end each link and make it again`);
   let read; try { read = JSON.parse(readFileSync(LINKS, 'utf8')); } catch { /* said below */ }
-  return areLinks(read) ? swept(read, now) : stop(`${LINKS} cannot be read: delete it, and make the links again`);
+  return areLinks(read) ? read : stop(`${LINKS} cannot be read: delete it, and make the links again`);
+};
+export const linksNow = ({ now = Date.now() } = {}) => {
+  const kept = written(); const state = swept(kept, now);
+  // An invitation past its time leaves the file too, with its secret. Whoever reads does not wait for it.
+  if (Object.keys(state.invites).length < Object.keys(kept.invites).length) changeLinks((s) => ({ state: s }), { now }).catch(() => { /* the next one who reads tries again */ });
+  return state;
 };
 // `work(state)` → { state, … }: the state is written, the rest is given back. What it refuses is not written.
-export const changeLinks = (work, { now = Date.now() } = {}) => locked('links', () => { const { state, ...rest } = work(linksNow({ now })); put(LINKS, JSON.stringify(state)); return rest; });
+export const changeLinks = (work, { now = Date.now() } = {}) => locked('links', () => { const { state, ...rest } = work(swept(written(), now)); put(LINKS, JSON.stringify(state)); return rest; });
 
 // Chosen once: a machine that changes its host name keeps the name others know.
 export const selfName = () => {

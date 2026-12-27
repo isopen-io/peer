@@ -16,7 +16,7 @@ import { consoleRoute } from './console.mjs';
 import { note } from './console-journal.mjs';
 import { HEADERS, pageFile } from './console-page.mjs';
 import { say } from './host.mjs';
-import { hello, linkCaller } from './links.mjs';
+import { doctorLines as linkLines, hello, linkCaller } from './links.mjs';
 import { waitingFor } from './notify.mjs';
 import { forgetCommand, inviteCommand, personCaller, proofFor, signin } from './people.mjs';
 import { platform } from './platform.mjs';
@@ -258,5 +258,5 @@ export const doctorLines = () => {
   const { port, write, hosts } = machine().dashboard;
   const text = `dashboard: ${port ? `port ${port} of this machine only` : 'only with "peer dashboard"'}, ${write ? 'a person can act from it' : 'read-only'}`;
   const unpaired = write && hosts.length > 0 && pairedPeople().length === 0;
-  return [{ ok: !unpaired, good: text, bad: `${text}; from ${hosts.join(', ')} nothing can be changed until somebody is paired: "peer remote pair <person>"` }];
+  return [{ ok: !unpaired, good: text, bad: `${text}; from ${hosts.join(', ')} nothing can be changed until somebody is paired: "peer remote pair <person>"` }, ...linkLines()];
 };

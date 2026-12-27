@@ -10,8 +10,9 @@ import { bodyOf, rawOf, refuse } from './api.mjs';
 import { machine } from './config.mjs';
 import { note } from './console-journal.mjs';
 import { say } from './host.mjs';
+import { closesPorts } from './platform.mjs';
 import { ask, exchange, forgotten, healthOf } from './link-ask.mjs';
-import { addressProblem, CHANGES_AN_HOUR, CLOCK, EVERY, fingerprint, greeted, helloKey, INVITATION_LASTS, invitationText, isEvery, isHalf, isName, isRepo, judged, linkKey, own, readInvitation, rightsProblem, signAnswer, signedBy, without } from './link-rules.mjs';
+import { addressProblem, CHANGES_AN_HOUR, CLOCK, EVERY, fingerprint, greeted, helloKey, INVITATION_LASTS, invitationText, isEvery, isHalf, isName, isRepo, judged, linkKey, localPort, own, readInvitation, rightsProblem, signAnswer, signedBy, without } from './link-rules.mjs';
 import { changeLinks, linksNow, nonceKeeper, selfName } from './link-store.mjs';
 
 export { ask, healthOf, selfName };
@@ -37,6 +38,8 @@ export const addressesHere = ({ port, hosts } = machine().dashboard) => (port ? 
 export const invite = async (hub, { may = ['read'], projects = [], now = Date.now(), random = randomBytes } = {}) => {
   if (!isName(hub)) refuse(400, 'name the hub: lower-case letters, digits, dots and dashes');
   const wrong = rightsProblem(may); if (wrong) refuse(400, wrong);
+  // Its people would be taken for this instance's own.
+  if (hub === selfName()) refuse(409, `this instance is called ${hub} too: give the hub another name`);
   const known = Object.values(machine().projects).map((p) => p.repo);
   const repos = projects === 'all' ? EVERY : Array.isArray(projects) ? projects.map((r) => known.find((k) => k.toLowerCase() === String(r).toLowerCase()) ?? refuse(400, `"${String(r).slice(0, 80)}" is not a repository of this machine: ${list(known)}`)) : refuse(400, '"projects" is a list of repositories, or "all"');
   if (!machine().dashboard.port) refuse(409, 'the page needs a port of its own first: peer config set dashboard.port 8012');
@@ -164,6 +167,12 @@ export const linkCaller = async (request, url, hub, { clock = Date.now, keeper =
     // A change is counted before anybody hears of it: nothing is left to count here.
     spend: no,
   };
+};
+
+// Said by `peer doctor`, with no name: a hub reads these lines too. → [{ ok, good, bad }]
+export const doctorLines = ({ closes = closesPorts } = {}) => {
+  let ends; try { ends = Object.values(linksNow().out).filter((l) => localPort(l.address) !== null).length; } catch (e) { return [{ ok: false, good: '', bad: e.message }]; }
+  return ends === 0 || closes() ? [] : [{ ok: true, good: `links: this system cannot close single ports (Linux 6.7 can): what a project runs here can reach the ends of ${ends} tunnel(s) to followed instances. Without a key, it is only refused there` }];
 };
 
 // --- the addresses ----------------------------------------------------------------------------------

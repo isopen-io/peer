@@ -14,7 +14,7 @@ const { setValue } = await import('../src/config.mjs');
 const { fits } = await import('../src/console-shapes.mjs');
 const { helloKey, invitationText, linkKey, readInvitation, signAnswer, signedHeaders } = await import('../src/link-rules.mjs');
 const { exchange } = await import('../src/link-ask.mjs');
-const { follow, linksRoute, removeOut, selfName } = await import('../src/links.mjs');
+const { doctorLines, follow, linksRoute, removeOut, selfName } = await import('../src/links.mjs');
 const { nonceKeeper } = await import('../src/link-store.mjs');
 
 const CLI = join(host.APP, 'src/cli.mjs'); const url = (f) => JSON.stringify(new URL(`../src/${f}`, import.meta.url).href);
@@ -267,6 +267,24 @@ test('a name is not told from another without a signature: a body that never com
   const { tower } = await linked({ may: ['read'], projects: [] }); await tower.page('POST', '/links/in', { name: 'attic', may: ['read'] });
   const probe = (path, hub) => new Promise((done) => { const s = connect(tower.port, '127.0.0.1', () => s.write(`POST ${path} HTTP/1.1\r\nhost: 127.0.0.1:${tower.port}\r\nauthorization: PeerLink ${hub}\r\ncontent-type: application/json\r\ncontent-length: 10\r\n\r\n`)); let got = false; s.on('data', () => { got = true; }); s.on('error', () => {}); setTimeout(() => { s.destroy(); done(got ? 'answered' : 'waits'); }, 600); });
   for (const path of ['/own/hello', '/link/hello']) assert.deepEqual(await Promise.all(['laptop', 'attic', 'nobody'].map((hub) => probe(path, hub))), ['waits', 'waits', 'waits'], path);
+});
+test('the secret of an invitation nobody used leaves the disk once its time is over', async () => {
+  const tower = await instance('tower'); const { secret } = readInvitation((await tower.page('POST', '/links/in', { name: 'attic' })).body.invitation); const kept = () => readFileSync(join(tower.home, 'console/links.json'), 'utf8');
+  assert.ok(kept().includes(secret)); await tower.call('skew', 16 * 60_000); assert.deepEqual((await tower.page('GET', '/links.json')).body.in, []);
+  await new Promise((r) => setTimeout(r, 100)); assert.ok(!kept().includes(secret)); assert.deepEqual(tower.links(), { out: {}, in: {}, invites: {} }); assert.equal(statSync(join(tower.home, 'console/links.json')).mode & 0o077, 0);
+});
+test('a hub is never called like the instance: its people would pass for the ones here', async () => {
+  const { tower } = await linked(); const no = await tower.page('POST', '/links/in', { name: 'tower' }); assert.equal(no.status, 409); assert.match(no.body.error, /called tower too/);
+  assert.match((await tower.peer(['link', 'name', 'laptop'])).text, /follows this instance.*already called laptop/); await tower.page('POST', '/links/in', { name: 'attic' }); assert.equal((await tower.peer(['link', 'name', 'attic'])).code, 1); assert.equal(await tower.call('selfName'), 'tower');
+});
+test('the check-up says where the ends of the tunnels cannot be closed, and names nobody', async () => {
+  agents({}); const f = join(home, 'console/links.json'); mkdirSync(join(home, 'console'), { recursive: true }); const link = (address) => ({ key: '00', may: [], projects: [], address }); const keep = (out) => writeFileSync(f, JSON.stringify({ out, in: {}, invites: {} }), { mode: 0o600 });
+  const { platform } = await import('../src/platform.mjs'); const { sandbox } = platform(); const had = Object.getOwnPropertyDescriptor(sandbox, 'closes');
+  try {
+    keep({ tower: link('http://127.0.0.1:9012'), attic: link('https://attic.example.net') }); sandbox.closes = () => false; const said = (await import('../src/dashboard.mjs')).doctorLines().map((l) => l.good).join('\n'); assert.match(said, /cannot close single ports.*1 tunnel/); assert.doesNotMatch(said, /tower|9012/);
+    sandbox.closes = () => true; assert.deepEqual(doctorLines(), []); sandbox.closes = () => false; keep({ attic: link('https://attic.example.net') }); assert.deepEqual(doctorLines(), []);
+    writeFileSync(f, 'broken'); assert.match(doctorLines()[0].bad, /cannot be read/);
+  } finally { if (had) Object.defineProperty(sandbox, 'closes', had); else delete sandbox.closes; rmSync(f); }
 });
 test('the ends of the tunnels are closed to a project, where the system can', async () => {
   origin('links'); agents({}); setValue('dashboard.port', '8012'); mkdirSync(join(home, 'console'), { recursive: true });

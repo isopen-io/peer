@@ -73,6 +73,7 @@ const VERBS = {
     const [name, ...more] = args; if (!name || more.length > 0) stop(`usage: ${USAGE}`);
     if (!isName(name)) stop('a name is lower-case letters, digits, dots and dashes');
     if (own(linksNow().out, name)) stop(`an instance followed from here is already called ${name}`);
+    const all = linksNow(); if (own(all.in, name) || own(all.invites, name)) stop(`a hub that follows this instance, or is invited, is already called ${name}`);
     rename(name); console.log(`This instance is now ${name}. Those who already follow it keep the name they gave it.`);
   },
 };

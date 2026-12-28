@@ -4,7 +4,7 @@ import { h } from './dom.js';
 import { icon } from './icons.js';
 import { button, code, note, path } from './parts.js';
 import { applyIt, at, goOn, keepIt, redraw, shut } from './store.js';
-import { ended, upper } from './words.js';
+import { ended, upper, tongue } from './words.js';
 
 const part = (drawing, title, ...children) => h('section', { class: 'part', key: title }, icon(drawing), h('div', {}, h('h3', {}, title), ...children));
 const filesOf = ({ text, files }) => [h('p', { class: 'written' }, code(text === '' ? 'nothing' : text)), h('p', { class: 'soft small' }, files.length > 1 ? `in these ${files.length} files` : 'in'), files.length > 3 ? h('details', {}, h('summary', {}, 'See the files'), h('ul', { class: 'files', role: 'list' }, files.map((f) => h('li', { key: f }, path(f))))) : h('ul', { class: 'files', role: 'list' }, files.map((f) => h('li', { key: f }, path(f))))];
@@ -28,10 +28,11 @@ const planned = (m) => {
     m.command && part('command', 'It runs', h('p', { class: 'written' }, code(m.command.join(' ')))), m.writes.map((w) => part('file', 'It writes', filesOf(w))),
     m.under && m.writes.length > 0 && h('p', { class: 'soft small', key: 'under' }, 'These files are not this machine\'s own: they are under ', path(m.under)),
     m.into && part('file', 'It writes', h('p', { class: 'written' }, code(m.to)), h('p', { class: 'soft small' }, 'in'), h('p', { class: 'files' }, path(m.into))),
-    !m.command && !m.into && m.writes.length === 0 && part('file', 'It writes nothing now', h('p', { class: 'soft' }, 'The value is already this one. Keeping it adds the line below.')),
+    m.by && part('command', 'It is changed with', h('p', { class: 'written' }, code(m.by))),
+    !m.command && !m.into && !m.by && m.writes.length === 0 && part('file', 'It writes nothing now', h('p', { class: 'soft' }, 'The value is already this one. Keeping it adds the line below.')),
     m.leans.length > 0 && note('warn', 'leans', h('p', {}, h('strong', {}, m.leansTitle)), m.leans.map((l) => h('p', { key: l }, ended(upper(l))))),
     m.holds && part('clock', 'It asks “Keep it?”', h('p', { class: 'soft' }, `Without an answer in ${m.holds} seconds, Sonde puts back what was there.`)),
-    keepPart(m, closed), undoPart(m), m.root && !closed && note('warn', 'lock', h('p', {}, 'Only root may write this: start it with ', code('sudo sonde serve'), '. Here it will be refused.')),
+    keepPart(m, closed), undoPart(m), m.root && !closed && note('warn', 'lock', h('p', {}, tongue(at.state).root[0], code(tongue(at.state).root[1]), '. Here it will be refused.')),
     closed && note('main', 'lock', h('p', {}, closed.why), closed.allow && h('p', {}, 'To change it from here, start it again with ', code(closed.allow)), h('p', {}, 'In a terminal, this shows the whole plan, and ', code('--apply'), ' does it: ', code(closed.command))),
   ];
 };

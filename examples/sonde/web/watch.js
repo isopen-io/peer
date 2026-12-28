@@ -2,7 +2,9 @@
 
 export const domainOf = (state, id) => state.domains.find((d) => d.id === id);
 export const wants = (state, id) => domainOf(state, id)?.attention.length ?? 0;
-const rowsOf = (state, id) => (domainOf(state, id)?.groups ?? []).flatMap((g) => [{ row: `group.${g.id}`, name: g.name }, ...g.facts.map((f) => ({ row: f.id, name: f.name, state: f.state }))]);
+// A group is as well as the worst of what it holds.
+const worst = (facts) => ['bad', 'warn'].find((s) => facts.some((f) => f.state === s));
+const rowsOf = (state, id) => (domainOf(state, id)?.groups ?? []).flatMap((g) => [...g.facts.map((f) => ({ row: f.id, name: f.name, state: f.state })), { row: `group.${g.id}`, name: g.name, state: worst(g.facts) }]);
 
 // A line speaks of a setting, of a service, or of what its first words name.
 const about = (state, line, id) => rowsOf(state, id).filter((r) => r.name && line.text.startsWith(r.name)).sort((a, b) => b.name.length - a.name.length)[0] ?? null;

@@ -1,0 +1,322 @@
+# What a real Windows answered: a virtual machine of GitHub (Windows Server 2025), 28 December 2026, by
+# test/machines/record.mjs. Its names and numbers are changed, and the long lists are cut.
+$ powercfg /query SCHEME_CURRENT SUB_VIDEO
+Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)
+  GUID Alias: SCHEME_MIN
+  Subgroup GUID: 7516b95f-f776-4464-8c53-06167f40cc99  (Display)
+    GUID Alias: SUB_VIDEO
+    Power Setting GUID: 3c0bc021-c8a8-4e07-a973-6b14cbcb2b7e  (Turn off display after)
+      GUID Alias: VIDEOIDLE
+      Minimum Possible Setting: 0x00000000
+      Maximum Possible Setting: 0xffffffff
+      Possible Settings increment: 0x00000001
+      Possible Settings units: Seconds
+    Current AC Power Setting Index: 0x00000000
+    Current DC Power Setting Index: 0x00000258
+
+    Power Setting GUID: aded5e82-b909-4619-9949-f5d71dac0bcb  (Display brightness)
+      GUID Alias: VIDEONORMALLEVEL
+      Minimum Possible Setting: 0x00000000
+      Maximum Possible Setting: 0x00000064
+      Possible Settings increment: 0x00000001
+      Possible Settings units: %
+    Current AC Power Setting Index: 0x00000064
+    Current DC Power Setting Index: 0x00000064
+
+    Power Setting GUID: f1fbfde2-a960-4165-9f88-50667911ce96  (Dimmed display brightness)
+      Minimum Possible Setting: 0x00000000
+      Maximum Possible Setting: 0x00000064
+      Possible Settings increment: 0x00000001
+      Possible Settings units: %
+    Current AC Power Setting Index: 0x00000032
+    Current DC Power Setting Index: 0x00000032
+
+    Power Setting GUID: fbd9aa66-9553-4097-ba44-ed6e9d65eab8  (Enable adaptive brightness)
+      GUID Alias: ADAPTBRIGHT
+      Possible Setting Index: 000
+      Possible Setting Friendly Name: Off
+      Possible Setting Index: 001
+      Possible Setting Friendly Name: On
+    Current AC Power Setting Index: 0x00000000
+    Current DC Power Setting Index: 0x00000000
+
+$ powercfg /query SCHEME_CURRENT SUB_SLEEP
+Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)
+  GUID Alias: SCHEME_MIN
+  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)
+    GUID Alias: SUB_SLEEP
+    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)
+      GUID Alias: STANDBYIDLE
+      Minimum Possible Setting: 0x00000000
+      Maximum Possible Setting: 0xffffffff
+      Possible Settings increment: 0x00000001
+      Possible Settings units: Seconds
+    Current AC Power Setting Index: 0x00000000
+    Current DC Power Setting Index: 0x00000000
+
+    Power Setting GUID: 94ac6d29-73ce-41a6-809f-6363ba21b47e  (Allow hybrid sleep)
+      GUID Alias: HYBRIDSLEEP
+      Possible Setting Index: 000
+      Possible Setting Friendly Name: Off
+      Possible Setting Index: 001
+      Possible Setting Friendly Name: On
+    Current AC Power Setting Index: 0x00000001
+    Current DC Power Setting Index: 0x00000001
+
+    Power Setting GUID: 9d7815a6-7ee4-497e-8888-515a05f02364  (Hibernate after)
+      GUID Alias: HIBERNATEIDLE
+      Minimum Possible Setting: 0x00000000
+      Maximum Possible Setting: 0xffffffff
+      Possible Settings increment: 0x00000001
+      Possible Settings units: Seconds
+    Current AC Power Setting Index: 0x00000000
+    Current DC Power Setting Index: 0x00000000
+
+    Power Setting GUID: bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  (Allow wake timers)
+      GUID Alias: RTCWAKE
+      Possible Setting Index: 000
+      Possible Setting Friendly Name: Disable
+      Possible Setting Index: 001
+      Possible Setting Friendly Name: Enable
+      Possible Setting Index: 002
+      Possible Setting Friendly Name: Important Wake Timers Only
+    Current AC Power Setting Index: 0x00000001
+    Current DC Power Setting Index: 0x00000001
+
+$ powercfg /list
+
+Existing Power Schemes (* Active)
+-----------------------------------
+Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)
+Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance) *
+Power Scheme GUID: a1841308-3541-4fab-bc81-f71556f20b4a  (Power saver)
+$ SYSTEM
+{"sticks":[
+ {"DeviceLocator":"M0001","Capacity":1073741824,"Speed":null},
+ {"DeviceLocator":"M0002","Capacity":16106127360,"Speed":null}],
+"version":{"DisplayVersion": "24H2", "CurrentBuildNumber": "26100", "UBR": 34034, "InstallationType": "Server"},
+"bios":[
+ {"Manufacturer":"Microsoft Corporation","SMBIOSBIOSVersion":"Hyper-V UEFI Release v4.1","ReleaseDate":"/Date(1748908800000)/"}],
+"secure":{"UEFISecureBootEnabled": 0},
+"cpu":[
+ {"Name":"AMD EPYC 9V74 80-Core Processor                ","NumberOfCores":2,"MaxClockSpeed":2596}],
+"admin":true,
+"cs":[
+ {"Name":"studio-pc","Manufacturer":"Microsoft Corporation","Model":"Virtual Machine","NumberOfLogicalProcessors":4,"TotalPhysicalMemory":17174360064,"Domain":"WORKGROUP","PartOfDomain":false,"HypervisorPresent":true}],
+"os":[
+ {"Caption":"Microsoft Windows Server 2025 Datacenter","BuildNumber":"26100","LastBootUpTime":"/Date(1798439498500)/","OSArchitecture":"64-bit"}]}
+$ reg query HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters /v BootId
+
+HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters
+    BootId    REG_DWORD    0xd
+
+$ VERSIONS
+{"all":[
+ {"DeviceID":"ROOT\\SYSTEM\\0000","DriverVersion":"10.0.26100.4202","DriverProviderName":"Microsoft","IsSigned":true},
+ {"DeviceID":"ROOT\\STORVSP\\0000","DriverVersion":"10.0.26100.34029","DriverProviderName":"Microsoft","IsSigned":true},
+ {"DeviceID":"ROOT\\VPCIVSP\\0000","DriverVersion":"10.0.26100.3037","DriverProviderName":"Microsoft","IsSigned":true},
+ {"DeviceID":"ACPI\\AUTHENTICAMD_-_AMD64_FAMILY_25_MODEL_17_-_AMD_EPYC_9V74_80-CORE_PROCESSOR________________\\2","DriverVersion":"10.0.26100.33648","DriverProviderName":"Microsoft","IsSigned":true},
+ {"DeviceID":"ACPI\\PNP0B00\\0","DriverVersion":"10.0.26100.1150","DriverProviderName":"Microsoft","IsSigned":true},
+ {"DeviceID":"ACPI\\MSFT1002\\0","DriverVersion":"10.0.26100.1150","DriverProviderName":"Microsoft","IsSigned":true},
+ {"DeviceID":"PCI\\VEN_15B3&DEV_101A&SUBSYS_012715B3&REV_80\\5&4BC4BF2&0&2","DriverVersion":"23.4.26054.1","DriverProviderName":"Mellanox Technologies Ltd.","IsSigned":true},
+ {"DeviceID":"VMBUS\\{00000000-0000-0000-0000-000000000001}\\{00000000-0000-0000-0000-000000000002}","DriverVersion":"10.0.26100.33158","DriverProviderName":"Microsoft","IsSigned":true},
+ {"DeviceID":"SCSI\\DISK&VEN_NVME&PROD_MICROSOFT_NVME_D\\6&3939E320&0&000000","DriverVersion":"10.0.26100.33822","DriverProviderName":"Microsoft","IsSigned":true},
+ {"DeviceID":"PCI\\VEN_1414&DEV_B111&SUBSYS_FFFF1414&REV_01\\5&3209E5C4&0&0","DriverVersion":"10.0.26100.34029","DriverProviderName":"Microsoft","IsSigned":true},
+ {"DeviceID":"SCSI\\DISK&VEN_NVME&PROD_MSFT_NVME_ACCELE\\6&CA10229&0&000000","DriverVersion":"10.0.26100.33822","DriverProviderName":"Microsoft","IsSigned":true},
+ {"DeviceID":"PCI\\VEN_1414&DEV_00A9&SUBSYS_00001414&REV_00\\5&2B9FD912&0&0","DriverVersion":"6.70.2.29","DriverProviderName":"Microsoft","IsSigned":true},
+ {"DeviceID":"VMBUS\\{00000000-0000-0000-0000-000000000001}\\{00000000-0000-0000-0000-000000000003}","DriverVersion":"10.0.26100.33158","DriverProviderName":"Microsoft","IsSigned":true},
+ {"DeviceID":"VMBUS\\{00000000-0000-0000-0000-000000000004}\\{00000000-0000-0000-0000-000000000005}","DriverVersion":"10.0.26100.1","DriverProviderName":"Microsoft","IsSigned":true},
+ {"DeviceID":"VMBUS\\{00000000-0000-0000-0000-000000000006}\\{00000000-0000-0000-0000-000000000007}","DriverVersion":"10.0.26100.1","DriverProviderName":"Microsoft","IsSigned":true},
+ {"DeviceID":"VMBUS\\{00000000-0000-0000-0000-000000000008}\\{00000000-0000-0000-0000-000000000009}","DriverVersion":null,"DriverProviderName":null,"IsSigned":null},
+ {"DeviceID":"ACPI\\PNP0003\\3&FDAC00F&0","DriverVersion":"10.0.26100.1150","DriverProviderName":"Microsoft","IsSigned":true},
+ {"DeviceID":"ACPI\\ACPI0004\\0","DriverVersion":"10.0.26100.1150","DriverProviderName":"Microsoft","IsSigned":true},
+ {"DeviceID":"UMB\\UMB\\1&841921D&0&TERMINPUT_BUS","DriverVersion":"10.0.26100.1150","DriverProviderName":"Microsoft","IsSigned":true},
+ {"DeviceID":"ROOT\\KDNIC\\0000","DriverVersion":"10.0.26100.32860","DriverProviderName":"Microsoft","IsSigned":true},
+ {"DeviceID":"ROOT\\HVSERVICE\\0000","DriverVersion":"10.0.26100.32995","DriverProviderName":"Microsoft","IsSigned":true},
+ {"DeviceID":"ROOT\\VMBUS\\0000","DriverVersion":"10.0.26100.34029","DriverProviderName":"Microsoft","IsSigned":true},
+ {"DeviceID":"STORAGE\\VOLUME\\{00000000-0000-0000-0000-00000000000A}#0000000000004400","DriverVersion":"10.0.26100.5074","DriverProviderName":"Microsoft","IsSigned":true},
+ {"DeviceID":"STORAGE\\VOLUME\\{00000000-0000-0000-0000-00000000000B}#0000000001100000","DriverVersion":"10.0.26100.5074","DriverProviderName":"Microsoft","IsSigned":true},
+ {"DeviceID":"STORAGE\\VOLUME\\{00000000-0000-0000-0000-00000000000B}#0000000000100000","DriverVersion":"10.0.26100.5074","DriverProviderName":"Microsoft","IsSigned":true},
+ {"DeviceID":"HTREE\\ROOT\\0","DriverVersion":null,"DriverProviderName":null,"IsSigned":null}]}
+$ DEVICES
+{"drivers":[
+ {"Name":"1394ohci","DisplayName":"1394 OHCI Compliant Host Controller","State":"Stopped","StartMode":"Manual"},
+ {"Name":"AmdPPM","DisplayName":"AMD Processor Driver","State":"Running","StartMode":"Manual"},
+ {"Name":"amdwps","DisplayName":"AMD Workload Profiling Scheduling Driver","State":"Running","StartMode":"Boot"},
+ {"Name":"bfs","DisplayName":"Brokering File System","State":"Running","StartMode":"Auto"},
+ {"Name":"CimFS","DisplayName":"CimFS","State":"Running","StartMode":"System"},
+ {"Name":"disk","DisplayName":"Disk Driver","State":"Running","StartMode":"Boot"},
+ {"Name":"EhStorClass","DisplayName":"Enhanced Storage Filter Driver","State":"Running","StartMode":"Boot"},
+ {"Name":"gencounter","DisplayName":"Microsoft Hyper-V Generation Counter","State":"Running","StartMode":"Manual"},
+ {"Name":"GenPass","DisplayName":"Microsoft GenPass Driver","State":"Running","StartMode":"Manual"},
+ {"Name":"hvservice","DisplayName":"Microsoft Hypervisor Service Driver","State":"Running","StartMode":"Manual"},
+ {"Name":"iagpio","DisplayName":"Intel Serial IO GPIO Controller Driver","State":"Stopped","StartMode":"Manual"},
+ {"Name":"intelppm","DisplayName":"Intel Processor Driver","State":"Stopped","StartMode":"Manual"},
+ {"Name":"kdnic","DisplayName":"Microsoft Kernel Debug Network Miniport","State":"Running","StartMode":"Manual"},
+ {"Name":"l2bridge","DisplayName":"Bridge Driver","State":"Stopped","StartMode":"Manual"},
+ {"Name":"mouhid","DisplayName":"Mouse HID Driver","State":"Running","StartMode":"Manual"},
+ {"Name":"MsRPC","DisplayName":"MsRPC","State":"Stopped","StartMode":"Manual"},
+ {"Name":"NDKPing","DisplayName":"NDKPing Driver","State":"Stopped","StartMode":"Manual"},
+ {"Name":"pciide","DisplayName":"pciide","State":"Running","StartMode":"Manual"},
+ {"Name":"qebdrv","DisplayName":"QLogic FastLinQ Ethernet VBD","State":"Running","StartMode":"Manual"},
+ {"Name":"RFCOMM","DisplayName":"Bluetooth Device (RFCOMM Protocol TDI)","State":"Stopped","StartMode":"Manual"},
+ {"Name":"SmartSAMD","DisplayName":"SmartSAMD","State":"Running","StartMode":"Manual"},
+ {"Name":"stornvme","DisplayName":"Microsoft ASAP NVM Express Driver","State":"Running","StartMode":"Boot"},
+ {"Name":"storvsp","DisplayName":"storvsp","State":"Running","StartMode":"Manual"},
+ {"Name":"swenum","DisplayName":"Software Bus Driver","State":"Running","StartMode":"Manual"},
+ {"Name":"tdx","DisplayName":"NetIO Legacy TDI Support Driver","State":"Running","StartMode":"System"},
+ {"Name":"ufxsynopsys","DisplayName":"USB Synopsys Controller","State":"Stopped","StartMode":"Manual"},
+ {"Name":"umbus","DisplayName":"UMBus Enumerator Driver","State":"Running","StartMode":"Manual"},
+ {"Name":"USBSTOR","DisplayName":"USB Mass Storage Driver","State":"Running","StartMode":"Manual"},
+ {"Name":"vmbusr","DisplayName":"Virtual Machine Bus Provider","State":"Running","StartMode":"Manual"},
+ {"Name":"VMSVSF","DisplayName":"VmSwitch Extensibility Filter","State":"Stopped","StartMode":"Manual"},
+ {"Name":"volume","DisplayName":"Volume driver","State":"Running","StartMode":"Boot"},
+ {"Name":"vpci","DisplayName":"Microsoft Hyper-V Virtual PCI Bus","State":"Running","StartMode":"Boot"},
+ {"Name":"vpcivsp","DisplayName":"Microsoft Hyper-V PCI Server","State":"Running","StartMode":"Manual"},
+ {"Name":"wdiwifi","DisplayName":"WDI Driver Framework","State":"Stopped","StartMode":"Manual"},
+ {"Name":"ZTDNS","DisplayName":"ZTDNS","State":"Stopped","StartMode":"Manual"},
+ {"Name":"mlx5","DisplayName":"Mellanox WinOF-2 Networking Driver","State":"Running","StartMode":"Manual"}],
+"all":[
+ {"Name":"ACPI Module Device","Manufacturer":"(Standard system devices)","PNPClass":"System","DeviceID":"ACPI\\ACPI0004\\0","Service":null,"ConfigManagerErrorCode":0},
+ {"Name":"Microsoft Hyper-V Virtual PCI Bus","Manufacturer":"Microsoft","PNPClass":"System","DeviceID":"VMBUS\\{00000000-0000-0000-0000-000000000001}\\{00000000-0000-0000-0000-000000000002}","Service":"vpci","ConfigManagerErrorCode":0},
+ {"Name":"Microsoft Hyper-V Virtual Machine Bus Provider","Manufacturer":"Microsoft","PNPClass":"System","DeviceID":"ROOT\\VMBUS\\0000","Service":"vmbusr","ConfigManagerErrorCode":0},
+ {"Name":"Microsoft Hypervisor Service","Manufacturer":"Microsoft","PNPClass":"System","DeviceID":"ROOT\\HVSERVICE\\0000","Service":"hvservice","ConfigManagerErrorCode":0},
+ {"Name":"UMBus Enumerator","Manufacturer":"Microsoft","PNPClass":"System","DeviceID":"UMB\\UMB\\1&841921D&0&TERMINPUT_BUS","Service":"umbus","ConfigManagerErrorCode":0},
+ {"Name":"Volume","Manufacturer":"Microsoft","PNPClass":"Volume","DeviceID":"STORAGE\\VOLUME\\{00000000-0000-0000-0000-00000000000B}#0000000001100000","Service":"volume","ConfigManagerErrorCode":0},
+ {"Name":"Advanced programmable interrupt controller","Manufacturer":"(Standard system devices)","PNPClass":"System","DeviceID":"ACPI\\PNP0003\\3&FDAC00F&0","Service":null,"ConfigManagerErrorCode":0},
+ {"Name":"Microsoft Kernel Debug Network Adapter","Manufacturer":"Microsoft","PNPClass":"Net","DeviceID":"ROOT\\KDNIC\\0000","Service":"kdnic","ConfigManagerErrorCode":0},
+ {"Name":"Microsoft NVMe Direct Disk v2","Manufacturer":"(Standard disk drives)","PNPClass":"DiskDrive","DeviceID":"SCSI\\DISK&VEN_NVME&PROD_MICROSOFT_NVME_D\\6&3939E320&0&000000","Service":"disk","ConfigManagerErrorCode":0},
+ {"Name":"Microsoft Hyper-V Virtual PCI Bus","Manufacturer":"Microsoft","PNPClass":"System","DeviceID":"VMBUS\\{00000000-0000-0000-0000-000000000001}\\{00000000-0000-0000-0000-000000000003}","Service":"vpci","ConfigManagerErrorCode":0},
+ {"Name":"ASAP NVM Express Controller","Manufacturer":"ASAP NVM Express Controller","PNPClass":"SCSIAdapter","DeviceID":"PCI\\VEN_1414&DEV_00A9&SUBSYS_00001414&REV_00\\5&2B9FD912&0&0","Service":"stornvme","ConfigManagerErrorCode":0},
+ {"Name":"Volume","Manufacturer":"Microsoft","PNPClass":"Volume","DeviceID":"STORAGE\\VOLUME\\{00000000-0000-0000-0000-00000000000B}#0000000000100000","Service":"volume","ConfigManagerErrorCode":0},
+ {"Name":"Microsoft Hyper-V Generation Counter","Manufacturer":"Microsoft","PNPClass":"System","DeviceID":"ACPI\\MSFT1002\\0","Service":"gencounter","ConfigManagerErrorCode":0},
+ {"Name":"Microsoft Hyper-V Time Synchronization","Manufacturer":"Microsoft","PNPClass":"System","DeviceID":"VMBUS\\{00000000-0000-0000-0000-000000000004}\\{00000000-0000-0000-0000-000000000005}","Service":null,"ConfigManagerErrorCode":0},
+ {"Name":null,"Manufacturer":null,"PNPClass":null,"DeviceID":"VMBUS\\{00000000-0000-0000-0000-000000000008}\\{00000000-0000-0000-0000-000000000009}","Service":null,"ConfigManagerErrorCode":28},
+ {"Name":"Microsoft Hyper-V PCI Server","Manufacturer":"Microsoft","PNPClass":"System","DeviceID":"ROOT\\VPCIVSP\\0000","Service":"vpcivsp","ConfigManagerErrorCode":0},
+ {"Name":null,"Manufacturer":null,"PNPClass":null,"DeviceID":"HTREE\\ROOT\\0","Service":null,"ConfigManagerErrorCode":0},
+ {"Name":"Mellanox ConnectX-5 Ex Virtual Adapter","Manufacturer":"Mellanox Technologies Ltd.","PNPClass":"Net","DeviceID":"PCI\\VEN_15B3&DEV_101A&SUBSYS_012715B3&REV_80\\5&4BC4BF2&0&2","Service":"mlx5","ConfigManagerErrorCode":0},
+ {"Name":"Standard NVM Express Controller","Manufacturer":"Standard NVM Express Controller","PNPClass":"SCSIAdapter","DeviceID":"PCI\\VEN_1414&DEV_B111&SUBSYS_FFFF1414&REV_01\\5&3209E5C4&0&0","Service":"stornvme","ConfigManagerErrorCode":0},
+ {"Name":"Virtual_Disk NVME Premium","Manufacturer":"(Standard disk drives)","PNPClass":"DiskDrive","DeviceID":"SCSI\\DISK&VEN_NVME&PROD_MSFT_NVME_ACCELE\\6&CA10229&0&000000","Service":"disk","ConfigManagerErrorCode":0},
+ {"Name":"AMD EPYC 9V74 80-Core Processor                ","Manufacturer":"Advanced Micro Devices","PNPClass":"Processor","DeviceID":"ACPI\\AUTHENTICAMD_-_AMD64_FAMILY_25_MODEL_17_-_AMD_EPYC_9V74_80-CORE_PROCESSOR________________\\2","Service":"AmdPPM","ConfigManagerErrorCode":0},
+ {"Name":"Microsoft Hyper-V Virtual Disk Server","Manufacturer":"Microsoft","PNPClass":"System","DeviceID":"ROOT\\STORVSP\\0000","Service":"storvsp","ConfigManagerErrorCode":0},
+ {"Name":"System CMOS/real time clock","Manufacturer":"(Standard system devices)","PNPClass":"System","DeviceID":"ACPI\\PNP0B00\\0","Service":null,"ConfigManagerErrorCode":0},
+ {"Name":"Volume","Manufacturer":"Microsoft","PNPClass":"Volume","DeviceID":"STORAGE\\VOLUME\\{00000000-0000-0000-0000-00000000000A}#0000000000004400","Service":"volume","ConfigManagerErrorCode":0},
+ {"Name":"Microsoft Hyper-V Data Exchange","Manufacturer":"Microsoft","PNPClass":"System","DeviceID":"VMBUS\\{00000000-0000-0000-0000-000000000006}\\{00000000-0000-0000-0000-000000000007}","Service":null,"ConfigManagerErrorCode":0},
+ {"Name":"Plug and Play Software Device Enumerator","Manufacturer":"(Standard system devices)","PNPClass":"System","DeviceID":"ROOT\\SYSTEM\\0000","Service":"swenum","ConfigManagerErrorCode":0}]}
+$ STORAGE
+{"swap":[
+ {"Name":"C:\\pagefile.sys","AllocatedBaseSize":2944,"CurrentUsage":0}],
+"volumes":[
+ {"DriveLetter":null,"FileSystem":"FAT32","FileSystemLabel":"","Size":99614720,"SizeRemaining":63617024,"HealthStatus":0,"DriveType":3},
+ {"DriveLetter":"C","FileSystem":"NTFS","FileSystemLabel":"Windows","Size":160939618304,"SizeRemaining":26534764544,"HealthStatus":0,"DriveType":3},
+ {"DriveLetter":"D","FileSystem":"NTFS","FileSystemLabel":"Temp","Size":236205371392,"SizeRemaining":236082532352,"HealthStatus":0,"DriveType":3}],
+"disks":[
+ {"DeviceId":"0","FriendlyName":"Virtual_Disk NVME Premium","MediaType":4,"BusType":17,"Size":161061273600,"HealthStatus":0},
+ {"DeviceId":"1","FriendlyName":"Microsoft NVMe Direct Disk v2","MediaType":4,"BusType":17,"Size":236223201280,"HealthStatus":0}]}
+$ SAFETY
+{"firewall":[
+ {"Name":"Domain","Enabled":1},
+ {"Name":"Private","Enabled":1},
+ {"Name":"Public","Enabled":1}],
+"locks":[
+ {"DriveLetter":"C:","ProtectionStatus":0},
+ {"DriveLetter":"D:","ProtectionStatus":0}],
+"products":[],
+"defender":[
+ {"AntivirusEnabled":true,"RealTimeProtectionEnabled":false}]}
+$ NETWORK
+{"traffic":[
+ {"Name":"Ethernet 4","ReceivedBytes":233953626,"SentBytes":3175455,"ReceivedPacketErrors":0,"OutboundPacketErrors":0},
+ {"Name":"Ethernet 3","ReceivedBytes":234025545,"SentBytes":3132476,"ReceivedPacketErrors":0,"OutboundPacketErrors":0},
+ {"Name":"vEthernet (nat)","ReceivedBytes":0,"SentBytes":3636,"ReceivedPacketErrors":0,"OutboundPacketErrors":0}],
+"adapters":[
+ {"Name":"Ethernet 4","InterfaceDescription":"Mellanox ConnectX-5 Ex Virtual Adapter","InterfaceIndex":18,"InterfaceOperationalStatus":1,"Speed":100000000000,"Virtual":false,"Hidden":false,"NdisPhysicalMedium":14,"DriverName":"\\SystemRoot\\System32\\drivers\\mlx5.sys","PnPDeviceID":"PCI\\VEN_15B3&DEV_101A&SUBSYS_012715B3&REV_80\\5&4bc4bf2&0&2"},
+ {"Name":"Ethernet 3","InterfaceDescription":"Microsoft Hyper-V Network Adapter #3","InterfaceIndex":14,"InterfaceOperationalStatus":1,"Speed":100000000000,"Virtual":false,"Hidden":false,"NdisPhysicalMedium":0,"DriverName":"\\SystemRoot\\System32\\drivers\\netvsc.sys","PnPDeviceID":"VMBUS\\{00000000-0000-0000-0000-00000000000c}\\{00000000-0000-0000-0000-00000000000d}"},
+ {"Name":"vEthernet (nat)","InterfaceDescription":"Hyper-V Virtual Ethernet Adapter","InterfaceIndex":10,"InterfaceOperationalStatus":1,"Speed":10000000000,"Virtual":true,"Hidden":false,"NdisPhysicalMedium":0,"DriverName":null,"PnPDeviceID":null}],
+"routes":[
+ {"InterfaceIndex":14,"NextHop":"10.1.0.1","RouteMetric":1,"DestinationPrefix":"0.0.0.0/0"}],
+"addresses":[
+ {"InterfaceIndex":14,"IPAddress":"fe80::1:2:3:4%14","PrefixLength":64},
+ {"InterfaceIndex":10,"IPAddress":"fe80::1:2:3:5%10","PrefixLength":64},
+ {"InterfaceIndex":1,"IPAddress":"::1","PrefixLength":128},
+ {"InterfaceIndex":14,"IPAddress":"10.1.0.101","PrefixLength":20},
+ {"InterfaceIndex":10,"IPAddress":"172.20.176.1","PrefixLength":20},
+ {"InterfaceIndex":1,"IPAddress":"127.0.0.1","PrefixLength":8}],
+"dns":[
+ {"InterfaceIndex":14,"ServerAddresses":["168.63.129.16"]},
+ {"InterfaceIndex":14,"ServerAddresses":[]},
+ {"InterfaceIndex":1,"ServerAddresses":[]},
+ {"InterfaceIndex":1,"ServerAddresses":["fec0:0:0:ffff::1","fec0:0:0:ffff::2","fec0:0:0:ffff::3"]},
+ {"InterfaceIndex":10,"ServerAddresses":[]},
+ {"InterfaceIndex":10,"ServerAddresses":["fec0:0:0:ffff::1","fec0:0:0:ffff::2","fec0:0:0:ffff::3"]}]}
+$ SERVICES
+{"all":[
+ {"Name":"ALG","DisplayName":"Application Layer Gateway Service","State":"Stopped","StartMode":"Manual","ExitCode":1077,"DelayedAutoStart":false},
+ {"Name":"AppReadiness","DisplayName":"App Readiness","State":"Running","StartMode":"Manual","ExitCode":0,"DelayedAutoStart":false},
+ {"Name":"AxInstSV","DisplayName":"ActiveX Installer (AxInstSV)","State":"Stopped","StartMode":"Manual","ExitCode":1077,"DelayedAutoStart":false},
+ {"Name":"BthAvctpSvc","DisplayName":"AVCTP service","State":"Stopped","StartMode":"Manual","ExitCode":1077,"DelayedAutoStart":false},
+ {"Name":"COMSysApp","DisplayName":"COM+ System Application","State":"Stopped","StartMode":"Manual","ExitCode":1077,"DelayedAutoStart":false},
+ {"Name":"defragsvc","DisplayName":"Optimize drives","State":"Stopped","StartMode":"Manual","ExitCode":1077,"DelayedAutoStart":false},
+ {"Name":"DispBrokerDesktopSvc","DisplayName":"Display Policy Service","State":"Running","StartMode":"Auto","ExitCode":0,"DelayedAutoStart":false},
+ {"Name":"Dnscache","DisplayName":"DNS Client","State":"Running","StartMode":"Auto","ExitCode":0,"DelayedAutoStart":false},
+ {"Name":"DoSvc","DisplayName":"Delivery Optimization","State":"Running","StartMode":"Manual","ExitCode":0,"DelayedAutoStart":false},
+ {"Name":"edgeupdate","DisplayName":"Microsoft Edge Update Service (edgeupdate)","State":"Stopped","StartMode":"Auto","ExitCode":0,"DelayedAutoStart":true},
+ {"Name":"EventSystem","DisplayName":"COM+ Event System","State":"Running","StartMode":"Auto","ExitCode":0,"DelayedAutoStart":false},
+ {"Name":"FrameServer","DisplayName":"Windows Camera Frame Server","State":"Stopped","StartMode":"Manual","ExitCode":1077,"DelayedAutoStart":false},
+ {"Name":"gpsvc","DisplayName":"Group Policy Client","State":"Running","StartMode":"Auto","ExitCode":0,"DelayedAutoStart":false},
+ {"Name":"HvHost","DisplayName":"HV Host Service","State":"Running","StartMode":"Manual","ExitCode":0,"DelayedAutoStart":false},
+ {"Name":"KPSSVC","DisplayName":"KDC Proxy Server service (KPS)","State":"Stopped","StartMode":"Manual","ExitCode":1077,"DelayedAutoStart":false},
+ {"Name":"lltdsvc","DisplayName":"Link-Layer Topology Discovery Mapper","State":"Stopped","StartMode":"Manual","ExitCode":1077,"DelayedAutoStart":false},
+ {"Name":"McpManagementService","DisplayName":"McpManagementService","State":"Stopped","StartMode":"Manual","ExitCode":1077,"DelayedAutoStart":false},
+ {"Name":"MSDTC","DisplayName":"Distributed Transaction Coordinator","State":"Running","StartMode":"Auto","ExitCode":0,"DelayedAutoStart":true},
+ {"Name":"NcbService","DisplayName":"Network Connection Broker","State":"Running","StartMode":"Manual","ExitCode":0,"DelayedAutoStart":false},
+ {"Name":"NetSetupSvc","DisplayName":"Network Setup Service","State":"Running","StartMode":"Manual","ExitCode":0,"DelayedAutoStart":false},
+ {"Name":"NlaSvc","DisplayName":"Network Location Awareness","State":"Stopped","StartMode":"Manual","ExitCode":1077,"DelayedAutoStart":false},
+ {"Name":"PlugPlay","DisplayName":"Plug and Play","State":"Running","StartMode":"Manual","ExitCode":0,"DelayedAutoStart":false},
+ {"Name":"PrintScanBrokerService","DisplayName":"PrintScanBrokerService","State":"Stopped","StartMode":"Manual","ExitCode":1077,"DelayedAutoStart":false},
+ {"Name":"RdAgent","DisplayName":"RdAgent","State":"Running","StartMode":"Auto","ExitCode":0,"DelayedAutoStart":false},
+ {"Name":"RpcLocator","DisplayName":"Remote Procedure Call (RPC) Locator","State":"Stopped","StartMode":"Manual","ExitCode":1077,"DelayedAutoStart":false},
+ {"Name":"ScDeviceEnum","DisplayName":"Smart Card Device Enumeration Service","State":"Stopped","StartMode":"Manual","ExitCode":1077,"DelayedAutoStart":false},
+ {"Name":"SENS","DisplayName":"System Event Notification Service","State":"Running","StartMode":"Auto","ExitCode":0,"DelayedAutoStart":false},
+ {"Name":"SharedAccess","DisplayName":"Internet Connection Sharing (ICS)","State":"Running","StartMode":"Manual","ExitCode":0,"DelayedAutoStart":false},
+ {"Name":"Spooler","DisplayName":"Print Spooler","State":"Running","StartMode":"Auto","ExitCode":0,"DelayedAutoStart":false},
+ {"Name":"sppsvc","DisplayName":"Software Protection","State":"Stopped","StartMode":"Auto","ExitCode":0,"DelayedAutoStart":true},
+ {"Name":"StateRepository","DisplayName":"State Repository Service","State":"Running","StartMode":"Auto","ExitCode":0,"DelayedAutoStart":false},
+ {"Name":"SystemEventsBroker","DisplayName":"System Events Broker","State":"Running","StartMode":"Auto","ExitCode":0,"DelayedAutoStart":false},
+ {"Name":"TimeBrokerSvc","DisplayName":"Time Broker","State":"Running","StartMode":"Manual","ExitCode":0,"DelayedAutoStart":false},
+ {"Name":"UevAgentService","DisplayName":"User Experience Virtualization Service","State":"Stopped","StartMode":"Disabled","ExitCode":1077,"DelayedAutoStart":false},
+ {"Name":"vds","DisplayName":"Virtual Disk","State":"Stopped","StartMode":"Manual","ExitCode":0,"DelayedAutoStart":false},
+ {"Name":"vmicshutdown","DisplayName":"Hyper-V Guest Shutdown Service","State":"Running","StartMode":"Manual","ExitCode":0,"DelayedAutoStart":false},
+ {"Name":"VSS","DisplayName":"Volume Shadow Copy","State":"Stopped","StartMode":"Manual","ExitCode":1077,"DelayedAutoStart":false},
+ {"Name":"WalletService","DisplayName":"WalletService","State":"Stopped","StartMode":"Manual","ExitCode":1077,"DelayedAutoStart":false},
+ {"Name":"WdiServiceHost","DisplayName":"Diagnostic Service Host","State":"Stopped","StartMode":"Manual","ExitCode":1077,"DelayedAutoStart":false},
+ {"Name":"WerSvc","DisplayName":"Windows Error Reporting Service","State":"Stopped","StartMode":"Manual","ExitCode":1077,"DelayedAutoStart":false},
+ {"Name":"WinDefend","DisplayName":"Microsoft Defender Antivirus Service","State":"Running","StartMode":"Auto","ExitCode":0,"DelayedAutoStart":false},
+ {"Name":"Winmgmt","DisplayName":"Windows Management Instrumentation","State":"Running","StartMode":"Auto","ExitCode":0,"DelayedAutoStart":false},
+ {"Name":"wmiApSrv","DisplayName":"WMI Performance Adapter","State":"Running","StartMode":"Manual","ExitCode":0,"DelayedAutoStart":false},
+ {"Name":"WSearch","DisplayName":"Windows Search","State":"Stopped","StartMode":"Disabled","ExitCode":1077,"DelayedAutoStart":true},
+ {"Name":"CaptureService_1a2b3","DisplayName":"CaptureService_1a2b3","State":"Stopped","StartMode":"Manual","ExitCode":1077,"DelayedAutoStart":false},
+ {"Name":"DevicePickerUserSvc_1a2b3","DisplayName":"DevicePicker_1a2b3","State":"Stopped","StartMode":"Manual","ExitCode":1077,"DelayedAutoStart":false},
+ {"Name":"WpnUserService_1a2b3","DisplayName":"Windows Push Notifications User Service_1a2b3","State":"Running","StartMode":"Auto","ExitCode":0,"DelayedAutoStart":false}]}
+$ POWER
+{"zones":[],
+"full":null,
+"batteries":[],
+"cycles":null,
+"made":null}
+$ netsh interface ipv4 show interfaces
+
+Idx     Met         MTU          State                Name
+---  ----------  ----------  ------------  ---------------------------
+  1          75  4294967295  connected     Loopback Pseudo-Interface 1
+ 10        5000        1500  connected     vEthernet (nat)
+ 14           5        1500  connected     Ethernet 3
+
+$ netsh interface ipv4 show subinterfaces
+
+       MTU  MediaSenseState      Bytes In     Bytes Out  Interface
+----------  ---------------  ------------  ------------  -------------
+4294967295                1             0             0  Loopback Pseudo-Interface 1
+      1500                1             0          1352  vEthernet (nat)
+      1500                1     233653451       2995006  Ethernet 3
+

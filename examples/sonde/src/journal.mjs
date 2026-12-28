@@ -8,16 +8,18 @@ import { randomUUID } from 'node:crypto';
 import { closeSync, constants, fstatSync, fsyncSync, mkdirSync, openSync, readSync, writeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
+// Where it is on a Linux machine: elsewhere the machine says so itself (`m.journal`).
 export const JOURNAL = 'var/lib/sonde/actions.jsonl';
 const KINDS = ['bind', 'unbind', 'set', 'service'];
-const WHY = { ENODEV: 'the driver does not take this device', EACCES: 'only root may do this: sudo', EPERM: 'only root may do this: sudo', EBUSY: 'the device is busy', EROFS: 'this system is read-only', EINVAL: 'it does not take this value', ENOENT: 'it is not there any more', ELOOP: 'it is a link, and Sonde writes through none', ENOSPC: 'the disk is full' };
+const ROOT = process.platform === 'win32' ? 'only an administrator may do this' : 'only root may do this: sudo';
+const WHY = { ENODEV: 'the driver does not take this device', EACCES: ROOT, EPERM: ROOT, EBUSY: 'the device is busy', EROFS: 'this system is read-only', EINVAL: 'it does not take this value', ENOENT: 'it is not there any more', ELOOP: 'it is a link, and Sonde writes through none', ENOSPC: 'the disk is full' };
 export const whyOf = (e) => WHY[e.code] ?? e.message;
 
 const readAt = (f, from, length) => { const b = Buffer.alloc(length); return b.subarray(0, readSync(f, b, 0, length, from)).toString('utf8'); };
 // On the disk, whole, on a line of its own; or it throws. A line cut by a power failure does not swallow this one.
 export const note = (m, entry, now = Date.now) => {
-  dirname(JOURNAL).split('/').reduce((above, part) => { const at = above ? `${above}/${part}` : part; if (m.points(at) !== null) throw new Error(`/${at} is a link, and leads elsewhere`); return at; }, '');
-  const file = join(m.base, JOURNAL); mkdirSync(dirname(file), { recursive: true });
+  dirname(m.journal).split('/').reduce((above, part) => { const at = above ? `${above}/${part}` : part; if (m.points(at) !== null) throw new Error(`/${at} is a link, and leads elsewhere`); return at; }, '');
+  const file = join(m.base, m.journal); mkdirSync(dirname(file), { recursive: true });
   const f = openSync(file, constants.O_RDWR | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW, 0o644);
   try {
     const { size } = fstatSync(f); const line = `${JSON.stringify({ at: new Date(now()).toISOString(), ...entry })}\n`;
@@ -28,7 +30,7 @@ export const note = (m, entry, now = Date.now) => {
 
 export const actionsOf = (m) => {
   const all = new Map();
-  for (const line of m.lines(JOURNAL)) {
+  for (const line of m.lines(m.journal)) {
     let e; try { e = JSON.parse(line); } catch { continue; }
     if (e === null || typeof e !== 'object') continue;
     if (e.end) { const { end, at, ...more } = e; const a = all.get(end); if (a) Object.assign(a, more); }
@@ -49,7 +51,7 @@ export const fateOf = (m, id) => {
   if (entry.undone) return { is: 'undone', entry, back: all.findLast((a) => a.undoes === id && a.state !== 'failed' && !a.undone) };
   return { is: entry.state === 'failed' ? 'failed' : entry.answered ? (entry.unanswered ? 'over' : 'answered') : entry.until ? 'waits' : 'over', entry };
 };
-export const signedIn = (m, id) => m.lines(JOURNAL).some((l) => { try { return JSON.parse(l)?.guard === id; } catch { return false; } });
+export const signedIn = (m, id) => m.lines(m.journal).some((l) => { try { return JSON.parse(l)?.guard === id; } catch { return false; } });
 
 // The kernel's own file, or nothing: neither created nor followed.
 export const writeIn = (file, text) => { const f = openSync(file, constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_TRUNC); try { writeSync(f, text); } finally { closeSync(f); } };
@@ -66,5 +68,5 @@ export const carry = (m, entry, act, now = Date.now, { anyway = false } = {}) =>
   try { more = act(id) ?? {}; } catch (e) { failed = whyOf(e); own = e.own ?? null; }
   // Done, and the end cannot be noted: it stays "interrupted" in the list, and can still be undone.
   if (!unnoted) try { note(m, { end: id, state: failed ? 'failed' : 'done', ...(failed ? { why: failed } : more) }, now); } catch { /* the first line is there */ }
-  return failed ? { refused: [own === 'said' ? failed : own ? `${failed}, so nothing is done` : `${entry.verb === 'service' ? 'systemd' : 'the kernel'} refused: ${failed}`] } : { action: id, ...more, ...(unnoted ? { unnoted } : {}) };
+  return failed ? { refused: [own === 'said' ? failed : own ? `${failed}, so nothing is done` : `${entry.verb === 'service' ? 'systemd' : m.who} refused: ${failed}`] } : { action: id, ...more, ...(unnoted ? { unnoted } : {}) };
 };

@@ -1,0 +1,463 @@
+# A laptop as macOS would answer: written by hand in the forms of Apple's programs, with a battery, Wi-Fi and things
+# plugged in, which the machines of GitHub have not. It proves how each answer is read, not that a Mac gives it.
+$ system_profiler -json -detailLevel mini SPHardwareDataType SPDisplaysDataType SPMemoryDataType SPPCIDataType SPEthernetDataType
+{
+ "SPHardwareDataType": [
+  {
+   "_name": "hardware_overview",
+   "activation_lock_status": "activation_lock_enabled",
+   "boot_rom_version": "13822.61.10",
+   "chip_type": "Apple M3 Pro",
+   "machine_model": "Mac15,6",
+   "machine_name": "MacBook Pro",
+   "number_processors": "proc 12:6:6",
+   "os_loader_version": "13822.61.10",
+   "physical_memory": "18 GB"
+  }
+ ],
+ "SPDisplaysDataType": [
+  {
+   "_name": "kHW_AppleM3ProItem",
+   "spdisplays_mtlgpufamilysupport": "spdisplays_metal3",
+   "spdisplays_ndrvs": [
+    {
+     "_name": "Color LCD",
+     "_spdisplays_pixels": "3024 x 1964",
+     "_spdisplays_resolution": "1512 x 982 @ 120.00Hz",
+     "spdisplays_connection_type": "spdisplays_internal",
+     "spdisplays_main": "spdisplays_yes"
+    },
+    {
+     "_name": "DELL U2723QE",
+     "_spdisplays_pixels": "3840 x 2160",
+     "_spdisplays_resolution": "1920 x 1080 @ 60.00Hz"
+    }
+   ],
+   "spdisplays_vendor": "sppci_vendor_Apple",
+   "sppci_bus": "spdisplays_builtin",
+   "sppci_cores": "18",
+   "sppci_device_type": "spdisplays_gpu",
+   "sppci_model": "Apple M3 Pro"
+  }
+ ],
+ "SPMemoryDataType": [
+  {
+   "dimm_manufacturer": "Micron",
+   "dimm_type": "LPDDR5",
+   "SPMemoryDataType": "18 GB"
+  }
+ ],
+ "SPPCIDataType": [],
+ "SPEthernetDataType": []
+}
+$ system_profiler -json -detailLevel mini SPUSBDataType SPUSBHostDataType SPThunderboltDataType SPCameraDataType
+{
+ "SPUSBDataType": [
+  {
+   "_name": "USB31Bus",
+   "host_controller": "AppleT8122USBXHCI"
+  },
+  {
+   "_items": [
+    {
+     "_items": [
+      {
+       "_name": "USB Receiver",
+       "bcd_device": "12.11",
+       "device_speed": "full_speed",
+       "location_id": "0x01110000 / 3",
+       "manufacturer": "Logitech",
+       "product_id": "0xc52b",
+       "vendor_id": "0x046d  (Logitech Inc.)"
+      },
+      {
+       "Media": [
+        {
+         "_name": "Portable SSD T7",
+         "bsd_name": "disk4",
+         "size_in_bytes": 1000204886016
+        }
+       ],
+       "_name": "Portable SSD T7",
+       "device_speed": "super_speed_plus",
+       "location_id": "0x01120000 / 4",
+       "manufacturer": "Samsung",
+       "product_id": "0x4001",
+       "vendor_id": "0x04e8  (Samsung Electronics Co., Ltd.)"
+      }
+     ],
+     "_name": "USB3.1 Hub             ",
+     "device_speed": "super_speed",
+     "location_id": "0x01100000 / 1",
+     "manufacturer": "VIA Labs, Inc.         ",
+     "product_id": "0x0817",
+     "vendor_id": "0x2109  (VIA Labs, Inc.)"
+    }
+   ],
+   "_name": "USB31Bus",
+   "host_controller": "AppleT8122USBXHCI"
+  }
+ ],
+ "SPUSBHostDataType": [],
+ "SPThunderboltDataType": [
+  {
+   "_name": "thunderboltusb4_bus_0",
+   "device_name_key": "MacBook Pro",
+   "vendor_name_key": "Apple Inc.",
+   "_items": [
+    {
+     "_name": "CalDigit TS4",
+     "device_name_key": "TS4",
+     "vendor_name_key": "CalDigit, Inc."
+    }
+   ]
+  }
+ ],
+ "SPCameraDataType": [
+  {
+   "_name": "FaceTime HD Camera",
+   "spcamera_model-id": "FaceTime HD Camera"
+  }
+ ]
+}
+$ system_profiler -json -detailLevel mini SPBluetoothDataType SPAudioDataType
+{
+ "SPBluetoothDataType": [
+  {
+   "controller_properties": {
+    "controller_chipset": "BCM_4388C2",
+    "controller_state": "attrib_on"
+   },
+   "device_connected": [
+    {
+     "MX Master 3": {
+      "device_minorType": "Mouse",
+      "device_productID": "0xB023",
+      "device_vendorID": "0x046D"
+     }
+    },
+    {
+     "AirPods Pro": {
+      "device_batteryLevelMain": "85%",
+      "device_minorType": "Headphones",
+      "device_productID": "0x2014",
+      "device_vendorID": "0x004C"
+     }
+    }
+   ],
+   "device_not_connected": [
+    {
+     "Old keyboard": {
+      "device_minorType": "Keyboard"
+     }
+    }
+   ]
+  }
+ ],
+ "SPAudioDataType": [
+  {
+   "_items": [
+    {
+     "_name": "MacBook Pro Microphone",
+     "coreaudio_default_audio_input_device": "spaudio_yes",
+     "coreaudio_device_manufacturer": "Apple Inc."
+    },
+    {
+     "_name": "MacBook Pro Speakers",
+     "coreaudio_default_audio_output_device": "spaudio_yes",
+     "coreaudio_device_manufacturer": "Apple Inc."
+    }
+   ],
+   "_name": "coreaudio_device"
+  }
+ ]
+}
+$ system_profiler -json -detailLevel mini SPNVMeDataType SPSerialATADataType SPStorageDataType
+{
+ "SPNVMeDataType": [
+  {
+   "_items": [
+    {
+     "_name": "APPLE SSD AP0512Z",
+     "bsd_name": "disk0",
+     "device_model": "APPLE SSD AP0512Z",
+     "size_in_bytes": 500277792768,
+     "smart_status": "Verified"
+    }
+   ],
+   "_name": "Apple SSD Controller"
+  }
+ ],
+ "SPSerialATADataType": [],
+ "SPStorageDataType": [
+  {
+   "_name": "Macintosh HD",
+   "bsd_name": "disk3s1s1",
+   "mount_point": "/",
+   "physical_drive": {
+    "protocol": "Apple Fabric"
+   }
+  },
+  {
+   "_name": "T7",
+   "bsd_name": "disk4s1",
+   "mount_point": "/Volumes/T7",
+   "physical_drive": {
+    "protocol": "USB"
+   }
+  },
+  {
+   "_name": "Installer",
+   "mount_point": "/Volumes/Installer",
+   "physical_drive": {
+    "protocol": "Disk Image"
+   }
+  }
+ ]
+}
+$ system_profiler -json -detailLevel mini SPPowerDataType
+{
+ "SPPowerDataType": [
+  {
+   "_name": "spbattery_information",
+   "sppower_battery_charge_info": {
+    "sppower_battery_is_charging": "FALSE",
+    "sppower_battery_state_of_charge": 12
+   },
+   "sppower_battery_health_info": {
+    "sppower_battery_cycle_count": 812,
+    "sppower_battery_health": "Service",
+    "sppower_battery_health_maximum_capacity": "78%"
+   }
+  },
+  {
+   "_name": "sppower_information"
+  }
+ ]
+}
+$ diskutil -plist physical
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+	<key>AllDisks</key>
+	<array>
+		<string>disk0</string>
+		<string>disk0s1</string>
+		<string>disk4</string>
+	</array>
+	<key>AllDisksAndPartitions</key>
+	<array>
+		<dict>
+			<key>Content</key>
+			<string>GUID_partition_scheme</string>
+			<key>DeviceIdentifier</key>
+			<string>disk0</string>
+			<key>OSInternal</key>
+			<false/>
+			<key>Partitions</key>
+			<array>
+				<dict>
+					<key>DeviceIdentifier</key>
+					<string>disk0s1</string>
+					<key>Size</key>
+					<integer>524288000</integer>
+				</dict>
+			</array>
+			<key>Size</key>
+			<integer>500277792768</integer>
+		</dict>
+		<dict>
+			<key>DeviceIdentifier</key>
+			<string>disk4</string>
+			<key>Partitions</key>
+			<array/>
+			<key>Size</key>
+			<integer>1000204886016</integer>
+		</dict>
+	</array>
+</dict>
+</plist>
+$ scutil --get ComputerName
+Le Mac de la salle
+$ networksetup -listallhardwareports
+
+Hardware Port: Wi-Fi
+Device: en0
+Ethernet Address: 02:00:00:00:00:01
+
+Hardware Port: Thunderbolt Bridge
+Device: bridge0
+Ethernet Address: 02:00:00:00:00:02
+
+Hardware Port: USB 10/100/1000 LAN
+Device: en7
+Ethernet Address: 02:00:00:00:00:03
+
+VLAN Configurations
+===================
+$ kmutil showloaded --list-only
+No variant specified, falling back to release
+    1  180 0                  0          0          com.apple.kpi.bsd (25.1.0) 00000000-0000-0000-0000-000000000001 <>
+  180    0 0xfffffe0007b8c000 0x1c000    0x1c000    com.example.driver.Audio (4.2.1) 00000000-0000-0000-0000-000000000002 <1>
+$ csrutil status
+System Integrity Protection status: enabled.
+$ fdesetup status
+FileVault is On.
+$ spctl --status
+assessments enabled
+$ socketfilterfw --getglobalstate
+Firewall is enabled. (State = 1)
+$ sysctl -a
+hw.memsize: 19327352832
+hw.logicalcpu: 12
+hw.physicalcpu: 12
+hw.optional.arm64: 1
+hw.perflevel0.physicalcpu: 6
+hw.perflevel1.physicalcpu: 6
+machdep.cpu.brand_string: Apple M3 Pro
+kern.osrelease: 25.1.0
+kern.osproductversion: 26.1
+kern.osversion: 25B78
+kern.bootsessionuuid: 00000000-0000-0000-0000-00000000B001
+kern.maxfiles: 276480
+kern.maxfilesperproc: 138240
+kern.num_files: 14210
+kern.ipc.somaxconn: 128
+kern.hv_vmm_present: 0
+kern.memorystatus_vm_pressure_level: 2
+vm.swapusage: total = 3072.00M  used = 1810.50M  free = 1261.50M  (encrypted)
+$ vm_stat
+Mach Virtual Memory Statistics: (page size of 16384 bytes)
+Pages free:                               12034.
+Pages active:                            341520.
+Pages inactive:                          338010.
+Pages speculative:                         1022.
+Pages throttled:                              0.
+Pages wired down:                        171044.
+Pages purgeable:                           4120.
+"Translation faults":                 912345678.
+File-backed pages:                       201020.
+Anonymous pages:                         479532.
+Pages stored in compressor:              512000.
+Pages occupied by compressor:            260100.
+$ pmset -g custom
+Battery Power:
+ Sleep On Power Button 1
+ lowpowermode         1
+ standby              1
+ ttyskeepawake        1
+ hibernatemode        3
+ powernap             0
+ hibernatefile        /var/vm/sleepimage
+ displaysleep         2
+ womp                 0
+ networkoversleep     0
+ sleep                1
+ lessbright           1
+ tcpkeepalive         1
+ disksleep            10
+AC Power:
+ Sleep On Power Button 1
+ lowpowermode         0
+ standby              1
+ powernap             1
+ displaysleep         10
+ womp                 1
+ sleep                1
+ disksleep            10
+$ pmset -g batt
+Now drawing from 'Battery Power'
+ -InternalBattery-0 (id=12345678)	12%; discharging; 0:41 remaining present: true
+$ pmset -g therm
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+2026-12-28 09:00:00 +0100 CPU Power notify
+	CPU_Scheduler_Limit 	= 100
+	CPU_Available_CPUs 	= 12
+	CPU_Speed_Limit 	= 72
+$ ifconfig -a
+lo0: flags=8049<UP,LOOPBACK,RUNNING,MULTICAST> mtu 16384
+	inet 127.0.0.1 netmask 0xff000000
+en0: flags=8863<UP,BROADCAST,SMART,RUNNING,SIMPLEX,MULTICAST> mtu 1500
+	options=6460<TSO4,TSO6,CHANNEL_IO,PARTIAL_CSUM,ZEROINVERT_CSUM>
+	ether 02:00:00:00:00:01
+	inet6 fe80::1:2:3:4%en0 prefixlen 64 secured scopeid 0xf
+	inet 192.168.1.20 netmask 0xffffff00 broadcast 192.168.1.255
+	media: autoselect
+	status: active
+en7: flags=8863<UP,BROADCAST,SMART,RUNNING,SIMPLEX,MULTICAST> mtu 1500
+	media: autoselect (none)
+	status: inactive
+bridge0: flags=8863<UP,BROADCAST,SMART,RUNNING,SIMPLEX,MULTICAST> mtu 1500
+	media: <unknown type>
+	status: inactive
+awdl0: flags=8943<UP,BROADCAST,RUNNING,PROMISC,SIMPLEX,MULTICAST> mtu 1500
+	inet6 fe80::9%awdl0 prefixlen 64 scopeid 0x10
+	status: active
+utun3: flags=8051<UP,POINTOPOINT,RUNNING,MULTICAST> mtu 1000
+	inet6 fe80::a%utun3 prefixlen 64 scopeid 0x13
+utun4: flags=8051<UP,POINTOPOINT,RUNNING,MULTICAST> mtu 1280
+	inet 100.64.0.7 --> 100.64.0.7 netmask 0xffffffff
+$ netstat -ibn
+Name       Mtu   Network       Address            Ipkts Ierrs     Ibytes    Opkts Oerrs     Obytes  Coll
+lo0        16384 <Link#1>                        912345     0  123456789   912345     0  123456789     0
+en0        1500  <Link#15>   02:00:00:00:00:01 98765432     0 91234567890 45678901   140 8123456789     0
+en0        1500  192.168.1     192.168.1.20    98765432     - 91234567890 45678901     - 8123456789     -
+en7*       1500  <Link#17>   02:00:00:00:00:03        0     0          0        0     0          0     0
+utun4      1280  <Link#20>                         5012     0    4012345     4011     0     512345     0
+$ route -n get default
+   route to: default
+destination: default
+       mask: default
+    gateway: 192.168.1.1
+  interface: en0
+      flags: <UP,GATEWAY,DONE,STATIC,PRCLONING,GLOBAL>
+$ scutil --dns
+DNS configuration
+
+resolver #1
+  nameserver[0] : 192.168.1.1
+  nameserver[1] : fe80::1%en0
+  if_index : 15 (en0)
+
+resolver #2
+  domain   : corp.example
+  nameserver[0] : 10.0.0.2
+$ mount
+/dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)
+devfs on /dev (devfs, local, nobrowse)
+/dev/disk3s5 on /System/Volumes/Data (apfs, local, journaled, nobrowse, protect, root data)
+/dev/disk4s1 on /Volumes/T7 (exfat, local, nodev, nosuid, noowners, noatime, fskit)
+/dev/disk6s1 on /Volumes/Installer (hfs, local, nodev, nosuid, read-only, noowners)
+//someone@nas._smb._tcp.local/Photos on /Volumes/Photos (smbfs, nodev, nosuid, mounted by someone)
+$ launchctl print system
+system = {
+	type = system
+	services = {
+		     321      - 	com.apple.WindowServer
+		       0     78 	com.apple.odd
+		       0      1 	com.example.updater
+		       0    -15 	com.example.asked
+		     512      - 	com.example.server
+		       0   (pe) 	com.apple.pending
+	}
+
+	unmanaged processes = {
+	}
+}
+$ launchctl print-disabled system
+
+	disabled services = {
+		"com.apple.ftpd" => disabled
+		"com.example.asked" => disabled
+		"com.example.server" => enabled
+	}
+$ launchctl list
+PID	Status	Label
+-	0	com.apple.progressd
+733	0	application.com.example.editor.1.2
+812	0	com.example.agent
+$ networksetup -getairportpower en0
+Wi-Fi Power (en0): On
+$ networksetup -getairportpower en1
+en1 is not a Wi-Fi interface.

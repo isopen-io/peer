@@ -1,5 +1,5 @@
 // ONE SEARCH: domains, settings, devices, services, and every parameter of the kernel. No page here.
-import { BUS, runsWord, valueOf } from './words.js';
+import { busName, runsWord, tongue, valueOf } from './words.js';
 
 export const KINDS = [['domain', 'Go to'], ['setting', 'Settings'], ['device', 'Devices'], ['service', 'Services'], ['fact', 'What the machine says'], ['parameter', 'Kernel parameters and modules']];
 const deep = (f) => /^(parameter|module)\./.test(f.id);
@@ -8,7 +8,7 @@ const factText = (f) => (Array.isArray(f.value) ? f.value.join(', ') : `${f.valu
 export const entriesOf = (state) => [
   ...state.domains.map((d) => ({ kind: 'domain', domain: d.id, row: null, label: d.name, sub: d.summary, more: '' })),
   ...Object.values(state.settings).map((s) => ({ kind: 'setting', domain: s.domain, row: s.id, label: s.name, sub: valueOf(s), more: `${s.id} ${s.help} ${s.source}` })),
-  ...state.devices.map((d) => ({ kind: 'device', domain: 'devices', row: `device.${d.bus}.${d.id}`, label: d.name, sub: d.driver ?? 'no driver', more: [d.id, d.maker, d.what, d.module, d.numbers, BUS[d.bus]].filter(Boolean).join(' ') })),
+  ...state.devices.map((d) => ({ kind: 'device', domain: 'devices', row: `device.${d.bus}.${d.id}`, label: d.name, sub: d.driver ?? (tongue(state).binds ? 'no driver' : d.what), more: [d.id, d.maker, d.what, d.module, d.about, d.numbers, busName(state, d.bus)].filter(Boolean).join(' ') })),
   ...state.services.map((u) => ({ kind: 'service', domain: 'services', row: `service.${u.unit}`, label: u.description || u.unit, sub: runsWord[u.runs]?.[0] ?? u.runs, more: u.unit })),
   ...state.domains.filter((d) => !['overview', 'devices', 'services', 'history'].includes(d.id)).flatMap((d) => d.groups.flatMap((g) => g.facts.map((f) => ({ kind: deep(f) ? 'parameter' : 'fact', domain: d.id, row: f.id, label: f.name, sub: factText(f), more: `${g.name} ${f.detail ?? ''}` })))),
 ];

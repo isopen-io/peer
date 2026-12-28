@@ -1,5 +1,5 @@
 // WHAT THE SHEET SAYS, from the plan the server answers, or from what the page knows when it may only read. No page here.
-import { BUS, commandOf, DOES, upper, valueOf } from './words.js';
+import { busName, commandOf, DOES, tongue, upper, valueOf } from './words.js';
 import { allowing, mayChange } from './watch.js';
 
 export const domainAsked = (asked, state) => (asked.verb === 'set' ? state.settings[asked.setting]?.domain : asked.verb === 'service' ? 'services' : asked.verb === 'undo' ? state.actions.find((a) => a.id === asked.action)?.domain : 'devices') ?? null;
@@ -22,8 +22,8 @@ const heading = (asked, state) => {
   return {};
 };
 
-// The kernel's settings that ask for their name lower a protection; every other one that asks could cut the way here.
-const PROTECTS = (asked, state) => domainAsked(asked, state) === 'kernel';
+// The settings of these two that ask for their name lower a protection; every other one that asks could cut the way here.
+const PROTECTS = (asked, state) => ['kernel', 'identity'].includes(domainAsked(asked, state));
 export const sheetOf = (asked, plan, state) => {
   const s = state.settings[plan.setting ?? asked.setting]; const head = { name: plan.name ?? nameOf(asked, state), undo: asked.verb === 'undo', ...heading(asked, state) };
   if (plan.refused) return { ...head, refused: plan.refused, confirm: plan.confirm ?? null, risky: Boolean(plan.confirm), loses: PROTECTS(asked, state) ? 'Until the machine restarts, or until you undo it, it is easier for other people and programs here to attack it. If you know it is right:' : 'You may lose this page, your files or your screen, and have to restart. If you know it is right:' };
@@ -44,9 +44,9 @@ export const closedOf = (asked, state) => {
     domain, saved: Boolean(state.saved), command: typed(asked), allow: state.saved || !domain ? null : `sonde serve --allow ${allowing(state, domain)}`,
     why: state.saved ? 'This is a saved state: it can only be read. Change it on the machine itself.' : state.domains.some((x) => x.may) ? 'This page was not given the right to change this part.' : 'This page only reads.',
   };
-  if (asked.verb === 'set' && s) return { ...base, closed, from: valueOf(s), to: valueOf(s, asked.value), into: s.source, holds: s.holds ? 60 : null, leans: s.risk ? ['It could cut the way to this machine'] : [] };
+  if (asked.verb === 'set' && s) return { ...base, closed, from: valueOf(s), to: valueOf(s, asked.value), ...(s.runs ? { by: s.source } : { into: s.source }), holds: s.holds ? 60 : null, leans: s.risk ? ['It could cut the way to this machine'] : [] };
   if (asked.verb === 'service') return { ...base, closed, command: commandOf(asked.do, asked.unit), leans: u?.leans ? [u.leans] : [], holds: asked.do === 'restart' ? null : 60, undoable: asked.do !== 'restart', undoWhy: asked.do === 'restart' ? 'a restart has no way back' : null, lasts: ['enable', 'disable'].includes(asked.do) ? 'kept' : 'until restart' };
-  if (asked.verb === 'undo') { const a = state.actions.find((x) => x.id === asked.action); const of = state.settings[a?.setting]; return { ...base, closed, ...(a?.verb === 'set' ? { from: valueOf(of ?? {}, a.now), to: valueOf(of ?? {}, a.was), into: of?.source ?? null } : {}) }; }
+  if (asked.verb === 'undo') { const a = state.actions.find((x) => x.id === asked.action); const of = state.settings[a?.setting]; return { ...base, closed, ...(a?.verb === 'set' ? { from: valueOf(of ?? {}, a.now), to: valueOf(of ?? {}, a.was), ...(of?.runs ? { by: of.source } : { into: of?.source ?? null }) } : {}) }; }
   return { ...base, closed, writes: [{ text: asked.device, files: [`/sys/bus/${asked.bus}/drivers/${asked.driver ?? d?.driver}/${asked.verb}`] }], leans: d?.keeps ?? [] };
 };
 export const isClosed = (asked, state) => !mayChange(state, domainAsked(asked, state));
@@ -55,10 +55,10 @@ export const isClosed = (asked, state) => !mayChange(state, domainAsked(asked, s
 export const doneOf = (asked, r, state) => {
   const s = state.settings[r.setting]; const name = r.name ?? nameOf(asked, state);
   if (r.device) return r.now ? `${name}: the driver ${r.now} holds it` : `${name}: no driver holds it any more`;
-  if (r.state === 'unknown') return `${name}: systemd has not finished, and Sonde did not see how it ended`;
+  if (r.state === 'unknown') return `${name}: ${tongue(state).manager} has not finished, and Sonde did not see how it ended`;
   if (r.verb === 'service') return r.do === 'restart' ? `${name} was restarted` : `${name}: ${({ active: 'running', inactive: 'stopped', enabled: 'starts with the machine', disabled: 'no longer starts with the machine' })[r.now] ?? r.now}`;
-  const other = r.value !== undefined && r.now !== r.value ? `. You asked for ${valueOf(s ?? {}, r.value)}, and this is what the kernel took` : '';
+  const other = r.value !== undefined && r.now !== r.value ? `. You asked for ${valueOf(s ?? {}, r.value)}, and this is what ${tongue(state).taker} took` : '';
   const kept = r.kept === true ? ', and kept after a restart' : r.keptWhy ? `. It is not kept: ${r.keptWhy}` : '';
   return `${name} is ${valueOf(s ?? {}, r.now)} now${other}${kept}`;
 };
-export const busOf = (d) => `${BUS[d.bus] ?? d.bus} ${d.id}`;
+export const busOf = (d, state) => `${busName(state, d.bus)} ${d.id}`;

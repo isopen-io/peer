@@ -1,0 +1,85 @@
+name: probe
+on: { push: { branches: [claude/project-thread-p9z1fk] } }
+permissions: { contents: read }
+jobs:
+  mac:
+    strategy: { fail-fast: false, matrix: { os: [macos-latest, macos-15-intel] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - shell: bash
+        run: |
+          set +e
+          t() { echo "=====BEGIN $*"; perl -e 'alarm 40; exec @ARGV' "$@" 2>&1 | head -c 60000; echo; echo "=====END ${PIPESTATUS[0]} $SECONDS"; }
+          t sw_vers
+          t /usr/sbin/sysctl -a
+          t /usr/bin/vm_stat
+          t /usr/sbin/system_profiler -listDataTypes
+          for d in SPHardwareDataType SPSoftwareDataType SPNetworkDataType SPUSBDataType SPUSBHostDataType SPThunderboltDataType SPPCIDataType SPDisplaysDataType SPStorageDataType SPNVMeDataType SPPowerDataType SPBluetoothDataType SPAirPortDataType SPAudioDataType SPCameraDataType SPMemoryDataType SPiBridgeDataType SPSerialATADataType SPFirewallDataType SPEthernetDataType; do t /usr/sbin/system_profiler -json $d; done
+          t /usr/bin/pmset -g
+          t /usr/bin/pmset -g custom
+          t /usr/bin/pmset -g cap
+          t /usr/bin/pmset -g batt
+          t /usr/bin/pmset -g therm
+          t /sbin/ifconfig -a
+          t /usr/sbin/netstat -ibn
+          t /usr/sbin/scutil --dns
+          t /usr/sbin/scutil --nwi
+          t /usr/sbin/scutil --get ComputerName
+          t /sbin/route -n get default
+          t /usr/sbin/networksetup -listallhardwareports
+          t /usr/sbin/diskutil list
+          t /usr/sbin/diskutil info -all
+          t /sbin/mount
+          t /bin/df -kP
+          t /usr/bin/csrutil status
+          t /usr/bin/fdesetup status
+          t /usr/sbin/spctl --status
+          t /usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate
+          t /usr/bin/kmutil showloaded --list-only
+          t /usr/bin/systemextensionsctl list
+          t /bin/launchctl list
+          t /bin/launchctl print-disabled system
+          t /bin/launchctl print system
+          t /bin/ls /Library/LaunchDaemons /Library/LaunchAgents /System/Library/LaunchDaemons
+          t /usr/sbin/ioreg -l -w0 -r -c IOPCIDevice -d 1
+          t /usr/sbin/ioreg -l -w0 -r -c IOUSBHostDevice -d 1
+          t /usr/sbin/ioreg -l -w0 -r -c AppleSmartBattery -d 1
+          t /usr/sbin/nvram -p
+          t /usr/bin/uptime
+          t /bin/ls -l /etc/localtime
+          t /usr/bin/plutil -help
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - shell: powershell
+        run: |
+          $ErrorActionPreference='Continue'
+          function T($name,$b){ $s=[DateTime]::Now; Write-Output "=====BEGIN $name"; try { $o = (& $b | ConvertTo-Json -Compress -Depth 4); if ($o.Length -gt 40000) { $o.Substring(0,40000) } else { $o } } catch { "ERR $_" }; Write-Output "=====END $(([DateTime]::Now-$s).TotalSeconds)" }
+          T 'version' { $PSVersionTable.PSVersion }
+          foreach ($c in 'Win32_OperatingSystem','Win32_ComputerSystem','Win32_Processor','Win32_BIOS','Win32_BaseBoard','Win32_Battery','Win32_DiskDrive','Win32_LogicalDisk','Win32_VideoController','Win32_PhysicalMemory','Win32_PowerPlan','Win32_TimeZone') { T $c { Get-CimInstance $c | Select-Object * -ExcludeProperty Cim*,PS* } }
+          T 'pnp' { Get-CimInstance Win32_PnPEntity | Select-Object Name,Manufacturer,PNPClass,DeviceID,Service,Status,ConfigManagerErrorCode,Present }
+          T 'pnpdrv' { Get-CimInstance Win32_PnPSignedDriver | Select-Object DeviceID,DeviceName,DriverVersion,DriverProviderName,DriverDate,IsSigned,InfName }
+          T 'sysdrv' { Get-CimInstance Win32_SystemDriver | Select-Object Name,DisplayName,State,StartMode,PathName }
+          T 'services' { Get-CimInstance Win32_Service | Select-Object Name,DisplayName,State,StartMode,ExitCode,DelayedAutoStart,ServiceType }
+          T 'netadapter' { Get-NetAdapter -IncludeHidden:$false | Select-Object Name,InterfaceDescription,ifIndex,Status,LinkSpeed,MacAddress,MediaType,PhysicalMediaType,Virtual,DriverFileName,DriverProvider,MtuSize,Speed,DriverName }
+          T 'netstat' { Get-NetAdapterStatistics | Select-Object Name,ReceivedBytes,SentBytes,ReceivedPacketErrors,OutboundPacketErrors }
+          T 'netip' { Get-NetIPAddress | Select-Object InterfaceIndex,IPAddress,PrefixLength,AddressFamily,InterfaceAlias }
+          T 'netroute' { Get-NetRoute -DestinationPrefix '0.0.0.0/0','::/0' -ErrorAction SilentlyContinue | Select-Object ifIndex,NextHop,RouteMetric,InterfaceAlias,DestinationPrefix }
+          T 'dns' { Get-DnsClientServerAddress | Select-Object InterfaceIndex,ServerAddresses,AddressFamily }
+          T 'ipif' { Get-NetIPInterface | Select-Object ifIndex,InterfaceAlias,AddressFamily,NlMtu,Dhcp,ConnectionState,Forwarding }
+          T 'cimnet' { Get-CimInstance Win32_PerfRawData_Tcpip_NetworkInterface | Select-Object Name,BytesReceivedPersec,BytesSentPersec }
+          T 'physdisk' { Get-PhysicalDisk | Select-Object DeviceId,FriendlyName,MediaType,BusType,Size,HealthStatus }
+          T 'volumes' { Get-Volume | Select-Object DriveLetter,FileSystem,FileSystemLabel,Size,SizeRemaining,HealthStatus,DriveType }
+          T 'thermal' { Get-CimInstance -Namespace root/wmi MSAcpi_ThermalZoneTemperature | Select-Object InstanceName,CurrentTemperature,CriticalTripPoint }
+          T 'thermal2' { Get-CimInstance Win32_PerfFormattedData_Counters_ThermalZoneInformation | Select-Object Name,Temperature,HighPrecisionTemperature }
+          T 'secureboot' { Confirm-SecureBootUEFI }
+          T 'tpm' { Get-CimInstance -Namespace root/cimv2/Security/MicrosoftTpm Win32_Tpm | Select-Object IsEnabled_InitialValue,SpecVersion }
+          T 'bitlocker' { Get-CimInstance -Namespace root/cimv2/Security/MicrosoftVolumeEncryption Win32_EncryptableVolume | Select-Object DriveLetter,ProtectionStatus }
+          T 'firewall' { Get-NetFirewallProfile | Select-Object Name,Enabled }
+          T 'defender' { Get-MpComputerStatus | Select-Object RealTimeProtectionEnabled,AntivirusEnabled }
+          T 'curver' { Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' | Select-Object ProductName,DisplayVersion,CurrentBuildNumber,UBR,EditionID,InstallationType }
+          T 'memman' { Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management' | Select-Object * -ExcludeProperty PS* }
+          Write-Output "=====BEGIN powercfg"; powercfg /list; powercfg /query SCHEME_CURRENT SUB_SLEEP; powercfg /query SCHEME_CURRENT SUB_VIDEO; powercfg /a; Write-Output "=====END"
+          Write-Output "=====BEGIN places"; Get-Command powershell,pwsh,sc.exe,netsh | Format-Table -AutoSize; Get-ChildItem Env: | Where-Object Name -in 'SystemRoot','ProgramData','windir','PSModulePath' | Format-Table -AutoSize; Write-Output "=====END"

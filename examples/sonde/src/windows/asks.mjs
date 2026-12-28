@@ -7,7 +7,10 @@
 
 import { jsonIn, linesIn } from '../telling.mjs';
 
-const BEGIN = `$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue';[Console]::OutputEncoding=New-Object Text.UTF8Encoding $false;
+// Its modules are named and no others are looked for: with none of the person's own surroundings, it would read all that
+// is installed again at each question.
+const BEGIN = `$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue';$env:PSModulePath="$PSHOME\\Modules";$PSModuleAutoLoadingPreference='None';
+Import-Module Microsoft.PowerShell.Utility,Microsoft.PowerShell.Management,CimCmdlets;[Console]::OutputEncoding=New-Object Text.UTF8Encoding $false;
 function A($n,$c,$p){try{,@(Get-CimInstance -Namespace $n -ClassName $c -Property $p|Select-Object $p)}catch{$null}}
 function R($k,$p){try{Get-ItemProperty -LiteralPath $k|Select-Object $p}catch{$null}}
 $v='root/cimv2';$n='root/StandardCimv2';$s='root/Microsoft/Windows/Storage';

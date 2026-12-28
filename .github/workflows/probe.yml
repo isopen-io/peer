@@ -1,7 +1,6 @@
 name: probe
 on: { push: { branches: [claude/project-thread-p9z1fk] } }
 permissions: { contents: read }
-concurrency: { group: probe, cancel-in-progress: true }
 jobs:
   look:
     strategy: { fail-fast: false, matrix: { os: [macos-latest, macos-15-intel, windows-latest] } }
@@ -13,6 +12,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: time node bin/sonde.mjs scan
+      - if: always()
+        run: '${{ runner.os == ''Windows'' && ''node'' || ''sudo $(which node)'' }} test/machines/prove.mjs --change'
       - if: always()
         run: node bin/sonde.mjs settings; node bin/sonde.mjs services | head -40
       - if: always()

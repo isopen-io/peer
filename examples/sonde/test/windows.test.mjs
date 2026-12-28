@@ -35,9 +35,9 @@ test('a laptop in French: its battery, its heat, its disk, and what wants a look
   assert.deepEqual(s.networks.map((n) => [n.id, n.state, n.wireless ?? null, n.received, n.errors]), [['Wi-Fi', 'up', true, 9_123_456_789, 312], ['Connexion réseau Bluetooth', 'down', false, null, 0]]);
   assert.deepEqual([facts(s, 'network').route.value, facts(s, 'network').servers.value, facts(s, 'network')['interface.12.addresses'].value], ['192.168.1.1 through Wi-Fi', ['192.168.1.1'], ['fe80::1:2:3:4/64', '192.168.1.30/24']]);
   assert.deepEqual(s.services.map((u) => [u.unit, u.runs, u.starts]), [['Dnscache', 'active', 'enabled'], ['edgeupdate', 'inactive', 'enabled'], ['RemoteRegistry', 'inactive', 'masked'], ['Spooler', 'failed', 'enabled'], ['wuauserv', 'inactive', 'static']]);
-  assert.deepEqual(Object.entries(facts(s, 'storage')).filter(([, f]) => f.kind === 'bar').map(([, f]) => [f.name, f.value, f.state]), [['C: Windows', 96, 'bad'], ['E: T7', 10, 'good'], ['WINRE_DRV', 96, null]]);
+  assert.deepEqual(Object.entries(facts(s, 'storage')).filter(([, f]) => f.kind === 'bar').map(([, f]) => [f.name, f.value, f.state]), [['Windows (C:)', 96, 'bad'], ['T7 (E:)', 10, 'good'], ['WINRE_DRV', 96, null]]);
   const safety = facts(s, 'identity'); assert.deepEqual([safety.antivirus.value, safety['firewall.Public'].value, safety.secure_boot.value, safety['bitlocker.C:']], ['on', 'off', 'off', undefined]);
-  for (const form of [/is at 9 %: plug the machine in/, /Disk 0 \(SAMSUNG.*Windows warns about it/, /C: is 96 % full/, /Spouleur d'impression should run and stopped with the error 1067/, /Wi-Fi counted 312 errors/, /firewall is off for these networks: public/, /Secure Boot is off/]) assert.ok(wants.some((w) => form.test(w)), `${form}: ${wants.join(' | ')}`);
+  for (const form of [/is at 9 %: plug the machine in/, /Disk 0 \(SAMSUNG.*Windows warns about it/, /Windows \(C:\) is 96 % full/, /Spouleur d'impression should run and stopped with the error 1067/, /Wi-Fi counted 312 errors/, /firewall is off for these networks: public/, /Secure Boot is off/]) assert.ok(wants.some((w) => form.test(w)), `${form}: ${wants.join(' | ')}`);
 });
 
 test('the settings are read by their numbers, whatever the language of Windows', async (t) => {

@@ -12,7 +12,7 @@ const timeout = (which, source) => ({ id: `power.${which}.${source}`, name: `${N
 const plan = (plans) => ({ id: 'power.plan', name: 'Power plan', help: 'What Windows prefers between speed and spending.', kind: 'choice', values: plans.map(planName), files: ['plan/used'], source: 'powercfg /setactive', stuck: plans.length === 1 ? 'Windows has only one plan here' : null, keep: ITSELF, run: (text) => ['powercfg', '/setactive', planId(text)] });
 
 // 1 is on battery; 2 is on mains; 3 and more say how it charges.
-const batteriesOf = (m) => { const p = powerOf(m); return (p.batteries ?? []).map((b, i) => { const [full, made] = [p.full?.[i]?.FullChargedCapacity, p.made?.[i]?.DesignedCapacity]; return { id: `battery${i + 1}`, name: b.Name?.trim() || `Battery ${i + 1}`, charge: Math.min(100, b.EstimatedChargeRemaining ?? 0), drains: [1, 4, 5].includes(b.BatteryStatus), health: full > 0 && made > 0 ? Math.min(100, Math.round((full / made) * 100)) : null, cycles: p.cycles?.[i]?.CycleCount || null }; }); };
+const batteriesOf = (m) => { const p = powerOf(m); return (p.batteries ?? []).map((b, i) => { const [full, made] = [p.full?.[i]?.FullChargedCapacity, p.made?.[i]?.DesignedCapacity]; return { id: `battery${i + 1}`, name: p.batteries.length === 1 ? 'Battery' : `Battery ${i + 1}`, charge: Math.min(100, b.EstimatedChargeRemaining ?? 0), drains: [1, 4, 5].includes(b.BatteryStatus), health: full > 0 && made > 0 ? Math.min(100, Math.round((full / made) * 100)) : null, cycles: p.cycles?.[i]?.CycleCount || null }; }); };
 
 export default {
   id: 'power', order: 40, sets: true, name: 'Power and heat', summary: 'The battery, the plan, sleep and temperatures',

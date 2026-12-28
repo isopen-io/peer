@@ -11,7 +11,7 @@ export default {
         group('count', 'In this machine', [fact('devices', 'Devices', devices.length), fact('drivers', 'Drivers that run', drivers.length), fact('wrong', 'That do not work', findings.length, { kind: 'state', state: findings.length > 0 ? 'warn' : 'good' })]),
         ...Object.keys(buses).map((bus) => group(`bus.${bus}`, buses[bus], devices.filter((d) => d.bus === bus).map((d) => fact(`device.${bus}.${d.id}`, d.name, d.driver ?? 'no driver of its own', { kind: 'state', state: d.wrong ? 'warn' : null, detail: [d.maker, d.about].filter(Boolean).join(', ') || null })))).filter((g) => g.facts.length > 0),
       ],
-      attention: findings.map((f) => look(`${f.about}: ${f.says[0].toLowerCase()}${f.says.slice(1)}`)),
+      attention: findings.map((f) => look(`${f.about}: ${f.says}`)),
     };
   },
 };

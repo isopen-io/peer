@@ -14,9 +14,9 @@ const n = (text, form = /(\d+)/) => { const x = String(text).match(form)?.[1]; r
 const near = (part) => (a, b) => a !== null && b !== null && Math.abs(a - b) <= Math.abs(b) * part; const same = (a, b) => a === b;
 const GiB = 1024 ** 3;
 
-const read = sonde('scan', '--json'); let s; try { s = JSON.parse(read.stdout); } catch { console.log(read.stdout, read.stderr); process.exit(1); }
+const scan = () => { const read = sonde('scan', '--json'); try { return JSON.parse(read.stdout); } catch { console.log(read.stdout, read.stderr); process.exit(1); } };
+let s = scan(); const up = () => s.networks.filter((x) => x.state === 'up').map((x) => x.id);
 const fact = (domain, id) => s.domains.find((d) => d.id === domain)?.groups.flatMap((g) => g.facts).find((f) => f.id === id)?.value ?? null;
-const up = s.networks.filter((x) => x.state === 'up').map((x) => x.id);
 
 const LINES = {
   linux: () => [
@@ -28,7 +28,7 @@ const LINES = {
     ['version', s.machine.kernel, `${other('sw_vers', '-productVersion')} (${other('sw_vers', '-buildVersion')})`, same], ['threads', s.machine.cores, n(info, /(\d+) processors? (?:are|is) logically/), same], ['memory', s.machine.memory.total, n(info, /available: ([\d.]+) giga/) * GiB, near(0.01)],
     ['darwin', fact('kernel', 'darwin'), `Darwin ${other('uname', '-r')}`, same], ['first disk', s.disks[0]?.bytes ?? null, n(other('diskutil', 'info', s.disks[0]?.id ?? 'disk0'), /Disk Size:.*\((\d+) Bytes\)/), same],
     ['room of /', fact('storage', 'mount./'), (() => { const [total, , free] = other('df', '-k', '/').split('\n').at(-1).trim().split(/\s+/).slice(1).map(Number); return Math.round(((total - free) / total) * 100); })(), (a, b) => Math.abs(a - b) <= 1],
-    ['the way out', String(fact('network', 'route')).split(' ').at(-1), other('netstat', '-rnf', 'inet').match(/^default\s+\S+\s+\S+\s+(\S+)/m)?.[1], same], ['services at work', s.services.filter((u) => u.runs === 'active').length > 50, true, same], ['an address', other('ipconfig', 'getifaddr', up[0] ?? 'en0') !== '' && JSON.stringify(s.domains).includes(other('ipconfig', 'getifaddr', up[0] ?? 'en0')), true, same],
+    ['the way out', String(fact('network', 'route')).split(' ').at(-1), other('netstat', '-rnf', 'inet').match(/^default\s+\S+\s+\S+\s+(\S+)/m)?.[1], same], ['services at work', s.services.filter((u) => u.runs === 'active').length > 50, true, same], ['an address', other('ipconfig', 'getifaddr', up()[0] ?? 'en0') !== '' && JSON.stringify(s.domains).includes(other('ipconfig', 'getifaddr', up()[0] ?? 'en0')), true, same],
   ]; },
   win32: () => [
     ['version', s.machine.kernel?.match(/\((.*)\)/)?.[1], other('cmd', '/c', 'ver').match(/10\.0\.([\d.]+)/)?.[1], same], ['threads', s.machine.cores, n(process.env.NUMBER_OF_PROCESSORS), same], ['memory', s.machine.memory.total, n(shell('(New-Object -ComObject Shell.Application).GetSystemInformation("PhysicalMemoryInstalled")')), near(0.03)],
@@ -54,6 +54,7 @@ const MTU = {
   linux: (name) => n(other('cat', `/sys/class/net/${name}/mtu`)), darwin: (name) => n(other('networksetup', '-getMTU', name), /Active MTU: (\d+)/),
   win32: (index) => n(shell(`(Get-NetIPInterface -InterfaceIndex ${index} -AddressFamily IPv4).NlMtu`)),
 };
+// Its input stays open: one that is closed is a no, and Sonde would put the value back at once.
 // On Windows it runs in a session that ends all it started, as one that comes through SSH does.
 const inSession = process.platform === 'win32' ? ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', fileURLToPath(new URL('session.ps1', import.meta.url)), process.execPath] : [process.execPath];
 const left = () => (process.platform === 'win32' ? n(shell('@(Get-CimInstance Win32_Process -Filter "Name=\'node.exe\'" | Where-Object CommandLine -match "sonde\.mjs").Count')) : 0);
@@ -61,12 +62,16 @@ const left = () => (process.platform === 'win32' ? n(shell('@(Get-CimInstance Wi
 const lost = async () => {
   const x = Object.values(s.settings).find((y) => y.id.startsWith('network.mtu.') && y.risk); if (!x) return [];
   const name = x.id.slice('network.mtu.'.length); const truth = () => MTU[process.platform](name); const other = x.value === 1400 ? 1392 : 1400; let text = '';
-  const [program, ...before] = inSession; const child = spawn(program, [...before, BIN, 'set', x.id, String(other), '--i-know', name, '--apply'], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const [program, ...before] = inSession; const child = spawn(program, [...before, BIN, 'set', x.id, String(other), '--i-know', name, '--apply'], { stdio: [process.platform === 'win32' ? 'ignore' : 'pipe', 'pipe', 'inherit'] });
   const gone = new Promise((done) => { child.on('exit', done); }); await new Promise((done) => { child.stdout.on('data', (d) => { text += d; if (/Keep it\?/.test(text)) done(); }); gone.then(done); setTimeout(done, 40_000).unref(); });
   const middle = truth(); child.kill('SIGKILL'); await gone; await wait(1000); const still = left(); console.log(text);
   const from = Date.now(); while (truth() !== x.value && Date.now() - from < 90_000) await wait(2000);
   return [[`${x.id} changed`, other, middle, same], ['of the Sonde that changed it, still at work', 0, still, same], [`${x.id} back, ${Math.round((Date.now() - from) / 1000)} s after Sonde was stopped`, x.value, truth(), same]];
 };
-const lines = [...LINES[process.platform](), ...(process.argv.includes('--change') ? [...changes(), ...await lost()] : [])]; let wrong = 0;
-for (const [what, own, others, agree] of lines) { const ok = agree(own, others); wrong += ok ? 0 : 1; console.log(`${ok ? 'same ' : 'DIFFERS'}  ${what}: Sonde ${own}, other ${others}`); }
+const differs = ([, own, others, agree]) => !agree(own, others);
+let looked = LINES[process.platform]();
+// A machine changes while it is looked at: a device comes, a service ends. Only what still differs the second time counts.
+if (looked.some(differs)) { console.log('Looked at again:', looked.filter(differs).map(([what, own, others]) => `${what}: Sonde ${own}, other ${others}`).join('; ')); await wait(3000); s = scan(); looked = LINES[process.platform](); }
+const lines = [...looked, ...(process.argv.includes('--change') ? [...changes(), ...await lost()] : [])]; let wrong = 0;
+for (const line of lines) { const [what, own, others] = line; const ok = !differs(line); wrong += ok ? 0 : 1; console.log(`${ok ? 'same ' : 'DIFFERS'}  ${what}: Sonde ${own}, other ${others}`); }
 process.exitCode = wrong > 0 ? 1 : 0;

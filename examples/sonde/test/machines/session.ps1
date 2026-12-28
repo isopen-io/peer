@@ -19,5 +19,11 @@ public static class Session {
 }
 '@
 [Session]::Enter()
-$words = @($args[1..($args.Count - 1)])
-& $args[0] @words
+# The input of the program stays open, as a terminal's does.
+$start = New-Object Diagnostics.ProcessStartInfo $args[0]
+$start.Arguments = ($args[1..($args.Count - 1)] | ForEach-Object { '"' + $_ + '"' }) -join ' '
+$start.UseShellExecute = $false
+$start.RedirectStandardInput = $true
+$run = [Diagnostics.Process]::Start($start)
+$run.WaitForExit()
+exit $run.ExitCode

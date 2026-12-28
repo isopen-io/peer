@@ -14,7 +14,7 @@ import { asCommitted, bringsDependencies, checkShape, judge, ownProducts, regene
 import { isOwed, lookElsewhere, notPlayedHere } from './elsewhere.mjs';
 import { ifOnline } from './hindrance.mjs';
 import { gathered, graphOf, graphProblems, JUDGES, moveOf, returnsOf } from './graph.mjs';
-import { loopsLine, loopsOf, limitsIn, reshaped, shapeText, STEPS, withoutLoops } from './shape.mjs';
+import { loopsLine, loopsOf, limitsIn, OURS, reshaped, shapeText, withoutLoops } from './shape.mjs';
 import { forgetSent, sentTo } from './steer.mjs';
 import { filesNamed } from './impact.mjs';
 import { Delivered, HostFailure, hostFailure, machine, NeedsApproval, Offline, Stop, stop, Taken } from './config.mjs';
@@ -1040,11 +1040,13 @@ const shaped = (task, issue, words = {}) => {
   const { number } = issue; const flow = flowNow();
   // A task under way before Peer had shapes keeps the limits it had.
   const loops = task.shape || task.stage === 'ready' ? policy().loops : { large: { from: 0 } };
-  const shape = reshaped(task.shape, { loops, body: issue.body, words, known: [...STEPS, ...flow.map((s) => s.step)] });
+  // Only the loops that this flow has: a limit on a step that nobody plays would be a promise without effect.
+  const kinds = flow.map(kindOf); const known = [...OURS, ...kinds, ...(kinds.includes('plan') ? ['spec'] : []), ...flow.map((s) => s.step)];
+  const shape = reshaped(task.shape, { loops, body: issue.body, words, known });
   if (shape === task.shape) return task;
   const bad = graphProblems(graphOf(flowFor({ shape }), { shape })); if (bad.length > 0) stop(`these limits give a graph that cannot be proved:\n- ${bad.join('\n- ')}`);
   if (Object.keys(shape.limits).length > 0) say(`${nameOf(number)} loops: ${shapeText(shape)}`);
-  const { unclear } = loopsOf(issue.body, { known: [...STEPS, ...flow.map((s) => s.step)] }); if (unclear.length > 0) say(`not understood in its "Loops" line: ${unclear.join(', ')}`);
+  const { unclear } = loopsOf(issue.body, { known }); if (unclear.length > 0) say(`its "Loops" line asks for what this flow does not have, or Peer cannot read: ${unclear.join(', ')}`);
   appendJournal(number, 'shaped', { revision: shape.revision, limits: shape.limits, why: shape.why });
   return writeTask(number, { ...task, shape });
 };

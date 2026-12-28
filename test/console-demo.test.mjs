@@ -74,7 +74,7 @@ test('a message about a task under way is a proposal like another, until it is a
   const call = as('demo=owner'); const running = (await call('/sessions.json')).sessions.find((s) => s.instance === 'desk' && s.kind === 'software' && s.task && !s.task.stopped && !['open', 'closed'].includes(s.task.stage)); assert.ok(running);
   const { repo, project, id } = running; const at = (r) => `/instances/desk/requests/${project}/${r}`; const stage = async () => (await call(`/instances/desk/graphs/${project}/${id}`));
   const { session } = await call('/sessions', { body: { repo, instance: 'desk', text: `stop ${id}, please` } }); later(5000); const read = await call(at(session.id));
-  assert.deepEqual([read.status, read.proposal.about, (await stage()).stopped], ['proposed', { number: id, do: 'stop' }, null]); assert.match(read.proposal.body, /^> \*\*Stops r\d+\*\*/);
+  assert.deepEqual([read.status, read.proposal.about, (await stage()).stopped], ['proposed', { number: id, do: 'stop' }, null]); assert.match(read.proposal.body, /^\*\*Stops r\d+\*\*/);
   const done = await call(`${at(session.id)}/accept`, { body: { revision: 1 } }); assert.deepEqual([done.status, done.events.at(-1).text, (await stage()).stopped], ['cancelled', `${id} stops`, ['you stopped it']]);
   await assert.rejects(call(`/instances/desk/hold/${project}/${id}`, { body: {} }), refused(409)); await call(`/instances/desk/retry/${project}/${id}`, { body: {} }); await call(`/instances/desk/hold/${project}/${id}`, { body: {} }); assert.deepEqual((await stage()).stopped, ['you stopped it']);
 }));

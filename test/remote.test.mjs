@@ -266,7 +266,7 @@ test('settings that would open too much are refused', () => {
   assert.throws(() => checkText('project', 'remote: {}'), /unknown setting/, 'a repository never names who commands');
 });
 test('a phone stops or changes a task only with the right to control', async () => {
-  const about = (id) => note('demo', id, { type: 'proposed', revision: 1, title: 'Stop #7', body: '> **Stops #7**, under way: "Tax". x', about: { number: 7, do: 'stop', hash: 'h' }, read: requestOf('demo', id).events.length }); const held = join(host.P.state, '7/hold.json');
+  const about = (id) => note('demo', id, { type: 'proposed', revision: 1, title: 'Stop #7', body: '**Stops #7**, under way: "Tax". x', about: { number: 7, do: 'stop', hash: 'h' }, read: requestOf('demo', id).events.length }); const held = join(host.P.state, '7/hold.json');
   for (const [may, id] of [['[read, talk]', 'r1'], ['[read, talk, control]', 'r1']]) {
     origin(`steer-${may.length}`); put(host.P.state, '7/issue.json', '{"title":"Tax","body":"x"}'); put(host.P.state, '7/task.json', '{"stage":"code","branch":"x"}'); setValue('remote.people.ana.may', may);
     await phone(`talk demo stop the tax ${code()}`); assert.equal(requestOf('demo', id).apart, may.includes('control') ? undefined : true); about(id); await heard([]); const said = await heard(`go demo ${id} ${code()}`);

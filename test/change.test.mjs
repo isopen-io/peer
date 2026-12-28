@@ -37,7 +37,7 @@ test('a message about a task is recognised, and nothing moves before the person 
   const r = await talk('it should also say so in a comment');
   const [asked] = prompts('CLARIFY THE REQUEST'); assert.match(asked, /Work already under way[\s\S]*#1 "Double" \(at work, at "plan"\): `\.peer-task\/task-1\.md`/);
   assert.deepEqual([r.status, r.proposal.about.number, r.proposal.about.do, r.proposal.about.hash], ['proposed', 1, 'change', hashOf({ title: 'Double', body: FORMER })]);
-  assert.match(r.proposal.body, /^> \*\*Changes #1\*\*, under way: "Double"\. Accepting stops the session at work\. This text replaces the one of the issue on GitHub/);
+  assert.match(r.proposal.body, /^\*\*Changes #1\*\*, under way: "Double"\. Accepting stops the session at work\. This text replaces the one of the issue on GitHub/);
   assert.equal(isSteered(host.P.state, 1), false); assert.equal(readFileSync(join(taskFolder(1), 'task.json'), 'utf8'), before);
   // "No, something new": the task is not even shown any more.
   agents({ ...scripts, clarify: file('.peer-task/request.md', `# Another\n\n${NEW}`) }); answer('demo', r.number, 'no, something new', { apart: true });
@@ -57,7 +57,7 @@ test('accepted while its code is written, the session is cut, the issue is rewri
 test('stopped in the middle of a session, a task keeps its work, and goes on from it', async () => {
   task(3); github(3); const started = join(home, 'started-3');
   agents({ ...scripts, code: `${file('src/double.mjs', RIGHT)}[ -f ${started} ] || { touch ${started}; exec sleep 120; }`, clarify: about('#3', 'stop') }); flow(PLANNED);
-  const r = await talk('stop working on the double'); assert.equal(r.proposal.title, 'Stop #3'); assert.match(r.proposal.body, /^> \*\*Stops #3\*\*[\s\S]*they said so$/);
+  const r = await talk('stop working on the double'); assert.equal(r.proposal.title, 'Stop #3'); assert.match(r.proposal.body, /^\*\*Stops #3\*\*[\s\S]*they said so$/);
   const began = Date.now(); const work = go(3, readTask(3), ['hidden']); work.catch(() => {}); await until(() => existsSync(started)); accept('demo', r.number, 1);
   await assert.rejects(work, /you stopped it: they said so/); assert.ok(Date.now() - began < 90_000);
   assert.equal(readTask(3).stopped.reason, 'you stopped it: they said so'); assert.equal(isSteered(host.P.state, 3), false); assert.throws(() => holdTask(3, ''), /already stopped/);

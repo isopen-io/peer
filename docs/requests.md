@@ -77,6 +77,7 @@ curl -H "authorization: Bearer $token" -H "content-type: application/json" -d '{
 
 - How often the model recognises the right task is not measured yet. A wrong link costs you one answer, since nothing moves before you accept; one that it misses becomes a second task, so read what it proposes, or use `--about`.
 - A picture sent with a change is seen while the text is written, not by the steps that follow.
+- A task is recognised by the machine that works on it. In a fleet, send the message there: "Where" on the page chooses the machine.
 - By the API, the page or a phone, a message is still answered between two steps. To stop a task now, use `peer hold` or its button.
 - Tried with the default model on a vague sentence and on a screenshot: it asked useful questions in about four minutes, then wrote a proposal in six. How often it does so is not measured.
 - The same conversation by [SMS or WhatsApp](remote.md). There is no web page and no Slack or Telegram connection: the API is what they would use.

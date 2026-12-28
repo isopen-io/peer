@@ -236,7 +236,7 @@ test('a link for one repository pauses nothing, and no link lifts a pause that i
 });
 test('to stop or change a task from a session takes the right to steer it, here and through the hub', async () => {
   fresh(); const ana = person('ana', 'talk', 'read'); const eve = person('eve', 'talk', 'read', 'control'); const hold = join(host.P.state, '7/hold.json');
-  const about = (id) => note('demo', id, { type: 'proposed', revision: 1, title: 'Stop #7', body: '> **Stops #7**, under way: "Tax". x\n\nenough', about: { number: 7, do: 'stop', hash: 'h' }, read: 9 });
+  const about = (id) => note('demo', id, { type: 'proposed', revision: 1, title: 'Stop #7', body: '**Stops #7**, under way: "Tax". x\n\nenough', about: { number: 7, do: 'stop', hash: 'h' }, read: 9 });
   await both({}, async (send) => {
     put(host.P.state, '7/issue.json', '{"title":"Tax","body":"x"}');
     for (const at of ['desk', 'tower']) {

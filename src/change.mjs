@@ -63,11 +63,11 @@ export const change = (state, number, { title, body, hash, from }) => { const no
 
 // --- the line that says it --------------------------------------------------------------------------
 // Peer writes it, above the text: the terminal, the page and a phone all show it, and it is what the person accepts.
-export const aboutLine = ({ number, title }, what) => `> **${what === 'stop' ? 'Stops' : 'Changes'} ${nameOf(number)}**, under way: "${title}". ${what === 'stop'
+export const aboutLine = ({ number, title }, what) => `**${what === 'stop' ? 'Stops' : 'Changes'} ${nameOf(number)}**, under way: "${title}". ${what === 'stop'
   ? `Accepting stops it, even in the middle of a session. Its work is kept: "peer retry ${number}" goes on.`
   : what === 'limits' ? 'Only the limits of its loops change: its work goes on.' : `Accepting stops the session at work. This text replaces ${isRequest(number) ? 'the one you accepted' : 'the one of the issue on GitHub'}, and the work starts again from it.`}`;
 // The model may copy it from its last proposal.
-export const withoutAbout = (body) => body.replace(/^> \*\*(Stops|Changes) (#|r)\d+\*\*, under way: [^\n]*\n*/gm, '');
+export const withoutAbout = (body) => body.replace(/^(?:> )?\*\*(Stops|Changes) (#|r)\d+\*\*, under way: [^\n]*\n*/gm, '');
 
 // What the model says a message is about. It names a task it was shown, or nothing is believed.
 export const readAbout = (text, tasks) => {

@@ -1,6 +1,6 @@
 // WHAT IS IN A WINDOWS MACHINE: the same parts as src/scan.mjs, from what Windows says of itself. It only reads.
 
-import { cpus, freemem, hostname, totalmem, uptime } from 'node:os';
+import { cpus, freemem, hostname, release, totalmem, uptime } from 'node:os';
 import { kindWord } from '../names.mjs';
 import { countsIn, DEVICES, COUNTS, NETWORK, parts, POWER, STORAGE, SYSTEM, VERSIONS } from './asks.mjs';
 
@@ -15,10 +15,12 @@ const KINDS = { Net: 'network', DiskDrive: 'storage', Volume: 'storage', SCSIAda
 const WRONG = { 1: 'it is not set up as it should be', 3: 'its driver may be damaged, or memory runs short', 10: 'it cannot start', 12: 'it finds no free resource', 14: 'it works once the machine is restarted', 18: 'its driver must be installed again', 19: 'what the registry says of it is damaged', 22: 'someone switched it off', 28: 'its driver is not installed', 31: 'Windows cannot load the driver it needs', 32: 'its driver is switched off', 37: 'its driver did not start', 39: 'its driver is damaged or missing', 41: 'its driver does not find it', 43: 'it reported a problem and was stopped', 48: 'its driver was blocked: it is known to cause problems', 52: 'its driver is not signed' };
 // Not plugged in now, or on its way out: nothing to look at.
 const AWAY = [21, 24, 29, 45, 47];
+// The place all the others hang from.
+const TOP = /^HTREE\\/i;
 
 export const devicesOf = (m) => {
   const versions = m.say(VERSIONS, versionsIn);
-  return (m.say(DEVICES, devicesIn).all ?? []).filter((d) => typeof d.DeviceID === 'string' && !AWAY.includes(d.ConfigManagerErrorCode)).map((d) => {
+  return (m.say(DEVICES, devicesIn).all ?? []).filter((d) => typeof d.DeviceID === 'string' && !TOP.test(d.DeviceID) && !AWAY.includes(d.ConfigManagerErrorCode)).map((d) => {
     const [first] = d.DeviceID.split('\\'); const kind = KINDS[d.PNPClass] ?? 'other'; const numbers = d.DeviceID.match(/(?:VEN|VID)_([0-9A-F]{4}).*?(?:DEV|PID)_([0-9A-F]{4})/i); const own = versions.get(d.DeviceID); const maker = tidy(d.Manufacturer);
     return {
       bus: BUSES[first.toUpperCase()] ?? 'made', id: d.DeviceID, numbers: numbers ? `${numbers[1]}:${numbers[2]}`.toLowerCase() : null, kind, what: kindWord(kind), name: tidy(d.Name) ?? `Unknown device ${d.DeviceID.split('\\')[1] ?? ''}`.trim(), maker: maker && /^\(.*\)$/.test(maker) ? null : maker,
@@ -48,7 +50,7 @@ export const loadOf = (all = cpus()) => {
 export const versionOf = ({ os, version }) => { const v = version?.[0]; const build = [v?.CurrentBuildNumber ?? os?.[0]?.BuildNumber, v?.UBR].filter((x) => x !== undefined && x !== null).join('.'); return [tidy(os?.[0]?.Caption)?.replace(/^Microsoft Windows /, ''), v?.DisplayVersion, build && `(${build})`].filter(Boolean).join(' ') || null; };
 export const machineOf = (m) => {
   const s = systemOf(m); const cs = s.cs?.[0]; const cpu = s.cpu?.[0]; const maker = tidy(cs?.Manufacturer); const model = tidy(cs?.Model);
-  return { name: cs?.Name ?? hostname(), kernel: versionOf(s), model: maker && model && !model.startsWith(maker) ? `${maker} ${model}` : model ?? maker, processor: tidy(cpu?.Name) ?? tidy(cpus()[0]?.model), cores: cs?.NumberOfLogicalProcessors ?? cpus().length, load: loadOf(), up: Math.floor(uptime()), memory: { total: totalmem(), free: freemem() } };
+  return { name: cs?.Name ?? hostname(), kernel: versionOf(s) ?? release(), model: maker && model && !model.startsWith(maker) ? `${maker} ${model}` : model ?? maker, processor: tidy(cpu?.Name) ?? tidy(cpus()[0]?.model), cores: cs?.NumberOfLogicalProcessors ?? cpus().length, load: loadOf(), up: Math.floor(uptime()), memory: { total: totalmem(), free: freemem() } };
 };
 
 const KIND_OF_DISK = { 3: 'spinning disk', 4: 'SSD', 5: 'persistent memory' }; const ROAD = { 1: 'SCSI', 3: 'ATA', 6: 'Fibre Channel', 7: 'USB', 8: 'RAID', 9: 'iSCSI', 10: 'SAS', 11: 'SATA', 12: 'SD', 13: 'MMC', 14: 'virtual', 15: 'virtual', 16: 'Storage Spaces', 17: 'NVMe' };

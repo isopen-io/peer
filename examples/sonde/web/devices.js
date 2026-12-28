@@ -25,7 +25,7 @@ const actsOf = (state, d) => {
 };
 const deviceRow = (state, d) => {
   const found = state.findings.filter((f) => f.device === `${d.bus} ${d.id}`);
-  return folds(`device.${d.bus}.${d.id}`, [h('span', { class: 'fold-name' }, h('strong', {}, d.name), h('small', {}, [d.maker, d.id].filter(Boolean).join(' · '))),
+  return folds(`device.${d.bus}.${d.id}`, [h('span', { class: 'fold-name' }, h('strong', {}, d.name), h('small', {}, [d.maker, tongue(state).binds ? d.id : d.about].filter(Boolean).join(' · '))),
     h('span', { class: 'fold-state' }, d.keeps.length > 0 && h('span', { class: 'soft in-use' }, icon('leans'), 'In use'), wanted(state, d) && !tongue(state).binds && pill('warn', 'To look at'), d.driver ? h('span', { class: 'mono' }, d.driver) : wanted(state, d) && tongue(state).binds ? pill('warn', 'No driver') : h('span', { class: 'soft' }, tongue(state).driverless))],
   () => [found.map((f) => note(f.level === 'note' ? 'main' : 'warn', f.level === 'note' ? 'note' : 'warn', h('p', {}, `${f.says}.`), h('p', { class: 'soft' }, f.try))),
     d.keeps.length > 0 && note('calm', 'leans', h('p', {}, 'The machine leans on it:'), d.keeps.map((k) => h('p', {}, k))),

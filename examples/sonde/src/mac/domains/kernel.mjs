@@ -10,7 +10,7 @@ const sysctl = (id, name, help, key, values) => ({ id: `kernel.${id}`, name, hel
 const least = (s) => Math.max(12_288, Math.ceil(((Number(s.get('kern.num_files')) || 0) * 1.5) / 1024) * 1024);
 // What names a person or this very machine, or holds a secret, is not shown.
 const PRIVATE = /uuid|serial|secret|passw|hostname|domainname|bootargs|macaddr/i;
-const PRESSURE = { 1: ['normal', 'good'], 2: ['macOS begins to run short', 'warn'], 4: ['short: programs may be ended', 'bad'] };
+const PRESSURE = { 1: ['normal', 'good'], 2: ['high', 'warn'], 4: ['critical', 'bad'] };
 const megabytes = (text, word) => { const x = text?.match(new RegExp(`${word} = ([\\d.]+)M`)); return x ? Number(x[1]) * 1024 ** 2 : null; };
 
 export default {
@@ -32,7 +32,7 @@ export default {
         group('modules', 'Kernel extensions', modules.map((x) => fact(`module.${x.name}`, x.name, x.version, { detail: [x.outside ? 'not from Apple' : null, x.uses > 0 && `used by ${x.uses}`].filter(Boolean).join(', ') || null }))),
         group('parameters', 'Every parameter', [...s].filter(([k]) => !PRIVATE.test(k)).map(([k, v]) => fact(`parameter.${k}`, k, v.length > 400 ? `${v.slice(0, 399)}…` : v || 'empty'))),
       ],
-      attention: [...(tone === 'warn' || tone === 'bad' ? [look(`Memory runs short: ${level}`)] : []), ...(outside.length > 0 ? [look(`Kernel extensions that are not from Apple are loaded: ${outside.map((x) => x.name).join(', ')}`)] : [])],
+      attention: [...(tone === 'warn' || tone === 'bad' ? [look(tone === 'warn' ? 'Memory runs short' : 'Memory is almost gone: macOS may end programs')] : []), ...(outside.length > 0 ? [look(`Kernel extensions that are not from Apple are loaded: ${outside.map((x) => x.name).join(', ')}`)] : [])],
     };
   },
 };

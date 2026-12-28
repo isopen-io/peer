@@ -20,7 +20,7 @@ export default {
           fact('load', 'Load', x.load, { kind: 'gauge', max: x.cores || null, state: load === null ? null : load > 2 ? 'bad' : load > 1 ? 'warn' : 'good', detail: x.cores ? `${x.cores} is every thread at work` : null }),
           hot && fact('heat', 'Hottest part', Math.round(hot.now * 10) / 10, { unit: '°C', kind: 'gauge', max: hot.limit, state: hot.now >= hot.limit - 10 ? 'bad' : hot.now >= hot.limit - 20 ? 'warn' : 'good', detail: hot.name }),
           ...from('storage', (f) => f.id.startsWith('mount.') && f.kind === 'bar').sort((a, b) => b.value - a.value).slice(0, 2).map((f) => ({ ...f, name: `Disk space used on ${f.name}` })),
-          ...from('power', (f) => /^battery\.[^.]+$/.test(f.id)).map((f) => ({ ...f, name: `Battery (${f.name})` })),
+          ...from('power', (f) => /^battery\.[^.]+$/.test(f.id)).map((f) => ({ ...f, name: f.name.startsWith('Battery') ? f.name : `Battery (${f.name})` })),
         ]),
       ],
       attention: others.toSorted((a, b) => rank(a) - rank(b)).flatMap((d) => d.attention.map((a) => ({ ...a, domain: d.id }))),

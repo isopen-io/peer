@@ -11,14 +11,15 @@ import { jsonIn, linesIn } from '../telling.mjs';
 // is installed again at each question.
 const BEGIN = `$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue';$env:PSModulePath="$PSHOME\\Modules";$PSModuleAutoLoadingPreference='None';
 Import-Module Microsoft.PowerShell.Utility,Microsoft.PowerShell.Management,CimCmdlets;[Console]::OutputEncoding=New-Object Text.UTF8Encoding $false;
-function A($n,$c,$p){try{,@(Get-CimInstance -Namespace $n -ClassName $c -Property $p|Select-Object $p)}catch{$null}}
-function R($k,$p){try{Get-ItemProperty -LiteralPath $k|Select-Object $p}catch{$null}}
+function Read-Class($n,$c,$p){try{,@(Get-CimInstance -Namespace $n -ClassName $c -Property $p|Select-Object $p)}catch{$null}}
+function Read-Query($n,$q,$p){try{,@(Get-CimInstance -Namespace $n -Query $q|Select-Object $p)}catch{$null}}
+function Read-Key($k,$p){try{Get-ItemProperty -LiteralPath $k|Select-Object $p}catch{$null}}
 $v='root/cimv2';$n='root/StandardCimv2';$s='root/Microsoft/Windows/Storage';
 `;
 // A list of words, never a shell: the script is one word of it, in the form PowerShell takes.
 const script = (parts) => ['powershell', '-EncodedCommand', Buffer.from(`${BEGIN}ConvertTo-Json -Compress -Depth 4 @{${Object.entries(parts).map(([k, v]) => `${k}=(${v})`).join(';')}}`, 'utf16le').toString('base64')];
-const from = (space, name, properties) => `A ${space} '${name}' ${properties.split(' ').map((p) => `'${p}'`).join(',')}`;
-const kept = (key, properties) => `R 'HKLM:\\${key}' ${properties.split(' ').map((p) => `'${p}'`).join(',')}`;
+const from = (space, name, properties) => `Read-Class ${space} '${name}' ${properties.split(' ').map((p) => `'${p}'`).join(',')}`;
+const kept = (key, properties) => `Read-Key 'HKLM:\\${key}' ${properties.split(' ').map((p) => `'${p}'`).join(',')}`;
 
 export const SYSTEM = script({
   os: from('$v', 'Win32_OperatingSystem', 'Caption BuildNumber LastBootUpTime OSArchitecture'), cs: from('$v', 'Win32_ComputerSystem', 'Name Manufacturer Model NumberOfLogicalProcessors TotalPhysicalMemory Domain PartOfDomain HypervisorPresent'),
@@ -31,7 +32,7 @@ export const VERSIONS = script({ all: from('$v', 'Win32_PnPSignedDriver', 'Devic
 export const NETWORK = script({
   adapters: from('$n', 'MSFT_NetAdapter', 'Name InterfaceDescription InterfaceIndex InterfaceOperationalStatus Speed Virtual Hidden NdisPhysicalMedium DriverName PnPDeviceID'),
   traffic: from('$n', 'MSFT_NetAdapterStatisticsSettingData', 'Name ReceivedBytes SentBytes ReceivedPacketErrors OutboundPacketErrors'), addresses: from('$n', 'MSFT_NetIPAddress', 'InterfaceIndex IPAddress PrefixLength'),
-  routes: `try{,@(Get-CimInstance -Namespace $n -Query "SELECT * FROM MSFT_NetRoute WHERE DestinationPrefix='0.0.0.0/0' OR DestinationPrefix='::/0'"|Select-Object InterfaceIndex,NextHop,RouteMetric,DestinationPrefix)}catch{$null}`, dns: from('$n', 'MSFT_DNSClientServerAddress', 'InterfaceIndex ServerAddresses'),
+  routes: `Read-Query $n "SELECT * FROM MSFT_NetRoute WHERE DestinationPrefix='0.0.0.0/0' OR DestinationPrefix='::/0'" 'InterfaceIndex','NextHop','RouteMetric','DestinationPrefix'`, dns: from('$n', 'MSFT_DNSClientServerAddress', 'InterfaceIndex ServerAddresses'),
 });
 export const STORAGE = script({ disks: from('$s', 'MSFT_PhysicalDisk', 'DeviceId FriendlyName MediaType BusType Size HealthStatus'), volumes: from('$s', 'MSFT_Volume', 'DriveLetter FileSystem FileSystemLabel Size SizeRemaining HealthStatus DriveType'), swap: from('$v', 'Win32_PageFileUsage', 'Name AllocatedBaseSize CurrentUsage') });
 export const SERVICES = script({ all: from('$v', 'Win32_Service', 'Name DisplayName State StartMode ExitCode DelayedAutoStart') });

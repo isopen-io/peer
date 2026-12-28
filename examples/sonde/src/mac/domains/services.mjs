@@ -9,12 +9,12 @@ const APPLE = /^com\.apple\./; const FOLDER = 'Library/LaunchDaemons';
 const ASKED = [-15, -9, 143, 137];
 // A file of someone else says whether launchd starts it by itself. One that is not text says nothing.
 const byItself = (m) => new Map(m.list(FOLDER).filter((f) => f.endsWith('.plist')).map((f) => { const text = m.raw(`${FOLDER}/${f}`) ?? ''; return [text.match(/<key>Label<\/key>\s*<string>([^<]+)</)?.[1] ?? f.slice(0, -6), /<key>(RunAtLoad|KeepAlive)<\/key>\s*(<true\/>|<dict>)/.test(text)]; }));
-const said = (s, off, starts, description) => ({ unit: s.unit, description, runs: s.pid > 0 ? 'active' : !APPLE.test(s.unit) && s.code !== 0 && !ASKED.includes(s.code) ? 'failed' : 'inactive', starts: off.has(s.unit) ? 'masked' : starts.get(s.unit) ? 'enabled' : 'static', code: s.code, leans: null, may: [] });
+const said = (s, off, starts) => ({ unit: s.unit, description: '', runs: s.pid > 0 ? 'active' : !APPLE.test(s.unit) && s.code !== 0 && !ASKED.includes(s.code) ? 'failed' : 'inactive', starts: off.has(s.unit) ? 'masked' : starts.get(s.unit) ? 'enabled' : 'static', code: s.code, leans: null, may: [] });
 
 export const servicesOf = (m) => {
   const off = m.say(OFF, offIn); const starts = byItself(m); const seen = new Set();
   const own = m.say(AGENTS, agentsIn).filter((s) => !APPLE.test(s.unit) && !s.unit.startsWith('application.'));
-  return [...m.say(SERVICES, servicesIn).map((s) => said(s, off, starts, '')), ...own.map((s) => said(s, new Set(), new Map(), 'For this person'))].filter((s) => !seen.has(s.unit) && seen.add(s.unit)).sort((a, b) => (a.unit < b.unit ? -1 : 1));
+  return [...m.say(SERVICES, servicesIn).map((s) => said(s, off, starts)), ...own.map((s) => said(s, new Set(), new Map()))].filter((s) => !seen.has(s.unit) && seen.add(s.unit)).sort((a, b) => (a.unit < b.unit ? -1 : 1));
 };
 
 export default {

@@ -17,7 +17,7 @@ const body = (u, state) => {
     u.may.length > 0 ? h('div', { class: 'acts' }, u.may.map((x) => button(`${DOES[x]}…`, () => ask({ verb: 'service', unit: u.unit, do: x }), { drawing: DRAWN[x], key: x, kind: x === 'start' && u.runs === 'failed' ? 'main' : '' }))) : !u.leans && h('p', { class: 'soft' }, state.saved ? 'A saved state: nothing can be asked of it.' : tongue(state).binds ? 'Nothing can be asked of it.' : `On ${tongue(state).system}, Sonde only reads what runs.`),
   ];
 };
-const row = (u, state) => folds(`service.${u.unit}`, [h('span', { class: 'fold-name' }, h('strong', {}, u.description || u.unit), h('small', { class: 'mono' }, u.unit)),
+const row = (u, state) => folds(`service.${u.unit}`, [h('span', { class: 'fold-name' }, h('strong', {}, u.description || u.unit), u.description && h('small', { class: 'mono' }, u.unit)),
   h('span', { class: 'fold-state' }, u.leans && h('span', { class: 'soft in-use' }, icon('leans'), 'Leaned on'), h('span', { class: 'soft with' }, u.starts === 'enabled' && icon('power'), { enabled: 'At startup', masked: 'Never', static: 'When needed' }[u.starts] ?? 'By hand'), pillOf(u))], () => body(u, state));
 
 const WHICH = { all: () => true, active: (u) => u.runs === 'active', enabled: (u) => u.starts === 'enabled', failed: (u) => u.runs === 'failed' };

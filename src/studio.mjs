@@ -12,10 +12,12 @@ import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path
 import { parse, stringify } from 'yaml';
 import { HOME, Stop, stop } from './config.mjs';
 import { APP, now, say, withoutModel } from './host.mjs';
+import { graphProblems, mostMade } from './graph.mjs';
 import { ask, generate, settings, textAgent } from './make.mjs';
 import { layerChecks, marksOf, needMarks, putMarks } from './marks.mjs';
 import { contactSheet, editFilm, mark, masterTrack, measure, MEASURED, needFfmpeg, samplesOf, threePictures } from './media.mjs';
 import { formatOf, ignoredSettings, isMedia, languageName, QUESTIONS, readQuestions } from './rules.mjs';
+import { filmWork, productionGraph, productionWalk, standing } from './studio-graph.mjs';
 import {
   approvalState, filmPrompts, filmSeconds, framesFor, judge, judgeFinal, keyOf, lastTake, levelOf, musicPrompt, nextTake, placeLines, plain, plainLines, planIn, productionProblems,
   rankTakes, readFace, readSight, refusals, renderSize, reportOf, seedFor, sha256, sightChecks, srt, timeline, whoIsThere, withDefaults, wordCheck, wordErrors,
@@ -101,7 +103,7 @@ const open = (folder) => {
     .filter(([name]) => name !== undefined).map(([name, at]) => [name, ownPicture(root, name, at)]));
   // The person's own pictures are part of what they approve.
   const digest = pictures.size === 0 ? sha256(bytes) : sha256([sha256(bytes), ...[...pictures.values()].map((p) => p.sha256)].join('\n'));
-  const state = { takes: {}, heard: {}, tunes: {}, sights: {}, edits: {}, written: {}, ...readJson(inside(root, 'state.json'), {}) };
+  const state = { takes: {}, heard: {}, tunes: {}, sights: {}, edits: {}, written: {}, spent: {}, ...readJson(inside(root, 'state.json'), {}) };
   // Finished before Peer kept these hashes.
   if (state.finished) state.written[RESULT[raw.kind]] ??= [state.finished.sha256];
   return { root, plan, kind: raw.kind, digest, pictures, approvals: readJson(inside(root, 'approvals.json'), {}), state };
@@ -189,6 +191,15 @@ export const progress = (folder) => {
   return { step: now.final ? 'approved' : 'finished', file: join(work.root, RESULT[kind]), sha256: finished.sha256, ...(finished.takes ? { take: finished.take, takes: finished.takes } : {}) };
 };
 
+// The graph of this plan, where it stands on it, and what each step cost: read from the folder, nothing is made.
+export const wayOfProduction = (folder) => {
+  const work = open(folder); const { plan, kind, digest, state, approvals } = work; const graph = productionGraph(kind, plan, factsOf(plan, settings()));
+  const finished = state.finished?.digest === digest && (approvals.take === undefined || approvals.take === state.finished.take); const board = boardOf(work); const ok = approvalState(approvals, { digest, finished: finished ? state.finished.sha256 : null, board });
+  // Finished before Peer counted its steps: they are done, without a figure. Pictures to approve are made before the plan is approved with them.
+  const counted = state.walk?.digest === digest ? state.walk.steps : {}; const steps = finished ? { ...Object.fromEntries(graph.nodes.map((n) => [n.name, { over: true }])), ...counted } : counted;
+  return { title: plan.title, ...standing(graph, steps, { plan: ok.plan || (board !== undefined && !ok.edited), board: ok.plan, final: ok.final }), walk: productionWalk(graph, counted) };
+};
+
 // What the bench of music reads of a finished track.
 export const finishedTrack = (folder) => {
   const { root, state: { takes, heard, tunes, finished } } = open(folder); const [take] = Object.values(takes).flat().filter((t) => t.files.some((f) => finished.report.items[0].sha256 === f.sha256)); const { sha256: sha } = take.files[0];
@@ -239,15 +250,32 @@ export const approve = (folder, { take } = {}) => {
 // --- peer produce -----------------------------------------------------------------------------------
 // The memory goes to other work between two assets: what is made stays, and the next call goes on from there.
 // Shots that the model which sees must look at first. It needs the memory the generators hold: the work stops, it looks, the work goes on.
+const secondsSince = (at) => Math.round((Date.now() - at) / 100) / 10;
 class NotSeen extends Error { constructor(shots) { super('shots to look at'); this.shots = shots; } }
 class HandedOver extends Error {}
+// What the chosen models change in the graph of this plan. A model that is missing is said by the work itself.
+const factsOf = (plan, all) => {
+  const entry = (kind) => { const name = plan.use?.[kind] ?? all.use[kind]; return Object.hasOwn(all.models, name ?? '') ? all.models[name] : null; }; const video = entry('video');
+  return { fromPicture: Boolean(video?.with_image) || /\{image\}/.test(video?.run ?? ''), withImage: Boolean(entry('image')?.with_image), listens: Boolean(entry('transcript')), separates: Boolean(entry('stems')) };
+};
 const production = (work, leave) => {
   const { root, plan, state } = work; let rendered = 0; const ends = new Map();
-  const all = settings();
+  const all = settings(); const facts = factsOf(plan, all); const graph = productionGraph(work.kind, plan, facts);
+  const faults = graphProblems(graph); if (faults.length > 0) stop(`the graph of this plan does not hold:\n${faults.map((x) => `  - ${x}`).join('\n')}`);
   const assets = inside(root, 'assets');
   mkdirSync(assets, { recursive: true });
   const save = () => saveState(work);
   const intact = ({ files }) => files.every((f) => basename(f.file) === f.file && hashOf(join(assets, f.file)) === f.sha256);
+
+  // What each step of the graph gave, for whoever follows it. Another plan starts another count.
+  if (state.walk?.digest !== work.digest) state.walk = { digest: work.digest, steps: {} };
+  const { steps } = state.walk;
+  // The work follows its graph: a step that is not there, or that comes before what it needs, is a fault of Peer, said before anything is made.
+  const enter = (name, count) => {
+    const node = graph.nodes.find((n) => n.name === name); if (!node || (node.count ?? 1) !== count) stop(`"${name}" (${count}) is not in the graph of this plan`);
+    const waits = new Set(); const todo = [name]; while (todo.length > 0) { const to = todo.pop(); graph.edges.filter((e) => e.kind === 'next' && e.to === to && !waits.has(e.from)).forEach((e) => { waits.add(e.from); todo.push(e.from); }); }
+    const missing = graph.nodes.filter((n) => waits.has(n.name) && ['make', 'assemble'].includes(n.does) && !steps[n.name]?.over); if (missing.length > 0) stop(`"${name}" comes before "${missing[0].name}", which it needs`);
+  };
 
   const modelFor = (kind) => {
     const name = plan.use?.[kind] ?? all.use[kind];
@@ -292,12 +320,15 @@ const production = (work, leave) => {
   const heard = async (want, take) => {
     const id = `${take.files[0].sha256}:${identify({ model: transcriber, settings: { language: want.language } })}`;
     if (state.heard[id] === undefined) {
+      const began = Date.now();
       say(`listening to ${want.label}`);
       const { folder, files } = await call({ model: transcriber, settings: { language: want.language }, inputs: { audio: [{ path: at(take.files[0]) }] } }, 0);
       state.heard[id] = readFileSync(files[0], 'utf8').slice(0, 20_000);
       rmSync(folder, { recursive: true, force: true });
+      state.spent[id] = secondsSince(began);
       save();
     }
+    take.judgedBy = { step: 'listen', seconds: state.spent[id] ?? 0 };
     return state.heard[id];
   };
 
@@ -305,7 +336,7 @@ const production = (work, leave) => {
     const seed = seedFor(want.seed, n);
     say(`${want.label} with ${want.model.name}${n > 0 ? `, take ${n + 1}` : ''}`);
     now({ doing: `${want.label} with ${want.model.name}` });
-    const { folder, files, ignored } = await call(want, seed);
+    const began = Date.now(); const { folder, files, ignored } = await call(want, seed);
     const kept = (want.several ? files : files.slice(0, 1)).map((from, i) => {
       const part = want.several ? `-${basename(from, extname(from)).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 40) || i}` : '';
       const file = `${want.model.entry.kind}-${key}-${n + 1}${part}${extname(from)}`;
@@ -319,7 +350,7 @@ const production = (work, leave) => {
       prompt: want.prompt, lyrics: want.lyrics, seed, settings: want.settings, not_passed: ignored,
       from: Object.values(want.inputs ?? {}).flat().map((x) => x.sha256), made: new Date().toISOString(), sha256: f.sha256,
     })));
-    const take = { n, seed, files: kept, ignored, made: new Date().toISOString() };
+    const take = { n, seed, files: kept, ignored, made: new Date().toISOString(), seconds: secondsSince(began) };
     // Kept before it is measured: an interruption then costs a measure, not an hour of work.
     state.takes[key] = [...(state.takes[key] ?? []), take];
     save();
@@ -332,24 +363,38 @@ const production = (work, leave) => {
     const checks = take.files.flatMap((f) => judge(want.model.entry.kind, f.measures, want.wanted).map((c) => (want.several ? { ...c, name: `${f.file.replace(/^.*-\d+-/, '')}, ${c.name}` } : c)));
     if (want.shows && refusals(checks).length === 0) {
       const id = keyOf({ clip: take.files[0].sha256, by: want.eyes, text: want.shows.text, faces: want.shows.faces.map((f) => [f.name, f.sha256]) });
-      return state.sights[id] ? { ...take, checks: [...checks, ...sightChecks(state.sights[id])] } : { ...take, checks, unseen: { id, label: want.label, clip: at(take.files[0]), seconds: take.files[0].measures.video.seconds, ...want.shows } };
+      return state.sights[id] ? { ...take, judgedBy: { step: 'look', seconds: state.spent[id] ?? 0 }, checks: [...checks, ...sightChecks(state.sights[id])] } : { ...take, checks, unseen: { id, label: want.label, clip: at(take.files[0]), seconds: take.files[0].measures.video.seconds, ...want.shows } };
     }
     if (refusals(checks).length > 0 || want.words === undefined) return { ...take, checks };
-    const words = transcriber ? await heard(want, take) : undefined;
+    const words = transcriber ? await heard(want, take) : undefined; const { judgedBy, ...kept } = take;
     return {
-      ...take, checks: [...checks, ...wordCheck({ written: want.words, heard: words, language: want.language, limit: plan.limits.word_errors })],
+      ...kept, ...(judgedBy && { judgedBy }), checks: [...checks, ...wordCheck({ written: want.words, heard: words, language: want.language, limit: plan.limits.word_errors })],
       ...(words === undefined ? {} : { wordRate: wordErrors(want.words, words, want.language) }),
     };
   };
 
   // Wants of one kind go together: one program, one model, for the whole group. What fails is made again after the others.
-  const fulfil = async (wants, { spare = false } = {}) => {
+  const fulfil = async (name, wants, { spare = false } = {}) => {
+    enter(name, wants.length);
     const { tries } = plan.limits;
     const jobs = wants.map((want) => { const key = identify(want); state.takes[key] = (state.takes[key] ?? []).filter(intact); state.takes[key].forEach((t) => gauge(t)); return { want, key, tried: new Map() }; });
     const kept = jobs.filter((j) => state.takes[j.key].length > 0).length;
     if (kept > 0) say(`${kept} of ${wants.length} ${wants[0].model.entry.kind} already made`);
     const look = async (j) => { for (const t of state.takes[j.key]) if (!j.tried.has(t.n)) j.tried.set(t.n, await verdict(j.want, t)); j.taken = [...j.tried.values()].find((t) => refusals(t.checks).length === 0); };
-    const seen = (list) => { const shots = list.flatMap((j) => [...j.tried.values()].map((t) => t.unseen).filter(Boolean)); if (shots.length > 0) throw new NotSeen(shots); };
+    // Counted again from what is there, each time: an interruption neither loses nor doubles anything.
+    const count = (over) => {
+      // Two wants of the same thing share it: it was made once.
+      const takes = jobs.filter((j, i) => jobs.findIndex((o) => o.key === j.key) === i).flatMap((j) => [...j.tried.values()].sort((a, b) => a.n - b.n).map((t, i, those) => ({ ...t, bad: refusals(t.checks).length > 0, first: i === 0, last: i === those.length - 1 })));
+      const sum = (list, of) => Math.round(list.reduce((n, t) => n + of(t), 0) * 10) / 10; const own = (t) => t.seconds ?? 0; const read = (t) => t.judgedBy?.seconds ?? 0; const sent = {};
+      takes.filter((t) => t.bad && !t.last).forEach((t) => { const by = t.judgedBy?.step ?? name; sent[by] = (sent[by] ?? 0) + 1; });
+      steps[name] = { ready: jobs.filter((j) => j.taken).length, times: takes.length, refused: takes.filter((t) => t.bad).length, seconds: sum(takes, own), again: sum(takes.filter((t) => !t.first), own), sent, ...(over && { over }) };
+      for (const step of new Set(takes.map((t) => t.judgedBy?.step).filter(Boolean))) {
+        const mine = takes.filter((t) => t.judgedBy?.step === step);
+        steps[step] = { times: mine.length, refused: mine.filter((t) => t.bad).length, seconds: sum(mine, read), again: sum(mine.filter((t) => !t.first), read) };
+      }
+      save();
+    };
+    const seen = (list) => { count(false); const shots = list.flatMap((j) => [...j.tried.values()].map((t) => t.unseen).filter(Boolean)); if (shots.length > 0) throw new NotSeen(shots); };
     for (const j of jobs) await look(j);
     seen(jobs);
     // A spare take that used its tries stays lost while another one is good.
@@ -379,12 +424,14 @@ const production = (work, leave) => {
     if (lost.length > 0 && !(spare && lost.length < jobs.length)) {
       stop(`no take passes the checks:\n${lost.map((j) => `  - ${j.want.label}, ${j.tried.size} takes. The last one: ${refusals([...j.tried.values()].at(-1).checks).join(' · ')}\n    ${at([...j.tried.values()].at(-1).files[0])}`).join('\n')}\nChange its words or its seed in ${PLAN}, or run "peer produce" again for ${tries} more takes`);
     }
+    count(true);
     return jobs.map((j) => (j.taken ? { ...j.taken, label: j.want.label, name: j.want.model.name, model: j.want.model, file: `assets/${j.taken.files[0].file}`, path: at(j.taken.files[0]), sha256: j.taken.files[0].sha256, measures: j.taken.files[0].measures, want: j.want } : null));
   };
 
   // The edit is an asset too: known by what it is made of, made once.
-  const assemble = async (parts, extension, wanted, build, { sound } = {}) => {
-    const marks = marksOf(all);
+  const assemble = async (name, parts, extension, wanted, build, { sound } = {}) => {
+    enter(name, 1);
+    const marks = marksOf(all); const began = Date.now();
     // The marks are part of the file: another choice makes it again. Without any, nothing changes in what is already made.
     const made = marks.length === 0 ? parts : { ...parts, marks: marks.map(({ install, license, ...m }) => m) };
     const key = keyOf(made);
@@ -410,6 +457,8 @@ const production = (work, leave) => {
     // A refusal stops everything: it is never believed from memory.
     if (cached && refusals(checks).length > 0) { gauge(edit, { again: true }); checks = judgeFinal(work.kind, edit.files[0].measures, wanted); }
     if (refusals(checks).length > 0) stop(`the finished file fails its checks: ${refusals(checks).join(' · ')}\nLook at it: ${at(edit.files[0])}`);
+    steps[name] = { ready: 1, times: 1, refused: 0, seconds: cached ? edit.seconds ?? 0 : edit.seconds = secondsSince(began), again: 0, over: true };
+    save();
     return { ...edit.files[0], path: at(edit.files[0]), made: edit.made, checks: [...checks, ...layerChecks(edit.layers ?? [])], layers: (edit.layers ?? []).map(({ layer, name, where, state: found }) => ({ layer, name, where, state: found })) };
   };
 
@@ -437,28 +486,26 @@ const production = (work, leave) => {
     if (hashOf(join(assets, file)) !== sha) put(join(assets, file), bytes);
     return { path: join(assets, file), sha256: sha };
   };
-  return { ...work, eyes, own, modelFor, needed, fulfil, tuned, assemble, finish };
+  return { ...work, eyes, own, facts, graph, modelFor, needed, fulfil, tuned, assemble, finish };
 };
 
 
 // The reference picture of each character, then a key picture for each shot.
 const drawings = async (p) => {
   // Pictures come first only when the video model starts from one.
-  const { plan, needed, fulfil, own } = p; const size = renderSize(plan.format);
-  const video = needed('video'); const fromPicture = Boolean(video.entry.with_image) || /\{image\}/.test(video.entry.run);
+  const { plan, needed, fulfil, own, facts } = p; const size = renderSize(plan.format);
+  const { fromPicture } = facts; const { drawn, cast, looks } = filmWork(plan, facts);
+  needed('video');
   const prompts = plan.shots.map((s) => filmPrompts(plan, s));
   let references = []; let stills = []; let seen = {}; const notes = [];
   if (fromPicture) {
-    const drawn = plan.shots.map((s, i) => ({ ...s, i })).filter((s) => !s.picture);
     const model = drawn.length > 0 ? needed('image') : null;
-    const cast = plan.characters.filter((c) => drawn.some((s) => (s.characters ?? []).includes(c.name)));
     seen = Object.fromEntries(cast.filter((c) => c.picture).map((c) => [c.name, own(c.picture)]));
     if (model?.entry.with_image) {
-      const looks = cast.filter((c) => c.look && !c.picture);
-      references = looks.length === 0 ? [] : await fulfil(looks.map((c) => ({ label: `reference picture of ${c.name}`, model, prompt: plain(`One character alone, whole body, plain background, soft light. ${plain(c.look)}. ${plan.style ?? ''}`), seed: plan.seed, settings: { width: 1024, height: 1024 } })));
+      references = looks.length === 0 ? [] : await fulfil('cast', looks.map((c) => ({ label: `reference picture of ${c.name}`, model, prompt: plain(`One character alone, whole body, plain background, soft light. ${plain(c.look)}. ${plan.style ?? ''}`), seed: plan.seed, settings: { width: 1024, height: 1024 } })));
       looks.forEach((c, i) => { seen[c.name] = references[i]; });
     } else if (cast.length > 0) notes.push('Characters were described in words for each shot: the image model takes no reference picture.');
-    const pictures = drawn.length === 0 ? [] : await fulfil(drawn.map((s) => {
+    const pictures = drawn.length === 0 ? [] : await fulfil('pictures', drawn.map((s) => {
       const image = model.entry.with_image ? (s.characters ?? []).filter((n) => seen[n]).map((n) => seen[n]) : [];
       return { label: `shot ${s.i + 1}, key picture`, model, prompt: prompts[s.i].image, seed: s.seed ?? plan.seed, settings: size, ...(image.length > 0 ? { inputs: { image } } : {}) };
     }));
@@ -491,6 +538,7 @@ const lookAt = async (work, shots) => {
   for (const shot of shots) {
     say(`${agent.entry ?? agent.model} looks at ${shot.label}`);
     now({ doing: `looking at ${shot.label}` });
+    const began = Date.now();
     const folder = mkdtempSync(join(HOME, 'made', 'look-'));
     try {
       threePictures(shot.clip, shot.seconds, folder); const three = [0, 1, 2].map((i) => read(join(folder, `seen-${i}.jpg`)));
@@ -501,6 +549,7 @@ const lookAt = async (work, shots) => {
       // What was compared, for a person to compare it too: `peer bench faces`.
       const from = { by: agent.entry ?? agent.model, clip: basename(shot.clip), sha256: hashOf(shot.clip), seconds: shot.seconds, references: Object.fromEntries(shot.faces.map(({ name, path, sha256: s }) => [name, { file: basename(path), sha256: s }])) };
       work.state.sights[shot.id] = { shows, faces, ...(shot.faces.length > 0 ? { from } : {}) };
+      work.state.spent[shot.id] = secondsSince(began);
       saveState(work);
     } finally { rmSync(folder, { recursive: true, force: true }); }
   }
@@ -517,11 +566,10 @@ export const facePairs = (folder) => {
 };
 
 const film = async (p) => {
-  const { plan, needed, fulfil, assemble, finish, eyes } = p;
+  const { plan, needed, fulfil, assemble, finish, eyes, facts } = p; const { lines, loud } = filmWork(plan, facts);
   const { fps } = plan.format; const cuts = timeline(plan.shots, fps);
   const language = { language: plan.language, language_name: languageName(plan.language) };
   // The cheapest first: a line that does not fit is known before an hour of video.
-  const lines = plan.shots.flatMap((s, i) => (s.dialogue ?? []).map((d) => ({ ...d, shot: i })));
   // A model that is not chosen yet is said now, not after the others have worked.
   ['video', ...(lines.length > 0 ? ['voice'] : []), ...(plan.shots.some((s) => s.sound) ? ['sound'] : []), ...(plan.music ? ['music'] : [])].forEach(needed);
   let voices = [];
@@ -532,7 +580,7 @@ const film = async (p) => {
       if (voice !== undefined && known.length > 0 && !known.includes(voice)) stop(`characters[${i}].voice: "${voice}" is not one of ${known.join(', ')}`);
       return voice === undefined ? known[i % known.length] : plain(voice);
     };
-    voices = await fulfil(lines.map((d) => ({
+    voices = await fulfil('voices', lines.map((d) => ({
       label: `shot ${d.shot + 1}, voice of ${d.speaker}`, model, prompt: plain(d.line), words: plain(d.line), language: plan.language, seed: plan.shots[d.shot].seed ?? plan.seed,
       settings: { voice: voiceOf(d.speaker), voice_notes: plan.characters.find((c) => c.name === d.speaker).voice_notes, ...language },
     })));
@@ -542,13 +590,12 @@ const film = async (p) => {
   if (long.length > 0) stop(`the dialogue does not fit:\n${long.map((l) => `  - ${l}`).join('\n')}\nMake these shots longer or their lines shorter in ${PLAN}, then approve it again`);
   const spoken = voices.map((v, j) => ({ file: v.path, seconds: v.measures.seconds, loudness: levelOf(v.measures), start: cuts[lines[j].shot].start + starts[lines[j].shot][lines.slice(0, j).filter((l) => l.shot === lines[j].shot).length] }));
 
-  const loud = plan.shots.map((s, i) => ({ ...s, i })).filter((s) => s.sound);
-  const sounds = loud.length === 0 ? [] : await fulfil(loud.map((s) => ({ label: `shot ${s.i + 1}, sound`, model: needed('sound'), prompt: plain(s.sound), seed: s.seed ?? plan.seed, settings: { seconds: Math.ceil(cuts[s.i].seconds) }, wanted: { seconds: cuts[s.i].seconds } })));
+  const sounds = loud.length === 0 ? [] : await fulfil('sounds', loud.map((s) => ({ label: `shot ${s.i + 1}, sound`, model: needed('sound'), prompt: plain(s.sound), seed: s.seed ?? plan.seed, settings: { seconds: Math.ceil(cuts[s.i].seconds) }, wanted: { seconds: cuts[s.i].seconds } })));
   const total = cuts.reduce((t, c) => t + c.seconds, 0);
   const lasting = Math.max(10, Math.ceil(total));
   const music = !plan.music ? null : (await (() => {
     const model = needed('music'); const settingsOf = { seconds: lasting, bpm: plan.music.bpm, key: plan.music.key };
-    return fulfil([{ label: 'music', model, prompt: plain(plan.music.brief), seed: plan.music.seed ?? plan.seed, settings: settingsOf, wanted: { seconds: lasting, told: !ignoredSettings(model.entry, settingsOf).includes('seconds') } }]);
+    return fulfil('music', [{ label: 'music', model, prompt: plain(plan.music.brief), seed: plan.music.seed ?? plan.seed, settings: settingsOf, wanted: { seconds: lasting, told: !ignoredSettings(model.entry, settingsOf).includes('seconds') } }]);
   })())[0];
 
   const video = needed('video'); const { size, prompts, references, stills, seen, fromPicture, notes } = await drawings(p);
@@ -556,7 +603,7 @@ const film = async (p) => {
     await showBoard(p, stills);
     stop(`the key pictures are not the ones you approved: look at ${join(p.root, BOARD)}, then "peer approve"`);
   }
-  const clips = await fulfil(plan.shots.map((s, i) => ({
+  const clips = await fulfil('shots', plan.shots.map((s, i) => ({
     label: `shot ${i + 1}, video`, model: video, prompt: prompts[i].video, seed: s.seed ?? plan.seed, settings: { ...size, fps, seconds: s.seconds, frames: framesFor(cuts[i].seconds, fps) },
     ...(fromPicture ? { inputs: { image: [stills[i]] } } : {}), wanted: { ...size, fps, seconds: cuts[i].seconds },
     ...(eyes ? { eyes, shows: { text: { who: whoIsThere(plan, s), where: plain(s.image), doing: plain(s.motion) }, faces: plan.characters.filter((c) => (s.characters ?? []).includes(c.name) && seen[c.name]).map((c) => ({ name: c.name, path: seen[c.name].path, sha256: seen[c.name].sha256 })) } } : {}),
@@ -570,7 +617,7 @@ const film = async (p) => {
   const items = [...voices, ...sounds, ...(music ? [music] : []), ...references, ...clips];
   const without = ({ file, ...x }) => x;
   const final = await assemble(
-    { edit: 1, clips: clips.map((c) => c.sha256), cuts, format: plan.format, sounds: [...voices, ...sounds, ...(music ? [music] : [])].map((x) => x.sha256), placed: { voices: placed.voices.map(without), sounds: placed.sounds.map(without) }, subtitles, title, language: plan.language, loudness },
+    'edit', { edit: 1, clips: clips.map((c) => c.sha256), cuts, format: plan.format, sounds: [...voices, ...sounds, ...(music ? [music] : [])].map((x) => x.sha256), placed: { voices: placed.voices.map(without), sounds: placed.sounds.map(without) }, subtitles, title, language: plan.language, loudness },
     'mp4', { ...plan.format, seconds: total, subtitles: Boolean(subtitles), silent, loudness },
     (folder, out) => editFilm({ clips: clips.map((c) => c.path), cuts, format: plan.format, ...placed, subtitles, title, language: plan.language, loudness }, folder, out), { sound: 'sound.wav' },
   );
@@ -584,16 +631,16 @@ const music = async (p) => {
   const lyrics = plan.lyrics?.trim() ? plainLines(plan.lyrics) : undefined;
   const asked = { seconds: plan.seconds, bpm: plan.bpm, key: plan.key, ...(lyrics ? { language: plan.language, language_name: languageName(plan.language) } : {}) };
   const told = !ignoredSettings(model.entry, asked).includes('seconds');
-  const made = await fulfil(plan.seeds.map((seed, i) => ({ label: `take ${i + 1}`, model, prompt: musicPrompt(plan), lyrics, words: lyrics, language: plan.language, seed, settings: asked, wanted: { seconds: plan.seconds, told } })), { spare: true });
+  const made = await fulfil('takes', plan.seeds.map((seed, i) => ({ label: `take ${i + 1}`, model, prompt: musicPrompt(plan), lyrics, words: lyrics, language: plan.language, seed, settings: asked, wanted: { seconds: plan.seconds, told } })), { spare: true });
   const takes = made.map((t, i) => t && { ...t, number: i + 1, wanted: plan.seconds, checks: [...t.checks, ...(plan.bpm || plan.key ? tuneNotes(plan, tuned(t)) : [])] }).filter(Boolean);
   if (takes.length < plan.seeds.length) notes.push(`${plan.seeds.length - takes.length} of ${plan.seeds.length} takes failed their checks and are left out.`);
   const ranked = rankTakes(takes); const chosen = takes.find((t) => t.number === approvals.take); const best = chosen ?? ranked[0];
   if (approvals.take !== undefined && !chosen) stop(`take ${approvals.take}, which you chose, no longer passes its checks: choose another one with "peer approve <folder> --take <number>" (${ranked.map((t) => `take ${t.number}: ${t.file}`).join(', ')})`);
   notes.push(`Track made from take ${best.number}, ${best.number === approvals.take ? 'your choice' : 'the one with the fewest measured defects, which is not a judgement of the music'}. Listen to the others too: ${ranked.map((t) => `take ${t.number}: ${t.file}`).join(', ')}. To take another one: peer approve <folder> --take <number>.`);
   const title = plain(plan.title); const { loudness } = plan.limits;
-  const final = await assemble({ master: 1, take: best.sha256, title, loudness }, 'flac', { seconds: best.measures.seconds, loudness }, (folder, out) => masterTrack({ take: best.path, title, loudness }, folder, out), { sound: 'master.wav' });
+  const final = await assemble('master', { master: 1, take: best.sha256, title, loudness }, 'flac', { seconds: best.measures.seconds, loudness }, (folder, out) => masterTrack({ take: best.path, title, loudness }, folder, out), { sound: 'master.wav' });
   const separator = modelFor('stems');
-  const stems = separator ? await fulfil([{ label: `stems of take ${best.number}`, several: true, model: separator, seed: 0, inputs: { audio: [best] }, wanted: { seconds: best.measures.seconds } }]) : [];
+  const stems = separator ? await fulfil('stems', [{ label: `stems of take ${best.number}`, several: true, model: separator, seed: 0, inputs: { audio: [best] }, wanted: { seconds: best.measures.seconds } }]) : [];
   notes.push(separator ? `Stems: ${stems[0].files.map((f) => `assets/${f.file}`).join(', ')}. How clean they are is not verified.` : 'No stems: no separator configured (use.stems).');
   return finish({ final, items: [...ranked, ...stems], notes, more: { takes: takes.map((t) => t.number), take: best.number } });
 };
@@ -606,6 +653,7 @@ export const produce = async (folder, { leave = () => false } = {}) => {
   needFfmpeg();
   await needMarks(settings());
   const p = production(work, leave);
+  say(`${p.graph.nodes.map((n) => n.name).join(', ')}: at most ${mostMade(p.graph)} things made before Peer stops`);
   try {
     // Only a plan that asks for a storyboard comes here without its approval, and only its pictures are made.
     if (!now.plan) {

@@ -5,7 +5,7 @@ import { jsonIn, linesIn, words } from '../telling.mjs';
 
 const report = (...types) => ['system_profiler', '-json', '-detailLevel', 'mini', ...types.map((t) => `SP${t}DataType`)];
 export const HARDWARE = report('Hardware', 'Displays', 'Memory', 'PCI', 'Ethernet'); export const PLUGGED = report('USB', 'USBHost', 'Thunderbolt', 'Camera'); export const NEAR = report('Bluetooth', 'Audio');
-export const DISKS = report('NVMe', 'SerialATA', 'Storage'); export const BATTERY = report('Power');
+export const DISKS = report('NVMe', 'SerialATA', 'Storage'); export const WHOLE = ['diskutil', '-plist', 'physical']; export const BATTERY = report('Power');
 export const SYSCTL = ['sysctl', '-a']; export const PAGES = ['vm_stat'];
 export const POWER = ['pmset', '-g', 'custom']; export const CHARGE = ['pmset', '-g', 'batt']; export const HEAT = ['pmset', '-g', 'therm'];
 export const LINKS = ['ifconfig', '-a']; export const COUNTS = ['netstat', '-ibn']; export const ROUTE = ['route', '-n', 'get', 'default']; export const DNS = ['scutil', '--dns']; export const PORTS = ['networksetup', '-listallhardwareports'];
@@ -16,11 +16,13 @@ export const SIP = ['csrutil', 'status']; export const FILEVAULT = ['fdesetup', 
 
 const SECOND = 1000; const MINUTE = 60 * SECOND;
 export const ASKS = [
-  ...[HARDWARE, NAME, PORTS].map((words) => ({ words, every: 30 * MINUTE })), ...[PLUGGED, NEAR, DISKS, BATTERY, EXTENSIONS, SIP, FILEVAULT, GATEKEEPER].map((words) => ({ words, every: MINUTE })),
+  ...[HARDWARE, NAME, PORTS].map((words) => ({ words, every: 30 * MINUTE })), ...[PLUGGED, NEAR, DISKS, WHOLE, BATTERY, EXTENSIONS, SIP, FILEVAULT, GATEKEEPER].map((words) => ({ words, every: MINUTE })),
   ...[SYSCTL, POWER, CHARGE, HEAT, LINKS, ROUTE, DNS, MOUNTS, SERVICES, OFF, AGENTS, WALL, ...RADIOS].map((words) => ({ words, every: 10 * SECOND })), ...[PAGES, COUNTS].map((words) => ({ words, every: 1.5 * SECOND })),
 ];
 
 export const reportIn = (text) => { const all = jsonIn(text); return Object.fromEntries(Object.entries(all !== null && typeof all === 'object' ? all : {}).map(([k, v]) => [k.replace(/^SP|DataType$/g, ''), Array.isArray(v) ? v : []])); };
+// The disks that are things, and not what macOS makes of them: [{ id, bytes }].
+export const wholeIn = (text) => text.replace(/<key>Partitions<\/key>\s*<array>[^]*?<\/array>/g, '').split('</dict>').map((x) => [x.match(/<key>DeviceIdentifier<\/key>\s*<string>(disk\d+)<\/string>/)?.[1], Number(x.match(/<key>Size<\/key>\s*<integer>(\d+)<\/integer>/)?.[1])]).filter(([id, bytes]) => id && bytes > 0).map(([id, bytes]) => ({ id, bytes }));
 // Some values take several lines: only the first says the name.
 export const sysctlsIn = (text) => new Map(text.split('\n').map((l) => l.match(/^([a-z][\w.%-]*): ?(.*)$/i)).filter(Boolean).map(([, k, v]) => [k, v.trim()]));
 export const pagesIn = (text) => { const each = Number(text.match(/page size of (\d+) bytes/)?.[1]) || 0; const n = (name) => Number(text.match(new RegExp(`^${name}:\\s+(\\d+)`, 'm'))?.[1]) || 0; return each === 0 ? null : { each, used: (Math.max(0, n('Anonymous pages') - n('Pages purgeable')) + n('Pages wired down') + n('Pages occupied by compressor')) * each }; };

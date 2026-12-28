@@ -7,9 +7,10 @@ import { telling } from '../telling.mjs';
 import { ASKS, LINKS, linksIn, POWER, powerIn, RADIOS, radioIn, SYSCTL, sysctlsIn, WALL } from './asks.mjs';
 import { scan } from './scan.mjs';
 
-const WHERE = { sysctl: '/usr/sbin', vm_stat: '/usr/bin', system_profiler: '/usr/sbin', pmset: '/usr/bin', ifconfig: '/sbin', netstat: '/usr/sbin', scutil: '/usr/sbin', route: '/sbin', networksetup: '/usr/sbin', mount: '/sbin', csrutil: '/usr/bin', fdesetup: '/usr/bin', spctl: '/usr/sbin', socketfilterfw: '/usr/libexec/ApplicationFirewall', kmutil: '/usr/bin', launchctl: '/bin' };
+const WHERE = { sysctl: '/usr/sbin', vm_stat: '/usr/bin', system_profiler: '/usr/sbin', pmset: '/usr/bin', ifconfig: '/sbin', netstat: '/usr/sbin', scutil: '/usr/sbin', route: '/sbin', networksetup: '/usr/sbin', mount: '/sbin', csrutil: '/usr/bin', fdesetup: '/usr/bin', spctl: '/usr/sbin', socketfilterfw: '/usr/libexec/ApplicationFirewall', kmutil: '/usr/bin', launchctl: '/bin', diskutil: '/usr/sbin' };
 const find = (name) => { const f = `${WHERE[name]}/${name}`; try { accessSync(f, constants.X_OK); return f; } catch { return undefined; } };
-export const PROGRAMS = { first: Object.fromEntries(Object.keys(WHERE).map((k) => [k, []])), at: find, env: { PATH: '/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'C', LC_ALL: 'C' } };
+// Of the program that can also erase a disk, Sonde only ever runs the list.
+export const PROGRAMS = { first: { ...Object.fromEntries(Object.keys(WHERE).map((k) => [k, []])), diskutil: ['list'] }, at: find, env: { PATH: '/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'C', LC_ALL: 'C' } };
 
 export const wallIn = (text) => text.match(/State = (\d)/)?.[1] ?? null;
 const radiosIn = [(t) => radioIn(t), (t) => radioIn(t)];

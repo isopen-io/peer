@@ -2,7 +2,8 @@
 
 import { cpus, freemem, hostname, loadavg, totalmem, uptime } from 'node:os';
 import { kindWord } from '../names.mjs';
-import { COUNTS, countsIn, DISKS, EXTENSIONS, extensionsIn, HARDWARE, LINKS, linksIn, NAME, NEAR, oneLine, PAGES, pagesIn, PLUGGED, PORTS, portsIn, reportIn, SYSCTL, sysctlsIn } from './asks.mjs';
+import { COUNTS, countsIn, DISKS, EXTENSIONS, extensionsIn, HARDWARE, LINKS, linksIn, NAME, NEAR, oneLine, PAGES, pagesIn, PLUGGED, PORTS, portsIn, reportIn, SYSCTL, sysctlsIn, WHOLE, wholeIn } from './asks.mjs';
+import { listIn } from '../telling.mjs';
 
 const hardwareIn = (t) => reportIn(t); const pluggedIn = (t) => reportIn(t); const nearIn = (t) => reportIn(t); const disksIn = (t) => reportIn(t); const nameIn = (t) => oneLine(t);
 export const hardwareOf = (m) => m.say(HARDWARE, hardwareIn); export const storageOf = (m) => m.say(DISKS, disksIn); export const sysctlsOf = (m) => m.say(SYSCTL, sysctlsIn);
@@ -36,9 +37,15 @@ const apart = (list) => { const seen = new Map(); return list.map((d) => { const
 export const devicesOf = (m) => { const r = hardwareOf(m); const p = m.say(PLUGGED, pluggedIn); const n = m.say(NEAR, nearIn); return apart([...screens(r), ...usb(p), ...thunderbolt(p), ...cards(r), ...bluetooth(n), ...sound(n), ...(p.Camera ?? []).map((x) => device('camera', 'camera', x)), ...disks(m)]); };
 
 const REAL = /^disk\d+/;
+// Two reports say much of a disk of theirs; the list of whole disks has them all, and what is plugged in names itself.
 export const disksOf = (m) => {
   const r = storageOf(m); const own = [['NVMe', 'NVMe'], ['SerialATA', 'SATA']].flatMap(([k, road]) => all(r[k]).filter((x) => REAL.test(x.bsd_name ?? '') && x.size_in_bytes > 0).map((x) => ({ id: x.bsd_name, name: tidy(x.device_model) ?? named(x._name), bytes: x.size_in_bytes, turns: /rotational/i.test(x.spsata_medium_type ?? ''), driver: null, road, health: tidy(x.smart_status) })));
-  return own.sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
+  const p = m.say(PLUGGED, pluggedIn); const usb = [...all(p.USB), ...all(p.USBHost)].flatMap((x) => listIn(x.Media).map((d) => [d.bsd_name, named(x._name)])); const known = new Map(own.map((d) => [d.id, d]));
+  const others = m.say(WHOLE, wholeIn).filter((d) => !known.has(d.id)).map((d) => {
+    const drive = (r.Storage ?? []).find((v) => v.bsd_name?.startsWith(`${d.id}s`))?.physical_drive; const name = usb.find(([id]) => id === d.id)?.[1];
+    return { ...d, name: name ?? tidy(drive?.device_name) ?? null, turns: drive?.medium_type === 'rotational', driver: null, road: name ? 'USB' : tidy(drive?.protocol), health: null };
+  });
+  return [...own, ...others].sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
 };
 
 // The interfaces a person knows: those with a port of their own, and any other that has an address and leads somewhere.

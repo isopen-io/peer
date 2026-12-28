@@ -235,6 +235,48 @@ $ system_profiler -json -detailLevel mini SPPowerDataType
   }
  ]
 }
+$ diskutil -plist physical
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+	<key>AllDisks</key>
+	<array>
+		<string>disk0</string>
+		<string>disk0s1</string>
+		<string>disk4</string>
+	</array>
+	<key>AllDisksAndPartitions</key>
+	<array>
+		<dict>
+			<key>Content</key>
+			<string>GUID_partition_scheme</string>
+			<key>DeviceIdentifier</key>
+			<string>disk0</string>
+			<key>OSInternal</key>
+			<false/>
+			<key>Partitions</key>
+			<array>
+				<dict>
+					<key>DeviceIdentifier</key>
+					<string>disk0s1</string>
+					<key>Size</key>
+					<integer>524288000</integer>
+				</dict>
+			</array>
+			<key>Size</key>
+			<integer>500277792768</integer>
+		</dict>
+		<dict>
+			<key>DeviceIdentifier</key>
+			<string>disk4</string>
+			<key>Partitions</key>
+			<array/>
+			<key>Size</key>
+			<integer>1000204886016</integer>
+		</dict>
+	</array>
+</dict>
+</plist>
 $ scutil --get ComputerName
 Le Mac de la salle
 $ networksetup -listallhardwareports

@@ -20,7 +20,7 @@ export default {
           fact('sticks', 'Memory', (sticks ?? []).map((s) => [tidy(s.DeviceLocator), memory(Number(s.Capacity) || 0), s.Speed && `${s.Speed} MT/s`].filter(Boolean).join(', ')), { kind: 'list' }),
           ...swap.map((p) => fact(`swap.${p.Name}`, 'Page file', p.CurrentUsage * 1024 ** 2 === 0 ? 'not used now' : `${size(p.CurrentUsage * 1024 ** 2)} used`, { detail: `${p.Name}, ${size((p.AllocatedBaseSize ?? 0) * 1024 ** 2)}` })),
         ]),
-        group('modules', 'Drivers that run', drivers.map((d) => fact(`module.${d.name}`, d.name, d.holds.length > 0 ? d.holds : 'no device of its own', { kind: d.holds.length > 0 ? 'list' : 'text', detail: d.module }))),
+        group('modules', 'Drivers that run', drivers.map((d) => fact(`module.${d.name}`, d.name, d.holds.length > 0 ? d.holds : 'no device of its own', { kind: d.holds.length > 0 ? 'list' : 'text', detail: d.about }))),
       ],
       attention: [],
     };

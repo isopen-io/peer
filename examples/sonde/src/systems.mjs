@@ -21,11 +21,16 @@ const own = await domainsIn('./domains/'); const shared = own.filter((d) => ['ov
 
 export const LINUX = {
   id: 'linux', name: 'Linux', domains: inOrder(own), scan: ({ m }) => scan(m),
-  words: { system: 'Linux', buses: { pci: 'PCI', usb: 'USB', virtio: 'Virtual', platform: 'Parts of the board' }, manager: 'systemd', parameters: 'All that /proc/sys says', modules: 'What is loaded in the kernel, and how each was set', root: 'sudo sonde serve' },
+  words: {
+    system: 'Linux', buses: { pci: 'PCI', usb: 'USB', virtio: 'Virtual', platform: 'Parts of the board' }, short: { platform: 'Board' }, manager: 'systemd', taker: 'the kernel', parameters: 'All that /proc/sys says', modules: 'What is loaded in the kernel, and how each was set',
+    root: ['Only root may write this: start it with ', 'sudo sonde serve'], driverless: 'No driver needed', failed: 'journalctl -u {unit}', starts: {}, binds: true,
+  },
 };
 export const MACOS = { ...mac.system, domains: inOrder([...await domainsIn('./mac/domains/'), ...shared]) };
 export const WINDOWS = { ...windows.system, domains: inOrder([...await domainsIn('./windows/domains/'), ...shared]) };
 const BY = { darwin: MACOS, win32: WINDOWS };
+// What a page is told of a system. One that was saved before Sonde read others is of Linux.
+export const tongueOf = (id) => { const s = [MACOS, WINDOWS].find((x) => x.id === id) ?? LINUX; return { id: s.id, ...s.words }; };
 
 // The root of the machine itself, on any system: "/", or "C:\".
 const whole = (root) => resolve(root) === parse(resolve(root)).root;

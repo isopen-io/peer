@@ -51,10 +51,13 @@ export const dayName = (iso, now = new Date()) => {
 };
 export const clock = (iso) => new Date(iso).toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit', hour12: false });
 
-export const BUS = { pci: 'PCI', usb: 'USB', virtio: 'Virtual', platform: 'Board' };
+// The words of the system this state is of: the server gives them, and a test that has none speaks of Linux.
+const LINUX = { system: 'Linux', buses: { pci: 'PCI', usb: 'USB', virtio: 'Virtual', platform: 'Parts of the board' }, short: { platform: 'Board' }, manager: 'systemd', taker: 'the kernel', parameters: 'All that /proc/sys says', modules: 'What is loaded in the kernel, and how each was set', root: ['Only root may write this: start it with ', 'sudo sonde serve'], driverless: 'No driver needed', failed: 'journalctl -u {unit}', starts: {}, binds: true };
+export const tongue = (state) => state?.system ?? LINUX;
+export const busName = (state, bus) => { const t = tongue(state); return t.short?.[bus] ?? t.buses[bus] ?? bus; };
 export const DOES = { start: 'Start', stop: 'Stop', restart: 'Restart', enable: 'Start with the machine', disable: 'No longer start with the machine' };
 export const runsWord = { active: ['Running', 'good'], inactive: ['Stopped', 'calm'], failed: ['Failed', 'bad'], activating: ['Starting', 'warn'], deactivating: ['Stopping', 'warn'], reloading: ['Reloading', 'warn'] };
-export const startsWord = (starts) => ({ enabled: 'Starts with the machine', disabled: 'Does not start with the machine', static: 'Started by others when needed', masked: 'Never runs: someone chose so' }[starts] ?? `Start: ${starts}`);
+export const startsWord = (starts, own = {}) => ({ enabled: 'Starts with the machine', disabled: 'Does not start with the machine', static: 'Started by others when needed', masked: 'Never runs: someone chose so', ...own }[starts] ?? `Start: ${starts}`);
 
 // As src/run.mjs runs it.
 export const commandOf = (does, unit) => ['systemctl', '--no-pager', '--no-ask-password', does, '--', unit];

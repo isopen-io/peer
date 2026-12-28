@@ -1,0 +1,561 @@
+# What a real Mac answered: a virtual Mac mini of GitHub (macOS 15.8, Intel), 28 December 2026, by test/machines/record.mjs.
+# Its names and numbers are changed, and the long lists are cut.
+$ system_profiler -json -detailLevel mini SPHardwareDataType SPDisplaysDataType SPMemoryDataType SPPCIDataType SPEthernetDataType
+{
+ "SPDisplaysDataType": [
+  {
+   "_name": "Apple Paravirtualized Graphics Device",
+   "spdisplays_device-id": "0xeeee",
+   "spdisplays_mtlgpufamilysupport": "spdisplays_metal2",
+   "spdisplays_ndrvs": [
+    {
+     "_name": "Unknown Display",
+     "_spdisplays_display-product-id": "0",
+     "_spdisplays_display-serial-number": "1",
+     "_spdisplays_display-serial-number2": "1",
+     "_spdisplays_display-vendor-id": "1006",
+     "_spdisplays_display-week": "26",
+     "_spdisplays_display-year": "2020",
+     "_spdisplays_displayID": "1800000",
+     "_spdisplays_pixels": "1920 x 1080",
+     "_spdisplays_resolution": "1920 x 1080 @ 30.00Hz",
+     "spdisplays_connection_type": "spdisplays_internal",
+     "spdisplays_depth": "CGSThirtytwoBitColor",
+     "spdisplays_main": "spdisplays_yes",
+     "spdisplays_mirror": "spdisplays_off",
+     "spdisplays_online": "spdisplays_yes",
+     "spdisplays_pixelresolution": "spdisplays_1080p",
+     "spdisplays_resolution": "1920 x 1080 @ 30.00Hz"
+    }
+   ],
+   "spdisplays_revision-id": "0x0000",
+   "spdisplays_vendor": "sppci_vendor_Apple",
+   "spdisplays_vram": "64 MB",
+   "sppci_device_type": "spdisplays_gpu",
+   "sppci_model": "Apple Paravirtualized Graphics Device"
+  }
+ ],
+ "SPEthernetDataType": [
+  {
+   "_name": "VirtIO Ethernet",
+   "spethernet_avb_support": "No",
+   "spethernet_BSD_Device_Name": "en0",
+   "spethernet_bus": "spethernet_pci_device",
+   "spethernet_device-id": "0x1000",
+   "spethernet_driver": "com.apple.driver.AppleVirtIO",
+   "spethernet_mac_address": "02:00:00:00:00:01",
+   "spethernet_max_link_speed": "ethernet_speed_10000",
+   "spethernet_revision-id": "0x0000",
+   "spethernet_subsystem-id": "0x0001",
+   "spethernet_subsystem-vendor-id": "0x1af4",
+   "spethernet_vendor-id": "0x1af4"
+  }
+ ],
+ "SPHardwareDataType": [
+  {
+   "_name": "hardware_overview",
+   "boot_rom_version": "1.00",
+   "cpu_type": "Unknown",
+   "current_processor_speed": "3.19 GHz",
+   "l2_cache_core": "256 KB",
+   "l3_cache": "12 MB",
+   "machine_model": "Macmini6,2",
+   "machine_name": "Mac mini",
+   "number_processors": 4,
+   "os_loader_version": "583~6006",
+   "packages": 1,
+   "physical_memory": "14 GB"
+  }
+ ],
+ "SPMemoryDataType": [
+  {
+   "_items": [
+    {
+     "_name": "Location",
+     "dimm_manufacturer": "0x0000",
+     "dimm_part_number": "None",
+     "dimm_size": "3 GB",
+     "dimm_speed": "1600 MHz",
+     "dimm_status": "ok",
+     "dimm_type": "RAM"
+    },
+    {
+     "_name": "Location",
+     "dimm_manufacturer": "unknown",
+     "dimm_part_number": "None",
+     "dimm_size": "11 GB",
+     "dimm_speed": "1600 MHz",
+     "dimm_status": "ok",
+     "dimm_type": "RAM"
+    }
+   ],
+   "_name": "global_name",
+   "global_ecc_state": "ecc_disabled",
+   "is_memory_upgradeable": "Yes"
+  }
+ ],
+ "SPPCIDataType": []
+}
+$ scutil --get ComputerName
+studio-mac
+$ networksetup -listallhardwareports
+
+Hardware Port: Ethernet
+Device: en0
+Ethernet Address: 02:00:00:00:00:01
+
+VLAN Configurations
+===================
+$ system_profiler -json -detailLevel mini SPUSBDataType SPUSBHostDataType SPThunderboltDataType SPCameraDataType
+{
+ "SPCameraDataType": [],
+ "SPThunderboltDataType": [
+  {
+   "Thunderbolt": "no_hardware"
+  }
+ ],
+ "SPUSBDataType": [
+  {
+   "_items": [
+    {
+     "_name": "composite_device",
+     "bcd_device": "1.00",
+     "bus_power": "500",
+     "bus_power_used": "0",
+     "device_speed": "high_speed",
+     "extra_current_used": "0",
+     "location_id": "0x07d00000 / 2",
+     "product_id": "0x0007",
+     "vendor_id": "0x1d9e  (CSR, Inc.)"
+    },
+    {
+     "_name": "composite_device",
+     "bcd_device": "1.00",
+     "bus_power": "500",
+     "bus_power_used": "0",
+     "device_speed": "high_speed",
+     "extra_current_used": "0",
+     "location_id": "0x07c00000 / 4",
+     "product_id": "0x0006",
+     "vendor_id": "0x1d9e  (CSR, Inc.)"
+    },
+    {
+     "_name": "composite_device",
+     "bcd_device": "1.00",
+     "bus_power": "500",
+     "bus_power_used": "0",
+     "device_speed": "high_speed",
+     "extra_current_used": "0",
+     "location_id": "0x07b00000 / 1",
+     "product_id": "0x0005",
+     "vendor_id": "0x1d9e  (CSR, Inc.)"
+    },
+    {
+     "_name": "composite_device",
+     "bcd_device": "1.00",
+     "bus_power": "500",
+     "bus_power_used": "0",
+     "device_speed": "high_speed",
+     "extra_current_used": "0",
+     "location_id": "0x07a00000 / 5",
+     "product_id": "0x0004",
+     "vendor_id": "0x1d9e  (CSR, Inc.)"
+    },
+    {
+     "_name": "vCommunicator",
+     "bcd_device": "1.00",
+     "bus_power": "500",
+     "bus_power_used": "0",
+     "device_speed": "high_speed",
+     "extra_current_used": "0",
+     "location_id": "0x07900000 / 3",
+     "manufacturer": "Veertu Inc.",
+     "product_id": "0x0003",
+     "serial_num": "VRTC209",
+     "vendor_id": "0x1d9e  (CSR, Inc.)"
+    }
+   ],
+   "_name": "USB30Bus",
+   "host_controller": "AppleUSBXHCIPPT",
+   "pci_device": "0x1e31 ",
+   "pci_revision": "0x0000 ",
+   "pci_vendor": "0x8086 "
+  }
+ ],
+ "SPUSBHostDataType": []
+}
+$ system_profiler -json -detailLevel mini SPBluetoothDataType SPAudioDataType
+{
+ "SPAudioDataType": [
+  {
+   "_items": [
+    {
+     "_name": "Null Audio Device",
+     "_properties": "coreaudio_default_audio_system_device",
+     "coreaudio_default_audio_input_device": "spaudio_yes",
+     "coreaudio_default_audio_output_device": "spaudio_yes",
+     "coreaudio_default_audio_system_device": "spaudio_yes",
+     "coreaudio_device_input": 2,
+     "coreaudio_device_manufacturer": "Apple Inc.",
+     "coreaudio_device_output": 2,
+     "coreaudio_device_srate": 44100,
+     "coreaudio_device_transport": "coreaudio_device_type_virtual",
+     "coreaudio_input_source": "Data Source Item 0",
+     "coreaudio_output_source": "Data Source Item 0"
+    }
+   ],
+   "_name": "coreaudio_device"
+  }
+ ],
+ "SPBluetoothDataType": [
+  {
+   "controller_properties": {
+    "controller_chipset": "APPLE_VIRTUAL",
+    "controller_discoverable": "attrib_off",
+    "controller_firmwareVersion": "v0",
+    "controller_state": "attrib_off",
+    "controller_supportedServices": "0x392039 < HFP AVRCP A2DP HID Braille LEA AACP GATT SerialPort >",
+    "controller_transport": "PCIe",
+    "controller_vendorID": "0x004C (Apple)"
+   }
+  }
+ ]
+}
+$ system_profiler -json -detailLevel mini SPNVMeDataType SPSerialATADataType SPStorageDataType
+{
+ "SPNVMeDataType": [],
+ "SPSerialATADataType": [
+  {
+   "_items": [
+    {
+     "_name": "VEERTU ANKA",
+     "bsd_name": "disk0",
+     "detachable_drive": "no",
+     "device_model": "VEERTU ANKA                             ",
+     "device_revision": "209     ",
+     "partition_map_type": "guid_partition_map_type",
+     "removable_media": "no",
+     "size": "348.97 GB",
+     "size_in_bytes": 348966092800,
+     "smart_status": "Verified",
+     "spsata_medium_type": "Rotational",
+     "spsata_ncq": "Yes",
+     "spsata_ncq_depth": "32"
+    }
+   ],
+   "_name": "Generic AHCI Controller",
+   "spsata_negotiatedlinkspeed": "6 Gigabit",
+   "spsata_physical_interconnect": "SATA",
+   "spsata_portdescription": "AHCI Version 1.30 Supported",
+   "spsata_portspeed": "6 Gigabit",
+   "spsata_product": "AHCI Controller",
+   "spsata_vendor": "Generic"
+  }
+ ],
+ "SPStorageDataType": [
+  {
+   "_name": "Macintosh HD - Data",
+   "bsd_name": "disk1s1",
+   "file_system": "APFS",
+   "free_space_in_bytes": 112160616448,
+   "ignore_ownership": "no",
+   "mount_point": "/System/Volumes/Data",
+   "physical_drive": {
+    "device_name": "VEERTU ANKA",
+    "is_internal_disk": "yes",
+    "media_name": "AppleAPFSMedia",
+    "medium_type": "rotational",
+    "partition_map_type": "unknown_partition_map_type",
+    "protocol": "SATA"
+   },
+   "size_in_bytes": 348622118912,
+   "writable": "yes"
+  },
+  {
+   "_name": "Macintosh HD",
+   "bsd_name": "disk1s5s1",
+   "file_system": "APFS",
+   "free_space_in_bytes": 112160616448,
+   "ignore_ownership": "no",
+   "mount_point": "/",
+   "physical_drive": {
+    "device_name": "VEERTU ANKA",
+    "is_internal_disk": "yes",
+    "media_name": "AppleAPFSMedia",
+    "medium_type": "rotational",
+    "partition_map_type": "unknown_partition_map_type",
+    "protocol": "SATA"
+   },
+   "size_in_bytes": 348622118912,
+   "writable": "no"
+  }
+ ]
+}
+$ system_profiler -json -detailLevel mini SPPowerDataType
+{
+ "SPPowerDataType": [
+  {
+   "_name": "sppower_information",
+   "AC Power": {
+    "Automatic Restart On Power Loss": "No",
+    "Current Power Source": "TRUE",
+    "Disk Sleep Timer": 0,
+    "Display Sleep Timer": 0,
+    "Hibernate Mode": 0,
+    "Sleep On Power Button": "Yes",
+    "System Sleep Timer": 0
+   }
+  },
+  {
+   "_name": "sppower_hwconfig_information",
+   "sppower_ups_installed": "FALSE"
+  }
+ ]
+}
+$ kmutil showloaded --list-only
+    1   99 0                  0          0          com.apple.kpi.bsd (24.6.0) 00000000-0000-0000-0000-000000000001 <>
+    2   11 0                  0          0          com.apple.kpi.dsep (24.6.0) 00000000-0000-0000-0000-000000000001 <>
+    3  129 0                  0          0          com.apple.kpi.iokit (24.6.0) 00000000-0000-0000-0000-000000000001 <>
+    4    0 0                  0          0          com.apple.kpi.kasan (24.6.0) 00000000-0000-0000-0000-000000000001 <>
+    5    0 0                  0          0          com.apple.kpi.kcov (24.6.0) 00000000-0000-0000-0000-000000000001 <>
+    6  133 0                  0          0          com.apple.kpi.libkern (24.6.0) 00000000-0000-0000-0000-000000000001 <>
+    7  112 0                  0          0          com.apple.kpi.mach (24.6.0) 00000000-0000-0000-0000-000000000001 <>
+    8   99 0                  0          0          com.apple.kpi.private (24.6.0) 00000000-0000-0000-0000-000000000001 <>
+    9   80 0                  0          0          com.apple.kpi.unsupported (24.6.0) 00000000-0000-0000-0000-000000000001 <>
+   10   13 0xffffff80031ec000 0x81fe0    0x81fe0    com.apple.kec.corecrypto (14.0) 00000000-0000-0000-0000-000000000001 <9 8 7 6 3 1>
+   11    0 0xffffff80018f6000 0x3000     0x3000     com.apple.kec.AppleEncryptedArchive (1) 00000000-0000-0000-0000-000000000001 <10 8 7 6>
+   12    0 0xffffff8001ef1000 0x3ff8     0x3ff8     com.apple.kec.Compression (1.0) 00000000-0000-0000-0000-000000000001 <10 8 7 6>
+$ csrutil status
+System Integrity Protection status: disabled.
+$ fdesetup status
+FileVault is Off.
+$ spctl --status
+assessments enabled
+$ sysctl -a
+kern.osrelease: 24.6.0
+kern.maxfiles: 92160
+kern.hostname: studio-mac.local
+kern.boottime: { sec = 1798439190, usec = 0 } Mon Dec 28 06:26:30 2026
+kern.maxfilesperproc: 46080
+kern.ipc.somaxconn: 128
+kern.osversion: 24H241
+kern.uuid: 00000000-0000-0000-0000-000000000001
+kern.osproductversion: 15.8.3
+kern.bootargs: preempt=10
+kern.num_files: 3392
+kern.bootsessionuuid: 00000000-0000-0000-0000-000000000001
+kern.hv_vmm_present: 1
+vm.loadavg: { 54.62 31.68 13.28 }
+vm.swapusage: total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)
+net.inet.ip.forwarding: 0
+hw.ncpu: 4
+hw.memsize: 15032385536
+hw.physicalcpu: 4
+hw.logicalcpu: 4
+machdep.cpu.brand_string: Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz
+$ pmset -g custom
+AC Power:
+ Sleep On Power Button 1
+ standbydelayhigh     4200
+ proximitywake        1
+ standby              0
+ ttyskeepawake        1
+ hibernatemode        0
+ highstandbythreshold 50
+ hibernatefile        /var/vm/sleepimage
+ standbydelaylow      4200
+ displaysleep         0
+ sleep                0
+ autorestart          0
+ disksleep            0
+$ pmset -g batt
+Now drawing from 'AC Power'
+$ pmset -g therm
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+$ ifconfig -a
+lo0: flags=8049<UP,LOOPBACK,RUNNING,MULTICAST> mtu 16384
+	options=1203<RXCSUM,TXCSUM,TXSTATUS,SW_TIMESTAMP>
+	inet 127.0.0.1 netmask 0xff000000
+	inet6 ::1 prefixlen 128 
+	inet6 fe80::1%lo0 prefixlen 64 scopeid 0x1 
+	nd6 options=201<PERFORMNUD,DAD>
+gif0: flags=8010<POINTOPOINT,MULTICAST> mtu 1280
+stf0: flags=0<> mtu 1280
+XHC7: flags=0<> mtu 0
+en0: flags=8863<UP,BROADCAST,SMART,RUNNING,SIMPLEX,MULTICAST> mtu 1500
+	options=403<RXCSUM,TXCSUM,CHANNEL_IO>
+	ether 02:00:00:00:00:01
+	inet6 fe80::4bf:c13e:4ba:5471%en0 prefixlen 64 secured scopeid 0x5 
+	inet 192.168.64.10 netmask 0xffffff00 broadcast 192.168.64.255
+	nd6 options=201<PERFORMNUD,DAD>
+	media: autoselect <full-duplex,flow-control>
+	status: active
+utun0: flags=8051<UP,POINTOPOINT,RUNNING,MULTICAST> mtu 1380
+	inet6 fe80::5d64:3954:a9ab:b023%utun0 prefixlen 64 scopeid 0x6 
+	nd6 options=201<PERFORMNUD,DAD>
+utun1: flags=8051<UP,POINTOPOINT,RUNNING,MULTICAST> mtu 2000
+	inet6 fe80::ae9d:bd3b:47e5:2259%utun1 prefixlen 64 scopeid 0x7 
+	nd6 options=201<PERFORMNUD,DAD>
+utun2: flags=8051<UP,POINTOPOINT,RUNNING,MULTICAST> mtu 1000
+	inet6 fe80::ce81:b1c:bd2c:69e%utun2 prefixlen 64 scopeid 0x8 
+	nd6 options=201<PERFORMNUD,DAD>
+utun3: flags=8051<UP,POINTOPOINT,RUNNING,MULTICAST> mtu 1500
+	inet6 fe80::f249:9b0b:d132:7d3f%utun3 prefixlen 64 scopeid 0x9 
+	nd6 options=201<PERFORMNUD,DAD>
+$ route -n get default
+   route to: default
+destination: default
+       mask: default
+    gateway: 192.168.64.1
+  interface: en0
+      flags: <UP,GATEWAY,DONE,STATIC,PRCLONING,GLOBAL>
+ recvpipe  sendpipe  ssthresh  rtt,msec    rttvar  hopcount      mtu     expire
+       0         0         0         0         0         0      1500         0 
+$ scutil --dns
+DNS configuration
+
+resolver #1
+  nameserver[0] : 192.168.64.1
+  if_index : 5 (en0)
+  flags    : Request A records
+  reach    : 0x00020002 (Reachable,Directly Reachable Address)
+
+resolver #2
+  domain   : local
+  options  : mdns
+  timeout  : 5
+  flags    : Request A records
+  reach    : 0x00000000 (Not Reachable)
+  order    : 300000
+
+resolver #3
+  domain   : 254.169.in-addr.arpa
+$ mount
+/dev/disk1s5s1 on / (apfs, sealed, local, read-only, journaled)
+devfs on /dev (devfs, local, nobrowse)
+/dev/disk1s2 on /System/Volumes/Preboot (apfs, local, journaled, nobrowse)
+/dev/disk1s4 on /System/Volumes/VM (apfs, local, noexec, journaled, noatime, nobrowse)
+/dev/disk1s6 on /System/Volumes/Update (apfs, local, journaled, nobrowse)
+/dev/disk1s1 on /System/Volumes/Data (apfs, local, journaled, nobrowse, root data)
+map auto_home on /System/Volumes/Data/home (autofs, automounted, nobrowse)
+$ launchctl print system
+system = {
+	type = system
+	service count = 402
+	services = {
+		     259      - 	com.apple.IOUserDockChannelSerial-0x1000002a9
+		       0      - 	com.apple.rpmuxd
+		       0      - 	com.apple.lskdd
+		     511      - 	com.apple.kernelmanager_helper
+		     153      - 	com.apple.runningboardd
+		       0      - 	com.apple.installcoordination_proxy
+		      87      - 	com.apple.wifiFirmwareLoader
+		       0      - 	com.apple.uninstalld
+		       0      - 	com.apple.diagnosticextensions.osx.spotlight.helper
+		       0      - 	com.apple.tzlinkd
+		       0      - 	com.apple.tmp_cleaner
+		       0      - 	com.apple.ReportSystemMemory
+		       0      - 	com.apple.diagnosticextensions.osx.timemachine.helper
+		       0      - 	com.apple.kcproxy
+		       0      - 	com.vix.cron
+		       0      1 	com.veertu.anka.addons.proxy
+		     286      - 	com.veertu.anka.addons
+		       0      - 	org.cups.cupsd
+		       0      0 	com.veertu.anka.addons.ankaupd
+		       0      - 	com.openssh.sshd
+		       0      0 	change-hostname
+	}
+
+	unmanaged processes = {
+		      99      - 	not.a.service
+	}
+}
+$ launchctl print-disabled system
+
+	disabled services = {
+		"com.veertu.anka.addons" => enabled
+		"com.veertu.anka.addons.systemsetup" => enabled
+		"com.apple.CSCSupportd" => disabled
+		"com.apple.mdmclient.daemon.runatboot" => disabled
+		"com.apple.ftpd" => disabled
+		"com.veertu.anka.addons.ssh" => enabled
+		"com.openssh.sshd" => enabled
+		"com.apple.PerfPowerServices" => disabled
+		"com.veertu.anka.addons.ankaupd" => enabled
+		"com.apple.SubmitDiagInfo" => disabled
+		"com.apple.backupd" => disabled
+		"com.apple.apsd" => disabled
+	}
+$ launchctl list
+PID	Status	Label
+-	0	com.apple.SafariHistoryServiceAgent
+-	0	com.apple.progressd
+-	0	com.apple.cloudphotod
+-	0	com.apple.MENotificationService
+407	0	com.apple.Finder
+535	0	com.apple.homed
+-	0	com.apple.dataaccess.dataaccessd
+598	0	com.apple.SafeEjectGPUAgent
+-	0	com.apple.quicklook
+-	0	com.apple.parentalcontrols.check
+556	0	com.apple.mediaremoteagent
+454	0	com.apple.FontWorker
+572	0	com.apple.bird
+-	0	com.openssh.ssh-agent
+978	0	runner-provisioner
+-	0	com.veertu.anka.addons.autologin
+475	0	com.veertu.anka.addons.copypaste
+470	0	com.veertu.anka.addons.ankarun
+473	0	com.veertu.anka.addons.ankacp
+$ socketfilterfw --getglobalstate
+Firewall is disabled. (State = 0)
+$ networksetup -getairportpower en0
+Wi-Fi Power (en0): Off (forced)
+$ networksetup -getairportpower en1
+Wi-Fi Power (en1): Off (forced)
+$ vm_stat
+Mach Virtual Memory Statistics: (page size of 4096 bytes)
+Pages free:                             1350940.
+Pages active:                            644582.
+Pages inactive:                          626615.
+Pages speculative:                       741804.
+Pages throttled:                              0.
+Pages wired down:                        304634.
+Pages purgeable:                           9527.
+"Translation faults":                   5191508.
+Pages copy-on-write:                     335691.
+Pages zero filled:                      2427580.
+Pages reactivated:                          176.
+Pages purged:                              1525.
+File-backed pages:                      1591909.
+Anonymous pages:                         421092.
+Pages stored in compressor:                   0.
+Pages occupied by compressor:                 0.
+Decompressions:                               0.
+Compressions:                                 0.
+Pageins:                                 458225.
+Pageouts:                                     0.
+Swapins:                                      0.
+Swapouts:                                     0.
+$ netstat -ibn
+Name       Mtu   Network       Address            Ipkts Ierrs     Ibytes    Opkts Oerrs     Obytes  Coll
+lo0        16384 <Link#1>                           279     0      34802      279     0      34802     0
+lo0        16384 127           127.0.0.1            279     -      34802      279     -      34802     -
+lo0        16384 ::1/128     ::1                    279     -      34802      279     -      34802     -
+lo0        16384 fe80::1%lo0 fe80:1::1              279     -      34802      279     -      34802     -
+gif0*      1280  <Link#2>                             0     0          0        0     0          0     0
+stf0*      1280  <Link#3>                             0     0          0        0     0          0     0
+XHC7*      0     <Link#4>                             0     0          0        0     0          0     0
+en0        1500  <Link#5>    02:00:00:00:00:01     4309     0    4444568     2327     0     617902     0
+en0        1500  fe80::4bf:c fe80:5::4bf:c13e:     4309     -    4444568     2327     -     617902     -
+en0        1500  192.168.64    192.168.64.10       4309     -    4444568     2327     -     617902     -
+utun0      1380  <Link#6>                             0     0          0        2     0        200     0
+utun0      1380  fe80::5d64: fe80:6::5d64:3954        0     -          0        2     -        200     -
+utun1      2000  <Link#7>                             0     0          0        2     0        200     0
+utun1      2000  fe80::ae9d: fe80:7::ae9d:bd3b        0     -          0        2     -        200     -
+utun2      1000  <Link#8>                             0     0          0        2     0        200     0
+utun2      1000  fe80::ce81: fe80:8::ce81:b1c:        0     -          0        2     -        200     -
+utun3      1500  <Link#9>                             0     0          0        1     0        100     0
+utun3      1500  fe80::f249: fe80:9::f249:9b0b        0     -          0        1     -        100     -

@@ -22,11 +22,11 @@ export const devicesOf = (m) => {
     const [first] = d.DeviceID.split('\\'); const kind = KINDS[d.PNPClass] ?? 'other'; const numbers = d.DeviceID.match(/(?:VEN|VID)_([0-9A-F]{4}).*?(?:DEV|PID)_([0-9A-F]{4})/i); const own = versions.get(d.DeviceID); const maker = tidy(d.Manufacturer);
     return {
       bus: BUSES[first.toUpperCase()] ?? 'made', id: d.DeviceID, numbers: numbers ? `${numbers[1]}:${numbers[2]}`.toLowerCase() : null, kind, what: kindWord(kind), name: tidy(d.Name) ?? `Unknown device ${d.DeviceID.split('\\')[1] ?? ''}`.trim(), maker: maker && /^\(.*\)$/.test(maker) ? null : maker,
-      driver: tidy(d.Service?.replace(/^\\Driver\\/i, '')), module: own?.DriverVersion ? `${own.DriverVersion}${own.DriverProviderName ? ` of ${tidy(own.DriverProviderName)}` : ''}` : null, takers: [], modalias: null, power: null, keeps: [], path: null, wrong: d.ConfigManagerErrorCode || null, signed: own?.IsSigned ?? null,
+      driver: tidy(d.Service?.replace(/^\\Driver\\/i, '')), module: null, about: own?.DriverVersion ? `${own.DriverVersion}${own.DriverProviderName ? ` of ${tidy(own.DriverProviderName)}` : ''}` : null, takers: [], modalias: null, power: null, keeps: [], path: null, wrong: d.ConfigManagerErrorCode || null, signed: own?.IsSigned ?? null,
     };
   });
 };
-export const driversOf = (m, devices) => (m.say(DEVICES, devicesIn).drivers ?? []).filter((d) => d.State === 'Running').map((d) => ({ bus: 'windows', name: d.Name, module: tidy(d.DisplayName), free: false, holds: devices.filter((x) => x.driver?.toLowerCase() === d.Name.toLowerCase()).map((x) => x.name), could: [] })).sort((a, b) => (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1));
+export const driversOf = (m, devices) => (m.say(DEVICES, devicesIn).drivers ?? []).filter((d) => d.State === 'Running').map((d) => ({ bus: 'windows', name: d.Name, module: null, about: tidy(d.DisplayName), free: false, holds: devices.filter((x) => x.driver?.toLowerCase() === d.Name.toLowerCase()).map((x) => x.name), could: [] })).sort((a, b) => (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1));
 
 const findingsOf = (devices) => devices.filter((d) => d.wrong).map((d) => ({
   level: [14, 22].includes(d.wrong) ? 'note' : 'warning', about: d.name, device: `${d.bus} ${d.id}`, says: `Windows says that ${WRONG[d.wrong] ?? 'it does not work'} (code ${d.wrong})`,

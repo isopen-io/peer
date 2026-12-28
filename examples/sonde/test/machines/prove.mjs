@@ -1,0 +1,52 @@
+// ON A REAL MACHINE: what Sonde says of it, next to what other programs say of the same thing. "node
+// test/machines/prove.mjs" only reads. With --change, as root or administrator, it also changes a harmless value, looks
+// at it with another program, and takes it back. It ends with 1 when two of them do not agree.
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const sonde = (...words) => spawnSync(process.execPath, [fileURLToPath(new URL('../../bin/sonde.mjs', import.meta.url)), ...words], { encoding: 'utf8', maxBuffer: 64 * 1024 ** 2, stdio: ['ignore', 'pipe', 'pipe'], timeout: 180_000 });
+const other = (program, ...words) => { const r = spawnSync(program, words, { encoding: 'utf8', maxBuffer: 64 * 1024 ** 2, timeout: 120_000 }); return r.error ? '' : r.stdout.trim(); };
+const shell = (text) => other('powershell', '-NoProfile', '-Command', text);
+const n = (text, form = /(\d+)/) => { const x = String(text).match(form)?.[1]; return x === undefined ? null : Number(x); };
+const near = (part) => (a, b) => a !== null && b !== null && Math.abs(a - b) <= Math.abs(b) * part; const same = (a, b) => a === b;
+const GiB = 1024 ** 3;
+
+const read = sonde('scan', '--json'); let s; try { s = JSON.parse(read.stdout); } catch { console.log(read.stdout, read.stderr); process.exit(1); }
+const fact = (domain, id) => s.domains.find((d) => d.id === domain)?.groups.flatMap((g) => g.facts).find((f) => f.id === id)?.value ?? null;
+const up = s.networks.filter((x) => x.state === 'up').map((x) => x.id);
+
+const LINES = {
+  linux: () => [
+    ['kernel', s.machine.kernel, other('uname', '-r'), same], ['threads', s.machine.cores, n(other('nproc', '--all')), same], ['memory', s.machine.memory.total, n(other('free', '-b'), /Mem:\s+(\d+)/), near(0.01)],
+    ['name', s.machine.name, other('uname', '-n'), same], ['first disk', s.disks[0]?.bytes ?? null, n(other('lsblk', '-bdno', 'SIZE', `/dev/${s.disks[0]?.id}`)), same],
+    ['room of /', fact('storage', 'mount./'), n(other('df', '--output=pcent', '/'), /(\d+)%/), (a, b) => Math.abs(a - b) <= 1], ['the way out', String(fact('network', 'route')).split(' ').at(-1), other('ip', 'route', 'show', 'default').match(/dev (\S+)/)?.[1], same],
+  ],
+  darwin: () => { const info = other('hostinfo'); return [
+    ['version', s.machine.kernel, `${other('sw_vers', '-productVersion')} (${other('sw_vers', '-buildVersion')})`, same], ['threads', s.machine.cores, n(info, /(\d+) processors? (?:are|is) logically/), same], ['memory', s.machine.memory.total, n(info, /available: ([\d.]+) giga/) * GiB, near(0.01)],
+    ['darwin', fact('kernel', 'darwin'), `Darwin ${other('uname', '-r')}`, same], ['first disk', s.disks[0]?.bytes ?? null, n(other('diskutil', 'info', s.disks[0]?.id ?? 'disk0'), /Disk Size:.*\((\d+) Bytes\)/), same],
+    ['room of /', fact('storage', 'mount./'), (() => { const [total, , free] = other('df', '-k', '/').split('\n').at(-1).trim().split(/\s+/).slice(1).map(Number); return Math.round(((total - free) / total) * 100); })(), (a, b) => Math.abs(a - b) <= 1],
+    ['the way out', String(fact('network', 'route')).split(' ').at(-1), other('netstat', '-rnf', 'inet').match(/^default\s+\S+\s+\S+\s+(\S+)/m)?.[1], same], ['services at work', s.services.filter((u) => u.runs === 'active').length > 50, true, same], ['an address', other('ipconfig', 'getifaddr', up[0] ?? 'en0') !== '' && JSON.stringify(s.domains).includes(other('ipconfig', 'getifaddr', up[0] ?? 'en0')), true, same],
+  ]; },
+  win32: () => [
+    ['version', s.machine.kernel?.match(/\((.*)\)/)?.[1], other('cmd', '/c', 'ver').match(/10\.0\.([\d.]+)/)?.[1], same], ['threads', s.machine.cores, n(process.env.NUMBER_OF_PROCESSORS), same], ['memory', s.machine.memory.total, n(shell('(New-Object -ComObject Shell.Application).GetSystemInformation("PhysicalMemoryInstalled")')), near(0.03)],
+    ['name', s.machine.name.toLowerCase(), other('hostname').toLowerCase(), same], ['devices', s.devices.length, n(shell('@(Get-PnpDevice -PresentOnly).Count')), near(0.05)], ['services', s.services.length, n(shell('@(Get-Service).Count')), near(0.05)],
+    ['services at work', s.services.filter((u) => u.runs === 'active').length, n(shell('@(Get-Service | Where-Object Status -eq Running).Count')), near(0.1)], ['disks', s.disks.length, n(shell('@(Get-Disk).Count')), same],
+    ['room of C:', fact('storage', 'mount.C:'), n(shell('$d=[IO.DriveInfo]"C"; [math]::Round(($d.TotalSize-$d.AvailableFreeSpace)/$d.TotalSize*100)')), (a, b) => Math.abs(a - b) <= 1], ['the way out', String(fact('network', 'route')).split(' through ').at(-1), shell('(Get-NetRoute 0.0.0.0/0 | Sort-Object RouteMetric)[0].InterfaceAlias'), same],
+    ['interfaces', s.networks.length, n(shell('@(Get-NetAdapter).Count')), same],
+  ],
+};
+// [what, setting, another value, the program that says what is true]
+const CHANGES = {
+  linux: ['kernel.swappiness', (now) => (now === 42 ? 43 : 42), () => n(other('cat', '/proc/sys/vm/swappiness'))],
+  darwin: ['power.displaysleep.ac', (now) => (now === 7 ? 8 : 7), () => n(other('pmset', '-g', 'custom'), /AC Power:[^]*? displaysleep\s+(\d+)/)],
+  win32: ['power.screen.ac', (now) => (now === 7 ? 8 : 7), () => n(shell('(Get-ItemProperty "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes\\$((Get-ItemProperty HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes).ActivePowerScheme)\\7516b95f-f776-4464-8c53-06167f40cc99\\3c0bc021-c8a8-4e07-a973-6b14cbcb2b7e").ACSettingIndex')) / 60],
+};
+const changes = () => {
+  const [id, next, truth] = CHANGES[process.platform]; const before = s.settings[id]?.value; const wanted = next(before); const did = sonde('set', id, String(wanted), '--apply'); const middle = truth(); const back = sonde('undo', '--apply'); const after = JSON.parse(sonde('get', id, '--json').stdout || '{}').value;
+  const mtu = Object.values(s.settings).find((x) => x.id.startsWith('network.mtu.') && x.risk); const asked = mtu ? sonde('set', mtu.id, '1400', '--i-know', process.platform === 'win32' ? mtu.id.split('.').at(-1) : mtu.id.slice(12), '--apply') : null; const now = mtu ? JSON.parse(sonde('get', mtu.id, '--json').stdout || '{}').value : null;
+  console.log(did.stdout, back.stdout, asked?.stdout ?? '', did.stderr, back.stderr);
+  return [[`${id} changed`, middle, wanted, same], [`${id} back`, after, before, same], ...(mtu ? [[`${mtu.id}: held`, /Keep it\?/.test(asked.stdout), true, same], [`${mtu.id}: back without an answer`, now, mtu.value, same]] : [])];
+};
+const lines = [...LINES[process.platform](), ...(process.argv.includes('--change') ? changes() : [])]; let wrong = 0;
+for (const [what, own, others, agree] of lines) { const ok = agree(own, others); wrong += ok ? 0 : 1; console.log(`${ok ? 'same ' : 'DIFFERS'}  ${what}: Sonde ${own}, other ${others}`); }
+process.exitCode = wrong > 0 ? 1 : 0;

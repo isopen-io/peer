@@ -27,7 +27,7 @@ export const system = {
   id: 'mac', name: 'macOS', programs: PROGRAMS, scan,
   words: {
     system: 'macOS', buses: { display: 'Graphics and screens', usb: 'USB', thunderbolt: 'Thunderbolt', bluetooth: 'Bluetooth', camera: 'Cameras', sound: 'Sound', disk: 'Disks', network: 'Network cards', pci: 'PCI' }, short: { display: 'Screens', network: 'Network' },
-    manager: 'launchd', taker: 'macOS', parameters: 'All that "sysctl -a" says', modules: 'What is loaded in the kernel of macOS', root: ['Only root may change this: start it with ', 'sudo node bin/sonde.mjs serve'], driverless: 'Connected', failed: 'launchctl print system/{unit}', starts: { static: 'launchd starts it when it is needed' }, binds: false,
+    manager: 'launchd', taker: 'macOS', parameters: 'All that "sysctl -a" says', modules: 'What is loaded in the kernel of macOS', root: ['Only root may change this: start it with ', 'sudo node bin/sonde.mjs serve'], driverless: 'Connected', failed: 'launchctl print system/{unit}', starts: { static: 'launchd starts it when it is needed', enabled: 'launchd starts it with the machine' }, binds: false,
   },
   // /var is a link on a Mac, and Sonde writes through none.
   home: '/', entitled: () => process.getuid?.() === 0,

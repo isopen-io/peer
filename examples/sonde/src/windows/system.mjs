@@ -26,7 +26,7 @@ export const system = {
   id: 'windows', name: 'Windows', programs: PROGRAMS, scan,
   words: {
     system: 'Windows', buses: { pci: 'PCI', usb: 'USB', bluetooth: 'Bluetooth', input: 'Keyboards, mice and the like', inside: 'Disks, screens and sound', board: 'Parts of the board', made: 'Made by programs' }, short: { input: 'Input', inside: 'Inside', board: 'Board', made: 'Made', windows: 'Windows' },
-    manager: 'Windows', taker: 'Windows', root: ['Only an administrator may change this: open the terminal with "Run as administrator", then ', 'node bin/sonde.mjs serve'], driverless: 'Needs no driver of its own', failed: 'sc.exe query {unit}', binds: false,
+    manager: 'Windows', taker: 'Windows', root: ['Only an administrator may change this: open the terminal with "Run as administrator", then ', 'node bin/sonde.mjs serve'], modules: 'What runs in Windows for its devices', parameters: 'Everything', driverless: 'No driver of its own', failed: 'sc.exe query {unit}', starts: { static: 'Windows starts it when it is needed', masked: 'Never runs: it is switched off' }, binds: false,
   },
   // Its own drive is the machine, whatever the drive of the terminal. What Sonde notes is where only an administrator
   // writes: what an undo goes back to must not come from anyone else.

@@ -36,7 +36,7 @@ export const describe = ({ m, first }, domain, group, def, starts) => {
   const keepable = !risk && !how.never && !def.lowers?.(value, boot) && !planKeep(m, how, texts, def.setBy).why; const kept = how.never ? null : keptFor(m, how); const held = Boolean(kept) && kept.every((t, i) => t === texts[i]);
   const setting = {
     id: def.id, domain, group, name: def.name, help: def.help, kind: def.kind, value, values: def.values, boot, writable: why === null, why,
-    lasts: how.itself || (held && !(def.setBy ?? []).some((u) => running(m, u)) && others(m, how).length === 0) ? 'kept' : 'until restart', keepable, risk, holds: Boolean(def.holds), source: def.source ?? `/${def.files[0]}`,
+    lasts: how.itself || (held && !(def.setBy ?? []).some((u) => running(m, u)) && others(m, how).length === 0) ? 'kept' : 'until restart', keepable, risk, holds: Boolean(def.holds), runs: Boolean(def.run), source: def.source ?? `/${def.files[0]}`,
   };
   return { setting, def, texts, kept, how };
 };

@@ -17,7 +17,7 @@ zones:
       - { name: command line answers, run: node bin/sonde.mjs scan --demo, on: [linux, macos], ci: linux }
   # What decides that a write is allowed gets a second pair of eyes.
   control:
-    paths: ["src/control.mjs", "src/critical.mjs", "src/serve.mjs", "src/settings.mjs", "src/domains.mjs", "src/domains/**", "src/facts.mjs", "src/journal.mjs", "src/keep.mjs", "src/run.mjs", "src/hold.mjs", "src/minute.mjs", "src/root.mjs", "bin/minute.mjs"]
+    paths: ["src/control.mjs", "src/critical.mjs", "src/serve.mjs", "src/settings.mjs", "src/domains.mjs", "src/domains/**", "src/facts.mjs", "src/journal.mjs", "src/keep.mjs", "src/run.mjs", "src/hold.mjs", "src/minute.mjs", "src/root.mjs", "src/systems.mjs", "src/asked.mjs", "src/telling.mjs", "src/mac/**", "src/windows/**", "bin/minute.mjs"]
     affects: [core]
     security: true
   web:

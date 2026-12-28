@@ -1,7 +1,7 @@
 {
   "name": "sonde",
   "version": "0.1.0",
-  "description": "See how a Linux machine is configured, its devices and their drivers, change it with care, and take a change back.",
+  "description": "See how this machine is configured, its devices, its system and its services, on Linux, macOS and Windows; change it with care, and take a change back.",
   "private": true,
   "type": "module",
   "bin": { "sonde": "bin/sonde.mjs" },

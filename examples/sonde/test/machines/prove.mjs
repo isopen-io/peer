@@ -1,10 +1,13 @@
 // ON A REAL MACHINE: what Sonde says of it, next to what other programs say of the same thing. "node
 // test/machines/prove.mjs" only reads. With --change, as root or administrator, it also changes a harmless value, looks
-// at it with another program, and takes it back. It ends with 1 when two of them do not agree.
-import { spawnSync } from 'node:child_process';
+// at it with another program, and takes it back; then it changes the network and is stopped at once, to see that what
+// was there comes back by itself. It ends with 1 when two of them do not agree.
+import { spawn, spawnSync } from 'node:child_process';
+import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
-const sonde = (...words) => spawnSync(process.execPath, [fileURLToPath(new URL('../../bin/sonde.mjs', import.meta.url)), ...words], { encoding: 'utf8', maxBuffer: 64 * 1024 ** 2, stdio: ['ignore', 'pipe', 'pipe'], timeout: 180_000 });
+const BIN = fileURLToPath(new URL('../../bin/sonde.mjs', import.meta.url));
+const sonde = (...words) => spawnSync(process.execPath, [BIN, ...words], { encoding: 'utf8', maxBuffer: 64 * 1024 ** 2, stdio: ['ignore', 'pipe', 'pipe'], timeout: 180_000 });
 const other = (program, ...words) => { const r = spawnSync(program, words, { encoding: 'utf8', maxBuffer: 64 * 1024 ** 2, timeout: 120_000 }); return r.error ? '' : r.stdout.trim(); };
 const shell = (text) => other('powershell', '-NoProfile', '-Command', text);
 const n = (text, form = /(\d+)/) => { const x = String(text).match(form)?.[1]; return x === undefined ? null : Number(x); };
@@ -42,11 +45,25 @@ const CHANGES = {
   win32: ['power.screen.ac', (now) => (now === 7 ? 8 : 7), () => n(shell('(Get-ItemProperty "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes\\$((Get-ItemProperty HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes).ActivePowerScheme)\\7516b95f-f776-4464-8c53-06167f40cc99\\3c0bc021-c8a8-4e07-a973-6b14cbcb2b7e").ACSettingIndex')) / 60],
 };
 const changes = () => {
-  const [id, next, truth] = CHANGES[process.platform]; const before = s.settings[id]?.value; const wanted = next(before); const did = sonde('set', id, String(wanted), '--apply'); const middle = truth(); const back = sonde('undo', '--apply'); const after = JSON.parse(sonde('get', id, '--json').stdout || '{}').value;
-  const mtu = Object.values(s.settings).find((x) => x.id.startsWith('network.mtu.') && x.risk); const asked = mtu ? sonde('set', mtu.id, '1400', '--i-know', process.platform === 'win32' ? mtu.id.split('.').at(-1) : mtu.id.slice(12), '--apply') : null; const now = mtu ? JSON.parse(sonde('get', mtu.id, '--json').stdout || '{}').value : null;
-  console.log(did.stdout, back.stdout, asked?.stdout ?? '', did.stderr, back.stderr);
-  return [[`${id} changed`, middle, wanted, same], [`${id} back`, after, before, same], ...(mtu ? [[`${mtu.id}: held`, /Keep it\?/.test(asked.stdout), true, same], [`${mtu.id}: back without an answer`, now, mtu.value, same]] : [])];
+  const [id, next, truth] = CHANGES[process.platform]; const before = s.settings[id]?.value; const wanted = next(before);
+  const did = sonde('set', id, String(wanted), '--apply'); const middle = truth(); const back = sonde('undo', '--apply'); const after = truth();
+  console.log(did.stdout, did.stderr, back.stdout, back.stderr);
+  return [[`${id} changed`, wanted, middle, same], [`${id} back`, before, after, same]];
 };
-const lines = [...LINES[process.platform](), ...(process.argv.includes('--change') ? changes() : [])]; let wrong = 0;
+const MTU = {
+  linux: (name) => n(other('cat', `/sys/class/net/${name}/mtu`)), darwin: (name) => n(other('networksetup', '-getMTU', name), /Active MTU: (\d+)/),
+  win32: (index) => n(shell(`(Get-NetIPInterface -InterfaceIndex ${index} -AddressFamily IPv4).NlMtu`)),
+};
+// The way to the network, changed by a Sonde that is gone before anybody answers.
+const lost = async () => {
+  const x = Object.values(s.settings).find((y) => y.id.startsWith('network.mtu.') && y.risk); if (!x) return [];
+  const name = x.id.slice('network.mtu.'.length); const truth = () => MTU[process.platform](name); const other = x.value === 1400 ? 1392 : 1400; let text = '';
+  const child = spawn(process.execPath, [BIN, 'set', x.id, String(other), '--i-know', name, '--apply'], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const gone = new Promise((done) => { child.on('exit', done); }); await new Promise((done) => { child.stdout.on('data', (d) => { text += d; if (/Keep it\?/.test(text)) done(); }); gone.then(done); });
+  const middle = truth(); child.kill('SIGKILL'); await gone; console.log(text);
+  const from = Date.now(); while (truth() !== x.value && Date.now() - from < 90_000) await wait(2000);
+  return [[`${x.id} changed`, other, middle, same], [`${x.id} back, ${Math.round((Date.now() - from) / 1000)} s after Sonde was stopped`, x.value, truth(), same]];
+};
+const lines = [...LINES[process.platform](), ...(process.argv.includes('--change') ? [...changes(), ...await lost()] : [])]; let wrong = 0;
 for (const [what, own, others, agree] of lines) { const ok = agree(own, others); wrong += ok ? 0 : 1; console.log(`${ok ? 'same ' : 'DIFFERS'}  ${what}: Sonde ${own}, other ${others}`); }
 process.exitCode = wrong > 0 ? 1 : 0;

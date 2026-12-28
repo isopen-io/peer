@@ -15,13 +15,13 @@ export const lasting = (seconds) => { const d = Math.floor(seconds / 86400); con
 const mark = { serious: '!!', warning: ' !', note: ' ·' };
 
 export const scanText = (s, width) => {
-  const { machine: m } = s;
+  const { machine: m } = s; const short = (id) => (id.length > 48 ? `${id.slice(0, 47)}…` : id);
   return [
     [m.name, m.model].filter(Boolean).join(' · ') || 'This machine',
     `  ${[m.processor && `${m.processor}, ${m.cores} threads`, m.memory && `${memory(m.memory.total)} of memory, ${memory(m.memory.free)} free`].filter(Boolean).join(' · ')}`,
-    `  ${[m.kernel && `Linux ${m.kernel}`, m.up !== null && `up ${lasting(m.up)}`, m.load !== null && `load ${m.load}`].filter(Boolean).join(' · ')}`,
+    `  ${[m.kernel && `${s.system?.system ?? 'Linux'} ${m.kernel}`, m.up !== null && `up ${lasting(m.up)}`, m.load !== null && `load ${m.load}`].filter(Boolean).join(' · ')}`,
     '', 'To look at', ...(s.findings.length === 0 ? ['  nothing'] : s.findings.flatMap((f) => [`${mark[f.level]} ${f.about}${f.device ? ` (${f.device})` : ''}`, `     ${f.says}`, `     ${f.try}`])),
-    '', 'Devices', ...table(['BUS', 'DEVICE', 'DRIVER', 'KEEP', 'WHAT'], s.devices.map((d) => [d.bus, d.id, d.driver ?? '-', d.keeps.length > 0 ? 'yes' : '', d.name]), width),
+    '', 'Devices', ...table(['BUS', 'DEVICE', 'DRIVER', 'KEEP', 'WHAT'], s.devices.map((d) => [d.bus, short(d.id), d.driver ?? '-', d.keeps.length > 0 ? 'yes' : '', d.name]), width),
     ...(s.devices.some((d) => d.keeps.length > 0) ? ['  KEEP: the machine leans on it. "sonde unbind" says why, and refuses.'] : []),
     '', 'Temperatures', ...table(['SENSOR', 'NOW', 'LIMIT'], s.temperatures.map((t) => [t.name, `${t.now.toFixed(0)} °C`, t.limit ? `${t.limit.toFixed(0)} °C` : '-']), width),
     '', 'Disks', ...table(['DISK', 'SIZE', 'DRIVER', 'MODEL'], s.disks.map((d) => [d.id, size(d.bytes), d.driver ?? '-', d.name ?? '-']), width),

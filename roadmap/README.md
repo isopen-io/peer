@@ -49,14 +49,14 @@ run for real, on the machine it is meant for.
 | Large models with colibri | yes, offered where it helps | no | 21 |
 | `peer update` and `peer upgrade` | yes | not on a Mac | 15 |
 
-`examples/sonde/` is the example product: a Linux tool that reads how a
-machine is set, by domain (devices and drivers, kernel, power and heat,
+`examples/sonde/` is the example product: a tool that reads how the machine
+it runs on is set, on Linux, macOS and Windows, by domain (devices and drivers, kernel, power and heat,
 storage, network, services, identity), and changes it through one way to
 change: a plan, a write that is noted, an undo, "Keep it?" for what can cut
 you off. A page for all of it, and a kernel module that is built, never
 loaded. Lot 24: written and tested, read by an independent reviewer (17
-defects closed); every write was seen on made-up trees only, never as root on
-a real machine.
+defects closed); lot 26 reads and changes the real
+machine on the three systems, next to other programs at each change.
 
 ## What is left
 
@@ -76,11 +76,11 @@ proof, and it needs real machines, in this order:
    signed in by codes computed apart. Left: two machines, a real
    authenticator app on a phone, a request followed to its pull request
    through a link (`23-console.md`).
-7. **Sonde on a laptop or a server**: on 27 December it ran as root on a
-   Linux virtual machine: kernel parameters set, kept and undone, and a
-   change of the network left unanswered with its terminal killed. Left: the
-   governor from the page, a service through a real systemd, a driver, a
-   radio (`24-sonde-control-centre.md`).
+7. **Sonde on a laptop**: on 28 December it ran on virtual machines with
+   Linux, macOS and Windows, a change of the network left unanswered with
+   Sonde stopped. Left: a battery, a radio, the governor, a service through
+   a real systemd, a driver (`24-sonde-control-centre.md`,
+   `26-sonde-reads-this-machine.md`).
 
 A defect found there becomes an issue, before anything new is written.
 

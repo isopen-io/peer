@@ -24,7 +24,7 @@ export const leftOf = (a, { up, now, boot }) => {
 
 // Starts that process. It throws when it cannot: a change nobody would put back is not made.
 export const starter = ({ root, action }, start = spawn) => {
-  const p = start(process.execPath, [fileURLToPath(new URL('../bin/minute.mjs', import.meta.url)), root, action], { detached: true, stdio: 'ignore', cwd: '/', env: {} });
+  const p = start(process.execPath, [fileURLToPath(new URL('../bin/minute.mjs', import.meta.url)), root, action], { detached: true, stdio: 'ignore', cwd: '/', env: {}, windowsHide: true });
   p.on('error', () => { /* said below: it has no number */ }); p.unref();
   if (!p.pid) throw Object.assign(new Error('the process that would put it back cannot start'), { own: true });
   return p.pid;
@@ -36,8 +36,8 @@ const SIGNS = 5000;
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 // Linux says it at once; elsewhere the time runs out.
 const ended = (pid) => { try { return /\) Z /.test(readFileSync(`/proc/${pid}/stat`, 'utf8')); } catch { return false; } };
-export const signed = ({ root, action }, pid, most = SIGNS) => {
-  const m = machineAt(root); const end = performance.now() + most;
+export const signed = ({ root, action, journal }, pid, most = SIGNS) => {
+  const m = { ...machineAt(root), ...(journal ? { journal } : {}) }; const end = performance.now() + most;
   for (;;) {
     // Looked at first: what it wrote before it ended is then read too, and does not count.
     const over = ended(pid); if (!over && signedIn(m, action)) return;

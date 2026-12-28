@@ -25,9 +25,9 @@ const VERBS = ['bind', 'unbind', 'set', 'service', 'keep', 'undo'];
 const bodyOf = async (q) => { let text = ''; for await (const piece of q) { text += piece; if (text.length > 4096) throw new Error('too long'); } const o = JSON.parse(text); if (o === null || typeof o !== 'object' || Array.isArray(o)) throw new Error('not a map'); return o; };
 
 // What the token may change is a list of domains. A state that was saved is only shown.
-export const handler = (m, { token, allow = token ? ['devices'] : [], played, demo = false, run, room, now, up, guard, saved }) => {
+export const handler = (m, { token, system, allow = token ? ['devices'] : [], played, demo = false, run, room, now, up, guard, saved }) => {
   // Several servers may run on one machine, and each ends for its own page alone.
-  const server = randomBytes(6).toString('hex'); const ctx = saved ? null : contextOf(m, { demo, played, run, room, now, up, guard, by: 'page', server });
+  const server = randomBytes(6).toString('hex'); const ctx = saved ? null : contextOf(m, { system, demo, played, run, room, now, up, guard, by: 'page', server });
   // Every page that is open asks at its own time: they share one reading for a second.
   let kept = { at: -Infinity };
   const state = () => { if (saved) return saved; if (performance.now() - kept.at > 1000) kept = { value: stateOf(ctx, { allow }), at: performance.now() }; return kept.value; };
@@ -73,9 +73,9 @@ export const handler = (m, { token, allow = token ? ['devices'] : [], played, de
 
 // A terminal that is closed, or a session that is cut, ends it as a person does.
 const ENDS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
-export const serve = (m, { port, allow = [], played, demo, run, room, guard, saved, print, close }) => new Promise((done) => {
+export const serve = (m, { port, system, allow = [], played, demo, run, room, guard, saved, print, close }) => new Promise((done) => {
   const token = allow.length > 0 ? randomBytes(18).toString('base64url') : null;
-  const answers = handler(m, { token, allow, played, demo, run, room, guard, saved }); const server = createServer(answers);
+  const answers = handler(m, { token, system, allow, played, demo, run, room, guard, saved }); const server = createServer(answers);
   let code = 0; let beat;
   // Whoever ends it can no longer answer "Keep it?" from its page: what that page asked comes back now. What a terminal
   // or the page of another server asked still has them to answer it.

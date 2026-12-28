@@ -63,6 +63,7 @@ const planSet = (ctx, { setting, value, keep, knows, back }) => {
   if (!found) return { ...refuse(`no setting ${quote(setting)}: "sonde settings" lists them`), ...(back ? { later: true } : {}) };
   const { def, setting: s, how } = found; const no = (...reasons) => ({ ...refuse(...reasons), setting, name: s.name });
   const now = textsOf(m, def);
+  if (back?.texts && def.moved && !def.files.some((f) => Object.hasOwn(back.texts, f))) return no(def.moved);
   if (back?.about && back.about !== s.name) return no(`${setting} was ${back.about}, and is ${s.name} now: another one has its number`);
   if (back && (back.texts === null || typeof back.texts !== 'object' || Array.isArray(back.texts))) return no('its line in the actions file does not say what was there');
   // The value may be back by another way while the line Sonde kept is still there: undo then only takes the line away.
@@ -87,12 +88,15 @@ const planSet = (ctx, { setting, value, keep, knows, back }) => {
   const ways = now.map((t) => backText(def, t)); const undoWhy = ways.map((r) => r.why ?? def.check?.(r.value)).find(Boolean) ?? null; const undoable = undoWhy === null;
 
   const holding = Boolean(def.holds) && !same && undoable && !back?.answers; const keptWas = how.never ? null : keptFor(m, how);
+  // A machine that is asked may give no answer just after: it then holds what its program was told.
+  const taken = () => textsOf(m, def).map((t, i) => (t === null && def.run ? texts[i] : t));
   const write = () => {
     const done = [];
-    if (!same && def.run) { const r = ctx.run(def.run(texts[0])); if (r.code !== 0) throw new Error(r.why); }
+    // A program may fail, or not end, once it did what it was asked: what is there now says it.
+    if (!same && def.run) { const r = ctx.run(def.run(texts[0])); if (r.code !== 0 && textsOf(m, def).every((t, i) => t === now[i])) throw new Error(r.why); }
     try { if (!same && !def.run) def.files.forEach((f, i) => { writeIn(join(m.base, f), texts[i]); done.push(i); }); } catch (e) { done.forEach((i) => { try { writeIn(join(m.base, def.files[i]), now[i]); } catch { /* the first reason is the one to say */ } }); throw e; }
     if (!same) ctx.played?.({ verb: 'set', files: def.files.map((file, i) => ({ file, text: texts[i], listed: def.listed ? def.values : null })) });
-    const got = textsOf(m, def); const took = got.every((t, i) => t === texts[i]);
+    const got = taken(); const took = got.every((t, i) => t === texts[i]);
     if (!same && got.every((t, i) => t === now[i])) throw new Error(`it is still ${spoken(s.value)}`);
     const more = took ? {} : { now: valueOf(def, got), texts: Object.fromEntries(def.files.map((f, i) => [f, { was: now[i], now: got[i] }])) };
     // An undo that itself waits for its answer may not last: the line only goes with the answer.
@@ -106,7 +110,7 @@ const planSet = (ctx, { setting, value, keep, knows, back }) => {
     lasts: how.itself || (keep && can.others.length === 0) ? 'kept' : 'until restart', keep: { asked: Boolean(keep), can: !can.why, why: can.why ?? null, file: can.file ?? null, lines: can.lines ?? [], others: can.others ?? [] },
     ...(unkeeps && !holding ? { unkeeps: { file: `/${FILES[how.sysctl ? 'sysctl' : 'tmpfiles']}`, lines: linesOf(how, def.files.map((f) => back.texts[f].now)), again: back.keptWas ? linesOf(how, back.keptWas) : [] } } : {}),
     entry: { verb: 'set', domain: domain.id, setting, about: s.name, was: s.value, now: to, texts: Object.fromEntries(def.files.map((f, i) => [f, { was: now[i], now: texts[i] }])), ...(confirm ? { confirm } : {}), ...(undoable ? {} : { undoable: false }), ...(keep ? { keep: true, keptWas } : {}) },
-    act: write, after: () => ({ now: valueOf(def, textsOf(m, def)) }),
+    act: write, after: () => ({ now: valueOf(def, taken()) }),
   };
 };
 
@@ -154,6 +158,8 @@ const answer = (ctx, p) => {
 
 // --- the one plan and the one apply -------------------------------------------------------------------------
 export const plan = (ctx, asked) => {
+  // What a program said a while ago may not be true any more.
+  ctx.run?.forget?.();
   const act = actor(ctx, asked.verb)?.acts[asked.verb];
   const p = asked.verb === 'set' ? planSet(ctx, asked) : asked.verb === 'undo' ? planUndo(ctx, asked) : asked.verb === 'keep' ? planAnswer(ctx, asked) : act ? act(ctx, asked) : refuse(`"${asked.verb}" is not something Sonde does`);
   const held = !p.refused && p.holding ? waiting(ctx) : null; if (held) return { ...refuse(stillWaits(held)), setting: p.setting };
@@ -166,7 +172,7 @@ export const apply = (ctx, asked) => {
   const from = () => (p.holding ? { until: new Date(ctx.now() + HOLD).toISOString(), up: ctx.up() } : {});
   const entry = { ...p.entry, by: ctx.by, ...(ctx.server ? { server: ctx.server } : {}), boot: bootOf(ctx.m), ...from() };
   // A command may take a while: the minute starts when it is over. Its guard is there before anything is done.
-  const r = carry(ctx.m, entry, (id) => { if (p.holding) { alone(ctx, id); ctx.guard?.({ root: ctx.m.base, action: id, ...(ctx.system.open ? { journal: ctx.m.journal } : {}) }); } return { ...p.act(), ...from() }; }, ctx.now, { anyway: asked.forced === true });
+  const r = carry(ctx.m, entry, (id) => { if (p.holding) { alone(ctx, id); ctx.guard?.({ root: ctx.m.base, action: id, ...(ctx.system.open ? { journal: ctx.m.journal, outside: ctx.system.outside } : {}) }); } return { ...p.act(), ...from() }; }, ctx.now, { anyway: asked.forced === true });
   return r.refused ? { ...r, setting: p.setting, unit: p.unit, device: p.device, undoes: p.undoes } : { ...p, action: r.action, kept: r.kept, keptWhy: r.keptWhy, ...p.after(), ...(r.state ? { state: r.state, why: r.why } : {}), ...(r.unnoted ? { unnoted: r.unnoted } : {}), held: heldOf(ctx) };
 };
 

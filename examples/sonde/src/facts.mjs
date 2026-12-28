@@ -5,6 +5,7 @@
 //   listed      the kernel shows every choice and puts the current one between brackets
 //   also        a text out of the range that the kernel itself gives ("no limit")
 //   stuck       why nobody can change it now
+//   moved       why a change noted under another path cannot be taken back here
 //   check       (value) => why this value is refused, or null
 //   leans       what leans on it: `confirm` must then be repeated to go on
 //   lowers      (value, now) => whether this value protects less than the one now: it then asks for the setting's name,

@@ -54,15 +54,18 @@ const MTU = {
   linux: (name) => n(other('cat', `/sys/class/net/${name}/mtu`)), darwin: (name) => n(other('networksetup', '-getMTU', name), /Active MTU: (\d+)/),
   win32: (index) => n(shell(`(Get-NetIPInterface -InterfaceIndex ${index} -AddressFamily IPv4).NlMtu`)),
 };
+// On Windows it runs in a session that ends all it started, as one that comes through SSH does.
+const inSession = process.platform === 'win32' ? ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', fileURLToPath(new URL('session.ps1', import.meta.url)), process.execPath] : [process.execPath];
+const left = () => (process.platform === 'win32' ? n(shell('@(Get-CimInstance Win32_Process -Filter "Name=\'node.exe\'" | Where-Object CommandLine -match "sonde\.mjs").Count')) : 0);
 // The way to the network, changed by a Sonde that is gone before anybody answers.
 const lost = async () => {
   const x = Object.values(s.settings).find((y) => y.id.startsWith('network.mtu.') && y.risk); if (!x) return [];
   const name = x.id.slice('network.mtu.'.length); const truth = () => MTU[process.platform](name); const other = x.value === 1400 ? 1392 : 1400; let text = '';
-  const child = spawn(process.execPath, [BIN, 'set', x.id, String(other), '--i-know', name, '--apply'], { stdio: ['ignore', 'pipe', 'inherit'] });
-  const gone = new Promise((done) => { child.on('exit', done); }); await new Promise((done) => { child.stdout.on('data', (d) => { text += d; if (/Keep it\?/.test(text)) done(); }); gone.then(done); });
-  const middle = truth(); child.kill('SIGKILL'); await gone; console.log(text);
+  const [program, ...before] = inSession; const child = spawn(program, [...before, BIN, 'set', x.id, String(other), '--i-know', name, '--apply'], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const gone = new Promise((done) => { child.on('exit', done); }); await new Promise((done) => { child.stdout.on('data', (d) => { text += d; if (/Keep it\?/.test(text)) done(); }); gone.then(done); setTimeout(done, 40_000).unref(); });
+  const middle = truth(); child.kill('SIGKILL'); await gone; await wait(1000); const still = left(); console.log(text);
   const from = Date.now(); while (truth() !== x.value && Date.now() - from < 90_000) await wait(2000);
-  return [[`${x.id} changed`, other, middle, same], [`${x.id} back, ${Math.round((Date.now() - from) / 1000)} s after Sonde was stopped`, x.value, truth(), same]];
+  return [[`${x.id} changed`, other, middle, same], ['of the Sonde that changed it, still at work', 0, still, same], [`${x.id} back, ${Math.round((Date.now() - from) / 1000)} s after Sonde was stopped`, x.value, truth(), same]];
 };
 const lines = [...LINES[process.platform](), ...(process.argv.includes('--change') ? [...changes(), ...await lost()] : [])]; let wrong = 0;
 for (const [what, own, others, agree] of lines) { const ok = agree(own, others); wrong += ok ? 0 : 1; console.log(`${ok ? 'same ' : 'DIFFERS'}  ${what}: Sonde ${own}, other ${others}`); }

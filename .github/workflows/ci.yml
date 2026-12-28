@@ -62,7 +62,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: node --test test/platform.test.mjs test/config.test.mjs test/rules.test.mjs test/seams.test.mjs test/studio-rules.test.mjs
       # The example product reads this machine through its own programs, changes a value and takes it back.
-      - run: node --test examples/sonde/test/systems.test.mjs examples/sonde/test/windows.test.mjs examples/sonde/test/mac.test.mjs
+      - run: node --test examples/sonde/test/systems.test.mjs examples/sonde/test/windows.test.mjs examples/sonde/test/mac.test.mjs examples/sonde/test/asked.test.mjs
       - run: node examples/sonde/test/machines/prove.mjs --change
       - shell: pwsh
         run: |

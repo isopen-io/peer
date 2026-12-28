@@ -29,7 +29,8 @@ export default {
         group('safety', 'What guards it', [
           ...walls.map((f) => onOff(`firewall.${f.Name}`, `Firewall, ${{ Domain: 'network of a company', Private: 'private networks', Public: 'public networks' }[f.Name] ?? f.Name}`, Number(f.Enabled) === 1)),
           onOff('antivirus', 'Protection against viruses', guarded, products.map((p) => tidy(p.displayName)).join(', ') || (defender ? 'Microsoft Defender' : null)),
-          ...locks.map((l) => onOff(`bitlocker.${letter(l.DriveLetter)}`, `BitLocker on ${letter(l.DriveLetter)}`, l.ProtectionStatus === 1, l.ProtectionStatus === 1 ? null : 'Whoever takes the disk can read it.')),
+          // 2 is a drive that is locked now, or that Windows does not tell.
+          ...locks.map((l) => ([0, 1].includes(l.ProtectionStatus) ? onOff(`bitlocker.${letter(l.DriveLetter)}`, `BitLocker on ${letter(l.DriveLetter)}`, l.ProtectionStatus === 1, l.ProtectionStatus === 1 ? null : 'Whoever takes the disk can read it.') : fact(`bitlocker.${letter(l.DriveLetter)}`, `BitLocker on ${letter(l.DriveLetter)}`, 'not known', { kind: 'state' }))),
         ]),
       ],
       attention: [

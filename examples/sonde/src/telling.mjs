@@ -17,6 +17,6 @@ export const telling = (files, { run, who, journal, boot, values }) => {
     const is = understand(out); read.set(understand, { out, is }); return is;
   };
   const text = (path) => { const at = path.indexOf('/'); const kind = path.slice(0, at); const t = Object.hasOwn(values, kind) ? values[kind](say, path.slice(at + 1)) : null; return t === undefined ? null : t; };
-  const at = (tree) => ({ ...tree, who, journal, say, text, shown: text, takes: () => true, boot: () => (started ??= boot(say)), still: () => at(tree.still()) });
+  const at = (tree) => ({ ...tree, who, journal, say, text, shown: text, takes: () => true, boot: () => (started ??= boot(say) ?? undefined), still: () => at(tree.still()) });
   return at(files);
 };

@@ -1,5 +1,6 @@
 // WHAT IS IN A WINDOWS MACHINE: the same parts as src/scan.mjs, from what Windows says of itself. It only reads.
 
+import { createHash } from 'node:crypto';
 import { cpus, freemem, hostname, release, totalmem, uptime } from 'node:os';
 import { kindWord } from '../names.mjs';
 import { countsIn, DEVICES, COUNTS, NETWORK, parts, POWER, STORAGE, SYSTEM, VERSIONS } from './asks.mjs';
@@ -18,12 +19,17 @@ const AWAY = [21, 24, 29, 45, 47];
 // The place all the others hang from.
 const TOP = /^HTREE\\/i;
 
+// The last part of a device's number tells two alike apart, and may be its serial number; an address of Bluetooth names one
+// thing in the world. Neither is shown nor saved: a short mark that stays the same takes their place.
+const mark = (x) => createHash('sha256').update(x.toUpperCase()).digest('hex').slice(0, 8);
+export const shownId = (id) => { const [bus, what, ...rest] = id.split('\\'); const one = rest.join('\\'); return [bus, what, one && (/^[\d&]{1,4}$/.test(one) ? one : mark(one))].filter(Boolean).join('\\').replace(/(?<![0-9A-F])[0-9A-F]{12}(?![0-9A-F])/gi, mark); };
+
 export const devicesOf = (m) => {
   const versions = m.say(VERSIONS, versionsIn);
   return (m.say(DEVICES, devicesIn).all ?? []).filter((d) => typeof d.DeviceID === 'string' && !TOP.test(d.DeviceID) && !AWAY.includes(d.ConfigManagerErrorCode)).map((d) => {
     const [first] = d.DeviceID.split('\\'); const kind = KINDS[d.PNPClass] ?? 'other'; const numbers = d.DeviceID.match(/(?:VEN|VID)_([0-9A-F]{4}).*?(?:DEV|PID)_([0-9A-F]{4})/i); const own = versions.get(d.DeviceID); const maker = tidy(d.Manufacturer);
     return {
-      bus: BUSES[first.toUpperCase()] ?? 'made', id: d.DeviceID, numbers: numbers ? `${numbers[1]}:${numbers[2]}`.toLowerCase() : null, kind, what: kindWord(kind), name: tidy(d.Name) ?? `Unknown device ${d.DeviceID.split('\\')[1] ?? ''}`.trim(), maker: maker && /^\(.*\)$/.test(maker) ? null : maker,
+      bus: BUSES[first.toUpperCase()] ?? 'made', id: shownId(d.DeviceID), numbers: numbers ? `${numbers[1]}:${numbers[2]}`.toLowerCase() : null, kind, what: kindWord(kind), name: tidy(d.Name) ?? `Unknown device ${d.DeviceID.split('\\')[1] ?? ''}`.trim(), maker: maker && /^\(.*\)$/.test(maker) ? null : maker,
       driver: tidy(d.Service?.replace(/^\\Driver\\/i, '')), module: null, about: own?.DriverVersion ? `${own.DriverVersion}${own.DriverProviderName ? ` of ${tidy(own.DriverProviderName)}` : ''}` : null, takers: [], modalias: null, power: null, keeps: [], path: null, wrong: d.ConfigManagerErrorCode || null, signed: own?.IsSigned ?? null,
     };
   });

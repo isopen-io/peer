@@ -51,7 +51,7 @@ export const LINKS = ['netsh', 'interface', 'ipv4', 'show', 'interfaces']; expor
 const MINUTE = 60_000;
 export const ASKS = [
   { words: SYSTEM, every: 30 * MINUTE }, { words: BOOT, every: Infinity }, { words: VERSIONS, every: 60 * MINUTE }, { words: DEVICES, every: MINUTE }, { words: STORAGE, every: MINUTE }, { words: SAFETY, every: MINUTE },
-  { words: NETWORK, every: 30_000, tells: ['netsh'] }, { words: SERVICES, every: 20_000 }, { words: POWER, every: 30_000 }, ...[...POWERCFG, PLANS, LINKS].map((words) => ({ words, every: 10_000 })), { words: COUNTS, every: 1500 },
+  { words: NETWORK, every: 30_000, tells: ['netsh'], sure: true }, { words: SERVICES, every: 20_000 }, { words: POWER, every: 30_000 }, ...[...POWERCFG, PLANS, LINKS].map((words) => ({ words, every: 10_000, sure: true })), { words: COUNTS, every: 1500 },
 ];
 // → the parts of a script's answer, each a list; null for one that this machine does not give.
 export const parts = (text) => { const all = jsonIn(text); return Object.fromEntries(Object.entries(all !== null && typeof all === 'object' && !Array.isArray(all) ? all : {}).map(([k, v]) => [k, v === null ? null : [v].flat().filter((x) => x !== null)])); };

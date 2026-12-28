@@ -19,7 +19,7 @@ export const play = async (t, file, { change = () => {}, does = {}, room = () =>
   const run = (words) => {
     const name = nameOf(words); if (said.has(name)) { asked.push(name); return { code: 0, out: said.get(name), why: null }; }
     const what = does[words[0]]; if (!what) return { code: null, out: '', why: `${words[0]} is not installed here` };
-    heard.push(name); const why = what(words, said); return why ? { code: 1, out: '', why } : { code: 0, out: '', why: null };
+    heard.push(name); const why = what(words, said); if (typeof why === 'object' && why !== null) return why; return why ? { code: 1, out: '', why } : { code: 0, out: '', why: null };
   };
   run.later = async (words) => run(words);
   const { m, run: kept } = system.open(machineAt(root), { run }); await kept.warm();

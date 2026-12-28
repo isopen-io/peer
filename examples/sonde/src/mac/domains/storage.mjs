@@ -12,11 +12,11 @@ export default {
   id: 'storage', order: 50, name: 'Storage', summary: 'Disks, what is mounted, and how full it is',
   read: ({ m, room }) => {
     const names = new Map((storageOf(m).Storage ?? []).map((v) => [v.mount_point, v])); const disks = disksOf(m);
-    const mounts = mountsOf(m).map((x) => { const r = room(x.place); const image = /disk image/i.test(names.get(x.place)?.physical_drive?.protocol ?? ''); return { ...x, room: r, name: names.get(x.place)?._name ?? null, part: r && !image && x.how.includes('read-only') === false || (r && x.place === '/') ? Math.round((r.used / (r.used + r.free)) * 100) : null }; });
+    const mounts = mountsOf(m).map((x) => { const r = room(x.place); const image = /disk image/i.test(names.get(x.place)?.physical_drive?.protocol ?? ''); return { ...x, room: r, image, name: names.get(x.place)?._name ?? null, part: r && !image && x.how.includes('read-only') === false || (r && x.place === '/') ? Math.round((r.used / (r.used + r.free)) * 100) : null }; });
     return {
       groups: [
         group('mounts', 'Mounted', mounts.map((x) => (x.part === null || Number.isNaN(x.part)
-          ? fact(`mount.${x.place}`, x.name ?? x.place, x.type, { detail: `${x.place}, read-only` })
+          ? fact(`mount.${x.place}`, x.name ?? x.place, x.type, { detail: [x.place, x.how.includes('read-only') && 'read-only', x.image && 'a disk image'].filter(Boolean).join(', ') })
           : fact(`mount.${x.place}`, x.name ?? x.place, x.part, { unit: '%', kind: 'bar', max: 100, state: x.part >= 95 ? 'bad' : x.part >= 90 ? 'warn' : 'good', detail: `${size(x.room.free)} free of ${size(x.room.total)}, ${x.type} on ${x.place}` })))),
         ...disks.map((d) => group(`disk.${d.id}`, d.id, [fact(`disk.${d.id}.size`, 'Size', size(d.bytes), { detail: [d.name, d.turns && 'spinning disk', d.road].filter(Boolean).join(', ') || null }), fact(`disk.${d.id}.health`, 'Health, as the disk says it', d.health && (d.health === 'Verified' ? 'good' : d.health.toLowerCase()), { kind: 'state', state: d.health === 'Verified' ? 'good' : failing(d) ? 'bad' : null })])),
       ],

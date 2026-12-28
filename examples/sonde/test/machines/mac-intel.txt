@@ -559,3 +559,37 @@ utun2      1000  <Link#8>                             0     0          0        
 utun2      1000  fe80::ce81: fe80:8::ce81:b1c:        0     -          0        2     -        200     -
 utun3      1500  <Link#9>                             0     0          0        1     0        100     0
 utun3      1500  fe80::f249: fe80:9::f249:9b0b        0     -          0        1     -        100     -
+$ diskutil -plist physical
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+	<key>AllDisks</key>
+	<array>
+		<string>disk0</string>
+		<string>disk0s1</string>
+		<string>disk0s2</string>
+	</array>
+	<key>AllDisksAndPartitions</key>
+	<array>
+		<dict>
+			<key>Content</key>
+			<string>GUID_partition_scheme</string>
+			<key>DeviceIdentifier</key>
+			<string>disk0</string>
+			<key>OSInternal</key>
+			<false/>
+			<key>Partitions</key>
+			<array>
+				<dict>
+					<key>DeviceIdentifier</key>
+					<string>disk0s1</string>
+					<key>Size</key>
+					<integer>209715200</integer>
+				</dict>
+			</array>
+			<key>Size</key>
+			<integer>348966092800</integer>
+		</dict>
+	</array>
+</dict>
+</plist>

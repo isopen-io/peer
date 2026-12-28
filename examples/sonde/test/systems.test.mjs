@@ -53,6 +53,16 @@ test('everything is asked at once before the first look', async () => {
   const { run, asked, waits } = counting(); const tell = keeping(run, [{ words: ['a'], every: 1 }, { words: ['b'], every: 1 }]); const all = tell.warm(); assert.deepEqual(asked, ['later a', 'later b']); for (const w of waits) w(); await all; assert.equal(tell(['a']).out.startsWith('a'), true); assert.equal(asked.length, 2);
 });
 
+test('after a long while nobody is shown the hour before, and what a change is judged on is asked again', async () => {
+  const { run, asked, waits } = counting(); const clock = { at: 0 }; const tell = keeping(run, [{ words: ['a'], every: 100, sure: true }, { words: ['b'], every: Infinity }, { words: ['c'], every: Infinity }], { now: () => clock.at }); for (const w of ['a', 'b', 'c']) tell([w]);
+  clock.at = 60_000; await tell.warm(); assert.equal(asked.length, 3); clock.at = 60_001; const all = tell.warm(); assert.deepEqual(asked.slice(3), ['later a']); waits[0](); await all; assert.equal(tell(['a']).out, 'a 4');
+  // A clock set back is no reason to believe an answer for longer.
+  clock.at = 0; tell.warm(); assert.equal(asked.at(-1), 'later a'); tell.forget(); tell(['a']); tell(['b']); assert.deepEqual(asked.slice(5), ['a']);
+  // What never changes is asked again all the same when it gave no answer.
+  const code = null; const seen = []; const again = keeping(Object.assign((w) => { seen.push(w[0]); return { code, out: '' }; }, { later: async (w) => { seen.push(`later ${w[0]}`); return { code: 0, out: 'said' }; } }), [{ words: ['x'], every: Infinity }], { now: () => clock.at });
+  again(['x']); clock.at = 9999; again(['x']); assert.deepEqual(seen, ['x']); clock.at = 10_000; again(['x']); await soon(); clock.at = 90_000; assert.equal(again(['x']).out, 'said'); assert.deepEqual(seen, ['x', 'later x']);
+});
+
 test('an answer is understood once, and a value nobody names is no value', () => {
   let out = 'one'; let times = 0; const understand = (text) => { times += 1; return text; }; const m = telling({ still: () => ({ copy: true }) }, { run: () => ({ out }), who: 'x', journal: 'y', boot: (say) => say(['b'], understand), values: { say: (say, name) => (name === 'it' ? say(['a'], understand) : undefined) } });
   assert.deepEqual([m.text('say/it'), m.text('say/it'), times], ['one', 'one', 1]); out = 'two'; assert.deepEqual([m.text('say/it'), times], ['two', 2]);

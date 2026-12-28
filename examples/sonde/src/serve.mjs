@@ -63,6 +63,8 @@ export const handler = (m, { token, system, allow = token ? ['devices'] : [], pl
       if (!reads) return say(405, { refused: ['this only reads'] }, { allow: 'GET, HEAD' });
       if (Object.hasOwn(PAGES, path)) { const [file, type] = PAGES[path]; return send(200, type, readFileSync(new URL(file, WEB))); }
       if (token && !known(q)) return say(401, { refused: ['open the address that "sonde serve" printed: it holds the token'] });
+      // Nobody looked for a while: the first look waits for the answers of now.
+      if (path.startsWith('/api/')) await run?.warm?.();
       if (path === '/api/state') return say(200, state());
       const part = path.match(/^\/api\/(\w+)$/)?.[1]; const all = part ? state() : {};
       return part && Object.hasOwn(all, part) ? say(200, all[part]) : say(404, { refused: [`nothing at ${path.slice(0, 80)}`] });

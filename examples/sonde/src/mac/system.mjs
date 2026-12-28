@@ -21,7 +21,8 @@ const values = {
   pmset: (say, path) => { const [source, key] = path.split('/'); return say(POWER, powerIn)[source]?.get(key) ?? null; },
   mtu: (say, link) => say(LINKS, linksIn).get(link)?.mtu ?? null,
   wifi: (say, link) => { const r = radioOf(say); return r?.link === link ? (r.on ? 'on' : 'off') : null; },
-  firewall: (say) => { const state = say(WALL, wallIn); return state === null ? null : state === '0' ? 'off' : 'on'; },
+  // "all" says whether it blocks everything, which "on" does not.
+  firewall: (say, what) => { const state = say(WALL, wallIn); return state === null ? null : what === 'all' ? (state === '2' ? 'on' : 'off') : state === '0' ? 'off' : 'on'; },
 };
 
 export const system = {

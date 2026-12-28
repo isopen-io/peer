@@ -25,7 +25,7 @@ It now reads and changes the machine it runs on, whichever of the three it is.
 | Which PowerShell? | The one of Windows, with the modules named and no profile | It is on every machine. Left to look for its modules, each question took a minute on a machine with many |
 | Where is a change noted? | Where only an administrator writes | What an undo goes back to must not come from anyone else |
 | Services and drivers on macOS and Windows? | Only read | Their way back was not proven yet |
-| `nvram`, serial numbers, the name of the user? | Never asked | They are not needed, and a saved state is made to be shared |
+| `nvram`, serial numbers, the name of the user? | Never shown nor saved: a mark takes the place of the serial number in a Windows device's number | They are not needed, and a saved state is made to be shared |
 
 ## Proof
 

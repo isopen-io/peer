@@ -6,6 +6,7 @@ import { runner } from '../run.mjs';
 import { telling } from '../telling.mjs';
 import { ASKS, BOOT, bootIn, LINKS, linksIn, PLANS, plansIn, powerValues } from './asks.mjs';
 import { planName, settingOf } from './power.mjs';
+import { outside } from './outside.mjs';
 import { scan, systemOf } from './scan.mjs';
 
 const { SystemRoot: root = 'C:\\Windows', SystemDrive: drive = 'C:', ProgramFiles: programs = 'C:\\Program Files', TEMP: temp } = process.env;
@@ -16,8 +17,8 @@ const WHERE = { powershell: POWERSHELL, powercfg: 'powercfg.exe', netsh: 'netsh.
 export const PROGRAMS = { first: { powershell: ['-NoLogo', '-NoProfile', '-NonInteractive'], powercfg: [], netsh: [], reg: [] }, at: (name) => join(root, 'System32', WHERE[name]), env: { SystemRoot: root, windir: root, SystemDrive: drive, ProgramFiles: programs, ...(temp ? { TEMP: temp, TMP: temp } : {}) } };
 
 const values = {
-  // "ac/<number of the setting>", in seconds.
-  powercfg: (say, path) => { const [source, id] = path.split('/'); if (id === undefined) return null; const n = powerValues(say).get(settingOf(id))?.[source]; return n === undefined ? null : String(n / 60); },
+  // "<number of the plan>/ac/screen": minutes here, seconds there. Another plan has values of its own.
+  powercfg: (say, path) => { const [plan, source, id] = path.split('/'); if (id === undefined || say(PLANS, plansIn).find((x) => x.used)?.id !== plan) return null; const n = powerValues(say).get(settingOf(id))?.[source]; return n === undefined ? null : String(n / 60); },
   plan: (say) => { const p = say(PLANS, plansIn).find((x) => x.used); return p ? planName(p) : null; },
   mtu: (say, index) => say(LINKS, linksIn).get(Number(index))?.mtu ?? null,
 };
@@ -31,5 +32,6 @@ export const system = {
   // Its own drive is the machine, whatever the drive of the terminal. What Sonde notes is where only an administrator
   // writes: what an undo goes back to must not come from anyone else.
   home: `${drive}\\`, entitled: ({ m }) => systemOf(m).admin?.[0] === true,
+  outside: outside(PROGRAMS),
   open: (files, { run = runner({ programs: PROGRAMS }) } = {}) => { const asked = keeping(run, ASKS); return { run: asked, m: telling(files, { run: asked, who: 'Windows', journal: 'Program Files/Sonde/actions.jsonl', boot: (say) => say(BOOT, bootIn), values }) }; },
 };

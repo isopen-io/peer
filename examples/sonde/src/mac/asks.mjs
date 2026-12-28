@@ -17,7 +17,7 @@ export const SIP = ['csrutil', 'status']; export const FILEVAULT = ['fdesetup', 
 const SECOND = 1000; const MINUTE = 60 * SECOND;
 export const ASKS = [
   ...[HARDWARE, NAME, PORTS].map((words) => ({ words, every: 30 * MINUTE })), ...[PLUGGED, NEAR, DISKS, WHOLE, BATTERY, EXTENSIONS, SIP, FILEVAULT, GATEKEEPER].map((words) => ({ words, every: MINUTE })),
-  ...[SYSCTL, POWER, CHARGE, HEAT, LINKS, ROUTE, DNS, MOUNTS, SERVICES, OFF, AGENTS, WALL, ...RADIOS].map((words) => ({ words, every: 10 * SECOND })), ...[PAGES, COUNTS].map((words) => ({ words, every: 1.5 * SECOND })),
+  ...[SYSCTL, POWER, LINKS, ROUTE, WALL, ...RADIOS].map((words) => ({ words, every: 10 * SECOND, sure: true })), ...[CHARGE, HEAT, DNS, MOUNTS, SERVICES, OFF, AGENTS].map((words) => ({ words, every: 10 * SECOND })), ...[PAGES, COUNTS].map((words) => ({ words, every: 1.5 * SECOND })),
 ];
 
 export const reportIn = (text) => { const all = jsonIn(text); return Object.fromEntries(Object.entries(all !== null && typeof all === 'object' ? all : {}).map(([k, v]) => [k.replace(/^SP|DataType$/g, ''), Array.isArray(v) ? v : []])); };
@@ -33,8 +33,10 @@ export const powerIn = (text) => {
   for (const l of text.split('\n')) { const title = l.match(/^(\S.*):\s*$/); const row = l.match(/^\s+(\S.*?)\s+(\S+)(?:\s+\(.*\))?\s*$/); if (title) into = SOURCE[title[1]] ? (all[SOURCE[title[1]]] = new Map()) : null; else if (row && into) into.set(row[1], row[2]); }
   return all;
 };
-export const chargeIn = (text) => ({ mains: /drawing from 'AC Power'/.test(text), batteries: [...text.matchAll(/^\s*-(InternalBattery-\d+).*?\t(\d+)%;\s*([^;]+);/gm)].map(([, id, charge, says]) => ({ id, charge: Number(charge), says })) });
-export const heatIn = (text) => ({ speed: Number(text.match(/CPU_Speed_Limit\s*=\s*(\d+)/)?.[1] ?? NaN), warning: Number(text.match(/(?:Thermal_?\s?Warning_?\s?Level|thermal warning level)\s*(?:=|:|set to)?\s*(\d+)/i)?.[1] ?? 0) });
+export const chargeIn = (text) => ({ from: text.match(/drawing from '([^']+)'/)?.[1] ?? null, batteries: [...text.matchAll(/^\s*-(InternalBattery-\d+).*?\t(\d+)%;\s*([^;]+);/gm)].map(([, id, charge, says]) => ({ id, charge: Number(charge), says })) });
+// → { speed, warning }: how many percent of its speed the processor keeps, and whether macOS warns of heat; null without an
+// answer.
+export const heatIn = (text) => (text.trim() === '' ? null : { speed: Number(text.match(/CPU_Speed_Limit\s*=\s*(\d+)/)?.[1] ?? 100), warning: Number(text.match(/thermal[ _]?warning[ _]?level\s*(?:=|:|set to)?\s*(\d+)/i)?.[1] ?? 0) });
 
 export const linksIn = (text) => {
   const all = new Map(); let x = null;

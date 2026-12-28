@@ -536,15 +536,18 @@ export const trailer = (n) => (isRequest(n) ? `Peer request ${n}` : `Refs #${n}`
 // may write at the same time. An answer to an older message, or an agreement on text that has changed since, counts for nothing.
 export const conversationOf = (events) => events.reduce((c, e, i) => {
   if (c.status === 'cancelled') return c;
-  if (e.type === 'cancelled') return { ...c, status: 'cancelled' };
-  if (c.status === 'accepted') return c;
-  if (e.type === 'opened') return { ...c, key: e.key, part: e.part, issue: e.issue, kind: e.kind };
+  if (e.type === 'cancelled') return { ...c, status: 'cancelled', over: e.text };
+  // Another text that the same person accepted for it, in another conversation (src/change.mjs).
+  if (c.status === 'accepted') return e.type === 'amended' ? { ...c, proposal: { ...c.proposal, title: e.title, body: e.body } } : c;
+  if (e.type === 'opened') return { ...c, key: e.key, part: e.part, issue: e.issue, kind: e.kind, about: e.about };
+  // "It is not about that task": from then on, it is something new.
+  if (e.type === 'said' && e.apart) return { ...c, status: 'thinking', last: i, proposal: null, questions: [], about: undefined, apart: true };
   if (e.type === 'said') return { ...c, status: 'thinking', last: i, proposal: null, questions: [] };
   if (e.type === 'accepted') return c.status === 'proposed' && e.revision === c.proposal.revision ? { ...c, status: 'accepted' } : c;
   const rounds = c.rounds + (e.type === 'asked' ? 1 : 0);
   if (!(e.read > c.last)) return { ...c, rounds };
   if (e.type === 'asked') return { ...c, rounds, status: 'asks', questions: e.questions };
-  if (e.type === 'proposed') return { ...c, status: 'proposed', proposal: { revision: e.revision, title: e.title, body: e.body } };
+  if (e.type === 'proposed') return { ...c, status: 'proposed', proposal: { revision: e.revision, title: e.title, body: e.body, ...(e.about ? { about: e.about } : {}) } };
   return e.type === 'failed' ? { ...c, status: 'failed', why: e.text } : c;
 }, { status: 'thinking', last: -1, rounds: 0, questions: [], proposal: null });
 export const listed = (questions) => questions.map((q, i) => `${i + 1}. ${q.question}${q.options.length > 0 ? `\n   ${q.options.map((o, k) => `${'abcd'[k]}) ${o}`).join('\n   ')}` : ''}`).join('\n');

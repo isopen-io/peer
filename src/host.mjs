@@ -303,27 +303,30 @@ export const open = (cmd, args, { host = false, trace, env = {} }) => {
   return { alive: () => alive, code: () => code, close: () => { platform().sandbox.leave(p.pid); setTimeout(() => signalGroup(p.pid, 'SIGKILL'), 10_000).unref(); } };
 };
 
+const LOOK = 5000;
 // Time is read from the clock, not from a timer: a Mac that slept wakes with a dead call, and it is cut at once.
-const follow = (cmd, args, { cwd, env, minutes, silence, trace }) => new Promise((done) => {
-  let output = ''; let cut = false;
+// `leave` says that nobody wants the rest: the call is ended like one that lasts too long, and `left` tells them apart.
+const follow = (cmd, args, { cwd, env, minutes, silence, trace, leave }) => new Promise((done) => {
+  let output = ''; let cut = false; let left = false;
   const started = Date.now(); let heard = started;
   const p = spawn(cmd, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
   if (p.pid) children.add(p.pid);
   const watch = setInterval(() => {
     const late = Date.now() - started > minutes * 60_000; const mute = silence && Date.now() - heard > silence * 60_000;
     const flood = output.length > LONG;
-    if (cut || !(late || mute || flood)) return;
-    cut = true;
-    output += `\nTIMED OUT (${late ? `${minutes} min` : mute ? `silent for ${silence} min` : 'more output than anyone can read'})`;
+    const unwanted = !cut && Boolean(leave?.());
+    if (cut || !(late || mute || flood || unwanted)) return;
+    cut = true; left = unwanted;
+    output += unwanted ? '\nLEFT (a person stopped or changed this task)' : `\nTIMED OUT (${late ? `${minutes} min` : mute ? `silent for ${silence} min` : 'more output than anyone can read'})`;
     platform().sandbox.leave(p.pid);
     setTimeout(() => signalGroup(p.pid, 'SIGKILL'), 20_000).unref();
-  }, 5000);
+  }, LOOK);
   const hear = (b) => { heard = Date.now(); if (output.length > LONG) return; output += b; if (trace) appendFileSync(trace, b); };
   p.stdout.on('data', hear); p.stderr.on('data', hear);
   const finish = (code) => {
     // Whatever is missing from the output, nothing may be concluded from the rest.
     if (output.length > LONG && !cut) { cut = true; output += '\nTIMED OUT (more output than anyone can read)'; }
-    children.delete(p.pid); clearInterval(watch); done({ code: code ?? 137, output, cut });
+    children.delete(p.pid); clearInterval(watch); done({ code: code ?? 137, output, cut, left });
   };
   p.on('error', (e) => { output += `\n${e.message}`; finish(1); });
   p.on('close', finish);
@@ -333,14 +336,14 @@ const follow = (cmd, args, { cwd, env, minutes, silence, trace }) => new Promise
 
 // When a call ends, nothing it started is left: whatever Peer then reads, compares or removes no longer moves.
 const andNothingLeft = (r) => { reapOrphans(); return r; };
-export const inSandbox = async (cmd, { minutes = 45, silence, trace, env, read, box } = {}) =>
-  follow(...sandboxed(cmd, { env, read, box }), { cwd: P.work, env: environment(), minutes, silence, trace }).then(andNothingLeft);
+export const inSandbox = async (cmd, { minutes = 45, silence, trace, env, read, box, leave } = {}) =>
+  follow(...sandboxed(cmd, { env, read, box }), { cwd: P.work, env: environment(), minutes, silence, trace, leave }).then(andNothingLeft);
 
-export const callAgent = (agent, prompt, { title, minutes, trace }) => {
+export const callAgent = (agent, prompt, { title, minutes, trace, leave }) => {
   const { tools, limits } = policy();
   const loose = cannotHold(agent); if (loose) stop(loose);
   const { cmd, env, read } = agentCommand(agent, tools, { prompt, title, box: AGENT_BOX });
-  return inSandbox(cmd, { env, read, box: AGENT_BOX, minutes: minutes ?? limits.agent_minutes, silence: limits.agent_silence_minutes, trace });
+  return inSandbox(cmd, { env, read, box: AGENT_BOX, minutes: minutes ?? limits.agent_minutes, silence: limits.agent_silence_minutes, trace, leave });
 };
 
 // The next check would load the libraries that this one has made, and git does not see them.

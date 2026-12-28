@@ -7,7 +7,8 @@ import { randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { HOME, machine, policyFor, stop } from './config.mjs';
-import { conversationOf, formatOf, isMedia, isRequest, KIND_WORDS } from './rules.mjs';
+import { change, hold, mayChange, mayHold, withoutAbout } from './change.mjs';
+import { conversationOf, formatOf, isMedia, isRequest, KIND_WORDS, nameOf } from './rules.mjs';
 
 const stateOf = (project) => join(HOME, 'projects', Object.hasOwn(machine().projects, project) ? project : stop(`unknown project "${project}"`), 'state');
 const file = (project, id) => join(stateOf(project), id, 'talk.jsonl');
@@ -48,10 +49,11 @@ export const unanswered = (project) => requests(project).filter((r) => r.status 
 
 const noPicture = (kind, files) => { if (kind === 'music' && files.length > 0) stop('a picture says nothing to a music model: describe what it makes you hear'); };
 // `by`: who asks and through which instance, for a request opened from the console. In a terminal, nobody is named.
-export const openRequest = (project, text, part, { files = [], issue, kind, by } = {}) => {
+export const openRequest = (project, text, part, { files = [], issue, kind, by, about } = {}) => {
   // A list of one word would pass for that word as a key, and be written as a list.
   if (kind !== undefined && (typeof kind !== 'string' || !Object.hasOwn(KIND_WORDS, kind))) stop(`kind: ${Object.keys(KIND_WORDS).join(' or ')}, or nothing for software`);
   noPicture(kind, files);
+  if (about !== undefined) { if (kind !== undefined) stop('a film or a piece of music is not a change to a task'); mayChange(stateOf(project), about); }
   const words = worded(text); const pictures = readPictures(files); const state = stateOf(project);
   const { parts } = policyFor(project);
   if (part !== undefined && !parts.some((p) => p.part === part)) stop(`part: ${parts.map((p) => p.part).join(' or ') || `${project} has none`}`);
@@ -60,25 +62,36 @@ export const openRequest = (project, text, part, { files = [], issue, kind, by }
   const last = Math.max(0, ...readdirSync(state).filter(isRequest).map((n) => Number(n.slice(1))));
   for (let n = last + 1; ; n += 1) {
     try { mkdirSync(join(state, `r${n}`)); } catch (e) { if (e.code === 'EEXIST') continue; throw e; }
-    note(project, `r${n}`, { type: 'opened', key: randomBytes(3).toString('hex'), ...(part === undefined ? {} : { part }), ...(issue === undefined ? {} : { issue }), ...(kind === undefined ? {} : { kind }), ...(by ? { by, ...(by.hub ? { link: true } : {}) } : {}) });
+    note(project, `r${n}`, { type: 'opened', key: randomBytes(3).toString('hex'), ...(part === undefined ? {} : { part }), ...(issue === undefined ? {} : { issue }), ...(about === undefined ? {} : { about }), ...(kind === undefined ? {} : { kind }), ...(by ? { by, ...(by.hub ? { link: true } : {}) } : {}) });
     note(project, `r${n}`, { type: 'said', text: words, pictures: keepPictures(project, `r${n}`, pictures) });
     wake();
     return requestOf(project, `r${n}`);
   }
 };
 const started = (project, id) => existsSync(join(stateOf(project), id, 'task.json'));
-export const answer = (project, id, text, { files = [], person } = {}) => {
+export const answer = (project, id, text, { files = [], person, apart } = {}) => {
   const pictures = readPictures(files);
   const { status, kind } = requestOf(project, id); const words = worded(text);
   noPicture(kind, files);
   if (['accepted', 'cancelled'].includes(status)) stop(`${id} is ${status}: make another request`);
-  note(project, id, { type: 'said', text: words, pictures: keepPictures(project, id, pictures), ...(person ? { person } : {}) });
+  note(project, id, { type: 'said', text: words, pictures: keepPictures(project, id, pictures), ...(person ? { person } : {}), ...(apart ? { apart: true } : {}) });
   wake();
   return requestOf(project, id);
 };
 // You accept the text you have read. If it changed meanwhile, nothing is accepted.
+// A proposal about a task under way is over once that task has its note: nothing else is developed for it.
+const applied = (project, id) => {
+  const { about, title, body } = requestOf(project, id).proposal; const state = stateOf(project); const name = nameOf(about.number);
+  if (about.do === 'stop') hold(state, about.number, withoutAbout(body)); else change(state, about.number, { title, body: withoutAbout(body), hash: about.hash, from: id });
+  note(project, id, { type: 'cancelled', text: about.do === 'stop' ? `${name} stops` : `${name} takes this text` });
+  wake();
+  return requestOf(project, id);
+};
 export const accept = (project, id, revision) => {
-  const before = requestOf(project, id);
+  const before = requestOf(project, id); const about = before.proposal?.about;
+  if (about && before.status === 'cancelled' && before.over && before.proposal.revision === revision) return before;
+  if (about && ['proposed', 'accepted'].includes(before.status)) (about.do === 'stop' ? mayHold : mayChange)(stateOf(project), about.number);
+  if (about && before.status === 'accepted' && before.proposal.revision === revision) return applied(project, id);
   if (before.status === 'accepted' && before.proposal.revision === revision) return before;
   if (before.issue !== undefined) stop(`${id} makes issue #${before.issue} clear: accept it with "peer go ${id}"`);
   if (before.status !== 'proposed') stop(`${id} has no proposal to accept yet: it is ${before.status}`);
@@ -86,6 +99,7 @@ export const accept = (project, id, revision) => {
   note(project, id, { type: 'accepted', revision });
   wake();
   const after = requestOf(project, id);
+  if (after.status === 'accepted' && about) return applied(project, id);
   return after.status === 'accepted' ? after : stop(`${id} has just changed: read it again`);
 };
 export const cancel = (project, id) => {
@@ -103,5 +117,6 @@ export const requestIssue = (project, id) => {
   const { status, proposal, part, key, pictures, kind } = requestOf(project, id);
   if (kind) stop(`${id} is a ${KIND_WORDS[kind]}: peer produce ${id}`);
   if (status !== 'accepted') stop(`${id} is not accepted, it is ${status}: peer talk ${id}`);
+  if (proposal.about) stop(`${id} is about ${nameOf(proposal.about.number)}, not a task of its own: peer go ${id}`);
   return { number: id, title: proposal.title, body: proposal.body, state: 'OPEN', authorAssociation: 'OWNER', milestone: {}, labels: [], part, key, pictures };
 };

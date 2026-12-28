@@ -14,7 +14,8 @@ import { asCommitted, bringsDependencies, checkShape, judge, ownProducts, regene
 import { isOwed, lookElsewhere, notPlayedHere } from './elsewhere.mjs';
 import { ifOnline } from './hindrance.mjs';
 import { gathered, graphOf, graphProblems, JUDGES, moveOf, returnsOf } from './graph.mjs';
-import { askedIn, loopsLine, loopsOf, limitsIn, OURS, reshaped, shapeText, withoutLoops } from './shape.mjs';
+import { loopsLine, loopsOf, limitsIn, OURS, reshaped, shapeText, withoutLoops } from './shape.mjs';
+import { dropNote, hashOf as askedOf, isSteered, noteLeft, sameText } from './change.mjs';
 import { forgetSent, sentTo } from './steer.mjs';
 import { filesNamed } from './impact.mjs';
 import { Delivered, HostFailure, hostFailure, machine, NeedsApproval, Offline, Stop, stop, Taken } from './config.mjs';
@@ -25,7 +26,7 @@ import {
   prepareSandbox, project, readFromAgent, reapOrphans, readTask, remoteFailure, run, say, serve, taskFolder, tryGit, usePart, writeTask,
 } from './host.mjs';
 import { baseMoved, changeOf, factsOf, flowFor, flowNow, forgetSecrets, holdsOf, owedReview, secretsOf, sentBack, settle } from './proven.mjs';
-import { requestIssue } from './requests.mjs';
+import { note, requestIssue } from './requests.mjs';
 import {
   assertsFailure, branchName, compactPlan, dependsOn, draftDependencies, draftProblems, exact, fill, formatOf, hooksFor, imagesIn, interrupted, isMedia, isRequest, journalEntry, journalProblems, journalSection, linkDependencies, placeholdersIn, readRequirements, kindOf, matches, nameOf, networkLoss, nextStep, notReady, partOf, protectedPaths, readReview, reasonFor, resumeBrief, sequence, signatures, stageNotes, stripJournalSection, trailer, unannounced, readDelivered,
 } from './rules.mjs';
@@ -223,7 +224,9 @@ export const ask = async (task, step, more = '', holes = {}) => {
     const trace = join(taskFolder(issue.number), `${stage}.log`);
     now({ doing: `${agent.name}, with ${agent.tool}, ${agent.entry ?? agent.model}`, log: trace });
     if (agent.granted) appendJournal(issue.number, 'grants', { step: stage, agent: agent.name, ...grantFacts(agent) });
-    const r = await callAgent(agent, text, { title: `${nameOf(issue.number)} ${stage}`, minutes: step.minutes, trace });
+    const r = await callAgent(agent, text, { title: `${nameOf(issue.number)} ${stage}`, minutes: step.minutes, trace, leave: task.stillAsked && (() => isSteered(P.state, issue.number)) });
+    // A person stopped the task, or gave it another text: this says which, and nothing of that session is kept.
+    if (r.left) task.stillAsked();
     if (r.code === 0 && !r.cut) {
       const notes = stageNotes(r.output);
       if (notes.length > 0) appendJournal(issue.number, 'stage-notes', { step: stage, kind: kindOf(step), notes });
@@ -979,12 +982,39 @@ const bringBack = (number) => {
 
 // A task that nobody is working on takes the way back here, before anything reads where it stands. → whether it moves.
 export const reopened = (number) => {
-  const { stopped, ...task } = readTask(number); if (!sentTo(number, flowFor(task), task.stage)) return false;
+  if (noteLeft(P.state, number, 'hold')) { try { steered(number); } catch (e) { if (!(e instanceof Stop)) throw e; say(e.message); } return false; }
+  const { stopped, ...task } = readTask(number); if (!noteLeft(P.state, number, 'change') && !sentTo(number, flowFor(task), task.stage)) return false;
   if (stopped || task.stage === 'open') writeTask(number, { ...task, retries: 0, ...(task.stage === 'open' ? { stage: 'pr' } : {}) });
   return true;
 };
+// A person stopped this task, or gave it another text (src/change.mjs). Only the program that has the task in hand comes here.
+const halted = (number, reason) => { writeTask(number, { ...readTask(number), retries: 0, stopped: { reason, when: new Date().toISOString() } }); };
+const steered = (number) => {
+  const held = noteLeft(P.state, number, 'hold'); const task = readTask(number);
+  if (held) {
+    const again = task.stopped || ['open', 'closed'].includes(task.stage); const reason = `you stopped it${held.words ? `: ${held.words}` : ''}`;
+    if (!again) halted(number, reason);
+    dropNote(P.state, number, 'hold'); if (!again) stop(reason);
+  }
+  const given = noteLeft(P.state, number, 'change'); if (!given) return;
+  const now = readIssue(number); const { title, body } = given;
+  // Cut between the change and here: it is already done.
+  if (!sameText(now, given)) {
+    if (askedOf(now) !== given.hash) {
+      dropNote(P.state, number, 'change'); const reason = `its text changed while you were accepting another one (${given.from}), and neither is written over the other. Say it again: peer talk --about ${number} "<what to change>"`;
+      halted(number, reason); stop(reason);
+    }
+    if (task.stage !== 'ready' && !task.asked) writeTask(number, { ...task, asked: { revision: 1, hash: askedOf(now) } });
+    if (isRequest(number)) note(P.name, number, { type: 'amended', title, body, from: given.from });
+    else { const file = join(taskFolder(number), 'issue.md'); writeFileSync(file, body); gh('issue', 'edit', String(number), '-R', P.repo, '--title', title, '--body-file', file); }
+  }
+  dropNote(P.state, number, 'change'); say(`${nameOf(number)} has the text you accepted (${given.from})`);
+};
 // `between` is played between two steps: the model is then free, and somebody may be waiting for an answer.
 export const runTask = async (number, approved, { between, assets } = {}) => {
+  // Whoever runs a task that was stopped has answered what stopped it.
+  if (readTask(number).stopped) dropNote(P.state, number, 'hold');
+  steered(number);
   // Without the network, a task under way goes on from the issue as it was last read.
   const begun = readTask(number).stage !== 'ready'; const kept = join(taskFolder(number), 'issue.json');
   const issue = begun && existsSync(kept) ? ifOnline(() => readIssue(number)) ?? JSON.parse(readFileSync(kept, 'utf8')) : readIssue(number);
@@ -997,9 +1027,9 @@ export const runTask = async (number, approved, { between, assets } = {}) => {
     return read;
   };
   accepted(issue);
-  // The text of a request is the one a person accepted: it never changes. An issue that cannot be read for a moment is the
+  // The text of a request only changes when a person accepts another one. An issue that cannot be read for a moment is the
   // one that was last read.
-  const latest = isRequest(number) ? undefined : () => {
+  const latest = () => {
     let read; try { read = ifOnline(() => readIssue(number)); } catch (e) { if (!(e instanceof Stop)) throw e; say(`${nameOf(number)} cannot be read again: ${e.message.split('\n')[0].slice(0, 200)}`); }
     return read && accepted(read);
   };
@@ -1077,7 +1107,6 @@ const heard = (task, number, issue) => {
 };
 // A plan, a test or a verdict is worth something for the text it was made from. When that text is another one, the task goes
 // back to the first step that read it, and every judge reads again: never a code for one text and a verdict for the other.
-const askedOf = (issue) => createHash('sha256').update(askedIn(issue)).digest('hex');
 const amended = (task, issue, words = '') => {
   const { number } = issue; const hash = askedOf(issue); if (task.asked?.hash === hash) return task;
   const asked = { revision: (task.asked?.revision ?? 0) + 1, hash };
@@ -1098,6 +1127,7 @@ export const advance = async (task, issue, branch, approved, until, between, lat
   task = shaped(task, issue);
   while (!until.includes(task.stage)) {
     await between?.();
+    steered(number);
     issue = latest?.() ?? issue;
     const words = sentTo(number, flowFor(task), task.stage)?.words;
     task = amended(shaped(heard(task, number, issue), issue), issue, words);
@@ -1111,13 +1141,15 @@ export const advance = async (task, issue, branch, approved, until, between, lat
     const from = task.stage; const began = Date.now(); const took = () => Math.round((Date.now() - began) / 1000);
     let result; let refused = false;
     try {
-      const { hash } = task.asked; const stillAsked = () => { const read = latest?.(); if (read && askedOf(read) !== hash) throw new Amended(); };
+      const { hash } = task.asked; const stillAsked = () => { steered(number); const read = latest?.(); if (read && askedOf(read) !== hash) throw new Amended(); };
       const own = await kinds[kind]({ ...task, issue, branch, approved, stillAsked }, step);
       refused = (JUDGES.includes(kind) && own.stage === codeStep()) || (kind === 'spec' && Boolean(own.reread));
       result = together({ ...task, issue }, step, own);
     } catch (e) {
       if (e instanceof Amended || (e instanceof Stop && !(e instanceof HostFailure))) appendJournal(number, 'step-stopped', { step: from, kind, seconds: took() });
       if (!(e instanceof Amended)) throw e;
+      // A judge may have been cut in a tree of its own making: what is written next needs that of the task.
+      if (!WRITES.includes(kind)) { if (tryGit('rev-parse', '-q', '--verify', 'MERGE_HEAD').code === 0) git('merge', '--abort'); if (tryGit('symbolic-ref', '-q', 'HEAD').code !== 0) git('checkout', '-q', '-f', branch); restore(changes()); }
       task = readTask(number); continue;
     }
     await runHooks('after', { number, branch, step: step?.step, kind, agent: step?.agent });

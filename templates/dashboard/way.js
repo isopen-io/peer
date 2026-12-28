@@ -2,7 +2,7 @@
 // The graph of a project's issues: what holds what.
 import { open, toast, wrongLine } from './boxes.js';
 import { h, out } from './dom.js';
-import { layout, saidOf } from './graph.js';
+import { layout, limitsOf, saidOf } from './graph.js';
 import { icon } from './icons.js';
 import { exact, loading, presser } from './pieces.js';
 import { call, change, GIVEN_UP, redraw, wrong } from './store.js';
@@ -19,27 +19,31 @@ export const drawGraph = ({ graph, walk, stage, stopped, attempt, tries }, id, a
   if (!graph?.nodes.some((n) => n.name === stage)) return null;
   const width = document.getElementById(id)?.clientWidth || 320; const g = layout(graph, walk, Math.max(240, width)); const at = g.nodes.findIndex((n) => n.name === stage);
   const under = (n, i) => {
-    if (i === at && stopped) return 'stopped'; if (i === at && attempt) return `${g.tight ? '' : 'try '}${attempt} of ${tries}`; if (n.name === 'open') return i === at && !g.tight ? 'your turn' : 'you';
-    const s = walk?.steps[n.name]; if (g.tight && s?.times > 1) return `${s.times}×`; return s ? `${s.times > 1 ? `${s.times}× · ` : ''}${spent(s.seconds * 1000)}` : n.sometimes ? (g.tight ? 'maybe' : 'if needed') : '';
+    const s = walk?.steps[n.name]; const most = n.asked && (s ? ` of ${n.tries}` : g.tight ? `≤ ${n.tries}` : `up to ${n.tries}`);
+    // What a production makes is counted by thing, not by time.
+    if (n.count > 0) return i === at && stopped ? 'stopped' : `${s?.ready ?? 0} of ${n.count}`;
+    if (i === at && stopped) return 'stopped'; if (i === at && attempt) return `${g.tight ? '' : 'try '}${attempt} of ${tries}`; if (n.does === 'approve' || n.name === 'open') return i === at && !g.tight ? 'your turn' : 'you';
+    if (most) return s ? `${s.times}${most}` : most; if (g.tight && s?.times > 1) return `${s.times}×`; return s ? `${s.times > 1 ? `${s.times}× · ` : ''}${spent(s.seconds * 1000)}` : n.sometimes ? (g.tight ? 'maybe' : 'if needed') : '';
   };
   const node = (n, i) => {
-    const low = under(n, i); const x = n.x + n.w / 2; const sign = i === at ? (stopped ? '■ ' : '') : i < at ? '✓ ' : ''; const fits = n.w >= (n.name.length + 2) * 7.2 + 8;
-    return h('g', { key: n.name, class: i === at ? (stopped ? 'halt' : 'now') : i < at ? 'done' : 'ahead' }, h('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: 10 }), h('text', { key: 'name', x, y: n.y + (low ? 20 : 28) }, `${fits ? sign : ''}${n.name}`), low && h('text', { key: 'under', class: 'sub', x, y: n.y + 35 }, low));
+    const low = under(n, i); const x = n.x + n.w / 2; const done = n.done ?? i < at; const sign = i === at ? (stopped ? '■ ' : '') : done ? '✓ ' : ''; const fits = n.w >= (n.name.length + 2) * 7.2 + 8;
+    return h('g', { key: n.name, class: i === at ? (stopped ? 'halt' : 'now') : done ? 'done' : 'ahead' }, h('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: 10 }), h('text', { key: 'name', x, y: n.y + (low ? 20 : 28) }, `${fits ? sign : ''}${n.name}`), low && h('text', { key: 'under', class: 'sub', x, y: n.y + 35 }, low));
   };
   // What was never taken is drawn first, under the rest.
   const arcs = [...g.arcs].sort((a, b) => a.times - b.times); const name = (a) => `${a.from} ${a.to}`;
   return h('div', { class: 'graph', id, key: id, born: () => queueMicrotask(again) }, h('svg', { width: g.width, height: g.height, viewBox: `0 0 ${g.width} ${g.height}`, role: 'img', 'aria-label': saidOf(graph, walk, stage) },
-    g.lines.map((l) => h('line', l)), g.groups.map((r) => h('rect', { class: 'group', x: r.x, y: r.y, width: r.w, height: r.h, rx: 12 })),
+    g.lines.map((l) => h(l.d ? 'path' : 'line', l)), g.groups.map((r) => h('rect', { class: 'group', x: r.x, y: r.y, width: r.w, height: r.h, rx: 12 })),
     arcs.map((a) => h('g', { key: `arc ${name(a)}` }, h('path', { d: a.d, class: taken(a) }), h('polygon', { points: tip(a.tip), class: a.times ? taken(a) : undefined }))),
     g.nodes.map(node), arcs.filter((a) => a.label).map((a) => h('text', { key: `count ${name(a)}`, class: `count ${taken(a)}`, x: a.lx, y: a.ly }, a.label))));
 };
 
 // --- one task ---------------------------------------------------------------------------------------
 const WAYS = { plan: 'The plan, the tests and the code are written again from the issue. What was written stays in the history of the branch.', test: 'The plan stays. The tests and the code are written again.', code: 'The tests stay. The code is corrected, and every check and review judges it again.' };
-const BY = { back: 'sent back to', restart: 'started again from', replan: 'planned again from', again: 'judged again from', person: 'sent back by you to' };
-const facts = ({ walk, url }) => [
+const BY = { back: 'sent back to', restart: 'started again from', replan: 'planned again from', again: 'judged again from', person: 'sent back by you to', try: 'made again' };
+const facts = ({ graph, walk, url }) => [
+  limitsOf(graph).length > 0 && h('p', { key: 'limits', class: 'soft' }, `Loops: ${limitsOf(graph).join('; ')}.`),
   h('p', { key: 'time' }, h('strong', {}, spent(walk.seconds * 1000)), ' of work', walk.returns > 0 ? `, ${times(walk.returns)} back` : ', without going back', walk.seconds > 0 && walk.returns > 0 && `: ${Math.round((100 * walk.again) / walk.seconds)} % of the time went into steps played again`, url && [' · ', out(url, 'Pull request')]),
-  walk.moves.some((m) => BY[m.by]) && h('ul', { class: 'soft', role: 'list' }, walk.moves.filter((m) => BY[m.by]).map((m) => h('li', { key: `${m.from} ${m.to} ${m.by}` }, `${m.from}: ${BY[m.by]} ${m.to}, ${times(m.times)}`))),
+  walk.moves.some((m) => BY[m.by]) && h('ul', { class: 'soft', role: 'list' }, walk.moves.filter((m) => BY[m.by]).map((m) => h('li', { key: `${m.from} ${m.to} ${m.by}` }, m.by === 'try' ? `${m.from}: made again ${times(m.times)}` : `${m.from}: ${BY[m.by]} ${m.to}, ${times(m.times)}`))),
 ];
 // `may`: whether this person may send it back or try it again.
 export const openWay = async ({ instance, project, number, name, may }) => {

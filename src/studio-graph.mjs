@@ -16,29 +16,30 @@ export const filmWork = (plan, { fromPicture, withImage }) => {
     drawn, cast, looks: withImage ? cast.filter((c) => c.look && !c.picture) : [],
   };
 };
-const made = (name, count, tries, ...needs) => ({ name, does: 'make', by: 'model', count, tries, checked: true, needs });
+// `limits.tries` counts for all that is made, `limits.each` for one step: { shots: 8 }.
+const maker = ({ tries, each = {} }) => (name, count, ...needs) => ({ name, does: 'make', by: 'model', count, tries: each[name] ?? tries, ...(each[name] && { asked: 'plan' }), checked: true, needs });
 const judge = (name, on, back) => ({ name, does: 'judge', by: 'model', needs: [back], back, ...(on ? {} : { count: 0 }) });
 const joined = (name, ...needs) => ({ name, does: 'assemble', by: 'peer', checked: true, needs });
 const yours = (name, on, ...needs) => ({ name, does: 'approve', by: 'you', needs, ...(on ? {} : { count: 0 }) });
 const start = { name: 'plan', does: 'start', by: 'you' };
 
 export const filmGraph = (plan, facts) => {
-  const { tries } = plan.limits; const { lines, loud, drawn, looks } = filmWork(plan, facts);
+  const made = maker(plan.limits); const { lines, loud, drawn, looks } = filmWork(plan, facts);
   // Key pictures that you approve with the plan come before everything else. Otherwise the cheapest first.
   const board = Boolean(plan.storyboard && facts.fromPicture); const first = board ? 'board' : 'plan';
-  const heard = [made('voices', lines.length, tries, first), judge('listen', facts.listens && lines.length > 0, 'voices'), made('sounds', loud.length, tries, first), made('music', plan.music ? 1 : 0, tries, first)];
-  const seen = [made('cast', looks.length, tries, 'plan'), made('pictures', drawn.length, tries, 'cast'), yours('board', board, 'pictures')];
+  const heard = [made('voices', lines.length, first), judge('listen', facts.listens && lines.length > 0, 'voices'), made('sounds', loud.length, first), made('music', plan.music ? 1 : 0, first)];
+  const seen = [made('cast', looks.length, 'plan'), made('pictures', drawn.length, 'cast'), yours('board', board, 'pictures')];
   return graphFrom([
     start, ...(board ? [...seen, ...heard] : [...heard, ...seen]),
-    made('shots', plan.shots.length, tries, 'board'), judge('look', plan.judge, 'shots'),
+    made('shots', plan.shots.length, 'board'), judge('look', plan.judge, 'shots'),
     joined('edit', 'look', 'listen', 'sounds', 'music'), yours('film', true, 'edit'),
   ]);
 };
 export const musicGraph = (plan, facts) => {
-  const { tries } = plan.limits;
+  const made = maker(plan.limits);
   return graphFrom([
-    start, made('takes', plan.seeds.length, tries, 'plan'), judge('listen', facts.listens && Boolean(plan.lyrics?.trim()), 'takes'),
-    joined('master', 'listen'), made('stems', facts.separates ? 1 : 0, tries, 'listen'), yours('track', true, 'master', 'stems'),
+    start, made('takes', plan.seeds.length, 'plan'), judge('listen', facts.listens && Boolean(plan.lyrics?.trim()), 'takes'),
+    joined('master', 'listen'), made('stems', facts.separates ? 1 : 0, 'listen'), yours('track', true, 'master', 'stems'),
   ]);
 };
 export const productionGraph = (kind, plan, facts) => ({ film: filmGraph, music: musicGraph })[kind](plan, facts);

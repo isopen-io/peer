@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 const { MACHINE_FILE, setValue } = await import('../src/config.mjs');
-const { reopened } = await import('../src/pipeline.mjs');
+const { advance, reopened } = await import('../src/pipeline.mjs');
 const { sendBack, sentTo, walkHere, waysBack } = await import('../src/steer.mjs');
 const { flowNow } = await import('../src/proven.mjs');
 const { git, readTask, taskFolder, writeTask } = host;
@@ -95,4 +95,29 @@ test('nothing goes back once it is delivered, nor before it has begun', () => {
   world(10); const t = readTask(10);
   for (const more of [{ stage: 'closed' }, { stage: 'ready' }, { stage: 'open', merged: { head: 'x' } }, { stopped: { delivered: {} } }]) { writeTask(10, { ...t, ...more }); assert.deepEqual(waysBack(10), [], JSON.stringify(more)); }
   assert.throws(() => sendBack(10, 'code', 'x'), /nothing to go back to/); assert.ok(MACHINE_FILE && issueOf(1));
+});
+const SPEC = `if grep -q 'edge cases' .peer-task/plan.md; then ${ACCEPT}; else ${REFUSE('say the edge cases')}; fi`;
+const planned = (n) => { const { tests, provenAt, red, ...task } = world(n); git('reset', '-q', '--hard', task.base); writeTask(n, { ...task, stage: 'plan' }); return readTask(n); };
+const issue = (n, body) => ({ ...issueOf(n), body: `double(x) is twice x\n\n${body}` });
+const goWith = (n, body, until) => { const t = readTask(n); return advance(t, issue(n, body), t.branch, undefined, until); };
+test('a plan is read before its tests when words ask for it: what is refused goes back to the plan, with the first one to correct', async () => {
+  agents({ plan: `if grep -q 'Change src' .peer-task/plan.md 2>/dev/null; then echo 'and the edge cases' >> .peer-task/plan.md; else ${file('.peer-task/plan.md', 'Change src/double.mjs')} fi`, spec: SPEC, test: file('test/double.test.mjs', VISIBLE), code: file('src/double.mjs', RIGHT), examiner, review: ACCEPT });
+  planned(20); writeTask(20, { ...readTask(20), shape: { revision: 1, settings: {}, said: {}, limits: {}, why: {} } });
+  const r = await goWith(20, 'Loops: spec 8, merge 8', ['code']);
+  assert.deepEqual(path(20), ['plan>spec:next', 'spec>plan:back', 'plan>spec:next', 'spec>test:next', 'test>code:next']); assert.deepEqual([r.shape.revision, r.shape.limits, r.refusals.spec, r.reread], [2, { spec: 8, merge: 8 }, 1, undefined]);
+  const plans = seen('.prompt').filter((p) => p.includes('Step: THE PLAN')); assert.match(plans[1], /What the reader of your plan refuses[\s\S]*say the edge cases/);
+  assert.deepEqual(journal(20).filter((e) => e.type === 'shaped').map((e) => e.facts), [{ revision: 2, limits: { spec: 8, merge: 8 }, why: { spec: 'words', merge: 'words' } }]); assert.equal(walkHere(20).steps.spec.refused, 1);
+});
+test('a plan that its reader never accepts stops at the limit that was asked, before any code', async () => {
+  agents({ plan: file('.peer-task/plan.md', 'Change src/double.mjs'), spec: REFUSE('no edge case') }); planned(21); writeTask(21, { ...readTask(21), shape: { revision: 1, settings: {}, said: {}, limits: {}, why: {} } });
+  await assert.rejects(goWith(21, 'Loops: spec 2', ['code']), /spec still refuses the plan after 2 reading/);
+  assert.equal(path(21).filter((m) => m === 'spec>plan:back').length, 1); assert.ok(!seen('.prompt').some((p) => p.includes('THE FAILING TEST')));
+});
+test('a long list of criteria has its plan read, a task begun before Peer had shapes does not, and the words of a return count', async () => {
+  const long = Array.from({ length: 8 }, (_, i) => `- [ ] ${i}`).join('\n');
+  agents({ ...scripts, fix: "echo '// again' >> src/double.mjs", review: ACCEPT }); world(22);
+  const old = await goWith(22, long, ['review']); assert.deepEqual(old.shape.limits, {});
+  sendBack(22, 'code', 'The yen has no cents. At most 6 reviews of the integration.'); const r = await goWith(22, long, ['merge']);
+  assert.deepEqual([r.shape.revision, r.shape.limits], [2, { merge: 6 }]); assert.equal(journal(22).filter((e) => e.type === 'shaped').length, 2);
+  const { reshaped } = await import('../src/shape.mjs'); const { policy } = host; assert.deepEqual(reshaped(undefined, { loops: policy().loops, body: long }).limits, { spec: 3 });
 });

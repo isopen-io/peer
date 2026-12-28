@@ -7,6 +7,7 @@ import { icon } from './icons.js';
 import { Failed } from './key.js';
 import { age, exact, loading, note, pill, presser, steps, title, trouble } from './pieces.js';
 import { at, call, change, GIVEN_UP, got, redraw, S, wrong } from './store.js';
+import { openWay } from './way.js';
 import { answerText, blocksOf, hashOf, keyOf, kindWord, many, mayGoOn, nameLine, sentence, standing, upTo, waitLine, whoOpened, whoSaid, whyLine } from './words.js';
 
 let T = null; const drafts = {}; const press = presser(() => redraw());
@@ -71,6 +72,7 @@ const work = (s) => {
     t?.stage && steps(t, { named: true }),
     stopped && [h('p', { class: 'lines' }, sentence(stopped)), S.me.write && S.me.may.includes('control') && t && h('button', { type: 'button', disabled: press.busy !== null, onclick: () => retry(s) }, icon('retry'), 'Try again from this step')],
     !t?.stage && !p && h('p', { class: 'soft' }, s.ahead > 0 ? `${many(s.ahead, 'accepted session')} on ${s.instance} ${s.ahead === 1 ? 'goes' : 'go'} first.` : `${s.instance} takes it as soon as it is free.`),
+    (p || t?.stage) && S.me.may.includes('read') && h('button', { type: 'button', key: 'way', onclick: () => openWay({ instance: s.instance, project: s.project, number: s.id, name: s.id, may: Boolean(t) && S.me.write && S.me.may.includes('control') }) }, 'See its steps and loops'),
     p?.step === 'finished' && h('p', {}, 'It is ready. Watch or listen to it on the machine, then approve it there: ', h('code', {}, `peer approve ${s.id} -p ${s.project}`)),
     p?.step === 'studio' && !stopped && h('p', { class: 'soft' }, `The studio is making this ${kindWord(s.kind)}. It shares the machine with software, one asset at a time.`));
 };

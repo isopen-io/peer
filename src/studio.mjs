@@ -13,6 +13,7 @@ import { parse, stringify } from 'yaml';
 import { HOME, Stop, stop } from './config.mjs';
 import { APP, now, say, withoutModel } from './host.mjs';
 import { graphProblems, mostMade } from './graph.mjs';
+import { limitsIn, MADE } from './shape.mjs';
 import { ask, generate, settings, textAgent } from './make.mjs';
 import { layerChecks, marksOf, needMarks, putMarks } from './marks.mjs';
 import { contactSheet, editFilm, mark, masterTrack, measure, MEASURED, needFfmpeg, samplesOf, threePictures } from './media.mjs';
@@ -111,6 +112,12 @@ const open = (folder) => {
 
 // --- peer new ---------------------------------------------------------------------------------------
 const slug = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-+|-+$/g, '') || 'production';
+// How often each thing may be made again comes from the settings, then from the person's own words: never from the model.
+const TRIES = 10;
+const limitsFor = (kind, words, loops, given) => {
+  const { limits, every } = limitsIn(words, kind); const each = Object.fromEntries(Object.entries({ ...loops?.limits, ...limits }).filter(([n]) => MADE[kind].includes(n)).map(([n, k]) => [n, Math.min(k, TRIES)]));
+  return { ...given, ...(every && { tries: Math.min(every, TRIES) }), ...(Object.keys(each).length > 0 && { each }) };
+};
 // The text model writes the plan until it is valid, or asks when a person is there to answer (`questions`).
 // `pictures` are those the person showed: the plan may name them, and a model that sees looks at them.
 const writePlan = async (kind, said, { head, idea, pictures = [], more = '', questions = false }) => {
@@ -136,7 +143,7 @@ const writePlan = async (kind, said, { head, idea, pictures = [], more = '', que
       else problems = productionProblems(kind, raw, { byModel: true, voices: Object.keys(voices), pictures: pictures.map((p) => p.name) });
     } catch (e) { problems = [`not readable as JSON: ${e.message.split('\n')[0]}`]; }
     if (problems.length === 0) {
-      const { title, ...rest } = withDefaults(kind, raw);
+      const { title, ...rest } = withDefaults(kind, raw); rest.limits = limitsFor(kind, idea, all.loops, rest.limits);
       return { title, body: `${head}\n${stringify({ kind, title, idea, ...rest }, { lineWidth: 0 })}` };
     }
     say(`refused: ${problems.slice(0, 5).join(' · ')}`);
@@ -376,7 +383,7 @@ const production = (work, leave) => {
   // Wants of one kind go together: one program, one model, for the whole group. What fails is made again after the others.
   const fulfil = async (name, wants, { spare = false } = {}) => {
     enter(name, wants.length);
-    const { tries } = plan.limits;
+    const { tries } = graph.nodes.find((n) => n.name === name);
     const jobs = wants.map((want) => { const key = identify(want); state.takes[key] = (state.takes[key] ?? []).filter(intact); state.takes[key].forEach((t) => gauge(t)); return { want, key, tried: new Map() }; });
     const kept = jobs.filter((j) => state.takes[j.key].length > 0).length;
     if (kept > 0) say(`${kept} of ${wants.length} ${wants[0].model.entry.kind} already made`);

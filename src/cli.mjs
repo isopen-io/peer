@@ -15,7 +15,7 @@ import { benchMusic } from './bench-music.mjs';
 import { getValue, HOME, machine, MACHINE_FILE, removeValue, setValue, Stop, stop } from './config.mjs';
 import { others } from './elsewhere.mjs';
 import { help } from './help.mjs';
-import { alone, APP, engineReady, gh, LOGS, P, project, readTask, reapOrphans, run, say, taskFolder, usePart, useProject } from './host.mjs';
+import { alone, APP, engineReady, gh, LOGS, P, policy, project, readTask, reapOrphans, run, say, taskFolder, usePart, useProject } from './host.mjs';
 import { candidates, loop, pause, remind, resume, retry, status, turn } from './loop.mjs';
 import { make, tryModel, planMake } from './make.mjs';
 import { checkMarks, testMarks } from './marks.mjs';
@@ -25,7 +25,8 @@ import { fleetText } from './fleet.mjs';
 import { serveChecks } from './handoff.mjs';
 import { runHere } from './lanes.mjs';
 import { flowText, moveWords, workText } from './graph.mjs';
-import { flowNow } from './proven.mjs';
+import { flowFor, flowNow } from './proven.mjs';
+import { shapeText } from './shape.mjs';
 import { issuesHere, sendBack, walkHere, waysBack } from './steer.mjs';
 import { spent } from './status.mjs';
 import { HANDS, nameIn, WRITERS } from './slots.mjs';
@@ -38,6 +39,7 @@ import { requestOf, requests } from './requests.mjs';
 import { engine, removeServices, SERVICES, startService, stopService, updated } from './services.mjs';
 import { agree, drop, talk } from './talk.mjs';
 import { approve, newProduction, produce, wayOfProduction } from './studio.mjs';
+import { mediaFor } from './assets.mjs';
 import { sync } from './sync.mjs';
 import { doctor, init, setup, testAgents } from './setup.mjs';
 
@@ -64,6 +66,8 @@ const choose = (named, { optional = false } = {}) => {
 const graphOfProject = () => {
   let media = false; try { media = Boolean(mediaFor()); } catch { /* the project file is read, and its faults said, elsewhere */ }
   console.log(flowText(flowNow(), { media }));
+  const { limits, most, large } = policy().loops; const set = shapeText({ limits });
+  console.log(`limits     ${set ? `${set}, from "loops" in peer.yaml` : 'those of the flow'}; ${large.from > 0 ? `from ${large.from} criteria on, ${shapeText({ limits: large.limits })}; ` : ''}your words change them, up to ${most}: "at most 8 reviews of the integration"`);
   const g = issuesHere(); if (!g) return console.log('\nissues     not read yet: "peer next", or the loop, reads them');
   const list = (all) => all.slice(0, 12).map((n) => `#${n}`).join(', ') + (all.length > 12 ? `, and ${all.length - 12} more` : '');
   const waves = [...new Set(g.issues.map((i) => i.wave))].filter((w) => w !== null).sort((a, b) => a - b);
@@ -75,8 +79,8 @@ const walkLine = (w) => `${spent(w.seconds * 1000)} of work, ${w.returns} time(s
 const graphOfProduction = (name, folder) => { const { graph, walk, stage, title } = wayOfProduction(folder); console.log([`${name}, "${title}", at ${stage}: ${walkLine(walk)}`, workText(graph, walk), ...walk.moves.map((m) => `  ${m.from}: ${moveWords(m)}, ${m.times} time(s)`)].join('\n')); };
 const graphOfTask = (n) => {
   const made = isRequest(n) && requests(P.name).find((r) => r.number === n && r.kind && r.status === 'accepted'); if (made) { usePart(made.part); return graphOfProduction(n, productionOf(P.name, made).folder); }
-  const { stage } = readTask(n); const w = walkHere(n); const ways = waysBack(n);
-  console.log([`${nameOf(n)} at ${stage}: ${walkLine(w)}`,
+  const t = readTask(n); const { stage, shape } = t; const w = walkHere(n); const ways = waysBack(n); const own = shapeText(shape);
+  console.log([flowText(flowFor(t), { media: stage === 'assets', shape }), ...(own ? [`limits     ${own}${shape.revision > 1 ? `, revision ${shape.revision}` : ''}`] : []), '', `${nameOf(n)} at ${stage}: ${walkLine(w)}`,
     ...Object.entries(w.steps).map(([name, s]) => `  ${name.padEnd(14)}${s.times} time(s), ${spent(s.seconds * 1000)}${s.refused ? `, refused ${s.refused}` : ''}`),
     ...w.moves.filter((m) => !['next', 'skip'].includes(m.by)).map((m) => `  ${m.from}: ${moveWords(m)}, ${m.times} time(s)`), ...(ways.length > 0 ? [`peer back ${n} ${ways.join('|')} "<what is wrong>" sends it back with your words`] : [])].join('\n'));
 };

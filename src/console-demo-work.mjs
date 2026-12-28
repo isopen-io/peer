@@ -6,6 +6,7 @@ import { MACHINE_DEFAULTS } from './config.mjs';
 import { graphOf, issueGraph, returnsFor, walkOf } from './graph.mjs';
 import { viewOf } from './dashboard.mjs';
 import { conversationOf, nameOf } from './rules.mjs';
+import { productionGraph, productionWalk, standing } from './studio-graph.mjs';
 
 const THINKS = 4000; const STEP = 6000;
 const iso = (at) => new Date(at).toISOString();
@@ -63,7 +64,7 @@ export const world = ({ clock = Date.now, version = '0.1.0' } = {}) => {
   const working = (i) => (i.paused ? [] : w.sessions.filter((s) => s.instance === i.name && s.task && !s.task.stopped && !['open', 'closed'].includes(taskOf(s).stage)));
   const sinceOf = (s) => taskOf(s).since ?? s.started + Math.floor((clock() - s.started) / STEP) * STEP;
   // Every task went one step after the other; one that was refused went back to its code as often as it may.
-  const graph = graphOf(MACHINE_DEFAULTS.flow);
+  const graphFor = (s) => graphOf(MACHINE_DEFAULTS.flow, { shape: s?.shape }); const graph = graphFor();
   const walkTo = (stage, stopped) => {
     const until = ['open', 'closed'].includes(stage) ? w.stages.length : w.stages.indexOf(stage); const done = (step, to, by = 'next') => ({ type: 'step-done', facts: { step, to, by, seconds: 240 + 60 * step.length, refused: by === 'back' } });
     const way = w.stages.slice(0, until).map((s, n) => done(s, w.stages[n + 1] ?? 'open')); if (!stopped) return walkOf(way);
@@ -72,10 +73,15 @@ export const world = ({ clock = Date.now, version = '0.1.0' } = {}) => {
   };
   const issuesOf = (i, project) => issueGraph(w.map[i.name]?.[project] ?? []);
   const mapOf = (i, project) => { const { nodes, ...rest } = issuesOf(i, project); const titles = new Map((w.map[i.name]?.[project] ?? []).map((x) => [x.number, x.title])); return { at: nodes.length > 0 ? clock() - 4 * 60_000 : null, ...rest, issues: nodes.map((n) => ({ ...n, title: titles.get(n.number) })) }; };
+  const madeOf = (s) => {
+    const { plan, facts, steps } = s.made; const over = s.production.step !== 'studio'; const way = standing(productionGraph(s.kind, plan, facts), steps, { plan: true, board: true, final: s.production.step === 'approved' });
+    return { project: s.project, number: s.id, name: nameOf(s.id), title: sessionOf(s).title, stage: over ? way.graph.nodes.at(-1).name : way.stage, url: null, stopped: null, graph: way.graph, walk: productionWalk(way.graph, steps), ways: [], retry: false, approval: false, sent: false };
+  };
   const wayOf = (i, project, number) => {
+    const film = find(i.name, project, number); if (film?.made) return madeOf(film);
     const t = stateOf(i).projects.find((p) => p.name === project)?.tasks.find((x) => String(x.number) === number); if (!t) return null;
     const s = find(i.name, project, number); const over = t.stage === 'closed';
-    return { project, number, name: nameOf(number), title: s ? sessionOf(s).title : '', stage: t.stage, url: t.url, stopped: t.stopped ? [t.stopped] : null, graph, walk: walkTo(t.stage, t.stopped), ways: over || !s ? [] : returnsFor(MACHINE_DEFAULTS.flow, t.stage), retry: Boolean(t.stopped), approval: false, sent: false };
+    return { project, number, name: nameOf(number), title: s ? sessionOf(s).title : '', stage: t.stage, url: t.url, stopped: t.stopped ? [t.stopped] : null, graph: graphFor(s), walk: walkTo(t.stage, t.stopped), ways: over || !s ? [] : returnsFor(MACHINE_DEFAULTS.flow, t.stage), retry: Boolean(t.stopped), approval: false, sent: false };
   };
   const stateOf = (i) => {
     const [first] = working(i);
@@ -88,7 +94,7 @@ export const world = ({ clock = Date.now, version = '0.1.0' } = {}) => {
       };
     });
     const at = clock(); const journal = first ? w.stages.slice(1, w.stages.indexOf(taskOf(first).stage)).reverse().map((step, n) => ({ project: first.project, number: first.id, at: iso(sinceOf(first) - n * 9 * 60_000), type: 'step-done', facts: { step } })) : i.name === 'studio' ? [] : [{ project: i.projects[0].name, number: 91, at: iso(at - 42 * 60_000), type: 'step-done', facts: { step: 'pr' } }];
-    return viewOf({ engine: 'running', loop: i.on ? 'running' : 'off', paused: i.paused, hindrances: i.held, now, projects }, { at, machine: i.machine, flows: Object.fromEntries(i.projects.map((p) => [p.name, w.stages])), graphs: Object.fromEntries(i.projects.map((p) => [p.name, graph])), walk: first ? walkTo(taskOf(first).stage) : null, issues: Object.fromEntries(i.projects.map((p) => [p.name, issuesOf(i, p.name).nodes.length])), journal });
+    return viewOf({ engine: 'running', loop: i.on ? 'running' : 'off', paused: i.paused, hindrances: i.held, now, projects }, { at, machine: i.machine, flows: Object.fromEntries(i.projects.map((p) => [p.name, w.stages])), graphs: Object.fromEntries(i.projects.map((p) => [p.name, first?.project === p.name ? graphFor(first) : graph])), walk: first ? walkTo(taskOf(first).stage) : null, issues: Object.fromEntries(i.projects.map((p) => [p.name, issuesOf(i, p.name).nodes.length])), journal });
   };
   // Without "read", a caller learns that it is there and one word for its loop: no title and no reason.
   const reduced = (s) => ({ ...s, machine: null, paused: s.loop === 'paused', now: [], held: [], stopped: 0 });

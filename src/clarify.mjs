@@ -8,6 +8,7 @@ import { baseRef, ensureWorkTree, fetchBase, freshNotes, git, inTree, isAside, l
 import { ifOnline } from './hindrance.mjs';
 import { ask } from './pipeline.mjs';
 import { KIND_WORDS, QUESTIONS, readProposal, readQuestions, transcript } from './rules.mjs';
+import { withLoops } from './shape.mjs';
 import { answerForStudio } from './productions.mjs';
 import { note, requestOf, unanswered } from './requests.mjs';
 
@@ -27,7 +28,7 @@ const reply = async ({ number, events, rounds, pictures }) => {
     const read = written !== null ? readProposal(written, issues)
       : questions !== null ? (silent || rounds >= ROUNDS ? { problem: 'No more questions: write `.peer-task/request.md`.' } : readQuestions(questions))
         : { problem: 'You wrote neither `.peer-task/questions.json` nor `.peer-task/request.md`.' };
-    if (!read.problem) return read.questions ? { type: 'asked', questions: read.questions } : { type: 'proposed', revision: events.filter((e) => e.type === 'proposed').length + 1, title: read.title, body: read.body };
+    if (!read.problem) return read.questions ? { type: 'asked', questions: read.questions } : { type: 'proposed', revision: events.filter((e) => e.type === 'proposed').length + 1, title: read.title, body: withLoops(read.body, events.filter((e) => e.type === 'said').map((e) => e.text).join('\n')) };
     refused = read.problem;
     say(`${number}: ${refused.split('\n')[0]}`);
   }

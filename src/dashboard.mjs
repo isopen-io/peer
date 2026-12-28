@@ -19,12 +19,13 @@ import { asked, codeRight } from './console-rules.mjs';
 import { waits } from './console-waits.mjs';
 import { HEADERS, pageFile } from './console-page.mjs';
 import { graphOf, moveWords } from './graph.mjs';
-import { say } from './host.mjs';
+import { P, readTask, say } from './host.mjs';
 import { doctorLines as linkLines, hello, linkCaller } from './links.mjs';
 import { waitingFor } from './notify.mjs';
 import { forgetCommand, inviteCommand, personCaller, proofFor, signin } from './people.mjs';
 import { platform } from './platform.mjs';
 import { nameOf, sequence, shown } from './rules.mjs';
+import { shapedFlow } from './shape.mjs';
 import { mergesLater, plain } from './status.mjs';
 import { issuesHere, walkHere } from './steer.mjs';
 import { memoryHere, tierOf } from './tiers.mjs';
@@ -78,7 +79,9 @@ export const stateNow = async () => {
   // A film or a piece of music has a graph of its own.
   const { now } = seen; const made = now?.stage === 'studio' && now.number ? productionWay(now.project, now.number) : null;
   for (const { name } of seen.projects) {
-    const flow = flowOf(name); flows[name] = sequence(flow); graphs[name] = taskGraph(name, seen.now?.project === name ? seen.now.stage : undefined); issues[name] = issuesHere()?.issues.length ?? 0;
+    // The task under way is drawn with its own limits.
+    const here = seen.now?.project === name ? { ...(seen.now.number && existsSync(join(P.state, String(seen.now.number), 'task.json')) ? { shape: readTask(seen.now.number).shape } : {}), stage: seen.now.stage } : {};
+    const flow = shapedFlow(flowOf(name), here.shape); flows[name] = sequence(flow); graphs[name] = taskGraph(name, here); issues[name] = issuesHere()?.issues.length ?? 0;
     if (seen.now?.project === name && seen.now.number) walk = walkHere(seen.now.number);
   }
   return viewOf(seen, { machine: profile(), flows, graphs, issues, walk, made, journal: recent(seen.projects) });

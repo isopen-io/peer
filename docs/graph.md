@@ -79,7 +79,7 @@ Peer reads the issue again between two steps, and before each call that writes t
 - **Closed**, or no longer ready: the task stops and says why.
 - **Only a box ticked, the layout, or a `Loops:` line**: nothing is thrown away.
 
-Until its pull request is open. After that, one that would merge by itself is held and says so; for the others, `peer back <issue> code "<why>"` has the task done again from the new text. A call to the model that has begun ends first. If GitHub does not answer, the task goes on with the text it last read. The text of a request made with `peer talk` is the one you accepted, and does not change.
+Until its pull request is open. After that, one that would merge by itself is held and says so; for the others, `peer back <issue> code "<why>"` has the task done again from the new text. A call to the model that has begun ends first when the issue was edited on GitHub; it is cut when you change or stop the task [from a message](requests.md#when-your-message-is-about-work-under-way). If GitHub does not answer, the task goes on with the text it last read.
 
 ## Judges that read together
 

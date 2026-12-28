@@ -32,8 +32,13 @@ seed; a refused shot that has its key picture made again. Other domains can be d
 
 **An issue rewritten or closed under way** (`amended` in `src/pipeline.mjs`, `askedIn` in `src/shape.mjs`, `test/amend`). The
 engine used to keep the text it read at the start, and a task taken up again was judged on the new text with the tests of
-the former one. Next: stop or change one task by command, cutting the call under way, then tell from a new message which
-task it is about.
+the former one.
+
+**A message about work under way** (`src/change.mjs`, `test/change`). The model names the task, a program checks that it was
+shown, Peer writes the line that says so, and the person accepts a whole text: never a second instruction beside the first,
+which the judges would not read. The notes `hold.json` and `change.json` are looked for every 5 seconds during a session, which is
+then ended like one that lasts too long. Left: measure how often the right task is named, on at least 30 labelled messages and
+the default model; answer a message of the page beside the task, as the terminal does.
 
 ## Decisions
 

@@ -539,7 +539,7 @@ export const conversationOf = (events) => events.reduce((c, e, i) => {
   if (e.type === 'cancelled') return { ...c, status: 'cancelled', over: e.text };
   // Another text that the same person accepted for it, in another conversation (src/change.mjs).
   if (c.status === 'accepted') return e.type === 'amended' ? { ...c, proposal: { ...c.proposal, title: e.title, body: e.body } } : c;
-  if (e.type === 'opened') return { ...c, key: e.key, part: e.part, issue: e.issue, kind: e.kind, about: e.about };
+  if (e.type === 'opened') return { ...c, key: e.key, part: e.part, issue: e.issue, kind: e.kind, about: e.about, apart: e.apart };
   // "It is not about that task": from then on, it is something new.
   if (e.type === 'said' && e.apart) return { ...c, status: 'thinking', last: i, proposal: null, questions: [], about: undefined, apart: true };
   if (e.type === 'said') return { ...c, status: 'thinking', last: i, proposal: null, questions: [] };

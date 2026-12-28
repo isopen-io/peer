@@ -28,6 +28,8 @@ const requestIn = (state, number) => { try { return conversationOf(readFileSync(
 // → { number, title, body, hash, stage, stopped }, or null when it is not a task of this machine that still goes on. Its text is
 // the one it is made for, or the one just accepted for it; `hash` is always that of the former, which nobody else may have changed.
 export const taskAt = (state, number) => {
+  // It comes from an address too: only a number names a folder.
+  if (!/^r?[1-9]\d{0,8}$/.test(String(number))) return null;
   const task = read(join(state, String(number), 'task.json')) ?? { stage: 'ready' };
   if (task.merged || task.stopped?.delivered || ['closed', 'studio'].includes(task.stage)) return null;
   const r = isRequest(number) ? requestIn(state, number) : null;

@@ -4,6 +4,7 @@
 import { beginning } from './console-demo-fleet.mjs';
 import { MACHINE_DEFAULTS } from './config.mjs';
 import { graphOf, issueGraph, returnsFor, walkOf } from './graph.mjs';
+import { aboutLine } from './change.mjs';
 import { viewOf } from './dashboard.mjs';
 import { conversationOf, nameOf } from './rules.mjs';
 import { productionGraph, productionWalk, standing } from './studio-graph.mjs';
@@ -19,12 +20,20 @@ export const world = ({ clock = Date.now, version = '0.1.0' } = {}) => {
   const note = (who, what, instance = self.name) => w.journal.unshift({ at: clock(), who, hub: null, what, instance });
   const find = (instance, project, id) => w.sessions.find((s) => s.instance === instance && s.project === project && s.id === id);
 
+  // The made-up Peer only recognises a task by its number, as in "stop r2".
+  const concerned = (s) => {
+    if (conversationOf(s.events).apart) return null; const all = said(s).map((e) => e.text).join('\n');
+    const session = w.sessions.find((o) => o !== s && o.instance === s.instance && o.project === s.project && o.task && !o.task.stopped && !['open', 'closed'].includes(taskOf(o).stage) && new RegExp(`\\b${o.id}\\b`, 'i').test(all));
+    return session ? { session, number: session.id, do: /\bstop|arr[êe]te/i.test(all) ? 'stop' : 'change' } : null;
+  };
+
   // --- what is due by now -----------------------------------------------------------------------------
   const answerTo = (s, at) => {
     const words = said(s); const plans = s.events.filter((e) => e.type === 'proposed').length; const read = s.events.length;
     const put = (e) => s.events.push({ ...e, read, at: iso(at) }); const title = short(words[0].text);
-    if (plans === 0 && !s.events.some((e) => e.type === 'asked')) return put({ type: 'asked', questions: [{ question: 'Who is this for first?', options: ['Everybody', 'People who are signed in', 'The team only'] }, { question: 'How will you know that it works?', options: [] }] });
-    const last = short(words.at(-1).text);
+    if (plans === 0 && !concerned(s) && !s.events.some((e) => e.type === 'asked')) return put({ type: 'asked', questions: [{ question: 'Who is this for first?', options: ['Everybody', 'People who are signed in', 'The team only'] }, { question: 'How will you know that it works?', options: [] }] });
+    const last = short(words.at(-1).text); const about = concerned(s);
+    if (about) return put({ type: 'proposed', revision: plans + 1, title: about.do === 'stop' ? `Stop ${about.number}` : sessionOf(about.session).title, about: { number: about.number, do: about.do }, body: `${aboutLine({ number: about.number, title: sessionOf(about.session).title }, about.do)}\n\n${about.do === 'stop' ? last : `## Done when\n- [ ] ${sessionOf(about.session).title}\n- [ ] ${last}`}` });
     return put({ type: 'proposed', revision: plans + 1, title, body: `## Context\nThe repository was read. Nothing there does this yet.\n\n## Done when\n- [ ] ${title}\n- [ ] ${plans === 0 ? 'a test that failed before shows it' : `what you asked to change is there: ${last}`}\n\n## Assumptions\n- You answered: ${last}\n\n## Left out\n- Anything else that this could bring: each is another session.` });
   };
   const settle = () => {

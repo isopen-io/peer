@@ -82,7 +82,7 @@ const KIND = { film: 'film', music: 'piece of music' };
 // Where one stands, in a few words; `instances`: those of the fleet, when the page knows them. → { tone, icon, text }
 export const standing = (s, instances) => {
   const it = (tone, icon, text) => ({ tone, icon, text }); const { task: t, production: p } = s; const wait = waitOf(s, instances);
-  if (s.status === 'cancelled') return it('calm', 'close', 'Given up');
+  if (s.status === 'cancelled') return it('calm', 'close', 'Over');
   if (s.status === 'asks') return it('you', 'question', 'Asks you');
   if (s.status === 'proposed') return it('you', 'doc', 'Proposal to read');
   if (s.status === 'failed') return it('bad', 'alert', 'No answer found');

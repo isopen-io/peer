@@ -48,8 +48,9 @@ export const requests = (project) => {
 export const unanswered = (project) => requests(project).filter((r) => r.status === 'thinking' && r.last >= 0);
 
 const noPicture = (kind, files) => { if (kind === 'music' && files.length > 0) stop('a picture says nothing to a music model: describe what it makes you hear'); };
+// `apart`: whoever asks may not stop or change the work of others, so it is not looked for, and they are not told of it.
 // `by`: who asks and through which instance, for a request opened from the console. In a terminal, nobody is named.
-export const openRequest = (project, text, part, { files = [], issue, kind, by, about } = {}) => {
+export const openRequest = (project, text, part, { files = [], issue, kind, by, about, apart } = {}) => {
   // A list of one word would pass for that word as a key, and be written as a list.
   if (kind !== undefined && (typeof kind !== 'string' || !Object.hasOwn(KIND_WORDS, kind))) stop(`kind: ${Object.keys(KIND_WORDS).join(' or ')}, or nothing for software`);
   noPicture(kind, files);
@@ -62,7 +63,7 @@ export const openRequest = (project, text, part, { files = [], issue, kind, by, 
   const last = Math.max(0, ...readdirSync(state).filter(isRequest).map((n) => Number(n.slice(1))));
   for (let n = last + 1; ; n += 1) {
     try { mkdirSync(join(state, `r${n}`)); } catch (e) { if (e.code === 'EEXIST') continue; throw e; }
-    note(project, `r${n}`, { type: 'opened', key: randomBytes(3).toString('hex'), ...(part === undefined ? {} : { part }), ...(issue === undefined ? {} : { issue }), ...(about === undefined ? {} : { about }), ...(kind === undefined ? {} : { kind }), ...(by ? { by, ...(by.hub ? { link: true } : {}) } : {}) });
+    note(project, `r${n}`, { type: 'opened', key: randomBytes(3).toString('hex'), ...(part === undefined ? {} : { part }), ...(issue === undefined ? {} : { issue }), ...(about === undefined ? {} : { about }), ...(apart ? { apart: true } : {}), ...(kind === undefined ? {} : { kind }), ...(by ? { by, ...(by.hub ? { link: true } : {}) } : {}) });
     note(project, `r${n}`, { type: 'said', text: words, pictures: keepPictures(project, `r${n}`, pictures) });
     wake();
     return requestOf(project, `r${n}`);

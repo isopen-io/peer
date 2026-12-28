@@ -55,6 +55,7 @@ POST /instances/<name>/pause | resume                      {"why":"…"} | {}
 GET  /instances/<name>/graphs/<project>                    its open issues, and what holds what
 GET  /instances/<name>/graphs/<project>/<number>           one task on the graph of its steps
 POST /instances/<name>/retry/<project>/<number>            {}
+POST /instances/<name>/hold/<project>/<number>             {"words"}
 POST /instances/<name>/back/<project>/<number>             { to, words }
 ```
 

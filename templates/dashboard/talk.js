@@ -57,7 +57,7 @@ const event = (e, i, read) => {
       i === lastPlan && read.proposal ? [h('header', {}, h('p', { class: 'soft small' }, `Proposal, revision ${e.revision} · `, age(e.at, { after: ' ago' })), h('h3', {}, e.title)), h('div', { class: 'proposal-body' }, blocksOf(e.body).map(block))]
         : h('details', {}, h('summary', {}, `Revision ${e.revision}, replaced since: ${e.title}`), h('div', { class: 'proposal-body' }, blocksOf(e.body).map(block)))),
     accepted: () => h('p', { class: 'mark-line' }, icon('done'), h('span', {}, `Revision ${e.revision} accepted, `, age(e.at, { after: ' ago' }))),
-    cancelled: () => h('p', { class: 'mark-line' }, icon('close'), h('span', {}, 'Given up, ', age(e.at, { after: ' ago' }))),
+    cancelled: () => h('p', { class: 'mark-line' }, icon('close'), h('span', {}, `${e.text ?? 'Given up'}, `, age(e.at, { after: ' ago' }))),
     failed: () => bubble('Peer', false, e.at, note('bad', 'alert', h('p', {}, 'No answer: ', e.text), h('p', { class: 'soft small' }, 'Say it in other words, or with an example.'))),
   }[e.type]?.();
   return made && h('li', { key: i }, made);
@@ -84,12 +84,15 @@ const send = (e) => {
   const from = document.activeElement; press.run('send', async () => { const read = await change('answer', `${at.talk(mine)}/messages`, { body: { text }, what: 'Send your answer' }); if (read === GIVEN_UP) return; delete drafts[keyOf(mine)]; box.value = ''; mine.picks = {}; if (T === mine) { T.low = true; show(read); log().scrollTop = log().scrollHeight; if ([document.body, from].includes(document.activeElement)) box.focus({ preventScroll: true }); } }, ['#answer']);
 };
 // The proposal that is accepted is the one on the screen, never a later one.
-const agree = (revision) => { const mine = T; press.run('accept', async () => { const read = await change('accept', `${at.talk(mine)}/accept`, { body: { revision }, what: `Accept revision ${revision}: the work starts` }); if (read === GIVEN_UP) return; toast('Accepted. The work starts on its own.'); if (T === mine) show(read); }, ['#standing']); };
+const agree = (revision) => { const mine = T; press.run('accept', async () => { const read = await change('accept', `${at.talk(mine)}/accept`, { body: { revision }, what: `Accept revision ${revision}${mine.read.proposal?.about ? '' : ': the work starts'}` }); if (read === GIVEN_UP) return; toast(read.proposal?.about ? 'Accepted. The task hears it within seconds.' : 'Accepted. The work starts on its own.'); if (T === mine) show(read); }, ['#standing']); };
+// Peer took it for a change to a task: from here on, it is something new.
+const apart = () => { const mine = T; press.run('apart', async () => { const read = await change('answer', `${at.talk(mine)}/messages`, { body: { text: 'It is not about that task: it is something new.', apart: true }, what: 'Say that it is something new' }); if (read !== GIVEN_UP && T === mine) show(read); }, ['#standing']); };
 const drop = async () => { const mine = T; if (!await sure({ title: 'Give up this session?', text: 'Peer stops here and develops nothing. The conversation stays readable. A new session can ask for it again.', yes: 'Give it up' })) return; press.run('drop', async () => { const read = await change('cancel', `${at.talk(mine)}/cancel`, { what: 'Give this session up' }); if (read !== GIVEN_UP && T === mine) show(read); }, ['#standing']); };
 const LABELS = { asks: 'Your answer, or anything to add', proposed: 'What to change, if anything', thinking: 'Add something', failed: 'Say it another way' };
 const reply = (read) => h('form', { class: 'reply', onsubmit: send, key: 'reply' }, press.error && h('p', { class: 'wrong', role: 'alert' }, icon('alert'), h('span', {}, press.error)),
   h('label', { for: 'answer', class: 'small soft' }, LABELS[read.status]),
   h('div', { class: 'reply-in' }, h('textarea', { id: 'answer', rows: 1, maxlength: 20000, value: drafts[keyOf(T)] ?? '', oninput: (e) => { drafts[keyOf(T)] = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.target.form.requestSubmit(); } } }), h('button', { class: read.status === 'proposed' ? 'round' : 'main round', 'aria-label': 'Send', disabled: press.busy !== null }, icon('send'))),
+  read.status === 'proposed' && read.proposal.about && h('button', { type: 'button', disabled: press.busy !== null, onclick: apart }, 'No, it is something new'),
   read.status === 'proposed' && h('button', { type: 'button', class: 'main big', disabled: press.busy !== null, onclick: () => agree(read.proposal.revision) }, icon('check'), press.busy === 'accept' ? 'Accepting' : `Accept revision ${read.proposal.revision}`));
 
 export const drawTalk = (listed) => {

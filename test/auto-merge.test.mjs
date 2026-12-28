@@ -1,5 +1,5 @@
 // "merge: auto": each missing proof holds the merge and is said; only the proven commit, green on the CI, goes in.
-import { ACCEPT, agents, deliver, examiner, file, go, home, host, put, RIGHT, sh, world } from './scene.mjs';
+import { ACCEPT, agents, deliver, examiner, file, go, home, host, issueOf, put, RIGHT, sh, world } from './scene.mjs';
 import assert from 'node:assert/strict';
 import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -66,6 +66,8 @@ test('what people did on the pull request holds it', () => {
 // GitHub, as far as this needs it: what it answers lies in files, what it is asked is kept.
 const answers = (name, value) => put(home, `fake/${name}.json`, JSON.stringify(value));
 const asked = () => readFileSync(join(home, 'fake/gh.log'), 'utf8').split('\n').filter((l) => /^pr (ready|merge)/.test(l));
+// GitHub gives the text the task was made from.
+const TEXT = { title: 'Double', body: '## Context\nx\n## Done when\ny' }; const asIssue = (n) => ({ ...issueOf(n), ...TEXT });
 const opened = async (number, { issue = {}, merge = 'auto', until = ['open'] } = {}) => {
   put(home, 'fake/gh.log', '');
   put(home, 'fake/bin/gh', `#!/bin/sh\ncd ${home}/fake; echo "$@" >> gh.log\ncase "$1 $2" in "pr list") echo '[]';; "pr create") echo https://x/pull/${number};; "pr view") cat pr.json;; "run list") case "$*" in *"--status success"*) echo '[]';; *) cat runs.json;; esac;; "api repos"*) cat issue.json;; "pr ready");; "pr merge") if [ -f refuse ]; then echo 'not mergeable' >&2; exit 1; fi;; *) exit 1;; esac\n`);
@@ -73,8 +75,8 @@ const opened = async (number, { issue = {}, merge = 'auto', until = ['open'] } =
   if (!process.env.PATH.startsWith(home)) process.env.PATH = `${home}/fake/bin:${process.env.PATH}`;
   agents({ code: file('src/double.mjs', RIGHT), examiner, review: ACCEPT, security: ACCEPT });
   writeFileSync(MACHINE_FILE, readFileSync(MACHINE_FILE, 'utf8').replace('base: main }', `base: main, merge: ${merge} }`));
-  const task = await go(number, world(number), until);
-  answers('issue', { number, title: 'Double', body: '## Context\nx\n## Done when\ny', state: 'open', author_association: 'OWNER', labels: [], ...issue });
+  const task = await go(number, world(number), until, { issue: asIssue(number) });
+  answers('issue', { number, ...TEXT, state: 'open', author_association: 'OWNER', labels: [], ...issue });
   github(task); answers('runs', []);
   return task;
 };
@@ -143,7 +145,7 @@ test('when the base moved in the same zones, everything is judged again before t
   git('switch', '-q', '--detach', task.base); put(host.P.work, 'src/other.mjs', 'export const other = 1;\n'); git('add', '-A', '--', 'src'); git('commit', '-qm', 'theirs'); deliver(git('rev-parse', 'HEAD')); git('switch', '-q', task.branch);
   const back = look(3);
   assert.deepEqual([back.stage, back.moves, back.merging], ['merge', 1, undefined]); assert.deepEqual(asked(), []);
-  const again = await go(3, back, ['open']);
+  const again = await go(3, back, ['open'], { issue: asIssue(3) });
   assert.notEqual(again.head, task.head); assert.equal(sh(host.P.work, 'merge-base', '--is-ancestor', 'origin/main', again.head), '');
   assert.match(look(3).merging.holds[0], /not the commit that was proven/, 'GitHub still shows the old one');
   github(again, { isDraft: false }); green(task); assert.match(look(3).merging.waits, /no CI run/, 'the run of the old commit does not count');

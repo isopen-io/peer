@@ -14,7 +14,7 @@ import { asCommitted, bringsDependencies, checkShape, judge, ownProducts, regene
 import { isOwed, lookElsewhere, notPlayedHere } from './elsewhere.mjs';
 import { ifOnline } from './hindrance.mjs';
 import { gathered, graphOf, graphProblems, JUDGES, moveOf, returnsOf } from './graph.mjs';
-import { loopsLine, loopsOf, limitsIn, reshaped, shapeText, STEPS, withoutLoops } from './shape.mjs';
+import { askedIn, loopsLine, loopsOf, limitsIn, reshaped, shapeText, STEPS, withoutLoops } from './shape.mjs';
 import { forgetSent, sentTo } from './steer.mjs';
 import { filesNamed } from './impact.mjs';
 import { Delivered, HostFailure, hostFailure, machine, NeedsApproval, Offline, Stop, stop, Taken } from './config.mjs';
@@ -200,12 +200,16 @@ const showPictures = ({ pictures, missing }, agent) => {
 };
 
 const CALLS = 3;
+// The issue was rewritten while a session was at work for its former text: what comes next would be for nobody.
+class Amended extends Error {}
+const WRITES = ['plan', 'test', 'code', 'fix'];
 export const ask = async (task, step, more = '', holes = {}) => {
   const { issue } = task;
   const stage = step.step;
   let resume = '';
   const seen = await picturesOf(issue);
   for (let call = 1; ; call += 1) {
+    if (WRITES.includes(kindOf(step))) task.stillAsked?.();
     const agent = agentNamed(step.agent, step.model);
     if (!(await serve(agent))) hostFailure('the model does not answer: "peer status", then "peer logs engine"');
     prepareSandbox(agent);
@@ -550,9 +554,9 @@ const planAgain = (task, why) => {
   return { ...emptied(task, `plan-${replans}`), stage: plan.step, assets: undefined, reread: undefined, replans, lesson: `A first plan was followed to its end and abandoned. Do not write it again: look for what it misunderstood. What its code could not solve:\n${why.slice(0, 4000)}` };
 };
 // A person sends the task back, with their words: the counts start again, since somebody has just answered.
-const wentBack = (task, { to, words }) => {
+const wentBack = (task, { to, words, title = 'From the person who follows this task' }) => {
   const step = flowNow().find((s) => s.step === to); const kind = kindOf(step);
-  const said = `# From the person who follows this task\n${words}`;
+  const said = `# ${title}\n${words}`;
   const fresh = { stage: to, pending: undefined, accepted: {}, refusals: {}, hiddenRounds: 0, acceptances: 0, mergeRounds: 0, elsewhereRounds: 0, moves: 0, restarts: 0, replans: 0, passed: undefined, readied: undefined, elsewhere: undefined, merging: undefined, seen: undefined, screen: [] };
   if (kind === 'code') return { ...fresh, feedback: said, told: true };
   const media = mediaOf(task);
@@ -984,9 +988,21 @@ export const runTask = async (number, approved, { between, assets } = {}) => {
   // Without the network, a task under way goes on from the issue as it was last read.
   const begun = readTask(number).stage !== 'ready'; const kept = join(taskFolder(number), 'issue.json');
   const issue = begun && existsSync(kept) ? ifOnline(() => readIssue(number)) ?? JSON.parse(readFileSync(kept, 'utf8')) : readIssue(number);
-  if (!isRequest(number)) { writeFileSync(`${kept}.new`, JSON.stringify(issue)); renameSync(`${kept}.new`, kept); }
-  const reasons = notReady(issue, project().issues);
-  if (reasons.length > 0) stop(`${nameOf(number)} is not ready:\n- ${reasons.join('\n- ')}`);
+  // Begun before Peer kept what a task was made for: it was made for the text it last read.
+  if (begun && existsSync(kept) && !readTask(number).asked) writeTask(number, { ...readTask(number), asked: { revision: 1, hash: askedOf(JSON.parse(readFileSync(kept, 'utf8'))) } });
+  const accepted = (read) => {
+    if (!isRequest(number)) { writeFileSync(`${kept}.new`, JSON.stringify(read)); renameSync(`${kept}.new`, kept); }
+    const reasons = notReady(read, project().issues);
+    if (reasons.length > 0) stop(`${nameOf(number)} is not ready:\n- ${reasons.join('\n- ')}`);
+    return read;
+  };
+  accepted(issue);
+  // The text of a request is the one a person accepted: it never changes. An issue that cannot be read for a moment is the
+  // one that was last read.
+  const latest = isRequest(number) ? undefined : () => {
+    let read; try { read = ifOnline(() => readIssue(number)); } catch (e) { if (!(e instanceof Stop)) throw e; say(`${nameOf(number)} cannot be read again: ${e.message.split('\n')[0].slice(0, 200)}`); }
+    return read && accepted(read);
+  };
   const stateOf = (n) => JSON.parse(gh('api', `repos/${P.repo}/issues/${n}`)).state;
   const waits = dependsOn(issue.body).filter((n) => n !== number && (begun ? ifOnline(() => stateOf(n)) : stateOf(n)) === 'open');
   if (waits.length > 0) stop(`${nameOf(number)} waits for ${waits.map((n) => `#${n}`).join(', ')}`);
@@ -1022,7 +1038,7 @@ export const runTask = async (number, approved, { between, assets } = {}) => {
   }
   // A task without native code does not need the simulator: its absence does not stop it.
   try { process.env.PEER_UDID ??= testSimulator(); } catch { say('simulator missing: a native task would stop'); }
-  await advance(task, issue, branch, approved, ['open'], between);
+  await advance(task, issue, branch, approved, ['open'], between, latest);
 };
 // Judges that read together: the answer of one is held until the last has read, then the code hears them all.
 const together = (task, step, result) => {
@@ -1057,12 +1073,32 @@ const heard = (task, number, issue) => {
   forgetSent(number); appendJournal(number, 'sent-back', { from, to: asked.to, words: asked.words.slice(0, 1000) });
   return shaped(moved, issue, limitsIn(asked.words).limits);
 };
-export const advance = async (task, issue, branch, approved, until, between) => {
+// A plan, a test or a verdict is worth something for the text it was made from. When that text is another one, the task goes
+// back to the first step that read it, and every judge reads again: never a code for one text and a verdict for the other.
+const askedOf = (issue) => createHash('sha256').update(askedIn(issue)).digest('hex');
+const amended = (task, issue, words = '') => {
+  const { number } = issue; const hash = askedOf(issue); if (task.asked?.hash === hash) return task;
+  const asked = { revision: (task.asked?.revision ?? 0) + 1, hash };
+  if (asked.revision === 1 || task.stage === 'ready') return writeTask(number, { ...task, asked });
+  const from = task.stage; const { step: to } = flowFor(task).find((s) => ['plan', 'test', 'code'].includes(kindOf(s)));
+  say(`${nameOf(number)}: its text was rewritten, back to "${to}" (revision ${asked.revision})`);
+  const left = to === codeStep() ? 'The code in the tree was written for the former text: change what no longer fits, and remove what is no longer asked.' : 'What was made for the former text is set aside.';
+  const moved = writeTask(number, { ...task, ...wentBack({ ...task, issue: { number } }, { to, title: 'The issue was rewritten', words: [`Only its text above counts. ${left}`, words].filter(Boolean).join('\n\n') }), asked });
+  appendJournal(number, 'amended', { from, to, ...asked });
+  // Nor may the former plan speak to the next session: it stays in the folder of the task, for you.
+  const plan = join(taskFolder(number), 'plan.md'); if (existsSync(plan)) renameSync(plan, join(taskFolder(number), `plan-text-${asked.revision - 1}.md`));
+  freshNotes();
+  return moved;
+};
+// `latest` reads the issue again: between two steps, and before each call that writes for it.
+export const advance = async (task, issue, branch, approved, until, between, latest) => {
   const { number } = issue;
   task = shaped(task, issue);
   while (!until.includes(task.stage)) {
     await between?.();
-    task = heard(task, number, issue);
+    issue = latest?.() ?? issue;
+    const words = sentTo(number, flowFor(task), task.stage)?.words;
+    task = amended(shaped(heard(task, number, issue), issue), issue, words);
     // The flow may have changed since this task started: a step that no longer exists sends it back to its code, judged again.
     if (task.stage !== 'assets' && !sequence(flowFor(task)).includes(task.stage)) { say(`"${task.stage}" is no longer in the flow: back to the code`); const { pending = [], ...kept } = task; task = { ...kept, stage: codeStep(), ...(pending.length > 0 ? { feedback: pending.map((p) => p.feedback).join('\n\n') } : {}) }; }
     say(`${nameOf(number)} · ${task.stage}`);
@@ -1073,12 +1109,14 @@ export const advance = async (task, issue, branch, approved, until, between) => 
     const from = task.stage; const began = Date.now(); const took = () => Math.round((Date.now() - began) / 1000);
     let result; let refused = false;
     try {
-      const own = await kinds[kind]({ ...task, issue, branch, approved }, step);
+      const { hash } = task.asked; const stillAsked = () => { const read = latest?.(); if (read && askedOf(read) !== hash) throw new Amended(); };
+      const own = await kinds[kind]({ ...task, issue, branch, approved, stillAsked }, step);
       refused = (JUDGES.includes(kind) && own.stage === codeStep()) || (kind === 'spec' && Boolean(own.reread));
       result = together({ ...task, issue }, step, own);
     } catch (e) {
-      if (e instanceof Stop && !(e instanceof HostFailure)) appendJournal(number, 'step-stopped', { step: from, kind, seconds: took() });
-      throw e;
+      if (e instanceof Amended || (e instanceof Stop && !(e instanceof HostFailure))) appendJournal(number, 'step-stopped', { step: from, kind, seconds: took() });
+      if (!(e instanceof Amended)) throw e;
+      task = readTask(number); continue;
     }
     await runHooks('after', { number, branch, step: step?.step, kind, agent: step?.agent });
     const by = moveOf(flowFor(task), from, result.stage, { restarted: (result.restarts ?? 0) > (task.restarts ?? 0), replanned: (result.replans ?? 0) > (task.replans ?? 0) });
@@ -1141,7 +1179,7 @@ const lookToMerge = (number, task) => {
   try {
     const issue = readIssue(number);
     const pr = JSON.parse(gh('pr', 'view', task.url, '--json', 'headRefOid,baseRefName,isCrossRepository,isDraft,reviewDecision,statusCheckRollup'));
-    const { holds = [], waits, merged, ...more } = settle(task, number, { issue, waiting: notReady(issue, project().issues), pr, check: () => checkedJournal(number) });
+    const { holds = [], waits, merged, ...more } = settle(task, number, { issue, waiting: [...notReady(issue, project().issues), ...(task.asked && task.asked.hash !== askedOf(issue) ? [`its text was rewritten after this was judged. To have it done again: peer back ${number} code "<why>"`] : [])], pr, check: () => checkedJournal(number) });
     if (merged) { appendJournal(number, 'auto-merge', merged); writeTask(number, { ...readTask(number), merging: undefined, merged }); return null; }
     if (more.stage) { writeTask(number, { ...readTask(number), ...more, merging: undefined }); return null; }
     return keep({ holds, ...(waits ? { waits } : {}) });

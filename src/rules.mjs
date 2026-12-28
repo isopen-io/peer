@@ -442,7 +442,10 @@ export const journalProblems = (entries = []) => entries.flatMap((entry, i) => {
 });
 // A step that sent the work back is said as such: "done" would tell the next session that it agreed.
 const finishedSteps = (entries) => entries.filter((e) => e.type === 'step-done' && e.facts?.step).map(({ facts: f }) => (f.refused || ['back', 'restart', 'replan'].includes(f.by) ? `${f.step} (${f.refused ? 'refused' : 'sent back'})` : f.step));
-export const resumeBrief = (entries = [], task = {}) => {
+// What was done and decided for a former text of the issue says nothing about the one that counts now.
+const forThisText = (entries) => entries.slice(entries.findLastIndex((e) => e.type === 'amended') + 1);
+export const resumeBrief = (all = [], task = {}) => {
+  const entries = forThisText(all);
   const done = finishedSteps(entries);
   const cuts = entries.filter((e) => e.type === 'cut').map((e) => e.facts?.step).filter(Boolean);
   const notes = entries.filter((e) => e.type === 'stage-notes' && Array.isArray(e.facts?.notes));
@@ -452,7 +455,7 @@ export const resumeBrief = (entries = [], task = {}) => {
     `done: ${done.length ? done.join(', ') : 'none'}`,
     ...(cuts.length ? [`cuts: ${cuts.join(', ')}`] : []),
     ...(latest.size ? ['notes:', ...[...latest].flatMap(([step, list]) => list.map((n) => `- ${step}: ${n}`))] : []),
-    `entries: ${entries.length}`,
+    `entries: ${all.length}`,
   ].join('\n');
 };
 // Compaction lives inside plan.md: the agent's own plan stays, and the journal section between markers is
@@ -480,7 +483,8 @@ export const stageNotes = (output = '') => {
 };
 // A living brief rebuilt from journal facts and the diff stat: deterministic, no model call, no transcript.
 // It is the body of the journal section inside plan.md: goal, done, decided, rejected, next, changed.
-export const compactPlan = ({ number, stage, branch, goal = '', entries = [], diffStat = '' } = {}) => {
+export const compactPlan = ({ number, stage, branch, goal = '', entries: all = [], diffStat = '' } = {}) => {
+  const entries = forThisText(all);
   const done = finishedSteps(entries);
   const latest = new Map(entries.filter((e) => e.type === 'stage-notes').map((e) => [e.facts.step, e.facts.notes]));
   return [

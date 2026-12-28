@@ -28,10 +28,21 @@ A failure is corrected at the lowest level that can, and climbs only when that l
 | **Start again** | the code, from its proven tests, another way | 1 | `restarts` on `code` |
 | **Plan again** | the plan, told what every start ran into | 0 | `restarts` on `plan` |
 | **Sent back by you** | the plan, the tests or the code, with your words | as often as you like | `peer back`, or the dashboard |
+| **The issue was rewritten** | the first step that read it: the plan, or the tests, or the code | each time its text changes | edit the issue |
 
 Planning again throws away the tests and the code of the task, so it is off by default. To allow it once: `{ step: plan, agent: researcher, restarts: 1 }`.
 
 What others deliver may also have a task judged again. Peer does not choose that, so it is not in the count of its own loops.
+
+## When the issue changes under way
+
+Peer reads the issue again between two steps, and before each call that writes the plan, the tests or the code:
+
+- **Rewritten**: the task goes back to the first step that read it. The former plan and code are kept in the folder of the task, the branch keeps its history, the counts start again and every judge reads again. So no code made for one text gets its verdict from the other.
+- **Closed**, or no longer ready: the task stops and says why.
+- **Only a box ticked, the layout, or a `Loops:` line**: nothing is thrown away.
+
+Until its pull request is open. After that, one that would merge by itself is held and says so; for the others, `peer back <issue> code "<why>"` has the task done again from the new text. A call to the model that has begun ends first. If GitHub does not answer, the task goes on with the text it last read. The text of a request made with `peer talk` is the one you accepted, and does not change.
 
 ## Judges that read together
 

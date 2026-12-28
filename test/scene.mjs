@@ -80,7 +80,7 @@ export const world = (number, project) => {
   writeFileSync(join(taskFolder(number), 'plan.md'), 'Change src/double.mjs');
   return task;
 };
-export const go = (number, task, until = ['review']) => advance(task, issueOf(number), task.branch, undefined, until);
+export const go = (number, task, until = ['review'], { issue = issueOf(number), latest } = {}) => advance(task, issue, task.branch, undefined, until, undefined, latest);
 export const examiner = file('test/examiner.test.mjs', HIDDEN) + file('.peer-task/hidden.json', LIST);
 
 before(async () => { await new Promise((done) => engine.listen(0, '127.0.0.1', done)); ({ port } = engine.address()); agents({}); markBoxes(); });

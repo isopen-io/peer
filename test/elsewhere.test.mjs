@@ -1,5 +1,5 @@
 // What this machine cannot play: listed in the pull request, never passed, and held until its judge has answered.
-import { ACCEPT, agents, examiner, file, go, home, host, PROJECT, put, RIGHT, seen, world } from './scene.mjs';
+import { ACCEPT, agents, examiner, file, go, home, host, issueOf, PROJECT, put, RIGHT, seen, world } from './scene.mjs';
 import assert from 'node:assert/strict';
 import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,6 +10,8 @@ const { machinesSay, useHandoff } = await import('../src/elsewhere.mjs');
 const { OS } = await import('../src/platform.mjs');
 const { statusText } = await import('../src/status.mjs');
 const { closeTask } = await import('../src/pipeline.mjs');
+// GitHub gives the text the task was made from.
+const TEXT = { title: 'Double', body: '## Context\nx\n## Done when\ny' }; const asIssue = (n) => ({ ...issueOf(n), ...TEXT });
 const { git, readTask, taskFolder, writeTask } = host;
 
 const other = OS === 'windows' ? 'linux' : 'windows';
@@ -26,9 +28,9 @@ const opened = async (number, { merge = 'draft', project = AWAY(', ci: win') } =
   if (!process.env.PATH.startsWith(home)) process.env.PATH = `${home}/fake/bin:${process.env.PATH}`;
   agents({ code: file('src/double.mjs', RIGHT), fix: file('src/double.mjs', `${RIGHT}\n// corrected`), examiner, review: ACCEPT, security: ACCEPT });
   writeFileSync(MACHINE_FILE, readFileSync(MACHINE_FILE, 'utf8').replace('base: main }', `base: main, merge: ${merge} }`));
-  answers('issue.json', { number, title: 'Double', body: '## Context\nx\n## Done when\ny', state: 'open', author_association: 'OWNER', labels: [] });
+  answers('issue.json', { number, ...TEXT, state: 'open', author_association: 'OWNER', labels: [] });
   answers('base.json', []); answers('runs.json', []); answers('jobs-1.json', { jobs: [] }); answers('log.txt', '');
-  const task = await go(number, world(number, project), ['open']);
+  const task = await go(number, world(number, project), ['open'], { issue: asIssue(number) });
   answers('pr.json', { state: 'OPEN', number: 1, headRefOid: task.head, baseRefName: 'main', isCrossRepository: false, isDraft: false, reviewDecision: '', statusCheckRollup: [] });
   return task;
 };
@@ -54,7 +56,7 @@ test('a job that refuses sends the task back to its code, with the end of its lo
   answers('log.txt', 'win\tbuild\t2026-01-01T00:00:00.0Z app.cs(3,1): error CS1002: ; expected\nwin\tbuild\t2026-01-01T00:00:01.0Z Build FAILED.\n');
   const back = look(2);
   assert.deepEqual([back.stage, back.elsewhereRounds, back.passed, back.accepted], ['code', 1, undefined, {}]); assert.match(back.feedback, /CI job "win"[\s\S]*CS1002/); assert.doesNotMatch(back.feedback, /2026-01-01T/);
-  const again = await go(2, back, ['open']); assert.equal(again.stage, 'open'); assert.ok(seen('.prompt').some((p) => p.includes('CS1002')), 'the model reads it');
+  const again = await go(2, back, ['open'], { issue: asIssue(2) }); assert.equal(again.stage, 'open'); assert.ok(seen('.prompt').some((p) => p.includes('CS1002')), 'the model reads it');
   writeTask(2, { ...again, elsewhereRounds: 3 }); ci(again, [job('failure')]); answers('pr.json', { headRefOid: again.head, state: 'OPEN' });
   assert.match(look(2).elsewhere.says[0], /still refuses it after 3 corrections/); assert.equal(readTask(2).stage, 'open');
 });

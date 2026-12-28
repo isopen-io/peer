@@ -18,6 +18,13 @@ test proves before a task runs, and that a person sees and steers from the dashb
 8. **The fleet** (`src/console-graph.mjs`, `templates/dashboard/way.js`). The same on an instance that this one follows: a link with
    `read` shows the graphs, one with `control` also sends a task back, and only for the repositories it names.
 
+## Written on 28 December 2026
+
+**An issue rewritten or closed under way** (`amended` in `src/pipeline.mjs`, `askedIn` in `src/shape.mjs`, `test/amend`). The
+engine used to keep the text it read at the start, and a task taken up again was judged on the new text with the tests of
+the former one. Next: stop or change one task by command, cutting the call under way, then tell from a new message which
+task it is about.
+
 ## Decisions
 
 - One writer per task stays the rule. Only judges join, because they write nothing.

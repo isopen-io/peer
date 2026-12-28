@@ -32,7 +32,7 @@ test('a guard of its own is started with each change that waits, before the writ
 
 test('it is a process apart from the terminal and the session, given the root and the action as words', () => {
   let given; let left = 0; starter({ root: '/a tree', action: 'x' }, (...a) => { given = a; return { pid: 7, on: () => {}, unref: () => { left += 1; } }; });
-  assert.deepEqual([given[0], given[1].slice(1), given[2], left], [process.execPath, ['/a tree', 'x'], { detached: true, stdio: 'ignore', cwd: '/', env: {} }, 1]); assert.match(given[1][0], /bin\/minute\.mjs$/);
+  assert.deepEqual([given[0], given[1].slice(1), given[2], left], [process.execPath, ['/a tree', 'x'], { detached: true, stdio: 'ignore', cwd: '/', env: {}, windowsHide: true }, 1]); assert.match(given[1][0], /bin\/minute\.mjs$/);
 });
 
 test('that process puts back what nobody answered, 60 seconds later, with no server and no terminal; answered, it ends', async (t) => {

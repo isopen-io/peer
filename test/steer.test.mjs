@@ -121,3 +121,7 @@ test('a long list of criteria has its plan read, a task begun before Peer had sh
   assert.deepEqual([r.shape.revision, r.shape.limits], [2, { merge: 6 }]); assert.equal(journal(22).filter((e) => e.type === 'shaped').length, 2);
   const { reshaped } = await import('../src/shape.mjs'); const { policy } = host; assert.deepEqual(reshaped(undefined, { loops: policy().loops, body: long }).limits, { spec: 3 });
 });
+test('a limit on a step that this flow does not have is said, and never shown as if it counted', async () => {
+  agents({ ...scripts, review: ACCEPT }); const { shape, ...t } = world(23); writeTask(23, { ...t, shape: { revision: 1, settings: {}, said: {}, limits: {}, why: {} } });
+  const r = await goWith(23, 'Loops: spec 8, merge 8', ['merge']); assert.deepEqual(r.shape.limits, { merge: 8 });
+});

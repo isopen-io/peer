@@ -19,7 +19,7 @@ test('every domain is there, has the plan\'s shape, and wants something looked a
     for (const f of d.groups.flatMap((g) => g.facts)) { assert.deepEqual(Object.keys(f), ['id', 'name', 'value', 'unit', 'kind', 'max', 'state', 'detail']); assert.ok(['text', 'gauge', 'bar', 'state', 'list'].includes(f.kind), f.id); assert.ok([null, 'good', 'warn', 'bad'].includes(f.state), f.id); }
     d.groups.flatMap((g) => g.settings).forEach((id) => assert.equal(settings[id].domain, d.id));
   }
-  for (const [id, s] of Object.entries(settings)) { assert.deepEqual(Object.keys(s), ['id', 'domain', 'group', 'name', 'help', 'kind', 'value', 'values', 'boot', 'writable', 'why', 'lasts', 'keepable', 'risk', 'holds', 'source']); assert.equal(s.id, id); assert.ok(s.source.startsWith('/')); }
+  for (const [id, s] of Object.entries(settings)) { assert.deepEqual(Object.keys(s), ['id', 'domain', 'group', 'name', 'help', 'kind', 'value', 'values', 'boot', 'writable', 'why', 'lasts', 'keepable', 'risk', 'holds', 'runs', 'source']); assert.equal(s.id, id); assert.ok(s.source.startsWith('/')); }
   assert.deepEqual([...new Set(Object.values(settings).map((s) => s.kind))].sort(), ['choice', 'number', 'toggle']);
 });
 

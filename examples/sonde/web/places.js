@@ -8,7 +8,7 @@ import { servicesPlace } from './services.js';
 import { ask, at, hrefOf, redraw } from './store.js';
 import { holds } from './find.js';
 import { allowing, pace, pressing } from './watch.js';
-import { actionOf, byWhom, canUndo, clock, dayName, lasting, memory, size } from './words.js';
+import { actionOf, byWhom, canUndo, clock, dayName, lasting, memory, size, tongue } from './words.js';
 
 const FEW = 6;
 export const heading = (domain, { title = domain.name, sub = domain.summary, chips = null } = {}) => h('header', { class: 'head' }, tile(domain.id), h('div', {}, h('h1', { id: 'title', tabindex: -1 }, title), h('p', {}, sub)), chips && h('div', { class: 'chips' }, chips));
@@ -17,7 +17,7 @@ const overview = (state, domain) => {
   const m = state.machine; const live = domain.groups.find((g) => g.id === 'live')?.facts ?? []; const lines = domain.attention; const all = at.open.has('looks'); const urgent = lines.filter((l) => pressing(state, l)).length;
   // What cannot wait comes first; the rest keeps the order of the machine.
   const ranked = [...lines].sort((a, b) => Number(pressing(state, b)) - Number(pressing(state, a)));
-  const about = [m.model, m.processor && `${m.processor}${m.cores ? `, ${m.cores} threads` : ''}`, m.memory && `${memory(m.memory.total)} of memory`, m.kernel && `Linux ${m.kernel}`, m.up !== null && `up ${lasting(m.up)}`].filter(Boolean);
+  const about = [m.model, m.processor && `${m.processor}${m.cores ? `, ${m.cores} threads` : ''}`, m.memory && `${memory(m.memory.total)} of memory`, m.kernel && `${tongue(state).system} ${m.kernel}`, m.up !== null && `up ${lasting(m.up)}`].filter(Boolean);
   const may = state.domains.some((d) => d.may);
   return [
     h('header', { class: 'head machine' }, h('div', {}, h('h1', { id: 'title', tabindex: -1 }, m.name ?? 'This machine'), h('p', { class: 'about' }, about.map((x) => h('span', { key: x }, x)))),
@@ -31,7 +31,7 @@ const overview = (state, domain) => {
   ];
 };
 
-const closedNote = (state, domain) => (domain.may || !domain.groups.some((g) => g.settings.length > 0) && !['devices', 'services'].includes(domain.id) ? null
+const closedNote = (state, domain) => (domain.may || !domain.groups.some((g) => g.settings.length > 0) && !(tongue(state).binds && ['devices', 'services'].includes(domain.id)) ? null
   : state.saved ? note('calm', 'file', h('p', {}, 'This is a saved state. Each control still says what it would take, and changes nothing.'))
     : note('calm', 'lock', h('p', {}, 'Read-only: each control still shows what it would write. To change things here, start it again with ', code(`sonde serve --allow ${allowing(state, domain.id)}`))));
 
@@ -39,7 +39,7 @@ const speed = (id) => { const n = at.nets.get(id); if (!n?.before) return null; 
 const deep = (g) => g.facts.length > 0 && g.settings.length === 0 && ['modules', 'parameters'].includes(g.id);
 const searched = (g) => { const text = at.filters[g.id] ?? ''; const list = g.facts.filter((f) => holds(text, f.name, String(f.value), f.detail)); return h('div', { class: 'deep' }, field(g.id, `Find in ${g.name.toLowerCase()}`, 'A name or a value'), h('p', { class: 'count', role: 'status' }, `${list.length} of ${g.facts.length}, shown only: Sonde never writes them`), list.length === 0 ? h('p', { class: 'none' }, 'Nothing has this name. Clear the search to see them all.') : h('ul', { class: 'rows long-list', role: 'list' }, list.map((f) => factRow(f)))); };
 const groupCard = (state, g) => {
-  if (deep(g)) return h('section', { key: g.id, class: 'group' }, h('ul', { class: 'card', role: 'list' }, folds(`group.${g.id}`, [h('span', { class: 'fold-name' }, h('strong', {}, g.name), h('small', {}, g.id === 'modules' ? 'What is loaded in the kernel, and how each was set' : 'All that /proc/sys says')), h('span', { class: 'count' }, g.facts.length)], () => searched(g))));
+  if (deep(g)) return h('section', { key: g.id, class: 'group' }, h('ul', { class: 'card', role: 'list' }, folds(`group.${g.id}`, [h('span', { class: 'fold-name' }, h('strong', {}, g.name), h('small', {}, tongue(state)[g.id])), h('span', { class: 'count' }, g.facts.length)], () => searched(g))));
   return h('section', { key: g.id, class: 'group', 'data-row': `group.${g.id}`, 'aria-labelledby': `g-${g.id}` }, h('h2', { id: `g-${g.id}` }, g.name),
     h('ul', { class: 'card rows', role: 'list' }, g.facts.map((f) => factRow(f, { more: /^interface\..+\.traffic$/.test(f.id) && speed(g.name) ? h('small', {}, speed(g.name)) : null })), g.settings.map((id) => state.settings[id]).filter(Boolean).map((s) => settingRow(s, { group: g.name, saved: state.saved }))));
 };

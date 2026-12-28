@@ -1,13 +1,24 @@
 # Sonde
 
-See how a Linux machine is configured: its devices and drivers, kernel, power, storage, network and services. Change a value knowing what will be written, and take it back. In a terminal, or on a page of your own machine. Node 22 or later, and nothing to install.
+See how the machine you are on is configured: its devices and drivers, its system, power, storage, network and services. Change a value knowing what will be done, and take it back. In a terminal, or on a page of your own machine. It reads Linux, macOS and Windows. Node 22 or later, and nothing to install.
 
 It is also an example of a product [Peer](../../README.md) can develop: a command, an API, a dashboard and a kernel module in one repository, with a [`.peer/project.yaml`](.peer/project.yaml) that says how each part is checked, and where.
 
 ```bash
-node bin/sonde.mjs serve --demo      # a made-up laptop, on Linux or macOS
 node bin/sonde.mjs scan              # this machine
+node bin/sonde.mjs serve             # the same on a page, read-only
+node bin/sonde.mjs serve --demo      # a made-up laptop, on Linux or macOS
 ```
+
+What it shows is what the machine says when it is asked, never a sample: only `--demo` shows a made-up machine, and the page then says so.
+
+| | Read from | May be changed |
+|---|---|---|
+| Linux | the files of `/sys`, `/proc` and `/etc`, `systemctl` and `ip` | drivers, kernel, power, storage, network, services |
+| macOS | its own programs: `system_profiler`, `sysctl`, `pmset`, `ifconfig`, `diskutil list`, `launchctl` and a few others | three limits of the kernel, sleep and energy, the MTU, Wi-Fi, the firewall |
+| Windows | its management classes through Windows PowerShell, `powercfg`, `netsh` and `reg query` | the power plan, when the screen goes off and the machine sleeps, the MTU |
+
+macOS gives no temperature to a program that is not its own: Sonde then says whether heat slows the processor. No serial number is shown or saved, and no value of the firmware is asked for: Windows puts serial numbers and Bluetooth addresses in the numbers it gives its devices, and Sonde shows a short mark in their place. On Windows, BitLocker is only told to an administrator.
 
 | Command | Does |
 |---|---|
@@ -16,26 +27,28 @@ node bin/sonde.mjs scan              # this machine
 | `sonde settings [domain]` | every setting: its value, what it may take, whether it lasts |
 | `sonde get <setting>` | one of them |
 | `sonde set <setting> <value>` | says what it would write; `--apply` does it, `--keep` keeps it after a restart |
-| `sonde services` | the services of systemd: what runs, what starts with the machine |
-| `sonde service <do> <unit>` | `start`, `stop`, `restart`, `enable` or `disable`: what it would run; `--apply` does it |
-| `sonde bind <bus> <device> [driver]` | says what it would write; `--apply` does it |
+| `sonde services` | the services of the machine: what runs, what starts with it |
+| `sonde service <do> <unit>` | on Linux: `start`, `stop`, `restart`, `enable` or `disable`: what it would run; `--apply` does it |
+| `sonde bind <bus> <device> [driver]` | on Linux: says what it would write; `--apply` does it |
 | `sonde unbind <bus> <device>` | the same, the other way |
 | `sonde undo [action]` | the last action backwards, or the one named; `--apply` does it |
 | `sonde keep [action]` | answers yes to "Keep it?" from any terminal: the change that waits stays |
 | `sonde actions` | what was done here |
 | `sonde serve` | the dashboard, on `127.0.0.1:7333`. `--allow kernel,power` says what it may change |
 
-`<bus>` is `pci`, `usb`, `virtio` or `platform`. Reading needs no right; writing needs root. Names come from `pci.ids` and `usb.ids` (package `hwdata`) when they are installed, and from the numbers otherwise.
+`<bus>` is `pci`, `usb`, `virtio` or `platform`. Reading needs no right; writing needs root, or an administrator on Windows. Names come from `pci.ids` and `usb.ids` (package `hwdata`) when they are installed, and from the numbers otherwise.
 
 ## How a change goes
 
 1. Without `--apply`, Sonde only says what it would write or run, what the value was, what leans on it, and whether it can be undone.
-2. With it, the action is noted in `/var/lib/sonde/actions.jsonl`, then done, then read back: what the kernel really took is what Sonde says.
-3. A change of the network, a radio or a service asks "Keep it?". Without an answer in 60 seconds, what was there comes back: if the change cut your way in, you get it back. The 60 seconds belong to a small process of its own, started with the change: it outlives the page's server, the terminal and the SSH session, and a clock that is set wrong does not change them. That process signs the action in the actions file before anything is written, and without its signature nothing is. It remembers what it holds: if the actions file goes away, it still puts the value back at its time. One change waits at a time, even when two are asked at the same moment: the first one noted waits, the other is refused. `sonde keep` answers yes from any terminal, and every command first settles what nobody answered in time. A terminal that is closed, or a server that is ended, puts back at once what it asked itself and nothing else, another server's page included: a change asked elsewhere goes on to its own 60 seconds, and a terminal that asks stops asking within a second once the answer was given elsewhere. After a restart of the machine such a change no longer waits: nothing is written back, and Sonde says so. "What was there is back" is only said when it is; otherwise Sonde says what is there and why. A line of the actions file that says it waits, for something Sonde never holds, is never carried out.
+2. With it, the action is noted in `/var/lib/sonde/actions.jsonl` (`/Library/Application Support/Sonde` on macOS, `C:\Program Files\Sonde` on Windows, where only an administrator writes), then done, then read back: what the machine really took is what Sonde says.
+3. A change of the network, a radio or a service asks "Keep it?". Without an answer in 60 seconds, what was there comes back: if the change cut your way in, you get it back. The 60 seconds belong to a small process of its own, started with the change: it outlives the page's server, the terminal and the SSH session (on Windows, where a session ends all it started, the system itself starts it), and a clock that is set wrong does not change them. That process signs the action in the actions file before anything is written, and without its signature nothing is. It remembers what it holds: if the actions file goes away, it still puts the value back at its time. One change waits at a time, even when two are asked at the same moment: the first one noted waits, the other is refused. `sonde keep` answers yes from any terminal, and every command first settles what nobody answered in time. A terminal that is closed, or a server that is ended, puts back at once what it asked itself and nothing else, another server's page included: a change asked elsewhere goes on to its own 60 seconds, and a terminal that asks stops asking within a second once the answer was given elsewhere. After a restart of the machine such a change no longer waits: nothing is written back, and Sonde says so. "What was there is back" is only said when it is; otherwise Sonde says what is there and why. A line of the actions file that says it waits, for something Sonde never holds, is never carried out.
 4. `sonde undo` is a new plan that every rule judges again. It is refused when the value is no longer the one Sonde wrote: someone changed it since. The old value comes back as it was, even one Sonde itself would not choose. When the value is already back by another way, undo still takes away the line `--keep` wrote, and says so.
 5. When a service takes longer than 20 seconds to stop or start, Sonde says it did not see how it ended. The change still waits for its answer and can still be undone.
 
-A value lasts until the machine restarts, unless `--keep` writes it in a file that is Sonde's alone: `/etc/sysctl.d/90-sonde.conf` for the kernel's parameters, `/etc/tmpfiles.d/90-sonde.conf` for the rest. When another file has the last word, Sonde names it and does not say "kept". When a service that runs sets the value itself (NetworkManager, power-profiles-daemon, TLP, tuned), it cannot be kept here.
+On macOS and Windows, a change is one program of the system, and the plan shows its words. Before each plan, Sonde asks the machine again for all that the change is judged on; and when that program fails or does not end, what the machine says then decides whether something changed. Most of these values are kept by the system itself, and Sonde says which; the others last until a restart, and it writes no file to keep them.
+
+On Linux, a value lasts until the machine restarts, unless `--keep` writes it in a file that is Sonde's alone: `/etc/sysctl.d/90-sonde.conf` for the kernel's parameters, `/etc/tmpfiles.d/90-sonde.conf` for the rest. When another file has the last word, Sonde names it and does not say "kept". When a service that runs sets the value itself (NetworkManager, power-profiles-daemon, TLP, tuned), it cannot be kept here.
 
 ## What it refuses
 
@@ -86,9 +99,15 @@ sudo rmmod sonde_dummy
 ## Develop it
 
 ```bash
-npm test             # made-up machines in temporary folders; no real device is ever written to
+npm test                                     # made-up machines, and what real ones answered; nothing here is written to
+node test/machines/prove.mjs                 # this machine: what Sonde says, next to what other programs say
+sudo node test/machines/prove.mjs --change   # and a harmless value changed, seen by another program, and taken back
 ```
 
-`src/root.mjs` reads the machine under one root, `src/scan.mjs` says what is there, `src/critical.mjs` what must stay, `src/control.mjs` how a device is bound. `src/domains/` holds one file for each part of the machine: its facts, its settings and what it refuses; adding a file there adds a domain. `src/settings.mjs` is the one way to plan, apply and undo, `src/keep.mjs` what lasts, `src/run.mjs` the only place that runs a command, `src/hold.mjs` how the 60 seconds are counted and `src/minute.mjs` the process that counts them.
+The last one also changes the MTU of the way to the network, stops Sonde at once, and waits for what was there to come back by itself. The three of them run on Linux, macOS and Windows at each change of Sonde.
 
-Not proven yet: every write was only seen on made-up trees, and every service only through a made-up `systemctl`. No kept value was seen after a real restart: a line for a device that appears late may come too early. A system that ends every process of a session when it closes (`KillUserProcesses=yes` of systemd-logind, which few distributions set) would end the process that holds a change too: the next command of Sonde then settles it. No real device has been bound or unbound with it, and the module has not been compiled by its authors. Reading was tried on one virtual machine.
+`src/systems.mjs` says which system a machine runs and holds its words. On Linux, `src/root.mjs` reads the machine under one root, `src/scan.mjs` says what is there, `src/critical.mjs` what must stay, `src/control.mjs` how a device is bound. `src/domains/` holds one file for each part of the machine: its facts, its settings and what it refuses; adding a file there adds a domain. `src/mac/` and `src/windows/` hold the same for theirs: `asks.mjs` every question and how its answer reads, `scan.mjs`, `system.mjs` and `domains/`. `src/asked.mjs` keeps the answers of programs that take seconds: the page gets the last one at once, and the next is asked beside. `src/settings.mjs` is the one way to plan, apply and undo, `src/keep.mjs` what lasts, `src/run.mjs` the only place that runs a command, `src/hold.mjs` how the 60 seconds are counted and `src/minute.mjs` the process that counts them.
+
+`test/machines/` holds what a real Mac and a real Windows answered, with their names changed, and two laptops written by hand in the same forms, for what those machines have not: a battery, Wi-Fi, things plugged in. `record.mjs` makes such a file on any Mac or Windows machine: read it before you share it.
+
+Seen on real machines on 28 December 2026: virtual machines of GitHub with macOS 15 on Intel, macOS 26 on Apple silicon, Windows Server 2025 and Ubuntu. Not proven yet: a laptop of any system (its battery, its Wi-Fi switch, its heat), Windows in another language than English, a service of a real systemd, a kept value after a real restart (a line for a device that appears late may come too early), and a real device bound or unbound. A system that ends every process of a session when it closes (`KillUserProcesses=yes` of systemd-logind, which few distributions set) would end the process that holds a change too: the next command of Sonde then settles it.

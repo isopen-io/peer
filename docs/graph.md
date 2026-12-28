@@ -1,6 +1,22 @@
-# A development is a graph
+# Any work is a graph
 
-Peer turns an issue into a pull request by following a graph. A **node** is a step, a **move** goes from one to another. Moving forward makes a **sequence**; moving back makes a **loop**, and somebody counts every loop. The same words describe three levels:
+Peer follows a graph, whatever it makes: a pull request, a film or a piece of music. A **node** is a step, a **move** goes from one to another. A step starts once every step before it is done: one after the other makes a **sequence**, several at once make **branches** that meet later. Moving back makes a **loop**, and somebody counts every loop.
+
+A step has one of five roles. They do not depend on the domain:
+
+| Role | Software | Film | Music | A domain you add |
+|---|---|---|---|---|
+| **Start** | claim the issue | you approve the plan | you approve the plan | what is asked |
+| **Make** | plan, tests, code, media | voices, sounds, music, characters, key pictures, shots | takes, stems | the parts |
+| **Judge** | reading of the plan, hidden checks, reviews, security, acceptance | listen, look | listen | who refuses a part |
+| **Assemble** | merge, pull request | edit | master | put together and measured |
+| **Approve** | you | you | you | you |
+
+What is made is always checked, by a program that measures it or by a judge that did not make it, and the end is always yours. A film is branches, since its voices do not wait for its pictures. Software is a row, since a task keeps one writer.
+
+**What covers what.** The engine runs software, films and music. For another domain, such as a report, `graphFrom` in `src/graph.mjs` gives the graph from a list of works, and the same proof applies; the programs that make and measure it must still be written.
+
+For software, the same words describe three levels:
 
 | Level | Nodes | Sequences | Loops |
 |---|---|---|---|
@@ -8,7 +24,7 @@ Peer turns an issue into a pull request by following a graph. A **node** is a st
 | The task | the steps of your [flow](peer-yaml.md#flow), and those Peer always plays | plan, test, code, judges, merge, acceptance, pull request | a refusal goes back to the code |
 | The step | the attempts of the model | | try again, with what failed |
 
-`peer graph` shows the graph of a project, `peer graph <issue>` the way one task went, and the [dashboard](peer-yaml.md#dashboard) draws both.
+`peer graph` shows the graph of a project, `peer graph <issue>` the way one task went, `peer graph r3` or `peer graph <folder>` a film or a track, and the [dashboard](peer-yaml.md#dashboard) draws both.
 
 ## Why a graph
 
@@ -24,7 +40,8 @@ A failure is corrected at the lowest level that can, and climbs only when that l
 |---|---|---|---|
 | **Try** | the same step, with the error | 4 for the tests and the code, 3 for the plan | `tries` |
 | **Back** | the code, with what a judge found | `tries` of that judge, minus one | `tries` |
-| **Back after the merge** | the code, or the hidden checks | 3 in the life of a task | fixed |
+| **Back to the plan** | the plan, with what its reader refuses, before any test | 2 when the plan is read | `loops.limits.spec` |
+| **Back after the merge** | the code, or the hidden checks | 3 in the life of a task | `loops.limits.merge` |
 | **Start again** | the code, from its proven tests, another way | 1 | `restarts` on `code` |
 | **Plan again** | the plan, told what every start ran into | 0 | `restarts` on `plan` |
 | **Sent back by you** | the plan, the tests or the code, with your words | as often as you like | `peer back`, or the dashboard |
@@ -33,6 +50,26 @@ A failure is corrected at the lowest level that can, and climbs only when that l
 Planning again throws away the tests and the code of the task, so it is off by default. To allow it once: `{ step: plan, agent: researcher, restarts: 1 }`.
 
 What others deliver may also have a task judged again. Peer does not choose that, so it is not in the count of its own loops.
+
+## Your limits
+
+**In your words.** Say it in the request: "au plus 8 relectures de l'intégration ou de la spécification", "at most 2 tries for the code". Peer writes one line under its proposal, which you read before you accept:
+
+    Loops: spec 8, merge 8
+
+No model reads or writes that line: the same words always give the same limits. 8 reviews are 8 readings, so 7 corrections at most. In an issue, write the line yourself; the rest of its text is about your product and is not read as a limit. With `peer back`, the same words change the limits of a task under way. A number whose step is not clear is said, not guessed.
+
+Names: `plan`, `spec` (the reading of the plan), `test`, `code`, `hidden`, `review`, `security`, `acceptance`, `merge` (the checks after the merge), `ci`, `moves` (others deliver in the same zones), and the steps of your flow. For a film: `voices`, `sounds`, `music`, `cast`, `pictures`, `shots`. For music: `takes`, `stems`.
+
+**In general.** The [`loops`](peer-yaml.md#loops) section of `peer.yaml`, for the machine or for one project.
+
+**By size.** From 8 criteria on, the plan is read by a fresh session before the tests, 3 times at most. A mistake found there costs a plan, not a code. The threshold is a choice, not a measure: `loops.large.from: 0` turns it off.
+
+The words win over the size, and the size over the settings. Nothing goes over `loops.most` (20), and a limit that was cut is said.
+
+**Changing, but stable.** The graph is fixed when the task starts, and proved with its limits. Only a person changes it afterwards, between two steps; each change is a numbered revision in the journal of the task, and is proved again. A step is never taken away under a task, and changing the settings does not touch what is under way.
+
+A high limit is rarely worth it: in the [study](https://arxiv.org/abs/2607.05197) cited below, almost nothing was gained after 5 to 7 repairs.
 
 ## When the issue changes under way
 
@@ -62,7 +99,10 @@ For any flow that `peer.yaml` accepts, `test/graph.test.mjs` builds more than a 
 1. every step can be reached, and leads to the pull request;
 2. every loop holds a move that is counted, so it ends;
 3. no way to the pull request goes around the code, the merge or a judge. A judge with `when` may be skipped, only when no changed file concerns it;
-4. every move the engine makes exists in the graph.
+4. everything that is made is judged or measured, and the last step is yours;
+5. every move the engine makes exists in the graph.
+
+`test/shape.test.mjs` asks the same of each limit, and `test/studio-graph.test.mjs` of 1500 plans of films and music. Before it makes anything, the studio also proves the graph of the very plan you approved, and stops if a step would come before what it needs.
 
 A person can send a task back, never forward: no one skips a judge, from any screen.
 
@@ -124,7 +164,7 @@ With one writer, the usual case on one machine, the order saves nothing in total
 
 ## What others found
 
-Read on 27 December 2026. All are preprints, on other models and other work than yours.
+Read on 27 and 28 December 2026. All are preprints, on other models and other work than yours.
 
 | Finding | Source | What Peer does with it |
 |---|---|---|
@@ -134,9 +174,17 @@ Read on 27 December 2026. All are preprints, on other models and other work than
 | 5 of 18 published workflows had a structural fault that a static check finds | [Agentproof, 2603.20356](https://arxiv.org/abs/2603.20356) | the proof before running |
 | Loops chosen by the model helped on one task (58.2 % against 33.8 %) and hurt on another (at best 71.5 % against 82.5 %), for 125 to 290 % more tokens | [Gharzeddine and Saab, 2604.22820](https://arxiv.org/abs/2604.22820) | the graph is yours, the model never adds a move |
 | Splitting the writing without care for what belongs together was no faster on one benchmark, and cost 44 % more | [Yang et al., 2606.00953](https://arxiv.org/abs/2606.00953) | one writer per task |
+| Graphs that are fixed before the work, against graphs chosen or edited for one run; the template, the graph of a run and its trace are three things | [Yue et al., survey, 2603.22386](https://arxiv.org/abs/2603.22386) | the flow, the graph of a task with its limits, and its journal |
+| A film made by following what each shot depends on: as consistent as one shot after the other, in 405 s against 835 s. More than two candidates for a picture did not help | [ViMax, 2606.07649](https://arxiv.org/abs/2606.07649) | branches that meet; Peer keeps the first good one |
+| Only the moves that go back have a budget, 3 each | [Hollywood Town, 2510.22431](https://arxiv.org/abs/2510.22431) | the same rule for software, films and music |
+| A declared graph with cycles, which unfolds into a history without any | [WeaveMX, 2611.35783](https://arxiv.org/abs/2611.35783) | the graph, and the journal of its moves |
+
+**Where Peer is behind.** A refused picture or shot is made again with another seed and the same words; systems such as [VOL-Agent](https://arxiv.org/abs/2611.23950) let a critic say what to change, and scored higher that way than by picking the best of six (4.206 against 4.005 out of 5, judged by a model). A refused shot never has its key picture made again. Neither is written yet.
 
 ## Limits
 
-- The graph is a row with loops, not any drawing: a flow has one `code` step, and branches that write are refused on purpose.
+- For software the graph is a row with loops: a flow has one `code` step, and branches that write are refused on purpose.
+- The branches of a film do not wait for each other, but Peer still plays them one at a time: one machine holds one heavy model.
+- The reading of the plan has not been played with a real model: nobody knows yet what it saves.
 - The proof is about the moves, not about the work: a judge can still accept a bad change. That is what the hidden checks, your CI and you are for.
 - A dependency is what an issue says in `Depends on`. Peer does not guess the others.

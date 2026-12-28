@@ -24,6 +24,8 @@ export const machineAt = (root = '/', kept = null) => {
   const secret = (path) => /(^|\/)(stable_secret|tcp_fastopen_key)$/.test(path) || !((quietly(() => statSync(at(path)).mode) ?? 0) & 0o004);
   return {
     base, raw, real, text,
+    // Who takes or refuses a value here, where Sonde notes what it does, and what changes each time the machine starts.
+    who: 'the kernel', journal: 'var/lib/sonde/actions.jsonl', boot: () => text('proc/sys/kernel/random/boot_id'),
     // The same machine for one look at it: each file is read once.
     still: () => machineAt(root, new Map()),
     shown: (path) => (secret(path) ? null : text(path)),

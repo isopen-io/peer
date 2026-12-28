@@ -151,7 +151,7 @@ A list of steps, in order.
 | Key | Meaning |
 |---|---|
 | `step` | its name |
-| `kind` | `plan`, `test`, `code`, `hidden`, `review`, `security` or `acceptance`; not needed when the name says it |
+| `kind` | `plan`, `spec` (a fresh session reads the plan before the tests), `test`, `code`, `hidden`, `review`, `security` or `acceptance`; not needed when the name says it |
 | `agent` | who plays it |
 | `model` | a text model of the catalogue for this step only |
 | `prompt` | your own prompt: an absolute path, or a path in the project's base branch; for `security`, it adds to Peer's own |
@@ -161,7 +161,7 @@ A list of steps, in order.
 | `minutes` | longest call to the model |
 | `when` | for a review or an acceptance test: only when a changed file matches |
 
-These steps and their loops form [a graph](graph.md), which `peer graph` shows. Peer checks that every loop ends: whatever the flow, checks that fail on the merged tree send a task back three times at most.
+These steps and their loops form [a graph](graph.md), which `peer graph` shows. Peer checks that every loop ends: whatever the flow, checks that fail on the merged tree send a task back three times at most, or as often as [`loops`](#loops) says.
 
 There is exactly one `code` step. `plan` and `test` come before it, hidden checks and reviews after it, and acceptance tests last.
 
@@ -228,6 +228,21 @@ Hooks belong to the machine only: a repository cannot grant itself one, and `hoo
 | `merge` | `draft`: you merge · `auto`: it merges what is proven here and green on your CI, under [these conditions](#the-automatic-merge) |
 | `native` | `ask`: you approve each native build, once everything else passes · `auto`: they run outside the sandbox without asking |
 | `assets` | `ask`: you approve the [media](project.md#media) a task asks for, before anything is made · `auto`: Peer makes them; the pull request still waits for you |
+
+## loops
+
+How often each loop may be played, for the machine or under one project. It speaks over the `tries` of the flow; the words of a request speak over it. [The graph](graph.md#your-limits) says how to ask in your own words.
+
+```yaml
+loops:
+  most: 20                    # no limit goes over it, whoever asks
+  limits: { merge: 5 }        # by step: 5 readings, so 4 corrections at most
+  large:                      # for a long list of criteria
+    from: 8                   # 0: never
+    limits: { spec: 3 }       # the plan is read before the tests
+```
+
+The names are those of the graph; a wrong one is refused with the list. A task under way keeps the settings of the day it started.
 
 ## limits
 

@@ -18,7 +18,7 @@ export default {
     return {
       groups: [
         group('outside', 'The way out', [
-          fact('route', 'Default route', out.map((r) => `${/^(0\.0\.0\.0|::)$/.test(r.NextHop) ? '' : `${r.NextHop} through `}${named.get(r.InterfaceIndex)?.id ?? `interface ${r.InterfaceIndex}`}`).join(', ') || (routes === null ? null : 'none'), { kind: 'state', state: out.length > 0 ? 'good' : 'warn' }),
+          fact('route', 'Default route', out.map((r) => `${/^(0\.0\.0\.0|::)$/.test(r.NextHop) ? '' : `${r.NextHop} through `}${named.get(r.InterfaceIndex)?.id ?? `interface ${r.InterfaceIndex}`}`).join(', ') || (routes ? 'none' : null), { kind: 'state', state: out.length > 0 ? 'good' : 'warn' }),
           fact('servers', 'Name servers', servers, { kind: 'list' }),
         ]),
         ...nets.map((n) => group(`interface.${n.index}`, n.id, [
@@ -29,7 +29,7 @@ export default {
         ], links.has(n.index) ? [mtu(n, carriers.has(n.index))] : [])),
       ],
       attention: [
-        ...(routes !== null && routes !== undefined && nets.length > 0 && out.length === 0 ? [look('Nothing leads outside: no interface is up')] : []),
+        ...(routes && nets.length > 0 && out.length === 0 ? [look('Nothing leads outside: no interface is up')] : []),
         ...(out.length > 0 && servers.length === 0 && dns ? [look('No name server is set: addresses such as example.org may not be found')] : []),
         ...nets.filter((n) => n.errors >= 100).map((n) => look(`${n.id} counted ${n.errors} errors: look at its cable or its signal`)),
       ],

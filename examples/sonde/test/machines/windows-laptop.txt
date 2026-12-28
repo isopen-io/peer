@@ -1,0 +1,84 @@
+# A laptop as a Windows in French would answer: written by hand in the forms of Windows, with a battery and Wi-Fi, which
+# the machines of GitHub have not. It proves how each answer is read, not that Windows gives it.
+$ SYSTEM
+{"os":[{"Caption":"Microsoft Windows 11 Professionnel","BuildNumber":"26200","LastBootUpTime":"/Date(1798437600000)/","OSArchitecture":"64 bits"}],"cs":[{"Name":"PORTABLE-SALLE","Manufacturer":"LENOVO","Model":"21HMCTO1WW","NumberOfLogicalProcessors":16,"TotalPhysicalMemory":33971298304,"Domain":"WORKGROUP","PartOfDomain":false,"HypervisorPresent":true}],"cpu":[{"Name":"13th Gen Intel(R) Core(TM) i7-1360P","NumberOfCores":12,"MaxClockSpeed":2200}],"bios":[{"Manufacturer":"LENOVO","SMBIOSBIOSVersion":"N3XET60W (1.35 )","ReleaseDate":"/Date(1754265600000)/"}],"sticks":[{"DeviceLocator":"DIMM A","Capacity":17179869184,"Speed":6000},{"DeviceLocator":"DIMM B","Capacity":17179869184,"Speed":6000}],"version":{"DisplayVersion":"25H2","CurrentBuildNumber":"26200","UBR":7462,"InstallationType":"Client"},"secure":{"UEFISecureBootEnabled":0},"admin":false}
+$ DEVICES
+{"all":[{"Name":"Intel(R) Iris(R) Xe Graphics","Manufacturer":"Intel Corporation","PNPClass":"Display","DeviceID":"PCI\\VEN_8086&DEV_A7A0&SUBSYS_230717AA&REV_04\\3&11583659&0&10","Service":"igfxn","ConfigManagerErrorCode":0},{"Name":"Intel(R) Wi-Fi 6E AX211 160MHz","Manufacturer":"Intel Corporation","PNPClass":"Net","DeviceID":"PCI\\VEN_8086&DEV_51F1&SUBSYS_00948086&REV_01\\3&11583659&0&A3","Service":"Netwtw14","ConfigManagerErrorCode":0},{"Name":"Souris HID","Manufacturer":"Microsoft","PNPClass":"Mouse","DeviceID":"HID\\VID_046D&PID_C52B&MI_01&COL01\\8&1234&0&0000","Service":"mouhid","ConfigManagerErrorCode":0},{"Name":"Périphérique de stockage de masse USB","Manufacturer":"Périphérique de stockage USB compatible","PNPClass":"USB","DeviceID":"USB\\VID_04E8&PID_4001\\S5XX","Service":"USBSTOR","ConfigManagerErrorCode":0},{"Name":"Casque de la salle","Manufacturer":null,"PNPClass":"Bluetooth","DeviceID":"BTHENUM\\DEV_020000000001\\7&1&0&BLUETOOTHDEVICE_020000000001","Service":"BthEnum","ConfigManagerErrorCode":0},{"Name":"Lecteur d'empreintes","Manufacturer":null,"PNPClass":"Biometric","DeviceID":"USB\\VID_27C6&PID_6594\\UID1","Service":"WUDFRd","ConfigManagerErrorCode":43},{"Name":"Vieille clé","Manufacturer":"(Périphériques système standard)","PNPClass":"USB","DeviceID":"USB\\VID_0951&PID_1666\\OLD","Service":null,"ConfigManagerErrorCode":45},{"Name":"Périphérique inconnu","Manufacturer":null,"PNPClass":null,"DeviceID":"ACPI\\VPC2004\\1","Service":null,"ConfigManagerErrorCode":28},{"Name":"Micro","Manufacturer":"Realtek","PNPClass":"MEDIA","DeviceID":"HDAUDIO\\FUNC_01&VEN_10EC&DEV_0287\\4&1","Service":"IntcAzAudAddService","ConfigManagerErrorCode":22},{"Name":"","Manufacturer":"","PNPClass":null,"DeviceID":"HTREE\\ROOT\\0","Service":null,"ConfigManagerErrorCode":0}],"drivers":[{"Name":"igfxn","DisplayName":"igfxn","State":"Running","StartMode":"Manual"},{"Name":"mouhid","DisplayName":"Pilote HID de souris","State":"Running","StartMode":"Manual"},{"Name":"asleep","DisplayName":"Un pilote arrêté","State":"Stopped","StartMode":"Manual"}]}
+$ VERSIONS
+{"all":[{"DeviceID":"PCI\\VEN_8086&DEV_A7A0&SUBSYS_230717AA&REV_04\\3&11583659&0&10","DriverVersion":"32.0.101.6129","DriverProviderName":"Intel Corporation","IsSigned":true}]}
+$ NETWORK
+{"adapters":[{"Name":"Wi-Fi","InterfaceDescription":"Intel(R) Wi-Fi 6E AX211 160MHz","InterfaceIndex":12,"InterfaceOperationalStatus":1,"Speed":1201000000,"Virtual":false,"Hidden":false,"NdisPhysicalMedium":9,"DriverName":"\\SystemRoot\\System32\\drivers\\Netwtw14.sys","PnPDeviceID":"PCI\\VEN_8086"},{"Name":"Connexion réseau Bluetooth","InterfaceDescription":"Bluetooth Device (Personal Area Network)","InterfaceIndex":7,"InterfaceOperationalStatus":2,"Speed":3000000,"Virtual":false,"Hidden":false,"NdisPhysicalMedium":10,"DriverName":"\\SystemRoot\\System32\\drivers\\bthpan.sys","PnPDeviceID":"BTH"},{"Name":"Réseau caché","InterfaceIndex":3,"InterfaceOperationalStatus":1,"Hidden":true}],"traffic":[{"Name":"Wi-Fi","ReceivedBytes":1,"SentBytes":1,"ReceivedPacketErrors":300,"OutboundPacketErrors":12}],"addresses":[{"InterfaceIndex":12,"IPAddress":"fe80::1:2:3:4%12","PrefixLength":64},{"InterfaceIndex":12,"IPAddress":"192.168.1.30","PrefixLength":24}],"routes":[{"InterfaceIndex":12,"NextHop":"192.168.1.1","RouteMetric":0,"DestinationPrefix":"0.0.0.0/0"}],"dns":[{"InterfaceIndex":12,"ServerAddresses":["192.168.1.1"]},{"InterfaceIndex":7,"ServerAddresses":["10.0.0.9"]}]}
+$ STORAGE
+{"swap":[{"Name":"C:\\pagefile.sys","AllocatedBaseSize":4864,"CurrentUsage":812}],"volumes":[{"DriveLetter":"C","FileSystem":"NTFS","FileSystemLabel":"Windows","Size":510770802688,"SizeRemaining":20430832107,"HealthStatus":0,"DriveType":3},{"DriveLetter":null,"FileSystem":"NTFS","FileSystemLabel":"WINRE_DRV","Size":2097147904,"SizeRemaining":90000000,"HealthStatus":0,"DriveType":3},{"DriveLetter":"E","FileSystem":"exFAT","FileSystemLabel":"T7","Size":1000169533440,"SizeRemaining":900000000000,"HealthStatus":0,"DriveType":2},{"DriveLetter":"F","FileSystem":"","FileSystemLabel":"","Size":0,"SizeRemaining":0,"HealthStatus":0,"DriveType":5}],"disks":[{"DeviceId":"0","FriendlyName":"SAMSUNG MZVL2512HCJQ-00BL7","MediaType":4,"BusType":17,"Size":512110190592,"HealthStatus":1},{"DeviceId":"1","FriendlyName":"Samsung PSSD T7","MediaType":4,"BusType":7,"Size":1000204886016,"HealthStatus":0}]}
+$ SERVICES
+{"all":[{"Name":"Dnscache","DisplayName":"Client DNS","State":"Running","StartMode":"Auto","ExitCode":0,"DelayedAutoStart":false},{"Name":"wuauserv","DisplayName":"Windows Update","State":"Stopped","StartMode":"Manual","ExitCode":1077,"DelayedAutoStart":false},{"Name":"Spooler","DisplayName":"Spouleur d'impression","State":"Stopped","StartMode":"Auto","ExitCode":1067,"DelayedAutoStart":false},{"Name":"edgeupdate","DisplayName":"Service Mise à jour de Microsoft Edge","State":"Stopped","StartMode":"Auto","ExitCode":0,"DelayedAutoStart":false},{"Name":"RemoteRegistry","DisplayName":"Registre à distance","State":"Stopped","StartMode":"Disabled","ExitCode":1077,"DelayedAutoStart":false}]}
+$ POWER
+{"batteries":[{"DeviceID":"1","Name":"5B10W51831","EstimatedChargeRemaining":9,"BatteryStatus":1}],"full":[{"FullChargedCapacity":29150}],"made":null,"cycles":[{"CycleCount":0}],"zones":[{"Name":"\\_TZ.THM0","HighPrecisionTemperature":3252,"Temperature":325}]}
+$ SAFETY
+{"firewall":[{"Name":"Domain","Enabled":1},{"Name":"Private","Enabled":1},{"Name":"Public","Enabled":0}],"defender":[{"AntivirusEnabled":true,"RealTimeProtectionEnabled":false}],"products":[{"displayName":"Windows Defender","productState":393472},{"displayName":"Un autre","productState":266240}],"locks":null}
+$ powercfg /query SCHEME_CURRENT SUB_VIDEO
+GUID du mode de gestion de l'alimentation : 381b4222-f694-41f0-9685-ff5bb260df2e  (Utilisation normale)
+  Alias GUID : SCHEME_BALANCED
+  GUID du sous-groupe : 7516b95f-f776-4464-8c53-06167f40cc99  (Affichage)
+    Alias GUID : SUB_VIDEO
+    GUID du param�tre d'alimentation : 3c0bc021-c8a8-4e07-a973-6b14cbcb2b7e  (D�sactiver l'affichage apr�s)
+      Valeur minimale possible : 0x00000000
+      Valeur maximale possible : 0xffffffff
+      Incr�ment des valeurs possibles : 0x00000001
+      Unit�s de valeurs possibles : Secondes
+    Index actuel du param�tre de courant alternatif : 0x00000258
+    Index actuel du param�tre de courant continu : 0x0000012c
+
+    GUID du param�tre d'alimentation : aded5e82-b909-4619-9949-f5d71dac0bcb  (Luminosit�)
+      Valeur minimale possible : 0x00000000
+      Valeur maximale possible : 0xffffffff
+      Incr�ment des valeurs possibles : 0x00000001
+      Unit�s de valeurs possibles : Secondes
+    Index actuel du param�tre de courant alternatif : 0x00000064
+    Index actuel du param�tre de courant continu : 0x00000028
+
+$ powercfg /query SCHEME_CURRENT SUB_SLEEP
+GUID du mode de gestion de l'alimentation : 381b4222-f694-41f0-9685-ff5bb260df2e  (Utilisation normale)
+  Alias GUID : SCHEME_BALANCED
+  GUID du sous-groupe : 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Veille)
+    Alias GUID : SUB_SLEEP
+    GUID du param�tre d'alimentation : 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Veille apr�s)
+      Valeur minimale possible : 0x00000000
+      Valeur maximale possible : 0xffffffff
+      Incr�ment des valeurs possibles : 0x00000001
+      Unit�s de valeurs possibles : Secondes
+    Index actuel du param�tre de courant alternatif : 0x00000708
+    Index actuel du param�tre de courant continu : 0x00000384
+
+    GUID du param�tre d'alimentation : 9d7815a6-7ee4-497e-8888-515a05f02364  (Mettre en veille prolong�e apr�s)
+      Valeur minimale possible : 0x00000000
+      Valeur maximale possible : 0xffffffff
+      Incr�ment des valeurs possibles : 0x00000001
+      Unit�s de valeurs possibles : Secondes
+    Index actuel du param�tre de courant alternatif : 0x00000000
+    Index actuel du param�tre de courant continu : 0x00002a30
+
+$ powercfg /list
+
+Modes de gestion de l'alimentation existants (* Actif)
+-----------------------------------
+GUID du mode de gestion de l'alimentation : 381b4222-f694-41f0-9685-ff5bb260df2e  (Utilisation normale) *
+GUID du mode de gestion de l'alimentation : 12345678-1111-2222-3333-444455556666  (Le mien)
+$ reg query HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters /v BootId
+
+HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters
+    BootId    REG_DWORD    0x4d
+$ netsh interface ipv4 show interfaces
+
+Idx     M�t         MTU          �tat                 Nom
+---  ----------  ----------  ------------  ---------------------------
+  1          75  4294967295  connected     Loopback Pseudo-Interface 1
+ 12          35        1500  connected     Wi-Fi
+  7          65        1500  disconnected  Connexion r�seau Bluetooth
+$ netsh interface ipv4 show subinterfaces
+
+       MTU  �tatDetectSupport      Octets en entr�e  Octets en sortie  Interface
+----------  ---------------  ------------  ------------  -------------
+4294967295                1             0        123456  Loopback Pseudo-Interface 1
+      1500                1    9123456789     812345678  Wi-Fi
+      1500                5             0             0  Connexion r�seau Bluetooth

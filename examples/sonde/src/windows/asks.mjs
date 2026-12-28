@@ -56,11 +56,15 @@ export const ASKS = [
 // → the parts of a script's answer, each a list; null for one that this machine does not give.
 export const parts = (text) => { const all = jsonIn(text); return Object.fromEntries(Object.entries(all !== null && typeof all === 'object' && !Array.isArray(all) ? all : {}).map(([k, v]) => [k, v === null ? null : [v].flat().filter((x) => x !== null)])); };
 
-// Each setting of powercfg starts with its number and ends with two values: on mains, then on battery.
+// Each setting of powercfg starts with its number and a name in brackets, and ends with two values: on mains, then on
+// battery. The words around them are in the language of Windows.
 const powerIn = (text) => {
-  const all = new Map();
-  for (const piece of text.split(/^.*GUID:(?=.*\(.*\)\s*$)/m)) { const id = piece.match(/^\s*([0-9a-f-]{36})/)?.[1]; const values = [...piece.matchAll(/:\s*0x([0-9a-f]{8})\s*$/gm)].map((x) => parseInt(x[1], 16)); if (id && values.length >= 2) all.set(id, { ac: values.at(-2), dc: values.at(-1) }); }
-  return all;
+  const all = new Map(); let id = null;
+  for (const line of linesIn(text)) {
+    const named = line.match(/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\s+\(.*\)$/)?.[1]; const value = line.match(/:\s*0x([0-9a-f]{8})$/)?.[1];
+    if (named) { id = named; all.set(id, []); } else if (id && value) all.get(id).push(parseInt(value, 16));
+  }
+  return new Map([...all].filter(([, v]) => v.length >= 2).map(([k, v]) => [k, { ac: v.at(-2), dc: v.at(-1) }]));
 };
 const video = (text) => powerIn(text); const sleep = (text) => powerIn(text);
 export const powerValues = (say) => new Map([...say(POWERCFG[0], video), ...say(POWERCFG[1], sleep)]);

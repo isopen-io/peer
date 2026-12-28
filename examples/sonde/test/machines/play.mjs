@@ -9,7 +9,7 @@ import * as WINDOWS_ASKS from '../../src/windows/asks.mjs';
 import { MACOS, WINDOWS } from '../../src/systems.mjs';
 
 // The scripts of Windows are said by their name in the file.
-const nameOf = (words) => (words[0] === 'powershell' ? Object.entries(WINDOWS_ASKS).find(([, w]) => w === words)?.[0] ?? '?' : words.join(' '));
+export const nameOf = (words) => (words[0] === 'powershell' ? Object.entries(WINDOWS_ASKS).find(([, w]) => w === words)?.[0] ?? '?' : words.join(' '));
 export const answers = (file) => new Map(readFileSync(new URL(file, import.meta.url), 'utf8').split(/^\$ /m).slice(1).map((x) => [x.slice(0, x.indexOf('\n')).trim(), x.slice(x.indexOf('\n') + 1)]));
 
 const STARTED = Date.parse('2026-12-28T06:00:00Z');

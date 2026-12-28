@@ -11,7 +11,8 @@ import { dirname, join } from 'node:path';
 // Where it is on a Linux machine: elsewhere the machine says so itself (`m.journal`).
 export const JOURNAL = 'var/lib/sonde/actions.jsonl';
 const KINDS = ['bind', 'unbind', 'set', 'service'];
-const WHY = { ENODEV: 'the driver does not take this device', EACCES: 'only root may do this: sudo', EPERM: 'only root may do this: sudo', EBUSY: 'the device is busy', EROFS: 'this system is read-only', EINVAL: 'it does not take this value', ENOENT: 'it is not there any more', ELOOP: 'it is a link, and Sonde writes through none', ENOSPC: 'the disk is full' };
+const ROOT = process.platform === 'win32' ? 'only an administrator may do this' : 'only root may do this: sudo';
+const WHY = { ENODEV: 'the driver does not take this device', EACCES: ROOT, EPERM: ROOT, EBUSY: 'the device is busy', EROFS: 'this system is read-only', EINVAL: 'it does not take this value', ENOENT: 'it is not there any more', ELOOP: 'it is a link, and Sonde writes through none', ENOSPC: 'the disk is full' };
 export const whyOf = (e) => WHY[e.code] ?? e.message;
 
 const readAt = (f, from, length) => { const b = Buffer.alloc(length); return b.subarray(0, readSync(f, b, 0, length, from)).toString('utf8'); };

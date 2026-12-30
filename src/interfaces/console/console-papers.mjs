@@ -4,7 +4,8 @@
 //   GET  /papers.json                               the documents of every project here
 //   POST /papers/<project>                          { kind, title } → a new one
 //   GET  /papers/<project>/<id>?revision=<n>        one, in the pieces that the page changes
-//   POST /papers/<project>/<id>                     { revision, and text, or settings and body, or book } → saved
+//   POST /papers/<project>/<id>                     { revision, and text, or settings and body, or book } → saved; with
+//                                                   { apart: true }, the version before stays among the versions in any case
 //   GET  /papers/<project>/<id>/versions            what it was
 //   GET  /papers/<project>/<id>/file?as=docx        the file, made now
 //   POST /papers/<project>/<id>/back|remove|recover
@@ -39,7 +40,7 @@ export const papersRoute = async (request, url, caller, { papers, projects, inst
   if (action !== undefined && Object.hasOwn(DOES, action)) {
     by('POST'); return change(DOES[action], ({ to, revision }, who) => ({ back: () => papers.bringBack(project, id, { to, revision, by: who }), remove: () => papers.removePaper(project, id, { by: who }), recover: () => papers.restorePaper(project, id) })[action]());
   }
-  if (action === undefined && request.method === 'POST') return change('save', ({ revision, text, ...pieces }, who) => papers.savePaper(project, id, { revision, by: who, text: text ?? composed(papers.paper(project, id).kind, pieces) }));
+  if (action === undefined && request.method === 'POST') return change('save', ({ revision, text, apart, ...pieces }, who) => papers.savePaper(project, id, { revision, by: who, apart: apart === true, text: text ?? composed(papers.paper(project, id).kind, pieces) }));
   if (![undefined, 'versions', 'file'].includes(action)) return null; by('GET'); there();
   if (action === 'versions') return [200, clean({ versions: papers.historyOf(project, id) })];
   const asked = url.searchParams.get('revision'); const revision = asked === null ? undefined : /^[1-9]\d{0,8}$/.test(asked) ? Number(asked) : refuse(400, '"revision" is the number of a version');

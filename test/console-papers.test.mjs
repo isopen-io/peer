@@ -27,6 +27,10 @@ test('a document is made, written, found again with what it was, and had as a fi
   assert.deepEqual(good('papers', await ask('/papers.json')).papers.map((p) => [p.id, p.title, p.revision]), [[made.id, 'Offer 👩‍💻', 3]]);
   assert.deepEqual(journal().lines.map((l) => l.what), ['brought back d1 in me/demo', 'removed d1 in me/demo', 'brought back a version of d1 in me/demo', 'made d1 in me/demo'], 'and never a word of it');
 }));
+test('what was chosen over the other stays beside it, for the same person too', () => serving(async (ask) => {
+  const { id } = good('paper', await ask('/papers/demo', { kind: 'document', title: 'Twice' }), 201); const at = `/papers/demo/${id}`; for (const [revision, apart] of [[1], [2, true], [3]]) good('paper', await ask(at, { revision, text: `# ${revision}`, apart }));
+  assert.deepEqual(good('versions', await ask(`${at}/versions`)).versions.map((v) => v.revision), [4, 2, 1]); assert.equal(good('paper', await ask(`${at}/back`, { to: 2, revision: 4 })).text, '# 1');
+}));
 test('a workbook goes and comes as its sheets, and a large one passes', () => serving(async (ask) => {
   const made = good('paper', await ask('/papers/demo', { kind: 'sheet', title: 'Costs' }), 201); const { book } = made.open; book.sheets[0].rows = Array.from({ length: 6000 }, (_, i) => [`Item number ${i}`, i, 1.5]);
   const saved = good('paper', await ask(`/papers/demo/${made.id}`, { revision: 1, book })); assert.deepEqual(saved.open.book, book); assert.deepEqual(saved.problems, []); assert.equal((await ask(`/papers/demo/${made.id}`, { revision: 2, text: 'x'.repeat(3_000_000) })).code, 413);

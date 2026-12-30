@@ -4,15 +4,17 @@ import { h } from './dom.js';
 import { icon } from './icons.js';
 import { pill } from './pieces.js';
 import { got, go, S } from './store.js';
-import { hashOf, placesFor, rank, standing, stateOf } from './words.js';
+import { hashOf, mayWrite, PAPER_KINDS, papersFound, placesFor, rank, standing, stateOf } from './words.js';
 
 const entries = () => {
   const { me } = S; const fleet = got('/fleet.json')?.instances ?? [];
   return [
     ...(me.write && me.may.includes('talk') ? [{ group: 'Do', label: 'Start a session', hint: 'ask the fleet for work', icon: 'plus', to: hashOf('sessions', 'new') }] : []),
+    ...(mayWrite(me) ? [{ group: 'Do', label: 'Write a document', hint: 'a text, slides or a workbook', icon: 'plus', to: hashOf('papers', 'new') }] : []),
     ...placesFor(me).map((p) => ({ group: 'Places', label: p.label, icon: p.icon, to: hashOf(p.id) })),
     ...(me.links > 0 ? fleet : []).map((s) => ({ group: 'Instances', label: s.name, hint: s.projects.map((p) => p.repo).join(' '), icon: 'machine', state: stateOf(s), to: hashOf('fleet', s.name) })),
     ...(got('/sessions.json')?.sessions ?? []).map((s) => ({ group: 'Sessions', label: s.title, hint: `${s.repo} ${s.id} ${s.instance}`, icon: 'chat', state: standing(s, fleet), hidden: s.turn !== 'yours', to: hashOf('sessions', s.instance, s.project, s.id) })),
+    ...papersFound(got('/papers.json')?.papers ?? [], {}).map((p) => ({ group: 'Documents', label: p.title, hint: `${p.repo} ${PAPER_KINDS[p.kind].label}`, icon: PAPER_KINDS[p.kind].icon, to: hashOf('papers', p.project, p.id) })),
   ];
 };
 let up = false;
@@ -28,7 +30,7 @@ export const openPalette = async () => {
       if (e.key === 'Enter') { e.preventDefault(); if (flat[at]) box.close(flat[at].to); }
     };
     return h('div', { class: 'palette' },
-      h('div', { class: 'palette-in' }, icon('search'), h('input', { type: 'text', role: 'combobox', autofocus: true, 'aria-label': 'Go to a place, an instance or a session', 'aria-expanded': 'true', 'aria-controls': 'go-list', 'aria-activedescendant': flat.length > 0 ? `go-${at}` : undefined, autocomplete: 'off', spellcheck: 'false', placeholder: 'Search or jump to', onkeydown: key, oninput: (e) => { query = e.target.value; at = 0; box.redraw(); } }),
+      h('div', { class: 'palette-in' }, icon('search'), h('input', { type: 'text', role: 'combobox', autofocus: true, 'aria-label': 'Go to a place, an instance, a session or a document', 'aria-expanded': 'true', 'aria-controls': 'go-list', 'aria-activedescendant': flat.length > 0 ? `go-${at}` : undefined, autocomplete: 'off', spellcheck: 'false', placeholder: 'Search or jump to', onkeydown: key, oninput: (e) => { query = e.target.value; at = 0; box.redraw(); } }),
         h('button', { type: 'button', class: 'quiet round', 'aria-label': 'Close', onclick: () => box.close() }, icon('close'))),
       flat.length === 0 && h('p', { class: 'palette-none', role: 'status' }, `Nothing here is called "${query}".`),
       h('div', { class: 'palette-list', id: 'go-list', role: 'listbox', 'aria-label': 'Where to go' }, byGroup.map(([name, items]) => h('div', { role: 'group', key: name, 'aria-label': name }, h('p', { class: 'palette-group', 'aria-hidden': 'true' }, name), items.map((i) => { const n = flat.indexOf(i); return h('div', { id: `go-${n}`, key: i.to, role: 'option', class: 'palette-item', 'aria-selected': n === at ? 'true' : 'false', onclick: () => box.close(i.to) }, icon(i.icon), h('span', { class: 'palette-label' }, i.label), i.state ? pill(i.state) : i.hint && h('span', { class: 'soft' }, i.hint)); })))),

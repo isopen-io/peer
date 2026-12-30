@@ -41,6 +41,12 @@ test('who saves from an old version is told so, and overwrites nothing', () => {
   const { id, revision } = openPaper('site', 'document', { title: 'Two', by: ada }); savePaper('site', id, { text: '# Hers', revision, by: ada });
   assert.throws(() => savePaper('site', id, { text: '# Mine', revision, by: owner }), Changed); assert.equal(paper('site', id).text, '# Hers'); assert.throws(() => savePaper('site', id, { text: '# Mine', by: owner }), /revision/);
 });
+test('the same person with the page open twice: what was chosen over the other stays beside it', () => {
+  const { bringBack, historyOf, openPaper, paper, savePaper } = papersWith(inMemory()); const { id } = openPaper('site', 'document', { title: 'Twice', by: ada }); const here = savePaper('site', id, { text: '# Here', revision: 1, by: ada });
+  assert.throws(() => savePaper('site', id, { text: '# There', revision: 1, by: ada }), Changed); const over = savePaper('site', id, { text: '# There', revision: here.revision, by: ada, apart: true });
+  assert.deepEqual(historyOf('site', id).map((v) => paper('site', id, { revision: v.revision }).text.trim().slice(0, 7)), ['# There', '# Here', '---\ntit']); assert.equal(bringBack('site', id, { to: here.revision, revision: over.revision, by: ada }).text, '# Here');
+  const on = openPaper('site', 'document', { title: 'On', by: ada }); let { revision } = on; for (const [text, apart] of [['# A'], ['# B', true], ['# C'], ['# D']]) ({ revision } = savePaper('site', on.id, { text, revision, by: ada, apart })); assert.equal(historyOf('site', on.id).length, 3, 'who goes on writing after it makes one version again');
+});
 test('programs that save at the same time: one succeeds, the others are told', async () => {
   const { id } = openPaper('race', 'document', { title: 'Race', by: ada }); const at = fileURLToPath(new URL('../src/papers.mjs', import.meta.url));
   const one = (who) => new Promise((done) => { const p = spawn(process.execPath, ['--input-type=module', '-e', `import { pathToFileURL } from 'node:url'; const { savePaper, Changed } = await import(pathToFileURL(${JSON.stringify(at)})); let won = 0; for (let n = 1; n <= 40; n += 1) { try { savePaper('race', '${id}', { text: '# ' + n + ' ${who}', revision: n, by: { person: '${who}', hub: null } }); won += 1; } catch (e) { if (!(e instanceof Changed)) throw e; await new Promise((r) => setTimeout(r, 1)); } } console.log(won);`], { env: process.env, stdio: ['ignore', 'pipe', 'inherit'] }); let out = ''; p.stdout.on('data', (d) => { out += d; }); p.on('close', () => done(Number(out))); });

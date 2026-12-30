@@ -115,13 +115,14 @@ export const papersWith = (kept, { office = () => OFFICE.some((n) => which(n) !=
     }
   };
   // `revision`: the version that this one was written from. What is wrong in it is said, and does not keep it from being saved.
-  // Someone who goes on writing makes one version of ten minutes, not one for each word.
-  const savePaper = (project, id, { text, revision, by = null, ai, why = 'written' } = {}) => {
+  // Someone who goes on writing makes one version of ten minutes, not one for each word. `apart`: this one was chosen over the
+  // version before it, which stays whoever wrote it: the same person may have the page open twice.
+  const savePaper = (project, id, { text, revision, by = null, ai, why = 'written', apart = false } = {}) => {
     known(project, id); if (isGone(project, id)) stop(`${id} was removed: bring it back first`);
     const words = worded(text); const before = latest(project, id); if (!Number.isInteger(revision)) stop('give the "revision" that this text was written from');
     const beaten = () => { throw new Changed(`${id} was changed by somebody else since version ${revision}`); };
     if (before.revision !== revision) beaten(); if (before.text === words) return paper(project, id);
-    const now = clock(); const goes = why === 'written' && before.why === 'written' && byName(before.by) === byName(by) && now - before.since < RUN && now >= before.since;
+    const now = clock(); const goes = !apart && why === 'written' && before.why === 'written' && byName(before.by) === byName(by) && now - before.since < RUN && now >= before.since;
     if (!kept.take(project, id, `${revision + 1}.json`, { revision: revision + 1, since: goes ? before.since : now, at: now, by, why, ai: ai ?? before.ai, text: words })) beaten();
     if (goes) kept.drop(project, id, `${revision}.json`);
     return paper(project, id);

@@ -18,9 +18,9 @@ const auto = () => !needsCode(S.me, 'save');
 const canWrite = (p) => mayWrite(S.me) && Boolean(p.read) && !p.read.gone && !p.past;
 
 // --- reading and saving -----------------------------------------------------------------------------------
-const send = (p) => async (revision) => {
+const send = (p) => async (revision, apart) => {
   const pieces = p.view === 'text' ? { text: p.words } : p.editor ? p.editor.pieces() : p.open;
-  const made = await change('save', at(p), { body: { revision, ...pieces }, what: 'Save the document' }); if (made === GIVEN_UP) return null; p.read = made; if (p.versions) versions(p); return made.revision;
+  const made = await change('save', at(p), { body: { revision, ...pieces, ...(apart ? { apart: true } : {}) }, what: 'Save the document' }); if (made === GIVEN_UP) return null; p.read = made; if (p.versions) versions(p); return made.revision;
 };
 // A new editor is made for what was read: `turn` is its name on the page.
 const shows = (p, read) => { p.read = read; p.open = read.open; if (read.open.problem) p.view = 'text'; p.words = read.text; p.editor?.end?.(); p.editor = null; p.turn += 1; };

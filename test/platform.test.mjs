@@ -34,7 +34,7 @@ test('only what is on the list is shown, and only the work and the box can be wr
   const args = linux.argumentsFor(REQUEST, { user: '/home/ana' }); const binds = shownBy(args);
   assert.deepEqual(binds.filter(([how]) => how === '--bind').map(([, f]) => f), [REQUEST.work, REQUEST.box]);
   const allowed = [/^\/(usr|opt|bin|sbin|lib\w*)$/, /^\/home\/linuxbrew\/\.linuxbrew$/, /^\/proc\/\w[\w-]*$/, /^\/home\/ana\/(\.(bun|local|opencode|cargo)\/bin|\.rustup)$/,
-    /^\/etc\/(ssl\/(certs|openssl\.cnf|cert\.pem)|ca-certificates|pki\/(ca-trust|tls\/(certs|cert\.pem|openssl\.cnf))|crypto-policies|(resolv|host|gai|nsswitch)\.conf|services|protocols|passwd|group|hosts|alternatives|ld\.so\.cache|localtime|mime\.types|fonts|perl|(java|python)[\w.-]*)$/];
+    /^\/etc\/(ssl\/(certs|openssl\.cnf|cert\.pem)|ca-certificates|pki\/(ca-trust|tls\/(certs|cert\.pem|openssl\.cnf))|crypto-policies|(resolv|host|gai|nsswitch)\.conf|services|protocols|passwd|group|hosts|alternatives|ld\.so\.cache|localtime|mime\.types|fonts|perl|libreoffice|(java|python)[\w.-]*)$/];
   const own = [REQUEST.work, join(REQUEST.work, '.git'), REQUEST.box, REQUEST.mark, ...REQUEST.read];
   const node = dirname(dirname(realpathSync(process.execPath)));
   binds.filter(([, f]) => !own.includes(f) && !f.startsWith(node) && !f.startsWith(dirname(process.execPath)) && !allowed.some((r) => r.test(f)) && !/\/(opencode|claude|codex|npm|node_modules|versions\/[\d.]+)$/.test(f)).forEach(([, f]) => assert.fail(`${f} is shown`));

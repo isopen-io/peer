@@ -42,7 +42,8 @@ export const COMMANDS = {
   },
   Models: {
     models: ['[try <name> | test <name> | test all | add <name> <url> [<model>]]', 'This machine, the models you may choose, where each is used, and what each was measured to do here. try loads a text model and downloads it the first time. test runs one small job and keeps its time and memory; all takes the models in use. add measures a server that already runs, here or elsewhere, and writes it in the catalogue'],
-    make: ['<kind> "<description>" [--part <part>] [--model <name>] [--out <file>] [--seed <n>] [--lyrics <file>] [--image <file>]', 'Make an image, video, music, sound, voice, 3d or diagram on this Mac, with the model chosen for it. --image is the picture to start from'],
+    make: ['<kind> ["<description>"] [--part <part>] [--model <name>] [--out <file>] [--from <file>] [--seed <n>] [--lyrics <file>] [--image <file>]', 'Make one file: a document (.docx, .pdf), slides (.pptx), a sheet (.xlsx, .csv), a diagram (Mermaid, UML, .svg), a design (.html, .svg), an image, video, music, sound, voice or 3d. word, powerpoint, excel, csv, uml and pdf are understood too. --from starts from an Office file, a script or a text that exists. peer help documents'],
+    toolbox: ['[add <name>...]', 'The libraries a model may ask for to make a file, which are here, and which were asked for and are not in the list. add fetches one now'],
   },
   Studio: {
     mark: ['check <file> | test <file>...', 'check says which layers a file still holds: metadata, watermark, signature. test marks copies of your own files, compresses them once and counts how often each watermark is found again'],
@@ -117,6 +118,28 @@ const TOPICS = {
 
   peer make runs a program you installed, with your rights. No agent can start it: a task asks with a list you approve.
   Each file comes with a .json beside it: model, licence, words and seed.`,
+  documents: `Word, PowerPoint, Excel, CSV, PDF, Mermaid and UML diagrams, designs of screens and logos.
+
+    peer make word "an offer for the new site of a bookshop, 12 days" --out offer.docx
+    peer make powerpoint "the results of the half-year" --image chart.png --out results.pptx
+    peer make excel "a budget for 2027, with VAT as an assumption" --out budget.xlsx
+    peer make slides "add a slide on risks" --from results.pptx --out results-2.pptx
+    peer make uml "who asks whom when an order is paid" --out order.puml
+    peer make design "the screen where a parcel is followed" --out parcel.html
+
+  1. The model writes a script with the libraries of the trade, and its first lines say which it needs.
+  2. Peer fetches those that are in its list, each with its exact version and its hash. "peer toolbox" shows them.
+  3. The script runs in the sandbox. What fails goes back to the model, with the reason.
+  4. Peer reads the file: no macro, no link to another file. With LibreOffice, it counts the formulas and draws the pages,
+     and a model that sees looks at them.
+  5. Without these tools, or when the model does not manage, Peer makes the file by itself from a plain text.
+
+  What the file is made from stays beside it (.py, .md or .yaml): change it, and give it back with --from.
+  A diagram or a design is that text itself. A .svg or .png diagram takes Mermaid's program or PlantUML, a .pdf LibreOffice.
+
+  In a task, ask for them as for anything else: "peer talk", or an issue. The files, and what each is made from, come in
+  the pull request. A project says where they may go: documents.paths in project.yaml, docs/** and design/** by default.
+  toolbox in peer.yaml: download is auto, ask or never; python adds packages of your own, name==version.`,
   studio: `A film of 60 seconds at most, or a piece of music, from one idea. You approve twice; Peer does the rest.
 
     peer new film "a lighthouse keeper finds a letter" keeper
@@ -342,6 +365,7 @@ ${lines.join('\n\n')}
 Topics
   peer help config              The YAML files: tools, agents, flow, projects
   peer help models              Choose a model for each project, part and kind of work
+  peer help documents           Word, PowerPoint, Excel, diagrams, designs
   peer help studio              Films and music: from an idea to an approved file
   peer help requests            Ask for work without an issue
   peer help remote              Command Peer from a phone

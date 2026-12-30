@@ -12,7 +12,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { basename, join } from 'node:path';
 import { hostFailure, HOME, stop } from './config.mjs';
 import { APP, onHost, run, say } from './host.mjs';
-import { settings } from './make.mjs';
+import { settings } from './ask.mjs';
 import { ffmpeg, isMarked, mark, needFfmpeg, opening, streamsOf } from './media.mjs';
 import { fill, formatOf, placeholdersIn, rate, toRegExp, visible } from './rules.mjs';
 

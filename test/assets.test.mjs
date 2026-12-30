@@ -85,7 +85,7 @@ test('a list that breaks the rules goes back to the model, and a project that ac
   const wrong = await world('wrong', { plan: `${PLAN}\n${file('.peer-task/assets.json', JSON.stringify([{ ...LIST[0], path: 'src/cart.png' }]))}` });
   assert.match((await stopOf(runTask(wrong))).message, /is refused:[\s\S]*src\/cart\.png/);
   assert.equal(seen('.prompt').filter((p) => p.includes('THE PLAN')).length, 3); assert.deepEqual(calls(), []);
-  const none = await world('none', { assets: '' });
+  const none = await world('none', { assets: 'documents: { kinds: [] }' });
   await runTask(none);
   assert.equal(readTask(none).stage, 'open'); assert.deepEqual(calls(), []);
   assert.deepEqual(readTask(none).merging, { holds: [], waits: 'its CI' }, 'without media, "merge: auto" applies, once the CI has answered');

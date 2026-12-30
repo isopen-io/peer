@@ -181,7 +181,7 @@ test('the model server that starts again is waited for, instead of passing for d
 });
 test('what can be refused without the model is refused before waiting for it', () => {
   usePart(undefined);
-  assert.throws(() => planMake('diagram', 'x', { out: join(home, 'd.svg') }), /writes \.mmd files/);
+  assert.throws(() => planMake('diagram', 'x', { out: join(home, 'd.docx') }), /written as \.mmd, \.puml, \.svg, \.png, not \.docx: peer make document/);
   assert.throws(() => planMake('image', 'x', { out: join(home, 'a.png') }), /already exists/);
   assert.throws(() => planMake('opera', 'x'), /^Error: kind:/);
 });

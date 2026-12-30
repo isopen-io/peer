@@ -11,7 +11,7 @@ import { stringify } from 'yaml';
 import { HOME, HostFailure, Stop, stop } from './config.mjs';
 import { alone, say } from './host.mjs';
 import { calibrateWords, compareEars, earReport, VERDICTS } from './ears.mjs';
-import { settings } from './make.mjs';
+import { settings } from './ask.mjs';
 import { BRIEFS } from './music-briefs.mjs';
 import { adoptPlan, finishedTrack, produce } from './studio.mjs';
 import { wordErrors } from './studio-rules.mjs';

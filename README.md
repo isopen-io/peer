@@ -128,6 +128,7 @@ projects:
 ```bash
 peer models try qwen4-35b                                 # download it and check that it answers
 peer make image "a lighthouse at dawn" -p shop            # one file, with its provenance
+peer make word "an offer for a bookshop's new site"         # .docx, .pptx, .xlsx, .csv, .pdf, Mermaid, UML, HTML
 ```
 
 `peer models test all` runs one small job with each model in use, and says whether it works on your machine, how fast, and with how much memory for a generator.

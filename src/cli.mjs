@@ -40,6 +40,7 @@ import { engine, removeServices, SERVICES, startService, stopService, updated } 
 import { agree, drop, talk } from './talk.mjs';
 import { approve, newProduction, produce, wayOfProduction } from './studio.mjs';
 import { mediaFor } from './assets.mjs';
+import { toolboxCommand } from './toolbox.mjs';
 import { sync } from './sync.mjs';
 import { doctor, init, setup, testAgents } from './setup.mjs';
 
@@ -93,7 +94,7 @@ const main = async () => {
   const passes = argv[0] === 'bench' ? flag('--passes') : undefined;
   const musicModel = argv[0] === 'bench' && argv[1] === 'music' ? flag('--model') : undefined;
   // Only `make` knows these: anywhere else, they belong to the request.
-  const choices = argv[0] === 'make' ? { name: flag('--model'), out: flag('--out'), seed: flag('--seed'), lyrics: flag('--lyrics'), image: flag('--image') } : {};
+  const choices = argv[0] === 'make' ? { name: flag('--model'), out: flag('--out'), seed: flag('--seed'), lyrics: flag('--lyrics'), image: flag('--image'), from: flag('--from') } : {};
   const pictures = [];
   while (argv[0] === 'talk' && argv.includes('--image')) pictures.push(resolve(flag('--image')));
   const isKind = (k) => { const i = argv.indexOf(`--${k}`); if (argv[0] !== 'talk' || i < 0) return false; argv.splice(i, 1); return true; };
@@ -159,6 +160,7 @@ const main = async () => {
     link: async () => (await import('./links.mjs')).linkCommand(args),
     // models
     models: () => (args[0] === 'add' ? alone(() => addModel(args[1], args[2], args[3]), { wait: true }) : ['try', 'test'].includes(args[0]) && args[1] ? alone(() => (args[0] === 'try' ? tryModel : testModels)(args[1]), { wait: true }) : args[0] ? stop(help('models').split('\n')[0]) : listModels()),
+    toolbox: () => { chooseModels(); return toolboxCommand(args); },
     make: () => {
       chooseModels(); planMake(args[0], args.slice(1).join(' '), choices);
       return alone(() => make(args[0], args.slice(1).join(' '), choices), { wait: true });

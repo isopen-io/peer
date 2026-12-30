@@ -36,6 +36,7 @@ const needs = ({ me, route }) => {
   return [
     ['/me', 30 * s], ['/sessions.json', 2.5 * s], ...(reads ? [['/fleet.json', 2.5 * s]] : []),
     ...(place === 'sessions' || place === 'admin' ? [['/repos.json', 30 * s]] : []),
+    ...(place === 'papers' ? [['/papers.json', 3 * s], ['/repos.json', 30 * s]] : []),
     ...(place === 'instance' && mayRead(got('/fleet.json')?.instances, instance) ? [[at.state(instance), 2 * s], [at.doctor(instance), 60 * s]] : []),
     ...(place === 'admin' ? [['/links.json', 4 * s], ['/people.json', 15 * s], ['/journal.json', 5 * s]] : []),
   ];

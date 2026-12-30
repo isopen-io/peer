@@ -10,11 +10,11 @@ import { APP } from '../../host.mjs';
 const PAGE = join(APP, 'templates/dashboard');
 const NAMES = {
   'text/css': ['app.css', 'parts.css', 'places.css', 'papers.css'],
-  'text/javascript': ['app.js', 'key.js', 'store.js', 'words.js', 'dom.js', 'icons.js', 'pieces.js', 'boxes.js', 'gate.js', 'palette.js', 'sessions.js', 'compose.js', 'talk.js', 'fleet.js', 'instance.js', 'graph.js', 'way.js', 'phases.js', 'admin.js', 'papers.js', 'paper.js', 'rich.js', 'bar.js', 'write-text.js', 'write-slides.js', 'write-sheet.js'],
+  'text/javascript': ['app.js', 'key.js', 'store.js', 'words.js', 'dom.js', 'icons.js', 'pieces.js', 'boxes.js', 'gate.js', 'palette.js', 'sessions.js', 'compose.js', 'talk.js', 'fleet.js', 'instance.js', 'graph.js', 'way.js', 'phases.js', 'admin.js', 'papers.js', 'paper.js', 'rich.js', 'saving.js', 'bar.js', 'write-text.js', 'write-slides.js', 'write-sheet.js'],
   'image/svg+xml': ['icon.svg'],
 };
 // What the page shares with the backend: it reads a text, moves in it, draws a slide and counts a workbook with the same files.
-const SHARED = ['blocks.mjs', 'lines.mjs', 'slides.mjs', 'cells.mjs'];
+const SHARED = ['blocks.mjs', 'lines.mjs', 'slides.mjs', 'cells.mjs', 'grid.mjs'];
 export const FILES = { '/': ['index.html', 'text/html'], ...Object.fromEntries(Object.entries(NAMES).flatMap(([type, names]) => names.map((n) => [`/${n}`, [n, type]]))), ...Object.fromEntries(SHARED.map((n) => [`/${n}`, [join('../../src/office', n), 'text/javascript']])) };
 
 // No inline script or style, no HTML built from text, nothing asked of another server.

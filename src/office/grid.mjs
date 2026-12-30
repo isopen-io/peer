@@ -29,14 +29,14 @@ const everywhere = (book, move) => ({ ...book, sheets: book.sheets.map((s, sheet
 // `n` lines or columns come in at `at`, or go from there when `n` is negative.
 const moved = (book, i, axis, at, n) => {
   const here = book.sheets[i].name.toLowerCase(); const size = -n; const gone = (x) => n < 0 && x >= at && x < at + size; const next = (x) => (x < at ? x : n > 0 ? x + n : gone(x) ? null : x - size);
-  // Lines added at the very end belong to a total that took all the lines before.
+  // Lines added at the very end belong to a total that went to the last one, and to whatever took all of them.
   const last = axis === 'r' && n > 0 && at === book.sheets[i].rows.length;
   return everywhere(book, ({ sheet, a, b }, { sheet: read, total }) => {
     if (sheet === null ? read !== i : sheet !== here) return { a, b }; if (a[axis] === null && !b) return { a, b };
     if (!b) { const x = next(a[axis]); return x === null ? null : { a: { ...a, [axis]: x }, b }; }
     if (a[axis] === null || b[axis] === null) { const only = (e, low) => (e[axis] === null ? e : { ...e, [axis]: next(e[axis]) ?? (low ? at : at - 1) }); return { a: only(a, true), b: only(b, false) }; }
     const [low, high] = a[axis] <= b[axis] ? ['a', 'b'] : ['b', 'a']; const ends = { a, b }; if (gone(ends[low][axis]) && gone(ends[high][axis])) return null;
-    const grown = last && total && read === i && ends[high].r === at - 1 ? n : 0;
+    const grown = last && ends[high].r === at - 1 && ((total && read === i) || ends[low].r <= 0) ? n : 0;
     return { a, b, [low]: { ...ends[low], [axis]: next(ends[low][axis]) ?? at }, [high]: { ...ends[high], [axis]: (next(ends[high][axis]) ?? at - 1) + grown } };
   });
 };
@@ -104,6 +104,12 @@ export const cellsOf = (text) => {
 export const wordsOf = (cells) => cells.map((r) => r.map((v) => { const t = String(v ?? ''); return /["\t\n]/.test(t) ? `"${t.replaceAll('"', '""')}"` : t; }).join('\t')).join('\n');
 // The first line of a block goes down to the others, or its first column to the right.
 export const filled = (book, i, range, way = 'down') => (typeof range.r !== 'number' ? book : pasted(book, i, range, taken(book, i, way === 'down' ? { ...range, rows: 1 } : { ...range, columns: 1 })));
+// The formula of one cell for its whole column. One that only looks along its own line is said once, as "{row}", and the lines to
+// come have it too; any other goes down line by line. → the same workbook when the cell holds no formula.
+export const spread = (book, i, r, c) => {
+  const s = book.sheets[i]; const f = s.rows[r]?.[c] ?? s.columns[c].formula; if (!isFormula(f) || typeof r !== 'number') return book; let along = true; const one = (e) => { if (!e || e.r === null) return e; if (e.pinR) return e; if (e.r !== r) along = false; return { ...e, r: null, words: '{row}' }; };
+  const said = rewritten(f, ({ a, b }) => ({ a: one(a), b: one(b) })); if (!along) return written(book, i, s.rows.map((_, k) => ({ r: k, c, v: relative(f, k - r, 0) }))); return written(columnSet(book, i, c, { formula: said }), i, s.rows.map((_, k) => ({ r: k, c, v: null })));
+};
 export const emptied = (book, i, range) => written(book, i, Array.from({ length: range.rows }, (_, y) => Array.from({ length: range.columns }, (_x, x) => ({ r: typeof range.r === 'number' ? range.r + y : range.r, c: range.c + x, v: null }))).flat().filter((x) => x.r !== -1));
 // By what a column holds, as `value(r)` counts it; what is empty goes last. → null when a line is named by a formula: moving
 // the lines would change what it says.

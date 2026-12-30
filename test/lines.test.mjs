@@ -23,7 +23,7 @@ test('Backspace at the start undoes the kind, then joins the line above; Delete 
 });
 test('erasing across lines joins what is left, and never cuts a table in two', () => {
   const lines = of(TEXT); assert.equal(md(erase(lines, at(0, 2), at(1, 7)).lines).split('\n\n')[0], '# Ti**ld** words.'); assert.deepEqual(erase(lines, at(1, 7), at(0, 2)), erase(lines, at(0, 2), at(1, 7)));
-  const upTo = lines.findIndex((l) => l.kind === 'table'); assert.match(md(erase(lines, at(1, 4), at(upTo, 1, [1, 0])).lines), /Some\n\n\| A \| B \|/); assert.equal(md(erase(lines, edge(lines, 0), edge(lines, lines.length - 1, true)).lines), '');
+  const upTo = lines.findIndex((l) => l.kind === 'table'); assert.match(md(erase(lines, at(1, 4), at(upTo, 1, [1, 0])).lines), /Some\n\n\| A \| B \|/); assert.deepEqual(erase(lines, edge(lines, 0), edge(lines, lines.length - 1, true)).lines, [{ kind: 'text', runs: [] }], 'nothing is left of the title either');
   assert.match(md(erase(lines, at(upTo, 0, [0, 1]), at(upTo, 1, [1, 1])).lines), /\| A \| {2}\|\n\|---\|--:\|\n\| 1 \| {2}\|/);
 });
 test('a look is put on words and taken off, across lines and cells; what is typed takes the look before it', () => {
@@ -34,7 +34,7 @@ test('a look is put on words and taken off, across lines and cells; what is type
 test('a line turns into another kind and keeps its words; a list goes in by one step at a time', () => {
   const lines = of('a **b**\n\nc'); assert.equal(md(turned(lines, at(0, 0), at(1, 0), 'item', { ordered: true })), '1. a **b**\n2. c\n'); assert.equal(md(turned(lines, at(0, 0), at(0, 0), 'heading', { level: 2 })), '## a **b**\n\nc\n'); assert.equal(md(turned(lines, at(0, 0), at(0, 0), 'code')), '```\na b\n```\n\nc\n');
   const list = of('- a\n- b'); assert.equal(md(indented(list, at(0, 0), at(1, 0), 1)), '- a\n  - b\n'.replace('- a\n  - b', '- a\n  - b')); assert.deepEqual(indented(list, at(0, 0), at(0, 0), 1).map((l) => l.level), [0, 0]); assert.deepEqual(indented(of('- a\n  - b'), at(1, 0), at(1, 0), 1).map((l) => l.level), [0, 1]);
-  assert.deepEqual(['-', '1.', '##', '>', '```', 'x'].map((t) => quick([lineOf('text', [{ text: t }])], at(0, t.length))?.lines[0].kind ?? null), ['item', 'item', 'heading', 'quote', 'code', null]);
+  assert.deepEqual(['-', '1.', '##', '>', '```', 'x'].map((t) => quick([lineOf('text', [{ text: t }])], at(0, t.length))?.lines[0].kind ?? null), ['item', 'item', 'heading', 'quote', 'code', null]); assert.equal(quick([lineOf('heading', [{ text: '##' }])], at(0, 2)).lines[0].level, 2); assert.equal(quick([lineOf('heading', [{ text: '-' }])], at(0, 1)), null);
 });
 test('a table grows, shrinks and lines up its columns, and keeps a head and a row', () => {
   const lines = [newTable(2, 2)]; const p = at(0, 0, [1, 1]); assert.deepEqual(tabled(lines, p, 'row').lines[0].rows.length, 3); assert.deepEqual(tabled(lines, p, 'column').lines[0].align.length, 3); assert.equal(tabled(lines, p, 'no-row'), null); assert.equal(tabled(tabled(lines, p, 'no-column').lines, at(0, 0, [0, 0]), 'no-column'), null);

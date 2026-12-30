@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { counting, dayOf, isFormula } from '../src/office/cells.mjs';
-import { cellsOf, columnsAdded, columnSet, columnsGone, emptied, filled, meant, pasted, relative, rowsAdded, rowsGone, sheetAdded, sheetGone, sheetMoved, sheetNamed, sorted, taken, totalled, wholeBook, wordsOf, written } from '../src/office/grid.mjs';
+import { cellsOf, columnsAdded, columnSet, columnsGone, emptied, filled, meant, pasted, relative, spread, rowsAdded, rowsGone, sheetAdded, sheetGone, sheetMoved, sheetNamed, sorted, taken, totalled, wholeBook, wordsOf, written } from '../src/office/grid.mjs';
 import { sheetProblems } from '../src/office/xlsx.mjs';
 
 const book = () => ({ title: 'T', sheets: [
@@ -17,7 +17,7 @@ test('lines that come in or go: every formula follows, in its sheet and in the o
   const less = rowsGone(b, 0, 0, 1); fine(less); assert.deepEqual(f(less), ['=Costs!C3', '=SUM(Costs!$C$2:$C$3)+LEN("Costs!C4")', '=Costs!D4']); assert.equal(v(less, 0, 3, 3), 130);
   const lost = rowsGone(b, 0, 2, 1); assert.equal(f(lost)[0], '=#REF!'); assert.deepEqual(v(lost, 1, 1, 1), { error: '#REF!' }); assert.match(sheetProblems(lost)[0], /counts a place that was removed/);
   // A line at the end is in the total, whether it is written "{last}" or not.
-  const end = written(b, 0, [{ r: 3, c: 0, v: 'd' }, { r: 3, c: 1, v: 1 }, { r: 3, c: 2, v: 5 }]); assert.equal(end.sheets[0].total[1], '=SUM(B2:B5)'); assert.equal(v(end, 0, 5, 3), 145); assert.equal(v(end, 0, 5, 1), 7); assert.equal(f(end)[2], '=Costs!D6');
+  const end = written(b, 0, [{ r: 3, c: 0, v: 'd' }, { r: 3, c: 1, v: 1 }, { r: 3, c: 2, v: 5 }]); assert.equal(end.sheets[0].total[1], '=SUM(B2:B5)'); assert.equal(v(end, 0, 5, 3), 145); assert.equal(v(end, 0, 5, 1), 7); assert.deepEqual(f(end).slice(1), ['=SUM(Costs!$C$2:$C$5)+LEN("Costs!C4")', '=Costs!D6']);
   const none = rowsGone(b, 0, 0, 3); assert.deepEqual(none.sheets[0].rows, [[]]); assert.equal(rowsGone(b, 0, 9, 1), b); assert.deepEqual(b, book(), 'what was there is not touched');
 });
 test('columns that come in or go, and one is always left', () => {
@@ -34,6 +34,10 @@ test('what is copied here keeps its formulas, moved by as much; "$" holds a plac
   assert.equal(relative('=B2*$C$2+B$2+$B2+SUM(A1:B2)&"B2"', 2, 1), '=C4*$C$2+C$2+$B4+SUM(B3:C4)&"B2"'); assert.equal(relative('=A1', -1, 0), '=#REF!'); assert.equal(relative('=B{row}+LOG10(B2)', 1, 0), '=B{row}+LOG10(B3)');
   const b = written(book(), 1, [{ r: 3, c: 0, v: 'x' }, { r: 3, c: 1, v: '=B2+1' }]); const more = pasted(b, 1, { r: 4, c: 1, rows: 2, columns: 1 }, taken(b, 1, { r: 3, c: 1, rows: 1, columns: 1 })); assert.deepEqual(f(more).slice(3), ['=B2+1', '=B3+1', '=B4+1']);
   assert.deepEqual(f(filled(written(b, 1, [{ r: 5, c: 1, v: null }]), 1, { r: 3, c: 1, rows: 3, columns: 1 })).slice(3), ['=B2+1', '=B3+1', '=B4+1']); assert.deepEqual(filled(b, 1, { r: 3, c: 0, rows: 1, columns: 2 }, 'right').sheets[1].rows[3], ['x', 'x']);
+});
+test('a formula goes to its whole column: said once when it looks along its line, line by line when it does not', () => {
+  const along = spread(written(book(), 0, [{ r: 1, c: 3, v: '=B3*C3*$B$2' }]), 0, 1, 3); assert.equal(along.sheets[0].columns[3].formula, '=B{row}*C{row}*$B$2'); assert.ok(along.sheets[0].rows.every((r) => r.length < 4)); assert.equal(v(along, 0, 3, 3), 90); assert.equal(v(rowsAdded(along, 0, 0), 0, 4, 3), 90);
+  const down = spread(written(book(), 1, [{ r: 0, c: 1, v: 1 }, { r: 1, c: 1, v: '=B2+1' }]), 1, 1, 1); assert.deepEqual(f(down), ['=#REF!+1'.replace('#REF!', 'B1'), '=B2+1', '=B3+1']); assert.equal(spread(book(), 0, 0, 0).sheets[0].columns[0].formula, undefined);
 });
 test('what comes from another program is read by the type of its column, and makes the lines and columns it needs', () => {
   assert.deepEqual(cellsOf('a\t"b\n""c"""\r\n1\t\r\n'), [['a', 'b\n"c"'], ['1', '']]); assert.deepEqual(cellsOf('"open\tb'), [['"open', 'b']]); assert.deepEqual(cellsOf('"a"b\tc'), [['"a"b', 'c']]); assert.deepEqual(cellsOf(''), [['']]);

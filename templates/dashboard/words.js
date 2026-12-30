@@ -18,6 +18,7 @@ export const placesFor = (me) => {
   return [
     ...(may('talk') || may('read') ? [{ id: 'sessions', label: 'Sessions', icon: 'chat' }] : []),
     ...(may('read') ? [me.links > 0 ? { id: 'fleet', label: 'Fleet', icon: 'fleet' } : { id: 'instance', label: 'Instance', icon: 'machine' }] : []),
+    ...(may('read') ? [{ id: 'papers', label: 'Documents', icon: 'doc' }] : []),
     ...(may('admin') ? [{ id: 'admin', label: 'Administration', icon: 'admin' }] : []),
   ];
 };
@@ -27,6 +28,7 @@ export const hashOf = (...parts) => `#/${parts.map(encodeURIComponent).join('/')
 export const routeOf = (hash, me) => {
   const [place, a, b, c] = hash.replace(/^#\/?/, '').split('/').map(safe); const has = placesFor(me).map((p) => p.id);
   if (place === 'sessions' && has.includes('sessions')) return a === 'new' ? { place, compose: true } : a && b && c ? { place, instance: a, project: b, id: c } : { place };
+  if (place === 'papers' && has.includes('papers')) return a === 'new' ? { place, compose: true } : a && b ? { place, project: a, id: b } : { place };
   if (place === 'fleet' && a && me.may.includes('read')) return { place: 'instance', instance: a };
   if (place === 'admin' && has.includes('admin')) return { place };
   const home = me.may.includes('read') ? (me.links > 0 ? 'fleet' : 'instance') : has[0] ?? 'none';
@@ -34,7 +36,7 @@ export const routeOf = (hash, me) => {
 };
 // What the address bar says of a route: whoever is led elsewhere than they asked reads where they are.
 export const hashFor = (r) => ({
-  sessions: () => (r.compose ? hashOf('sessions', 'new') : r.id ? hashOf('sessions', r.instance, r.project, r.id) : hashOf('sessions')), instance: () => hashOf('fleet', r.instance), fleet: () => hashOf('fleet'), admin: () => hashOf('admin'),
+  sessions: () => (r.compose ? hashOf('sessions', 'new') : r.id ? hashOf('sessions', r.instance, r.project, r.id) : hashOf('sessions')), instance: () => hashOf('fleet', r.instance), fleet: () => hashOf('fleet'), papers: () => (r.compose ? hashOf('papers', 'new') : r.id ? hashOf('papers', r.project, r.id) : hashOf('papers')), admin: () => hashOf('admin'),
 }[r.place]?.() ?? '#/');
 export const sameRoute = (a, b) => ['place', 'instance', 'project', 'id', 'compose'].every((k) => a?.[k] === b?.[k]);
 
@@ -133,6 +135,22 @@ export const said = (text) => text.replace(/\b(\d+) question\(s\)/, (all, n) => 
 export const sentence = (text) => (text ? text[0].toUpperCase() + text.slice(1) : '');
 const STEP = { hidden: 'the hidden tests', test: 'the tests', plan: 'the plan', code: 'the code', review: 'the review', pr: 'the pull request' };
 export const atStep = (stage) => `At ${STEP[stage] ?? stage}`;
+
+// --- documents ---------------------------------------------------------------------------------------
+export const PAPER_KINDS = {
+  document: { label: 'Document', many: 'Texts', icon: 'doc', hint: 'A report, an offer, a guide: a Word file', example: 'Offer for the new shop' }, slides: { label: 'Presentation', many: 'Slides', icon: 'slides', hint: 'Slides and their notes: a PowerPoint file', example: 'What we learned' },
+  sheet: { label: 'Workbook', many: 'Workbooks', icon: 'sheet', hint: 'Tables that count: an Excel or CSV file', example: 'What it costs' },
+};
+export const FILE_WORDS = { docx: 'Word (.docx)', pptx: 'PowerPoint (.pptx)', xlsx: 'Excel (.xlsx)', csv: 'CSV (.csv)', pdf: 'PDF (.pdf)', md: 'Its text (.md)', yaml: 'Its text (.yaml)' };
+export const mayWrite = (me) => me.write && me.may.includes('talk') && me.may.includes('read');
+// Who wrote a version of it, last.
+export const writtenBy = ({ by, ai }, me) => { const mine = by && (by.person ? by.person === me.as.person : Boolean(by.owner) && Boolean(me.as.owner)); return `${mine ? 'you' : by?.person ?? (by?.owner ? 'the owner' : 'Peer')}${ai ? ', with the model' : ''}`; };
+export const papersFound = (papers, { text = '', kind = 'all', gone = false }) => { const words = text.toLowerCase().split(/\s+/).filter(Boolean); return papers.filter((p) => (gone || !p.gone) && (kind === 'all' || p.kind === kind) && words.every((w) => `${p.title} ${p.repo} ${p.project} ${p.id} ${PAPER_KINDS[p.kind].label} ${p.by?.person ?? ''}`.toLowerCase().includes(w))); };
+// What the top of a document says of its saving. → { tone, icon, text }
+export const savedLine = ({ state, why }, { auto = true } = {}) => ({
+  saved: { tone: 'calm', icon: 'check', text: 'Saved' }, waits: { tone: 'calm', icon: 'dots', text: auto ? 'Writing' : 'Not saved yet' }, saving: { tone: 'calm', icon: 'dots', text: 'Saving' }, away: { tone: 'bad', icon: 'silent', text: 'Not saved: Peer does not answer. This page tries again' },
+  conflict: { tone: 'you', icon: 'alert', text: 'Not saved: somebody else changed it' }, refused: { tone: 'bad', icon: 'alert', text: `Not saved: ${why}` },
+}[state]);
 
 // --- instances --------------------------------------------------------------------------------------
 const LOST = {

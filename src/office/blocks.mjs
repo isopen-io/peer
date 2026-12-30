@@ -92,7 +92,7 @@ export const joined = (runs) => runs.filter((r) => r.text !== '').reduce((all, r
 const all = (t) => t.replace(/[\\`*_[\]~]|(?<=<)!(?=--)/g, '\\$&');
 // Only what would be read as a sign: "snake_case" and "5 * 3" stay as they are.
 const light = (t) => t.replace(/\\(?=[\\`*_[\]()#+\-.!|~>:]|$)|`|\*(?=\S)|(?<![\p{L}\p{N}])_(?=\S)|\[(?=.*\])|~(?=~)|(?<=<)!(?=--)/gu, '\\$&');
-const url = (t) => t.replace(/[()\s]/g, (c) => ({ '(': '%28', ')': '%29' })[c] ?? '%20');
+const linked = (t) => t.replace(/[()\s]/g, (c) => ({ '(': '%28', ')': '%29' })[c] ?? '%20');
 const written = (runs, [key, ...rest], way) => {
   if (key === undefined) return runs.map((r) => way.escape(r.text)).join('');
   const groups = runs.reduce((g, r) => { const last = g.at(-1); if (last && (last[0][key] || undefined) === (r[key] || undefined)) last.push(r); else g.push([r]); return g; }, []);
@@ -101,7 +101,7 @@ const written = (runs, [key, ...rest], way) => {
     if (key === 'code') return g.map((r) => (r.text.includes('`') ? way.escape(r.text) : `\`${r.text}\``)).join('');
     // A space just inside a sign would undo it: it goes outside.
     const inside = written(g, rest, way); const [, before, text, after] = inside.match(/^(\s*)([\s\S]*?)(\s*)$/); if (text === '') return inside;
-    if (key === 'link') return `${before}[${text.replace(/(?<!\\)\]/g, '\\]')}](${url(g[0].link)})${after}`;
+    if (key === 'link') return `${before}[${text.replace(/(?<!\\)\]/g, '\\]')}](${linked(g[0].link)})${after}`;
     const sign = { bold: '**', strike: '~~', italic: way.italic }[key]; return `${before}${sign}${text}${sign}${after}`;
   }).join('');
 };
@@ -109,7 +109,7 @@ const plainly = (runs) => runs.map((r) => r.text).join('');
 const WAYS = [{ escape: light, italic: '*' }, { escape: light, italic: '_' }, { escape: all, italic: '*' }, { escape: all, italic: '_' }];
 // Runs → text. Each way is read again before it is taken; when none gives the same runs back, the words stay and the look goes.
 export const inlineText = (runs) => {
-  const wanted = joined(runs.map((r) => ({ ...r, text: r.text.replace(/\s+/g, ' ') }))); const loose = (rs) => JSON.stringify(joined(rs.flatMap((r) => (r.text.match(/\s+|\S+/g) ?? []).map((t) => (/^\s/.test(t) ? { text: ' ' } : { ...r, text: t })))).map((r) => STYLES.concat('text').map((k) => (k === 'link' && r[k] ? url(r[k]) : r[k] ?? null))));
+  const wanted = joined(runs.map((r) => ({ ...r, text: r.text.replace(/\s+/g, ' ') }))); const loose = (rs) => JSON.stringify(joined(rs.flatMap((r) => (r.text.match(/\s+|\S+/g) ?? []).map((t) => (/^\s/.test(t) ? { text: ' ' } : { ...r, text: t })))).map((r) => STYLES.concat('text').map((k) => (k === 'link' && r[k] ? linked(r[k]) : r[k] ?? null))));
   for (const way of WAYS) { const text = written(wanted, STYLES, way); // A star alone in bold would be five stars, which is a new page.
     if (!RULE.test(text) && loose(inline(text)) === loose(wanted)) return text; }
   return all(plainly(wanted));
@@ -120,7 +120,7 @@ const cell = (t) => t.replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|');
 const blockText = (b) => ({
   heading: () => `${'#'.repeat(b.level)} ${b.text.trim().replace(/(\s)(#+)$/, '$1\\$2')}`,
   text: () => began(b.text.trim()),
-  list: () => { const at = []; return b.items.map((it) => { at.length = it.level + 1; at[it.level] = (at[it.level] ?? 0) + 1; return `${'  '.repeat(it.level)}${it.ordered ? `${at[it.level]}.` : '-'} ${it.text.trim()}`; }).join('\n'); },
+  list: () => { const at = []; return b.items.map((it) => { at.length = it.level + 1; at[it.level] = it.ordered ? (at[it.level] ?? 0) + 1 : 0; return `${'  '.repeat(it.level)}${it.ordered ? `${at[it.level]}.` : '-'} ${it.text.trim()}`; }).join('\n'); },
   table: () => [`| ${b.head.map(cell).join(' | ')} |`, `|${b.head.map((_, i) => ({ center: ':-:', right: '--:' })[b.align?.[i]] ?? '---').join('|')}|`, ...b.rows.map((r) => `| ${b.head.map((_, i) => cell(r[i] ?? '')).join(' | ')} |`)].join('\n'),
   quote: () => b.text.trim().split('\n').map((l) => `> ${l}`.trimEnd()).join('\n'),
   code: () => { const fence = /^```\s*$/m.test(b.text) ? '~~~' : '```'; return `${fence}${b.language ?? ''}\n${b.text}\n${fence}`; },

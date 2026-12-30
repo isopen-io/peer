@@ -49,6 +49,8 @@ export const erase = (lines, a, b) => {
   // Inside one table, the cells are emptied and the table stays.
   if (from.line === to.line) { const [r1, r2] = [from.cell[0], to.cell[0]]; const [c1, c2] = [from.cell[1], to.cell[1]].sort((x, y) => x - y); return { lines: swap(lines, from.line, { ...lines[from.line], rows: lines[from.line].rows.map((r, y) => r.map((c, x) => (y >= r1 && y <= r2 && x >= c1 && x <= c2 ? [] : c))) }), at: { ...from, at: 0 } }; }
   const head = hasWords(lines[from.line]) ? { ...lines[from.line], runs: cut(lines[from.line].runs, from.at)[0] } : null; const tail = hasWords(lines[to.line]) ? cut(lines[to.line].runs, to.at)[1] : null;
+  // A line that went whole takes its kind with it.
+  if (head && from.at === 0 && textIn(head.runs) === '' && textIn(tail ?? []) === '' && head.kind !== 'text') { for (const k of Object.keys(head)) delete head[k]; Object.assign(head, lineOf()); }
   // A table that is cut in part stays whole: nobody meant half of it.
   const kept = [...(head ? [{ ...head, runs: joined([...head.runs, ...(tail && head.kind !== 'code' ? tail : [])]) }] : lines[from.line].kind === 'table' ? [lines[from.line]] : []), ...(tail && (!head || head.kind === 'code') ? [lineOf('text', tail)] : []), ...(!tail && lines[to.line].kind === 'table' ? [lines[to.line]] : [])];
   const all = [...lines.slice(0, from.line), ...(kept.length > 0 ? kept : [lineOf()]), ...lines.slice(to.line + 1)]; return { lines: all, at: head ? { line: from.line, at: from.at } : edge(all, from.line) };
@@ -97,8 +99,8 @@ export const turned = (lines, a, b, kind, more = {}) => { const inside = between
 export const indented = (lines, a, b, by) => { const inside = between(a, b); return lines.map((l, i) => (!inside(i) || l.kind !== 'item' ? l : { ...l, level: Math.max(0, Math.min(by > 0 ? Math.min(3, lines[i - 1]?.kind === 'item' ? lines[i - 1].level + 1 : 0) : 3, l.level + by)) })); };
 // "# " makes a title, "- " a list: what people type without looking.
 export const quick = (lines, p) => {
-  const l = lines[p.line]; if (p.cell || l.kind !== 'text') return null; const words = textIn(cut(l.runs, p.at)[0]);
-  const [kind, more] = { '-': ['item', {}], '*': ['item', {}], '1.': ['item', { ordered: true }], '1)': ['item', { ordered: true }], '#': ['heading', { level: 1 }], '##': ['heading', { level: 2 }], '###': ['heading', { level: 3 }], '>': ['quote', {}], '```': ['code', {}] }[words] ?? []; if (!kind) return null;
+  const l = lines[p.line]; if (p.cell || !['text', 'heading'].includes(l.kind)) return null; const words = textIn(cut(l.runs, p.at)[0]);
+  const [kind, more] = { '-': ['item', {}], '*': ['item', {}], '1.': ['item', { ordered: true }], '1)': ['item', { ordered: true }], '#': ['heading', { level: 1 }], '##': ['heading', { level: 2 }], '###': ['heading', { level: 3 }], '>': ['quote', {}], '```': ['code', {}] }[words] ?? []; if (!kind || (l.kind === 'heading' && kind !== 'heading')) return null;
   return { lines: swap(lines, p.line, lineOf(kind, cut(l.runs, p.at)[1], more)), at: { line: p.line, at: 0 } };
 };
 export const typedAt = (lines, p, text, look = lookAt(lines, p)) => { const [a, b] = cut(runsAt(lines, p), p.at); const on = lines[p.line].kind === 'code' ? {} : Object.fromEntries(Object.entries(look).filter(([, v]) => v)); return { lines: put(lines, p, [...a, { ...on, text }, ...b]), at: { ...p, at: p.at + text.length } }; };

@@ -442,7 +442,10 @@ export const journalProblems = (entries = []) => entries.flatMap((entry, i) => {
 });
 // A step that sent the work back is said as such: "done" would tell the next session that it agreed.
 const finishedSteps = (entries) => entries.filter((e) => e.type === 'step-done' && e.facts?.step).map(({ facts: f }) => (f.refused || ['back', 'restart', 'replan'].includes(f.by) ? `${f.step} (${f.refused ? 'refused' : 'sent back'})` : f.step));
-export const resumeBrief = (entries = [], task = {}) => {
+// What was done and decided for a former text of the issue says nothing about the one that counts now.
+const forThisText = (entries) => entries.slice(entries.findLastIndex((e) => e.type === 'amended') + 1);
+export const resumeBrief = (all = [], task = {}) => {
+  const entries = forThisText(all);
   const done = finishedSteps(entries);
   const cuts = entries.filter((e) => e.type === 'cut').map((e) => e.facts?.step).filter(Boolean);
   const notes = entries.filter((e) => e.type === 'stage-notes' && Array.isArray(e.facts?.notes));
@@ -452,7 +455,7 @@ export const resumeBrief = (entries = [], task = {}) => {
     `done: ${done.length ? done.join(', ') : 'none'}`,
     ...(cuts.length ? [`cuts: ${cuts.join(', ')}`] : []),
     ...(latest.size ? ['notes:', ...[...latest].flatMap(([step, list]) => list.map((n) => `- ${step}: ${n}`))] : []),
-    `entries: ${entries.length}`,
+    `entries: ${all.length}`,
   ].join('\n');
 };
 // Compaction lives inside plan.md: the agent's own plan stays, and the journal section between markers is
@@ -480,7 +483,8 @@ export const stageNotes = (output = '') => {
 };
 // A living brief rebuilt from journal facts and the diff stat: deterministic, no model call, no transcript.
 // It is the body of the journal section inside plan.md: goal, done, decided, rejected, next, changed.
-export const compactPlan = ({ number, stage, branch, goal = '', entries = [], diffStat = '' } = {}) => {
+export const compactPlan = ({ number, stage, branch, goal = '', entries: all = [], diffStat = '' } = {}) => {
+  const entries = forThisText(all);
   const done = finishedSteps(entries);
   const latest = new Map(entries.filter((e) => e.type === 'stage-notes').map((e) => [e.facts.step, e.facts.notes]));
   return [
@@ -532,15 +536,18 @@ export const trailer = (n) => (isRequest(n) ? `Peer request ${n}` : `Refs #${n}`
 // may write at the same time. An answer to an older message, or an agreement on text that has changed since, counts for nothing.
 export const conversationOf = (events) => events.reduce((c, e, i) => {
   if (c.status === 'cancelled') return c;
-  if (e.type === 'cancelled') return { ...c, status: 'cancelled' };
-  if (c.status === 'accepted') return c;
-  if (e.type === 'opened') return { ...c, key: e.key, part: e.part, issue: e.issue, kind: e.kind };
+  if (e.type === 'cancelled') return { ...c, status: 'cancelled', over: e.text };
+  // Another text that the same person accepted for it, in another conversation (src/change.mjs).
+  if (c.status === 'accepted') return e.type === 'amended' ? { ...c, proposal: { ...c.proposal, title: e.title, body: e.body } } : c;
+  if (e.type === 'opened') return { ...c, key: e.key, part: e.part, issue: e.issue, kind: e.kind, about: e.about, apart: e.apart };
+  // "It is not about that task": from then on, it is something new.
+  if (e.type === 'said' && e.apart) return { ...c, status: 'thinking', last: i, proposal: null, questions: [], about: undefined, apart: true };
   if (e.type === 'said') return { ...c, status: 'thinking', last: i, proposal: null, questions: [] };
   if (e.type === 'accepted') return c.status === 'proposed' && e.revision === c.proposal.revision ? { ...c, status: 'accepted' } : c;
   const rounds = c.rounds + (e.type === 'asked' ? 1 : 0);
   if (!(e.read > c.last)) return { ...c, rounds };
   if (e.type === 'asked') return { ...c, rounds, status: 'asks', questions: e.questions };
-  if (e.type === 'proposed') return { ...c, status: 'proposed', proposal: { revision: e.revision, title: e.title, body: e.body } };
+  if (e.type === 'proposed') return { ...c, status: 'proposed', proposal: { revision: e.revision, title: e.title, body: e.body, ...(e.about ? { about: e.about } : {}) } };
   return e.type === 'failed' ? { ...c, status: 'failed', why: e.text } : c;
 }, { status: 'thinking', last: -1, rounds: 0, questions: [], proposal: null });
 export const listed = (questions) => questions.map((q, i) => `${i + 1}. ${q.question}${q.options.length > 0 ? `\n   ${q.options.map((o, k) => `${'abcd'[k]}) ${o}`).join('\n   ')}` : ''}`).join('\n');

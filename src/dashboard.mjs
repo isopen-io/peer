@@ -34,7 +34,7 @@ import { codeKeeper, openAgain } from './tunnel-codes.mjs';
 // --- what the page shows ----------------------------------------------------------------------------
 const FACTS = {
   'step-done': (f) => (f.by && !['next', 'skip', 'unknown'].includes(f.by) ? `"${f.step}": ${moveWords(f)}` : f.refused ? `"${f.step}" refused, the next judge reads the same version` : `finished "${f.step}"`),
-  'step-stopped': (f) => `stopped at "${f.step}"`, 'sent-back': (f) => moveWords({ ...f, by: 'person' }), cut: (f) => `was cut at "${f.step}" and goes on from there`,
+  'step-stopped': (f) => `stopped at "${f.step}"`, 'sent-back': (f) => moveWords({ ...f, by: 'person' }), amended: (f) => moveWords({ ...f, by: 'amend' }), cut: (f) => `was cut at "${f.step}" and goes on from there`,
   'stage-notes': (f) => `noted ${f.notes?.length ?? 0} fact(s) at "${f.step}"`, 'auto-merge': () => 'merged by itself',
 };
 export const viewOf = (seen, { at = Date.now(), flows = {}, graphs = {}, issues = {}, walk = null, made = null, journal = [], ...more } = {}) => {

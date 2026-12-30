@@ -51,18 +51,21 @@ export const openWay = async ({ instance, project, number, name, may }) => {
   let t = null; let error = ''; let box = null; let there = true; let wake = () => {};
   const again = () => { if (there) box?.redraw(); };
   const press = presser(again); const field = (id) => box.node.querySelector(id);
-  const act = (action, body, said, after) => press.run(action, async () => { if (await change(action, `${place}/${action}/${task}`, { body, what: `${action === 'back' ? 'Send back' : 'Retry'} ${what}` }) === GIVEN_UP) return; toast(said); after?.(); wake(); });
+  const act = (action, body, said, after) => press.run(action, async () => { if (await change(action, `${place}/${action}/${task}`, { body, what: `${{ back: 'Send back', hold: 'Stop' }[action] ?? 'Retry'} ${what}` }) === GIVEN_UP) return; toast(said); after?.(); wake(); });
   const send = (e) => {
     e.preventDefault(); const words = field('#way-words');
     if (words.value.trim() === '') { press.error = 'Say what is wrong first: the next session gets nothing else from you.'; again(); words.focus(); return; }
     act('back', { to: field('#way-to').value, words: words.value }, `${what} goes back between two steps`, () => { words.value = ''; });
   };
+  // Not once its pull request is open: there, closing it is the answer.
+  const works = () => !t.stopped && t.ways.length > 0 && t.stage !== 'open';
+  const halt = () => act('hold', { words: field('#way-words').value }, `${what} stops within seconds, or once the check under way has ended`, () => { field('#way-words').value = ''; });
   const form = () => {
     const ways = [...t.ways].reverse(); const kinds = Object.fromEntries(t.graph.nodes.map((n) => [n.name, n.kind])); const to = field('#way-to')?.value; const busy = press.busy !== null;
     return [ways.length > 0 && h('form', { class: 'way-form', key: 'back', onsubmit: send }, h('h2', {}, 'Send it back'),
       h('label', { for: 'way-to' }, 'To which step'), h('select', { id: 'way-to', onchange: again, 'aria-describedby': 'way-what' }, ways.map((w) => h('option', { key: w, value: w }, w))), h('p', { class: 'soft small', id: 'way-what' }, WAYS[kinds[ways.includes(to) ? to : ways[0]]]),
       h('label', { for: 'way-words' }, 'What is wrong, in your words'), h('textarea', { id: 'way-words', rows: 3, maxlength: 4000, 'aria-describedby': 'way-wrong' }), wrongLine(press.error, 'way-wrong'),
-      h('div', { class: 'row end' }, t.retry && h('button', { type: 'button', disabled: busy, onclick: () => act('retry', {}, 'It will be taken again at the same step') }, icon('retry'), 'Try again as it is'), h('button', { class: 'main', disabled: busy }, icon('back'), press.busy === 'back' ? 'One moment' : 'Send back'))),
+      h('div', { class: 'row end' }, works() && h('button', { type: 'button', disabled: busy, onclick: halt }, icon('stopped'), 'Stop this task'), t.retry && h('button', { type: 'button', disabled: busy, onclick: () => act('retry', {}, 'It will be taken again at the same step') }, icon('retry'), 'Try again as it is'), h('button', { class: 'main', disabled: busy }, icon('back'), press.busy === 'back' ? 'One moment' : 'Send back'))),
     ways.length === 0 && t.retry && h('div', { class: 'row end', key: 'retry' }, wrongLine(press.error, 'way-wrong'), h('button', { type: 'button', class: 'main', disabled: busy, onclick: () => act('retry', {}, 'It will be taken again at the same step') }, icon('retry'), 'Try again as it is'))];
   };
   const inside = (b) => {

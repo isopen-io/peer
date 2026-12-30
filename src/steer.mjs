@@ -5,6 +5,7 @@
 
 import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { hold as leaveHold } from './change.mjs';
 import { stop } from './config.mjs';
 import { issueGraph, returnsFor, walkOf } from './graph.mjs';
 import { P, readTask, say, taskFolder } from './host.mjs';
@@ -41,6 +42,9 @@ export const sendBack = (number, to, words) => {
   writeFileSync(`${f}.new`, JSON.stringify({ to, words: words.trim(), at: Date.now() })); renameSync(`${f}.new`, f);
   wake(); say(`${nameOf(number)} goes back to "${to}" between two steps`);
 };
+
+// Only this task: the loop takes the next one.
+export const holdTask = (number, words) => { leaveHold(P.state, number, words); wake(); say(`${nameOf(number)} stops within seconds, or once the check under way has ended. Its work is kept: "peer retry ${number}" goes on`); };
 
 // --- what is read ------------------------------------------------------------------------------------
 export const walkHere = (number) => {

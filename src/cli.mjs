@@ -27,7 +27,7 @@ import { runHere } from './lanes.mjs';
 import { flowText, moveWords, workText } from './graph.mjs';
 import { flowFor, flowNow } from './proven.mjs';
 import { shapeText } from './shape.mjs';
-import { issuesHere, sendBack, walkHere, waysBack } from './steer.mjs';
+import { holdTask, issuesHere, sendBack, walkHere, waysBack } from './steer.mjs';
 import { spent } from './status.mjs';
 import { HANDS, nameIn, WRITERS } from './slots.mjs';
 import { apiHelp } from './api.mjs';
@@ -84,6 +84,7 @@ const graphOfTask = (n) => {
     ...Object.entries(w.steps).map(([name, s]) => `  ${name.padEnd(14)}${s.times} time(s), ${spent(s.seconds * 1000)}${s.refused ? `, refused ${s.refused}` : ''}`),
     ...w.moves.filter((m) => !['next', 'skip'].includes(m.by)).map((m) => `  ${m.from}: ${moveWords(m)}, ${m.times} time(s)`), ...(ways.length > 0 ? [`peer back ${n} ${ways.join('|')} "<what is wrong>" sends it back with your words`] : [])].join('\n'));
 };
+const taskNamed = (n) => (n === undefined || isRequest(n) ? n : /^#?[1-9]\d*$/.test(n) ? Number(n.replace('#', '')) : stop(`--about: the number of an issue, or a request such as r3, not "${n}"`));
 const main = async () => {
   const named = flag('-p') ?? flag('--project');
   const approved = flag('--native');
@@ -96,7 +97,8 @@ const main = async () => {
   const pictures = [];
   while (argv[0] === 'talk' && argv.includes('--image')) pictures.push(resolve(flag('--image')));
   const isKind = (k) => { const i = argv.indexOf(`--${k}`); if (argv[0] !== 'talk' || i < 0) return false; argv.splice(i, 1); return true; };
-  const kinds = ['film', 'music'].filter(isKind);
+  const kinds = ['film', 'music'].filter(isKind); const apart = isKind('apart');
+  const about = argv[0] === 'talk' ? taskNamed(flag('--about')) : undefined;
   if (kinds.length > 1) stop('--film or --music, not both');
   // A runner has neither settings nor projects.
   const inCi = argv[0] === 'ci' ? { job: flag('--job'), file: flag('--file'), base: flag('--base') } : {};
@@ -141,6 +143,7 @@ const main = async () => {
     check: inProject(() => { const n = software(); const reasons = notReady(readIssue(n), project().issues); if (reasons.length > 0) stop(`${nameOf(n)} is not ready:\n- ${reasons.join('\n- ')}`); say(`${nameOf(n)} is ready`); }),
     run: inProject(() => alone(() => runHere(software(), approved, { between: answerAll, assets: listed }))),
     graph: () => { if (args[0] && existsSync(join(args[0], 'production.yaml'))) { chooseModels(); return graphOfProduction(args[0], args[0]); } return inProject(() => (args[0] ? graphOfTask(task()) : graphOfProject()))(); }, back: inProject(() => sendBack(task(), args[1], args.slice(2).join(' '))),
+    hold: inProject(() => holdTask(task(), args.slice(1).join(' '))),
     retry: inProject(() => retry(task())), remind: inProject(() => remind(task(), args[1])), close: inProject(async () => { await others; return closeTask(software()); }),
     draft: inProject(() => investigate(() => draftIssue(args.join(' ')))), open: inProject(() => openIssue(args[0], args[1])),
     design: inProject(() => investigate((again) => designProject(args.join(' '), { again }))),
@@ -148,7 +151,7 @@ const main = async () => {
     // The benches of music and of faces need no project.
     bench: () => { if (args[0] === 'faces') return benchFaces(args.slice(1)); if (args[0] !== 'music') return inProject(() => bench(args, passes))(); chooseModels(); return benchMusic(args.slice(1), { model: musicModel }); },
     // without an issue
-    talk: inProject(() => talk(args, part, pictures, kinds[0])), go: inProject(() => agree(args[0])), drop: inProject(() => drop(args[0])), api: () => console.log(apiHelp()),
+    talk: inProject(() => talk(args, part, pictures, kinds[0], { about, apart })), go: inProject(() => agree(args[0])), drop: inProject(() => drop(args[0])), api: () => console.log(apiHelp()),
     // from a phone
     remote: async () => (await import('./remote.mjs')).remoteCommand(args),
     dashboard: async () => (await import('./dashboard.mjs')).dashboard(args),

@@ -145,7 +145,9 @@ export const returnsFor = (flow, stage) => {
 export const walkOf = (entries) => {
   const steps = {}; const moves = []; let again = 0; let total = 0;
   for (const { type, facts: f = {} } of entries) {
-    if (type === 'sent-back') { const m = moves.find((x) => x.from === f.from && x.to === f.to && x.by === 'person'); if (m) m.times += 1; else moves.push({ from: f.from, to: f.to, by: 'person', times: 1 }); continue; }
+    // A person moved it: with a word to the task, or by writing its issue again.
+    const person = { 'sent-back': 'person', amended: 'amend' }[type];
+    if (person) { const m = moves.find((x) => x.from === f.from && x.to === f.to && x.by === person); if (m) m.times += 1; else moves.push({ from: f.from, to: f.to, by: person, times: 1 }); continue; }
     if (!['step-done', 'step-stopped'].includes(type) || !f.step) continue;
     const s = steps[f.step] ??= { times: 0, seconds: 0, refused: 0 }; const seconds = f.seconds ?? 0;
     if (s.times > 0) again += seconds;
@@ -178,7 +180,7 @@ export const issueGraph = (issues) => {
 };
 
 // --- what it says -----------------------------------------------------------------------------------
-const MOVES = { next: 'goes on to', skip: 'goes on to', back: 'sent back to', restart: 'started again from', replan: 'planned again from', again: 'judged again from', person: 'sent back by you to' };
+const MOVES = { next: 'goes on to', skip: 'goes on to', back: 'sent back to', restart: 'started again from', replan: 'planned again from', again: 'judged again from', person: 'sent back by you to', amend: 'the issue was rewritten, back to' };
 export const moveWords = ({ by, to }) => by === 'try' ? 'made again' : `${MOVES[by] ?? 'went to'} "${to}"`;
 export const flowText = (flow, more) => {
   const { nodes, edges } = graphOf(flow, more); const { starts, visits, attempts } = ceilingOf(flow, more); const joins = [...new Set(flow.map((s) => s.join).filter(Boolean))];

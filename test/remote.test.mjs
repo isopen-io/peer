@@ -5,7 +5,7 @@ import { chmodSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { join } from 'node:path';
 import { beforeEach, test } from 'node:test';
 
-const { machine, MACHINE_FILE, checkText } = await import('../src/config.mjs');
+const { machine, MACHINE_FILE, checkText, setValue } = await import('../src/config.mjs');
 const { conversationPage, cut, EMPTY, hasRead, judge, outgoing, pages, parse, PER_HOUR, routeTo, unread } = await import('../src/remote-rules.mjs');
 const { doctorLines, keep, look, pairHere, remoteCommand, stateNow } = await import('../src/remote.mjs');
 const { OUTBOX, toPhones } = await import('../src/outbox.mjs');
@@ -264,4 +264,12 @@ test('settings that would open too much are refused', () => {
   bad('notify: [ana]', 'notify: [eve]', /remote\.people/); bad('approve: totp', 'approve: always', /never, totp/); bad('whatsapp: true', 'whatsapp: true, secret_env: "SK1:abc"', /never the secret itself/);
   bad('whatsapp: true', 'whatsapp: true, secret: x', /unknown setting/); bad('  notify', '  poll_seconds: 1\n  notify', /10 to 3600/); bad('approve]', 'merge]', /not one of/);
   assert.throws(() => checkText('project', 'remote: {}'), /unknown setting/, 'a repository never names who commands');
+});
+test('a phone stops or changes a task only with the right to control', async () => {
+  const about = (id) => note('demo', id, { type: 'proposed', revision: 1, title: 'Stop #7', body: '**Stops #7**, under way: "Tax". x', about: { number: 7, do: 'stop', hash: 'h' }, read: requestOf('demo', id).events.length }); const held = join(host.P.state, '7/hold.json');
+  for (const [may, id] of [['[read, talk]', 'r1'], ['[read, talk, control]', 'r1']]) {
+    origin(`steer-${may.length}`); put(host.P.state, '7/issue.json', '{"title":"Tax","body":"x"}'); put(host.P.state, '7/task.json', '{"stage":"code","branch":"x"}'); setValue('remote.people.ana.may', may);
+    await phone(`talk demo stop the tax ${code()}`); assert.equal(requestOf('demo', id).apart, may.includes('control') ? undefined : true); about(id); await heard([]); const said = await heard(`go demo ${id} ${code()}`);
+    assert.match(said, may.includes('control') ? /is accepted: #7 stops/ : /takes the right "control"/); assert.equal(existsSync(held), may.includes('control'));
+  }
 });

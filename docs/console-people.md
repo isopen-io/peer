@@ -24,7 +24,7 @@ Peer keeps the SHA-256 of the key that is in this address, never the key. A lost
 |---|---|
 | `talk` | ask, read and answer their own requests |
 | `read` | see the instances and everybody's requests |
-| `control` | pause, resume, retry, send a task back to a step |
+| `control` | pause, resume, retry, stop a task or send it back to a step; with `read`, a message may also change or stop work under way |
 | `admin` | the links (read, end, follow an instance; [only the owner invites](links.md#make-one)), the people and the journal. By SMS or WhatsApp it gives nothing |
 
 Without `may`: read only. `approve` belongs to the [phone](remote.md), and gives nothing here. A change in `peer.yaml` counts at the next request.

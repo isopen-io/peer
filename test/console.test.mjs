@@ -12,7 +12,7 @@ const { consoleWith } = await import('../src/console.mjs');
 const { fits } = await import('../src/console-shapes.mjs');
 const { journal } = await import('../src/console-journal.mjs');
 const { dashboardServer, listen, stateNow, viewOf } = await import('../src/dashboard.mjs');
-const { note, openRequest } = await import('../src/requests.mjs');
+const { note, openRequest, requestOf } = await import('../src/requests.mjs');
 
 const ON = { port: 0, write: true, hosts: ['desk.example.net'] };
 const ALL = ['read', 'talk', 'control', 'admin'];
@@ -232,6 +232,21 @@ test('a link for one repository pauses nothing, and no link lifts a pause that i
     // In a terminal, after a hub's: it is the owner's from then on.
     await send('pause', whole('desk'), { why: 'lunch' }); await new Promise((r) => setTimeout(r, 20)); pause('lunch'); assert.deepEqual([await send('resume', whole('desk')), await send('pause', whole('desk')), paused()], [409, 409, true]); resume();
     await send('pause', OWNER); assert.equal(await send('resume', whole('desk')), 409); await send('resume', OWNER); await send('pause', whole('desk')); assert.deepEqual([await send('resume', person('ana', 'control'), {}, CODE), paused()], [200, false], 'at its own page, a person lifts any');
+  });
+});
+test('to stop or change a task from a session takes the right to steer it, here and through the hub', async () => {
+  fresh(); const ana = person('ana', 'talk', 'read'); const eve = person('eve', 'talk', 'read', 'control'); const hold = join(host.P.state, '7/hold.json');
+  const about = (id) => note('demo', id, { type: 'proposed', revision: 1, title: 'Stop #7', body: '**Stops #7**, under way: "Tax". x\n\nenough', about: { number: 7, do: 'stop', hash: 'h' }, read: 9 });
+  await both({}, async (send) => {
+    put(host.P.state, '7/issue.json', '{"title":"Tax","body":"x"}');
+    for (const at of ['desk', 'tower']) {
+      put(host.P.state, '7/task.json', JSON.stringify({ stage: 'code', branch: 'x' })); rmSync(hold, { force: true });
+      const open = async (who) => (await send('POST', '/sessions', who, { repo: 'me/demo', text: 'stop the tax', instance: at })).body.session.id; const accept = (who, id) => send('POST', `/instances/${at}/requests/demo/${id}/accept`, who, { revision: 1 }, CODE);
+      const one = await open(ana); assert.equal(requestOf('demo', one).apart, true, 'the task of somebody else is not even looked for'); about(one); const no = await accept(ana, one); assert.equal(no.code, 403, no.text); assert.match(no.body.error, /control/); assert.equal(existsSync(hold), false);
+      const two = await open(eve); assert.equal(requestOf('demo', two).apart, at === 'desk' ? undefined : true); about(two); const yes = await accept(eve, two); assert.deepEqual([yes.code, yes.body.status, JSON.parse(readFileSync(hold, 'utf8')).words], [200, 'cancelled', 'enough'], yes.text); rmSync(hold);
+      const stop = (who, code) => send('POST', `/instances/${at}/hold/demo/7`, who, { words: 'later' }, code); assert.equal((await stop(ana, CODE)).code, 403); assert.equal((await stop(eve)).code, 401); assert.equal((await stop(eve, CODE)).code, 200); assert.equal(JSON.parse(readFileSync(hold, 'utf8')).words, 'later');
+    }
+    for (const about of ['../7', '..', '9', {}]) assert.equal((await send('POST', '/instances/desk/requests/demo', OWNER, { text: 'x', about })).code, 409); assert.equal((await send('POST', '/instances/desk/requests/demo', ana, { text: 'x', about: 7 })).code, 403);
   });
 });
 test('a code is asked only for what would be done with it, here and through the hub', async () => {

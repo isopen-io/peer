@@ -57,9 +57,13 @@ const LINE = /^[ \t>*_-]*(?:loops|boucles)[*_]*[ \t]*:[*_]*[ \t]*(.+)$/gim;
 export const loopsLine = (limits) => `Loops: ${Object.entries(limits).map(([n, k]) => `${n} ${k}`).join(', ')}`;
 const DOUBT = '> Not read as a limit of Peer\'s own loops: ';
 export const withoutLoops = (body) => body.replace(LINE, '').split('\n').filter((l) => !l.startsWith(DOUBT)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+// What an issue asks for, whatever its layout. A box that is ticked and a limit on the loops ask for nothing else: neither
+// may throw work away.
+export const askedIn = ({ title, body }) => withoutLoops(`${title}\n${body ?? ''}`).replace(/^([ \t]*[-*+][ \t]+)\[[xX]\]/gm, '$1[ ]').replace(/\s+/g, ' ').trim();
 // What a person will accept, with the limits they asked for. A line that the model wrote itself is taken out: it sets none.
-export const withLoops = (body, words) => {
-  const { limits, unclear } = limitsIn(words); const kept = withoutLoops(body);
+// `former`: those of the text that this one replaces, which stay unless the words say otherwise.
+export const withLoops = (body, words, former = {}) => {
+  const said = limitsIn(words); const { unclear } = said; const limits = { ...former, ...said.limits }; const kept = withoutLoops(body);
   return [kept, ...(Object.keys(limits).length > 0 ? [loopsLine(limits)] : []), ...(unclear.length > 0 ? [`${DOUBT}${unclear.map((u) => `"${u.replace(/\s+/g, ' ')}"`).join(', ')}. If it is one, name its step: ${STEPS.join(', ')}.`] : [])].join('\n\n');
 };
 export const loopsOf = (body, { known = STEPS } = {}) => {

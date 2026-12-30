@@ -45,6 +45,7 @@ A failure is corrected at the lowest level that can, and climbs only when that l
 | **Start again** | the code, from its proven tests, another way | 1 | `restarts` on `code` |
 | **Plan again** | the plan, told what every start ran into | 0 | `restarts` on `plan` |
 | **Sent back by you** | the plan, the tests or the code, with your words | as often as you like | `peer back`, or the dashboard |
+| **The issue was rewritten** | the first step that read it: the plan, or the tests, or the code | each time its text changes | edit the issue |
 
 Planning again throws away the tests and the code of the task, so it is off by default. To allow it once: `{ step: plan, agent: researcher, restarts: 1 }`.
 
@@ -69,6 +70,16 @@ The words win over the size, and the size over the settings. Nothing goes over `
 **Changing, but stable.** The graph is fixed when the task starts, and proved with its limits. Only a person changes it afterwards, between two steps; each change is a numbered revision in the journal of the task, and is proved again. A step is never taken away under a task, and changing the settings does not touch what is under way.
 
 A high limit is rarely worth it: in the [study](https://arxiv.org/abs/2607.05197) cited below, almost nothing was gained after 5 to 7 repairs.
+
+## When the issue changes under way
+
+Peer reads the issue again between two steps, and before each call that writes the plan, the tests or the code:
+
+- **Rewritten**: the task goes back to the first step that read it. The former plan and code are kept in the folder of the task, the branch keeps its history, the counts start again and every judge reads again. So no code made for one text gets its verdict from the other.
+- **Closed**, or no longer ready: the task stops and says why.
+- **Only a box ticked, the layout, or a `Loops:` line**: nothing is thrown away.
+
+Until its pull request is open. After that, one that would merge by itself is held and says so; for the others, `peer back <issue> code "<why>"` has the task done again from the new text. A call to the model that has begun ends first when the issue was edited on GitHub; it is cut when you change or stop the task [from a message](requests.md#when-your-message-is-about-work-under-way). If GitHub does not answer, the task goes on with the text it last read.
 
 ## Judges that read together
 

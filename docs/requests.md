@@ -21,6 +21,22 @@ An accepted request goes before the issues, and does not wait for `open_prs`. It
 
 The pull request holds the text you accepted, not the conversation, which stays in `~/.peer/projects/<name>/state/r1/talk.jsonl`. Several results in one request become one request each: Peer proposes the first and names the others.
 
+## When your message is about work under way
+
+Say what changes the way it comes to you: `peer talk "the export should also keep the prices"`, `peer talk "stop the export for now"`. Peer compares it with the tasks of this machine that still go on (12 at most, those at work first) and says which one it is about, above its proposal:
+
+> **Changes #12**, under way: "Export the cart". Accepting stops the session at work. This text replaces the one of the issue on GitHub, and the work starts again from it.
+
+- **Nothing is stopped or changed before you accept**, whatever the model says. It can only name a task it was shown.
+- **You accept a whole text**, not an instruction added on the side: the plan, the code and every judge then read the same one. For an issue, Peer writes it on GitHub, which keeps the former one. If somebody else rewrote the issue meanwhile, neither text is written over the other: the task stops and says so.
+- **It is heard at once.** The session of the model is ended within seconds. A check that has begun, a build for example, ends first. The former plan and code stay in the folder of the task and in the history of its branch.
+- **Peer was wrong?** `peer talk r5 --apart "no, something new"`, or "No, it is something new" on the page.
+- **You know the task?** `peer talk --about 12 "<what changes>"` names it yourself.
+- **Only stop it:** `peer hold 12 "<why>"`, or "Stop this task" on the page, asks no model. The loop takes the next task; `peer retry 12` goes on from the work that was kept. `peer pause` stops the whole loop instead.
+- Limits alone ("at most 5 reviews") change without cutting anything.
+
+A task whose pull request is open can still be changed, not stopped: close that pull request. Once merged, ask for something new. From the page or a phone, this takes the right `control`, since the task may be somebody else's: without it, a message is always something new.
+
 ## Pictures, the web, and existing issues
 
 `--image <file>`, up to 8 times, shows a PNG, JPEG or WebP picture with your message. A copy stays with the request, and every later step sees it. The model that reads your repository may also search the web ([peer.yaml](peer-yaml.md#agents) says what leaves this machine).
@@ -59,6 +75,10 @@ curl -H "authorization: Bearer $token" -H "content-type: application/json" -d '{
 
 ## Limits
 
+- How often the model recognises the right task is not measured yet. A wrong link costs you one answer, since nothing moves before you accept; one that it misses becomes a second task, so read what it proposes, or use `--about`.
+- A picture sent with a change is seen while the text is written, not by the steps that follow.
+- A task is recognised by the machine that works on it. In a fleet, send the message there: "Where" on the page chooses the machine.
+- By the API, the page or a phone, a message is still answered between two steps. To stop a task now, use `peer hold` or its button.
 - Tried with the default model on a vague sentence and on a screenshot: it asked useful questions in about four minutes, then wrote a proposal in six. How often it does so is not measured.
 - The same conversation by [SMS or WhatsApp](remote.md). There is no web page and no Slack or Telegram connection: the API is what they would use.
 - A request belongs to the machine that received it. Another Peer sees its branch, not its conversation.

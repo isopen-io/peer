@@ -12,6 +12,13 @@ Then do ONE of these two things.
 - `## Assumptions`: what you decided without being told, or "None";
 - `## Out of scope`: what they mentioned and this does not do, or "None".
 
+**Work already under way** may be listed below. Read the file of each task that the message could be about, then choose:
+- the message corrects, completes, narrows or contradicts what one of them is to do: it is about that task, and a second one would work against it. Write `.peer-task/about.json`, `{"task":"#12","do":"change"}`, and in `.peer-task/request.md` the WHOLE new text of that task: everything its file says and the person did not change, word for word, with what they now want in place of what it contradicts;
+- the person wants one of them stopped, and nothing else: write only `.peer-task/about.json`, `{"task":"#12","do":"stop","why":"…"}`;
+- it asks for another result, even in the same place of the product: it is something new, and there is no `about.json`;
+- it could be one or the other: ask, with the task by its title and "something new" as options.
+A task is never changed or stopped before the person has accepted what you write.
+
 If it is already delivered, say where, and ask what is missing. Do not invent a need.
 
 This text is everything the next sessions will know: they do not read the conversation. When the person corrects an earlier proposal, write it again in full. If they ask for several results, propose the first one and name the others under `## Out of scope`.

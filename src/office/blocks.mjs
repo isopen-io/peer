@@ -110,7 +110,8 @@ const WAYS = [{ escape: light, italic: '*' }, { escape: light, italic: '_' }, { 
 // Runs → text. Each way is read again before it is taken; when none gives the same runs back, the words stay and the look goes.
 export const inlineText = (runs) => {
   const wanted = joined(runs.map((r) => ({ ...r, text: r.text.replace(/\s+/g, ' ') }))); const loose = (rs) => JSON.stringify(joined(rs.flatMap((r) => (r.text.match(/\s+|\S+/g) ?? []).map((t) => (/^\s/.test(t) ? { text: ' ' } : { ...r, text: t })))).map((r) => STYLES.concat('text').map((k) => (k === 'link' && r[k] ? url(r[k]) : r[k] ?? null))));
-  for (const way of WAYS) { const text = written(wanted, STYLES, way); if (loose(inline(text)) === loose(wanted)) return text; }
+  for (const way of WAYS) { const text = written(wanted, STYLES, way); // A star alone in bold would be five stars, which is a new page.
+    if (!RULE.test(text) && loose(inline(text)) === loose(wanted)) return text; }
   return all(plainly(wanted));
 };
 // A line that begins like a list, a title or a quote, and is only words.

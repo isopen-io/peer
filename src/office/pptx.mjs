@@ -2,49 +2,13 @@
 // the slides at once. The size of the words follows how many there are, and what cannot fit is refused before.
 
 import { HEAD, NS, office, pictureXml, relations, sizeOf, within, xml } from './package.mjs';
-import { address, blockProblems, inline, layoutOf, plainOf, slidesOf } from './markdown.mjs';
+import { address, inline, plainOf } from './markdown.mjs';
+import { BIG, BODY, boxesFor, boxesOf, EDGE, fit, GAP, HALF, HIGH, layoutOf, PT, slideProblems, slidesOf, tableSize, TITLE, UNDER, WIDE, widthsOf } from './slides.mjs';
 
-export { slidesOf };
+export { slideProblems, slidesOf };
 
 const P = 'http://schemas.openxmlformats.org/presentationml/2006/main'; const TYPE = 'application/vnd.openxmlformats-officedocument';
-const WIDE = 12_192_000; const HIGH = 6_858_000; const EDGE = 640_000; const PT = 12_700;
-const BODY = { x: EDGE, y: 1_650_000, width: WIDE - 2 * EDGE, height: 4_450_000 }; const GAP = 400_000; const HALF = Math.floor((BODY.width - GAP) / 2);
-
-// --- the slides -------------------------------------------------------------------------------------
-// Lines of text that a box takes at a size. The width of a letter is that of a common font: a rough measure, on the safe side.
-const linesAt = (text, size, width) => Math.max(1, Math.ceil((plainOf(text).length * size * 0.52 * PT) / width));
-const wordsIn = (blocks) => blocks.flatMap((b) => (b.type === 'list' ? b.items.map((it) => ({ text: it.text, level: it.level, bullet: true, ordered: it.ordered })) : ['text', 'quote', 'heading'].includes(b.type) ? [{ text: b.text, level: 0, quote: b.type === 'quote', strong: b.type === 'heading' }] : b.type === 'code' ? b.text.split('\n').map((text) => ({ text, level: 0, code: true })) : []));
-const heightOf = (words, size, width) => words.reduce((h, w) => { const at = size - w.level * 2; return h + (w.code ? 1 : linesAt(w.text, at, width - (w.level + 1) * 340_000)) * at * 1.2 * PT + (w.code ? 0 : 6 * PT); }, 0);
-const SIZES = [24, 22, 20, 18, 16, 14];
-const fit = (words, box) => SIZES.find((size) => heightOf(words, size, box.width) <= box.height);
 const LINES = ['L', 'R', 'T'].map((e) => `<a:ln${e} w="0"><a:noFill/></a:ln${e}>`).join('') + '<a:lnB w="9525"><a:solidFill><a:srgbClr val="BFBFBF"/></a:solidFill></a:lnB>';
-const tableSize = (t, box) => [18, 16, 14, 12, 11].find((size) => { const wide = widthsOf(t, box.width); return [t.head, ...t.rows].reduce((h, r) => h + Math.max(...r.map((c, i) => linesAt(c, size, (wide[i] ?? wide[0]) - 180_000))) * size * 1.2 * PT + 100_000, 0) <= box.height; });
-const widthsOf = (t, width) => { const long = t.head.map((h, i) => Math.min(40, Math.max(6, ...[h, ...t.rows.map((r) => r[i] ?? '')].map((c) => plainOf(c).length)))); const all = long.reduce((a, b) => a + b, 0); return long.map((n) => Math.floor((n / all) * width)); };
-// One column holds words, or one table, or one picture, or words above one of the two.
-const split = (blocks) => { const thing = blocks.find((b) => ['table', 'picture'].includes(b.type)); return { thing, words: wordsIn(blocks) }; };
-const boxesFor = (blocks, box) => {
-  const { thing, words } = split(blocks); if (!thing) return { words, wordsBox: box };
-  if (words.length === 0) return { words, thing, thingBox: box };
-  const used = Math.min(box.height * 0.45, heightOf(words, 18, box.width) + 80_000); return { words, wordsBox: { ...box, height: Math.round(used) }, thing, thingBox: { ...box, y: Math.round(box.y + used), height: Math.round(box.height - used) } };
-};
-const boxesOf = (s) => (s.columns.length > 1 ? s.columns.map((_, i) => ({ ...BODY, x: BODY.x + i * (HALF + GAP), width: HALF })) : [BODY]);
-
-export const slideProblems = (body, { picture } = {}) => {
-  const slides = slidesOf(body); if (slides.length === 0) return ['it holds no slide'];
-  return [...(slides.length > 60 ? [`${slides.length} slides, 60 at most`] : []), ...slides.flatMap((s, i) => {
-    const wrong = [];
-    if (s.title === '') wrong.push('it needs a title: its first line is "# " and what the slide says');
-    if (plainOf(s.title).length > 90) wrong.push(`its title has ${plainOf(s.title).length} characters, 90 at most`);
-    if (s.columns.length > 2) wrong.push('two columns at most');
-    s.columns.forEach((blocks, c) => {
-      const things = blocks.filter((b) => ['table', 'picture'].includes(b.type)); if (things.length > 1) { wrong.push('one table or one picture for each column: put the other on another slide'); return; }
-      wrong.push(...blockProblems(blocks, { picture })); const box = boxesOf(s)[c] ?? BODY; const { words, wordsBox, thing, thingBox } = boxesFor(blocks, box);
-      if (words.length > 0 && !fit(words, wordsBox)) wrong.push('it holds more words than it can show: say less, or make two slides of it');
-      if (thing?.type === 'table' && thing.rows.every((r) => r.length === thing.head.length) && !tableSize(thing, thingBox)) wrong.push('its table is too large to be read: keep what matters, or make two slides of it');
-    });
-    return wrong.map((w) => `slide ${i + 1}: ${w}`);
-  })];
-};
 
 // --- the file ---------------------------------------------------------------------------------------
 const position = ({ x, y, width, height }, ns = 'a') => `<${ns}:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${width}" cy="${height}"/></${ns}:xfrm>`;
@@ -52,8 +16,6 @@ const GROUP = '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p
 const shape = ({ id, name, ph, box, text, body = '', fill }) => `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${name}"/><p:cNvSpPr>${ph ? '<a:spLocks noGrp="1"/>' : ''}</p:cNvSpPr><p:nvPr${ph || !fill ? '' : ' userDrawn="1"'}>${ph ? `<p:ph ${ph}/>` : ''}</p:nvPr></p:nvSpPr><p:spPr>${box ? position(box) : ''}${fill ? `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:schemeClr val="${fill}"/></a:solidFill><a:ln><a:noFill/></a:ln>` : ''}</p:spPr><p:txBody><a:bodyPr${body}/><a:lstStyle/>${text ?? '<a:p><a:endParaRPr/></a:p>'}</p:txBody></p:sp>`;
 const root = (tag, inside) => `${HEAD}<p:${tag} xmlns:a="${NS.a}" xmlns:r="${NS.r}" xmlns:p="${P}"${inside.more ?? ''}>${inside.xml}</p:${tag}>`;
 const LAYOUTS = { title: 'title', section: 'secHead', content: 'obj', columns: 'twoObj' }; const ORDER = Object.keys(LAYOUTS);
-const BIG = { x: 1_000_000, y: 2_000_000, width: WIDE - 2_000_000, height: 1_700_000 }; const UNDER = { ...BIG, y: 3_800_000, height: 1_100_000 };
-const TITLE = { x: EDGE, y: 420_000, width: WIDE - 2 * EDGE, height: 1_000_000 };
 const theme = (name, accent, font) => `${HEAD}<a:theme xmlns:a="${NS.a}" name="${name}"><a:themeElements><a:clrScheme name="${name}"><a:dk1><a:srgbClr val="1F1F1F"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="${accent}"/></a:dk2><a:lt2><a:srgbClr val="F2F2F2"/></a:lt2>${[accent, '2E8B57', 'C55A11', '7F6000', '6A3D9A', '595959'].map((c, i) => `<a:accent${i + 1}><a:srgbClr val="${c}"/></a:accent${i + 1}>`).join('')}<a:hlink><a:srgbClr val="0563C1"/></a:hlink><a:folHlink><a:srgbClr val="954F72"/></a:folHlink></a:clrScheme><a:fontScheme name="${name}">${['majorFont', 'minorFont'].map((f) => `<a:${f}><a:latin typeface="${xml(font)}"/><a:ea typeface=""/><a:cs typeface=""/></a:${f}>`).join('')}</a:fontScheme><a:fmtScheme name="${name}"><a:fillStyleLst>${'<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>'.repeat(3)}</a:fillStyleLst><a:lnStyleLst>${'<a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln>'.repeat(3)}</a:lnStyleLst><a:effectStyleLst>${'<a:effectStyle><a:effectLst/></a:effectStyle>'.repeat(3)}</a:effectStyleLst><a:bgFillStyleLst>${'<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>'.repeat(3)}</a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>`;
 const COLORS = '<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>';
 

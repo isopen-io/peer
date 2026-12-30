@@ -12,6 +12,7 @@ const setProp = (node, name, value, before) => {
   if (name === 'key' || name === 'born' || value === before) return;
   if (name.startsWith('on')) { node[name] = value ?? null; return; }
   if (name === 'value') { if (before === undefined) node.value = value; return; } // what a person typed since is theirs
+  if (name === 'vars') { for (const [k, v] of Object.entries(value ?? {})) if (v !== before?.[k]) node.style.setProperty(`--${k}`, v); return; }
   if (AS_PROPERTY.has(name)) { node[name] = Boolean(value); return; }
   if (value === undefined || value === null || value === false) node.removeAttribute(name); else node.setAttribute(name, value === true ? '' : value);
 };

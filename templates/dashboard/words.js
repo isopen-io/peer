@@ -24,21 +24,23 @@ export const placesFor = (me) => {
 };
 const safe = (s) => { try { return decodeURIComponent(s); } catch { return ''; } };
 export const hashOf = (...parts) => `#/${parts.map(encodeURIComponent).join('/')}`;
+// What one looks at of an instance, beside its work: each is a right of its own.
+export const VIEWS = ['machine', 'terminal'];
 // The address says the place; one that this caller does not have becomes their first.
 export const routeOf = (hash, me) => {
   const [place, a, b, c] = hash.replace(/^#\/?/, '').split('/').map(safe); const has = placesFor(me).map((p) => p.id);
   if (place === 'sessions' && has.includes('sessions')) return a === 'new' ? { place, compose: true } : a && b && c ? { place, instance: a, project: b, id: c } : { place };
   if (place === 'papers' && has.includes('papers')) return a === 'new' ? { place, compose: true } : a && b ? { place, project: a, id: b } : { place };
-  if (place === 'fleet' && a && me.may.includes('read')) return { place: 'instance', instance: a };
+  if (place === 'fleet' && a && me.may.includes('read')) return { place: 'instance', instance: a, ...(VIEWS.includes(b) && me.may.includes(b) && { view: b, ...(b === 'machine' && c && { key: c }) }) };
   if (place === 'admin' && has.includes('admin')) return { place };
   const home = me.may.includes('read') ? (me.links > 0 ? 'fleet' : 'instance') : has[0] ?? 'none';
   return home === 'instance' ? { place: home, instance: me.instance.name } : { place: home };
 };
 // What the address bar says of a route: whoever is led elsewhere than they asked reads where they are.
 export const hashFor = (r) => ({
-  sessions: () => (r.compose ? hashOf('sessions', 'new') : r.id ? hashOf('sessions', r.instance, r.project, r.id) : hashOf('sessions')), instance: () => hashOf('fleet', r.instance), fleet: () => hashOf('fleet'), papers: () => (r.compose ? hashOf('papers', 'new') : r.id ? hashOf('papers', r.project, r.id) : hashOf('papers')), admin: () => hashOf('admin'),
+  sessions: () => (r.compose ? hashOf('sessions', 'new') : r.id ? hashOf('sessions', r.instance, r.project, r.id) : hashOf('sessions')), instance: () => hashOf('fleet', r.instance, ...(r.view ? [r.view] : []), ...(r.key ? [r.key] : [])), fleet: () => hashOf('fleet'), papers: () => (r.compose ? hashOf('papers', 'new') : r.id ? hashOf('papers', r.project, r.id) : hashOf('papers')), admin: () => hashOf('admin'),
 }[r.place]?.() ?? '#/');
-export const sameRoute = (a, b) => ['place', 'instance', 'project', 'id', 'compose'].every((k) => a?.[k] === b?.[k]);
+export const sameRoute = (a, b) => ['place', 'instance', 'project', 'id', 'compose', 'view', 'key'].every((k) => a?.[k] === b?.[k]);
 
 // A session reads, opens, answers and writes documents. The machine's key through a tunnel asks for a code at each change.
 const FREELY = ['open', 'answer', 'compose', 'save', 'rewind', 'remove', 'recover'];
@@ -208,6 +210,12 @@ export const restLine = (s) => {
 // An invitation is made by the owner, on the machine, and by nobody else.
 export const ownerHere = (me) => Boolean(me.as.owner) && me.from === 'here';
 export const mayInvite = (me) => ownerHere(me) && me.write;
+// Why an instance does not show its machine, or gives no terminal: null when it does, or when it is not known yet.
+export const whyClosed = (right, about, me) => {
+  if (!about || about.may.includes(right) || (about.link && about.link.state !== 'ok')) return null; if (right === 'terminal' && !me.write) return 'This page is read-only, and a terminal changes things. On the machine that serves it: peer config set dashboard.write true.';
+  if (about.link && !about.link.may.includes(right)) return `The link to ${about.name} does not give this. On that machine, invite this instance again: peer link invite ${me.instance.name} --may ${[...new Set([...about.link.may, right])].join(',')} --projects all.`;
+  return `Only the owner of ${about.name} opens it, on that machine: peer config set dashboard.${right} true${right === 'terminal' && !about.write ? ', and peer config set dashboard.write true' : ''}.`;
+};
 export const reposLine = (projects) => (projects.includes('all') ? 'every repository' : projects.length > 0 ? projects.join(', ') : 'no repository');
 // What a hub could do with this invitation, one sentence for each thing it opens or leaves closed. `which`: none, some or all.
 export const inviteSays = (may, which) => {
@@ -216,6 +224,7 @@ export const inviteSays = (may, which) => {
     ...(has('read') ? [which === 'none' ? 'It sees whether this machine works, and the name of no repository.' : `It sees the state of ${these}.`] : []),
     ...(has('talk') ? [which === 'none' ? 'It can ask for nothing: that takes a repository.' : `It asks for work in ${which === 'all' ? 'every repository' : 'these repositories'}, and goes on with the sessions it opened.`] : []),
     ...(which === 'all' && has('control') ? ['It can pause and resume this whole machine, retry any task and send it back to a step.'] : has('control') ? [`It cannot pause or resume this machine: that takes every repository.${which === 'some' ? ' It can retry a task of these.' : ''}`] : ['It cannot pause, resume or retry anything.']),
+    ...(has('machine') || has('terminal') ? [which !== 'all' ? 'It sees nothing inside this machine and opens no terminal: that takes every repository.' : [has('machine') && 'It sees what is inside this machine: its processes, its files, its devices.', has('terminal') && 'It opens a terminal here, and runs any command you could run yourself.'].filter(Boolean).join(' ')] : []),
   ];
 };
 

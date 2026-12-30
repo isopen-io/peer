@@ -9,13 +9,15 @@ import { APP } from '../../host.mjs';
 
 const PAGE = join(APP, 'templates/dashboard');
 const NAMES = {
-  'text/css': ['app.css', 'parts.css', 'places.css', 'papers.css'],
-  'text/javascript': ['app.js', 'key.js', 'store.js', 'words.js', 'dom.js', 'icons.js', 'pieces.js', 'boxes.js', 'gate.js', 'palette.js', 'sessions.js', 'compose.js', 'talk.js', 'fleet.js', 'instance.js', 'graph.js', 'way.js', 'phases.js', 'admin.js', 'papers.js', 'paper.js', 'rich.js', 'saving.js', 'bar.js', 'write-text.js', 'write-slides.js', 'write-sheet.js'],
+  'text/css': ['app.css', 'parts.css', 'places.css', 'papers.css', 'machine.css'],
+  'text/javascript': ['app.js', 'key.js', 'store.js', 'words.js', 'dom.js', 'icons.js', 'pieces.js', 'boxes.js', 'gate.js', 'palette.js', 'sessions.js', 'compose.js', 'talk.js', 'fleet.js', 'instance.js', 'machine.js', 'terminal.js', 'screen.js', 'graph.js', 'way.js', 'phases.js', 'admin.js', 'papers.js', 'paper.js', 'rich.js', 'saving.js', 'bar.js', 'write-text.js', 'write-slides.js', 'write-sheet.js'],
   'image/svg+xml': ['icon.svg'],
 };
 // What the page shares with the backend: it reads a text, moves in it, draws a slide and counts a workbook with the same files.
 const SHARED = ['blocks.mjs', 'lines.mjs', 'slides.mjs', 'cells.mjs', 'grid.mjs'];
-export const FILES = { '/': ['index.html', 'text/html'], ...Object.fromEntries(Object.entries(NAMES).flatMap(([type, names]) => names.map((n) => [`/${n}`, [n, type]]))), ...Object.fromEntries(SHARED.map((n) => [`/${n}`, [join('../../src/office', n), 'text/javascript']])) };
+// The inside of a machine is drawn as Sonde draws it, with its own files.
+const ATLAS = { 'text/css': ['explore.css'], 'text/javascript': ['atlas-icons.js', 'atlas-view.js', 'atlas-walk.js', 'atlas-words.js', 'territory.js', 'trail.js'] };
+export const FILES = { '/': ['index.html', 'text/html'], ...Object.fromEntries(Object.entries(NAMES).flatMap(([type, names]) => names.map((n) => [`/${n}`, [n, type]]))), ...Object.fromEntries(SHARED.map((n) => [`/${n}`, [join('../../src/office', n), 'text/javascript']])), ...Object.fromEntries(Object.entries(ATLAS).flatMap(([type, names]) => names.map((n) => [`/${n}`, [join('../../examples/sonde/web', n), type]]))) };
 
 // No inline script or style, no HTML built from text, nothing asked of another server.
 export const HEADERS = {

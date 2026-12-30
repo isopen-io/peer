@@ -4,7 +4,9 @@ import { sure, toast } from './boxes.js';
 import { arrows, h, out } from './dom.js';
 import { icon } from './icons.js';
 import { age, empty, exact, loading, note, pill, presser, steps, title, trouble } from './pieces.js';
-import { at, change, GIVEN_UP, got, redraw, S, troubleWith } from './store.js';
+import { at, change, GIVEN_UP, go, got, redraw, S, troubleWith } from './store.js';
+import { drawMachine } from './machine.js';
+import { drawTerminal, openTerminal } from './terminal.js';
 import { openPhases } from './phases.js';
 import { drawGraph, openMap, openWay } from './way.js';
 import { answers, atStep, hashOf, LINK_HELP, machineLine, many, said, sentence, spent, stateOf } from './words.js';
@@ -46,14 +48,21 @@ const checkup = (name) => {
   return panel('check', 'Check-up', read && h('span', { class: 'soft small' }, age(read.at, { after: ' ago' })), !read ? (error ? h('p', { class: 'soft' }, `No check-up: ${error.message}.`) : loading(1)) : [bad.length > 0 && h('ul', { class: 'checks', role: 'list' }, bad.map(line)), good.length > 0 && (bad.length === 0 ? h('ul', { class: 'checks', role: 'list' }, good.map(line)) : h('details', { key: 'good' }, h('summary', {}, `${many(good.length, 'thing')} in order`), h('ul', { class: 'checks', role: 'list' }, good.map(line))))]);
 };
 
+// An instance is its work, its machine and a terminal on it: the same three wherever it runs.
+const TABS = [[undefined, 'Work', 'bolt'], ['machine', 'Machine', 'machine'], ['terminal', 'Terminal', 'terminal']];
+const tabs = (name, view) => { const mine = TABS.filter(([v]) => !v || S.me.may.includes(v)); return mine.length > 1 && h('nav', { class: 'views', 'aria-label': `Views of ${name}` }, mine.map(([v, word, sign]) => h('a', { key: word, href: hashOf('fleet', name, ...(v ? [v] : [])), 'aria-current': v === view ? 'page' : undefined }, icon(sign), word))); };
+const terminalIn = (name) => (folder) => { go(hashOf('fleet', name, 'terminal')); openTerminal(name, { at: folder }); };
+
 export const drawInstance = () => {
-  const { instance: name } = S.route; const path = at.state(name); const s = got(path); const error = troubleWith(path); const about = got('/fleet.json')?.instances.find((i) => i.name === name); const lost = about && !answers(about);
+  const { instance: name, view } = S.route; const path = at.state(name); const s = got(path); const error = troubleWith(path); const about = got('/fleet.json')?.instances.find((i) => i.name === name); const lost = about && !answers(about);
   const back = S.me.links > 0 && h('a', { class: 'back quiet button', href: hashOf('fleet') }, icon('back'), 'Fleet');
   const may = (about?.write ?? S.me.write) && S.me.write ? about?.may ?? S.me.may : [];
   const head = h('div', { class: 'instance-head' }, back, title(name, about && pill(stateOf(about)), may.includes('control') && s && !lost && h('button', { type: 'button', class: s.paused ? 'main' : '', disabled: press.busy !== null, onclick: () => hold(name, Boolean(s.paused)) }, icon(s.paused ? 'play' : 'pause'), press.busy === 'hold' ? 'One moment' : s.paused ? 'Resume' : 'Pause')), h('p', { class: 'soft' }, about ? machineLine(about) : '', about?.machine?.sandbox && ` · sandbox: ${about.machine.sandbox}`),
-    press.error && h('p', { class: 'wrong', role: 'alert' }, icon('alert'), h('span', {}, press.error)));
+    press.error && h('p', { class: 'wrong', role: 'alert' }, icon('alert'), h('span', {}, press.error)), (about || s) && tabs(name, view));
   if (about?.link?.state === 'none' || (!about && got('/fleet.json') && !s)) return [head, empty('link', about ? 'No link reaches it' : `No instance is called ${name}`, about ? LINK_HELP.none : 'It may have been removed, or renamed on its own machine.')];
   if (lost && !s) return [head, empty(stateOf(about).icon, stateOf(about).text, LINK_HELP[about.link.state], h('p', { class: 'soft small' }, about.link.error && `${sentence(about.link.error)}. `, about.link.seen && ['Last seen ', age(about.link.seen), ' ago.']))];
+  if (view === 'machine') return [head, drawMachine(name, about, { open: about?.may.includes('terminal') && S.me.write ? terminalIn(name) : null })];
+  if (view === 'terminal') return [head, drawTerminal(name, about)];
   if (about && !lost && !about.may.includes('read')) return [head, empty('lock', 'Its state is not shown here', `The link to ${name} gives its sessions, not its state. On that machine, invite this instance again with "--may ${['read', ...about.link.may].join(',')}".`)];
   if (!s) return [head, error ? trouble(error.message, 'This page tries again by itself.') : loading(4)];
   return [head, lost && note('bad', 'silent', h('p', {}, h('strong', {}, stateOf(about).text), about.link.seen && [', last seen ', age(about.link.seen), ' ago'], '. What follows is from before.'), h('p', { class: 'soft' }, LINK_HELP[about.link.state])),

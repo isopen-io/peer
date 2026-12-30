@@ -13,7 +13,7 @@ import { stateOf } from './state.mjs';
 const WEB = new URL('../web/', import.meta.url);
 // The page's own files, and nothing else of the folder.
 const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml' };
-const FILES = ['app.js', 'atlas-icons.js', 'atlas-view.js', 'atlas-walk.js', 'devices.js', 'dom.js', 'explore.js', 'find.js', 'icons.js', 'palette.js', 'parts.js', 'places.js', 'plan.js', 'rows.js', 'services.js', 'sheet.js', 'shell.js', 'store.js', 'territory.js', 'trail.js', 'watch.js', 'words.js', 'style.css', 'parts.css', 'places.css', 'explore.css', 'icon.svg'];
+const FILES = ['app.js', 'atlas-icons.js', 'atlas-view.js', 'atlas-walk.js', 'atlas-words.js', 'devices.js', 'dom.js', 'explore.js', 'find.js', 'icons.js', 'palette.js', 'parts.js', 'places.js', 'plan.js', 'rows.js', 'services.js', 'sheet.js', 'shell.js', 'store.js', 'territory.js', 'trail.js', 'watch.js', 'words.js', 'style.css', 'parts.css', 'places.css', 'explore.css', 'icon.svg'];
 const PAGES = { '/': ['index.html', TYPES.html], ...Object.fromEntries(FILES.map((f) => [`/${f}`, [f, TYPES[f.split('.').at(-1)]]])) };
 const HEADERS = {
   'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",

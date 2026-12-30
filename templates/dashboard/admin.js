@@ -7,7 +7,7 @@ import { Failed } from './key.js';
 import { change, GIVEN_UP, got, now, redraw, S, troubleWith, wrong } from './store.js';
 import { addressOf, hashOf, inviteSays, LINK_HELP, mayInvite, ownerHere, reposLine, spent, stateOf, tunnelEnd } from './words.js';
 
-const press = presser(() => redraw()); const enc = encodeURIComponent; const RIGHTS = [['read', 'Read', 'the state and the check-up'], ['talk', 'Talk', 'ask for work, answer and accept'], ['control', 'Control', 'pause, resume and retry']];
+const press = presser(() => redraw()); const enc = encodeURIComponent; const RIGHTS = [['read', 'Read', 'the state and the check-up'], ['talk', 'Talk', 'ask for work, answer and accept'], ['control', 'Control', 'pause, resume and retry'], ['machine', 'Machine', 'what is inside it: processes, files, devices'], ['terminal', 'Terminal', 'any command, as you']];
 const rights = (may) => h('span', { class: 'rights-line' }, may.length === 0 ? h('span', { class: 'soft' }, 'no right') : may.map((r) => h('span', { class: 'tag', key: r }, r)));
 const panel = (id, heading, text, action, ...inside) => h('section', { class: 'panel', key: id, 'data-panel': id, 'aria-labelledby': `a-${id}` }, h('header', {}, h('div', {}, h('h2', { id: `a-${id}` }, heading), text && h('p', { class: 'soft small' }, text)), action), inside);
 
@@ -37,7 +37,7 @@ const inviteOne = async () => {
     h('fieldset', {}, h('legend', {}, 'It may'), RIGHTS.map(([r, word, text]) => h('label', { class: 'tick', key: r }, h('input', { type: 'checkbox', checked: may.includes(r), onchange: set(() => { may = RIGHTS.map(([x]) => x).filter((x) => (x === r) !== may.includes(x)); }) }), h('span', {}, h('strong', {}, word), h('span', { class: 'soft small' }, text))))),
     h('fieldset', {}, h('legend', {}, 'For which repositories'), REPOS.filter(([id]) => id !== 'some' || own.length > 0).map(([id, word, text]) => h('label', { class: 'tick', key: id }, h('input', { type: 'radio', name: 'which', checked: which === id, onchange: set(() => { which = id; }) }), h('span', {}, h('strong', {}, word), h('span', { class: 'soft small' }, text)))),
       which === 'some' && h('div', { class: 'ticks', key: 'own', role: 'group', 'aria-label': 'Repositories' }, own.map((p) => h('label', { class: 'tick', key: p.repo }, h('input', { type: 'checkbox', checked: ticked.has(p.repo), onchange: set(() => { if (!ticked.delete(p.repo)) ticked.add(p.repo); }) }), h('span', {}, p.repo))))),
-    h('div', { class: 'note', 'data-tone': which === 'all' && may.includes('control') ? 'you' : 'calm', key: 'says' }, icon('link'), h('div', { role: 'status' }, may.length === 0 ? h('p', {}, 'Tick at least one right.') : inviteSays(may, which).map((t) => h('p', { key: t }, t)))),
+    h('div', { class: 'note', 'data-tone': which === 'all' && ['control', 'terminal'].some((r) => may.includes(r)) ? 'you' : 'calm', key: 'says' }, icon('link'), h('div', { role: 'status' }, may.length === 0 ? h('p', {}, 'Tick at least one right.') : inviteSays(may, which).map((t) => h('p', { key: t }, t)))),
   ]; }, (data) => {
     name = data.get('name'); if (may.length === 0) throw new Failed('form', 'tick at least one right'); if (which === 'some' && ticked.size === 0) throw new Failed('form', 'tick a repository, or choose "None"');
     return change('admin', '/links/in', { body: { name, may, projects: which === 'all' ? 'all' : which === 'some' ? [...ticked] : [] }, what: `Invite ${name}` });

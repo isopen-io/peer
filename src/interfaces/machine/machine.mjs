@@ -19,7 +19,7 @@ import { OS } from '../../platform.mjs';
 import { shown } from '../../rules.mjs';
 import { terminalsWith } from './terminals.mjs';
 
-const SLICE = 5; const LONGEST = 4096; const enc = encodeURIComponent;
+const SLICE = 5; const LONGEST = 4096; const MOST_PASSED = 200; const enc = encodeURIComponent;
 const HOW = { machine: 'peer config set dashboard.machine true', terminal: 'peer config set dashboard.terminal true' };
 const NAMED = { machine: 'what is inside this machine is not shown', terminal: 'this machine gives no terminal' };
 export const closedWords = (what, settings) => `${NAMED[what]}: on it, ${[HOW[what], what === 'terminal' && settings.write !== true && 'peer config set dashboard.write true'].filter(Boolean).map((c) => `"${c}"`).join(' and ')}`;
@@ -46,7 +46,11 @@ const partsOf = (method, [head, id, end, ...more]) => {
 // `question`, `linkTo`, `answered`, `permit`, `self`: those of src/interfaces/console/console.mjs; `known(link, ground)` → what
 // that instance says of itself.
 export const machineWith = ({ question, linkTo, answered, permit, self, known, terms = terminals, look = looking, waits = waiting() }) => {
-  const whose = (caller) => JSON.stringify([caller.kind, caller.link ?? null, caller.person ?? null]);
+  // A terminal belongs to whoever opened it, and to the way they came in: one opened on the machine is not driven through a
+  // tunnel, where opening takes a code. Its id is told to them only.
+  const whose = (caller) => JSON.stringify([caller.kind, caller.from ?? null, caller.hub ?? null, caller.person ?? null]);
+  // Those opened through this instance on another one, which only knows the link they came by.
+  const passed = new Map(); const mine = (caller, name, id) => { if (passed.get(id) !== `${name} ${whose(caller)}`) refuse(404, 'this terminal is over'); };
   const allowed = (caller, right, settings) => { const no = refusal(caller, right, { write: true }); if (no) refuse(no.code, no.words); if (right === 'terminal' && settings.terminal && !settings.write) refuse(403, closedWords('terminal', settings)); };
   const opened = (what) => `opened a terminal${what ? ' as administrator' : ''}`;
 
@@ -66,17 +70,18 @@ export const machineWith = ({ question, linkTo, answered, permit, self, known, t
     if (!link.may.includes(right)) refuse(403, `the link to ${name} does not give "${right}": on that machine, invite this instance again, with "--may ${[...new Set([...link.may, right])].join(',')} --projects all"`);
     const send = async (path, shape, more = {}) => { const [status, body] = answered(name, await question(name, { path, person: caller.person, ...more })); return fits(shape, body).length === 0 ? [status, body] : refuse(502, `${name} answered something that this page cannot read`); };
     if (what === 'machine') return send(`/own/machine?key=${enc(url.searchParams.get('key') ?? 'machine')}`, 'thing', { wait: 25_000 });
-    const at = `/own/terminal${id ? `/${id}` : ''}`;
+    if (id) mine(caller, name, id); const at = `/own/terminal${id ? `/${id}` : ''}`;
     if (what === 'read') {
       const { after, wait } = waitOf(url); const until = Date.now() + wait * 1000;
       // In short pieces: a page that leaves is noticed between two of them, on both machines.
       return waits(caller, wait, async () => { for (;;) { const left = Math.min(SLICE, Math.max(0, Math.ceil((until - Date.now()) / 1000))); const answer = await send(`${at}?after=${after}&wait=${left}`, 'screen', { wait: 10_000 + left * 1000 }); if (answer[1].count > after || answer[1].ended !== null || ground.gone() || Date.now() >= until) return answer; } });
     }
     const given = await bodyOf(request); const body = Object.fromEntries(['text', 'columns', 'rows', 'at', 'admin'].filter((k) => given[k] !== undefined).map((k) => [k, given[k]]));
-    if (what !== 'open') return send(what === 'end' ? `${at}/end` : at, 'done', { method: 'POST', body });
+    if (what === 'end') passed.delete(id); if (what !== 'open') return send(what === 'end' ? `${at}/end` : at, 'done', { method: 'POST', body });
     // A code serves once: what that machine would refuse is said before one is asked.
     const said = await known(link, ground); if (said && !said.may.includes('terminal')) refuse(403, `${name}: ${closedWords('terminal', said)}`);
-    const noted = permit(caller, 'terminal'); const answer = await send(at, 'terminal', { method: 'POST', body }); noted(name, opened(answer[1].admin)); return answer;
+    const noted = permit(caller, 'terminal'); const answer = await send(at, 'terminal', { method: 'POST', body }); noted(name, opened(answer[1].admin));
+    passed.set(answer[1].id, `${name} ${whose(caller)}`); if (passed.size > MOST_PASSED) passed.delete(passed.keys().next().value); return answer;
   };
 
   // `name`: a followed instance, null for this one.

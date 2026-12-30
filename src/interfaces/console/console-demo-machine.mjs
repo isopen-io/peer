@@ -72,7 +72,7 @@ export const demoMachine = ({ clock, wait, may, allow, note, linkOf }) => {
         // Explore reads a Mac: the invented Macs have it, before the objects of the list above.
         if (i.os === 'macos') { explore ??= (await import(new URL('examples/sonde/src/mac/domains/explore.mjs', `file://${APP}/`).href)).default; const [first, ...rest] = named.domains; named.domains = [first, { id: 'explore', name: explore.name, summary: explore.summary, groups: [], attention: [], may: false }, ...rest]; } return [200, parts.length > 0 ? named : onlyRead(named)]; }
       const given = await bodyOf(request); if (id === 'plan') return [200, s.act(given, { allow: parts, does: false })[1]]; if (parts.length === 0) refuse(403, WORDS.closed);
-      if (!holds.may(caller, given)) allow(caller, 'change', request); const [, r] = s.act(given, { allow: parts, does: true }); if (!r.refused) { holds.over(given); holds.asked(caller, r); note(caller, `changed on the machine: ${r.name ?? given.setting ?? given.unit ?? given.verb}`, i.name); } return [200, r];
+      if (!holds.may(caller, given)) allow(caller, 'change', request); const [, r] = s.act(given, { allow: parts, does: true }); if (r.refused) return [200, r]; holds.over(given); note(caller, `changed on the machine: ${r.name ?? given.setting ?? given.unit ?? given.verb}`, i.name); return [200, holds.asked(caller, r)];
     }
     if (head === 'machine') return request.method === 'GET' ? [200, calledBy(i.name, thing(url.searchParams.get('key') ?? 'machine'))] : refuse(405, 'GET');
     if (id === undefined) {

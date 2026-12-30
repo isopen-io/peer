@@ -13,6 +13,7 @@
 // right of its own. A change of the machine takes "control" too, and only touches the parts that dashboard.change names.
 // A terminal and a change are counted, take a code wherever one is asked, and are noted.
 
+import { randomBytes } from 'node:crypto';
 import { bodyOf, refuse } from '../api.mjs';
 import { openHere, refusal } from '../console/console-rules.mjs';
 import { fits } from '../console/console-shapes.mjs';
@@ -52,7 +53,19 @@ export const partsFor = (caller, { change = [], write = false }) => (write === t
 export const onlyRead = (s) => ({ ...s, may: false, domains: s.domains.map((d) => ({ ...d, may: false })), services: s.services.map((u) => ({ ...u, may: [] })) });
 // Sonde asks "Keep it?" for a minute after some changes. Who asked for the change answers without another code: one serves
 // once, and the next would come too late.
-export const answering = (clock = Date.now) => { const waits = new Map(); return { asked: (who, r) => { if (r.holds && typeof r.action === 'string') waits.set(r.action, { who, until: clock() + 75_000 }); for (const [k, w] of waits) if (w.until < clock()) waits.delete(k); }, may: (who, b) => { const w = ['keep', 'undo'].includes(b.verb) && typeof b.action === 'string' ? waits.get(b.action) : null; return Boolean(w && w.who === who && w.until >= clock()); }, over: (b) => waits.delete(b.action) }; };
+// Only the answer to that very change holds the word that says so: the key of the page alone, or what "state" shows, is not enough.
+export const answering = (clock = Date.now) => {
+  const waits = new Map();
+  return {
+    asked: (who, r) => {
+      for (const [k, w] of waits) if (w.until < clock()) waits.delete(k);
+      if (!r.holds || typeof r.action !== 'string') return r;
+      const settle = randomBytes(24).toString('hex'); waits.set(r.action, { who, settle, until: clock() + 75_000 }); return { ...r, settle };
+    },
+    may: (who, b) => { const w = ['keep', 'undo'].includes(b.verb) && typeof b.action === 'string' ? waits.get(b.action) : null; return Boolean(w && w.who === who && w.settle === b.settle && w.until >= clock()); },
+    over: (b) => waits.delete(b.action),
+  };
+};
 const ASKED = ['verb', 'bus', 'device', 'driver', 'setting', 'value', 'keep', 'unit', 'do', 'action', 'knows'];
 const changed = (b, r) => `${b.verb === 'keep' ? 'kept' : b.verb === 'undo' ? 'took back' : 'changed'} on the machine: ${String(r.name ?? r.setting ?? r.unit ?? r.device?.name ?? b.action ?? b.verb).slice(0, 120)}`;
 
@@ -89,7 +102,7 @@ export const machineWith = ({ question, linkTo, answered, permit, self, known, t
       const given = await bodyOf(request); if (what === 'plan') return [200, shown(s.act(given, { allow, does: false })[1])];
       const no = refusal(caller, 'change', { write: settings.write === true }); if (no) refuse(no.code, no.words); if (allow.length === 0) refuse(403, WORDS.closed);
       const noted = permit(caller, holds.may(whose(caller), given) ? 'settle' : 'change'); const [, r] = s.act(given, { allow, does: true });
-      if (!r.refused) { holds.over(given); holds.asked(whose(caller), r); noted(self(), changed(given, r)); } return [200, shown(r)];
+      if (r.refused) return [200, shown(r)]; holds.over(given); noted(self(), changed(given, r)); return [200, holds.asked(whose(caller), shown(r))];
     }
     if (what === 'read') { const { after, wait } = waitOf(url); return [200, await waits(caller, wait, () => terms.read(id, whose(caller), { after, wait, gone: ground.gone }))]; }
     const body = await bodyOf(request); if (what === 'type') return [200, terms.type(id, whose(caller), body)]; if (what === 'end') return [200, terms.end(id, whose(caller))];
@@ -107,8 +120,9 @@ export const machineWith = ({ question, linkTo, answered, permit, self, known, t
     if (isMachine(what)) {
       const given = await bodyOf(request); const body = Object.fromEntries(ASKED.filter((k) => given[k] !== undefined).map((k) => [k, given[k]])); if (what === 'plan') return send('/own/machine/plan', 'answered', { method: 'POST', body, wait: 25_000 });
       const no = refusal(caller, 'change', { write: ground.settings().write === true }); if (no) refuse(no.code, no.words); if (!link.may.includes('control')) refuse(403, `the link to ${name} does not give "control", which a change of its machine takes`);
-      const noted = permit(caller, holds.may(`${name} ${whose(caller)}`, given) ? 'settle' : 'change'); const answer = await send('/own/machine/change', 'answered', { method: 'POST', body, wait: 40_000 }); const [, r] = answer;
-      if (!r.refused) { holds.over(given); holds.asked(`${name} ${whose(caller)}`, r); noted(name, changed(given, r)); } return answer;
+      const noted = permit(caller, holds.may(`${name} ${whose(caller)}`, given) ? 'settle' : 'change'); const [status, r] = await send('/own/machine/change', 'answered', { method: 'POST', body, wait: 40_000 });
+      // The word of that machine was for this hub, and is dropped: the person gets the one of this page.
+      const { settle: _, ...told } = r; if (r.refused) return [status, told]; holds.over(given); noted(name, changed(given, r)); return [status, holds.asked(`${name} ${whose(caller)}`, told)];
     }
     if (id) mine(caller, name, id); const at = `/own/terminal${id ? `/${id}` : ''}`;
     if (what === 'read') {

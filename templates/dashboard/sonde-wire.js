@@ -39,13 +39,13 @@ const askCode = (what, wrong) => new Promise((done) => {
     h('footer', { class: 'sheet-foot' }, h('button', { type: 'button', onclick: () => box.close() }, 'Cancel'), h('button', { class: 'main' }, 'Confirm')));
   box.addEventListener('close', () => { box.remove(); done(given); }); document.body.append(box); patch(box, [inside]); box.showModal(); box.querySelector('input').focus();
 });
-let asked = null; // the change that waits for "Keep it?": whoever asked for it answers without another code
+let asked = null; // the change that waits for "Keep it?", and the word that lets who asked for it answer without another code
 export const send = async (body, what) => {
   if (!body.apply) { try { return await call(machine('/plan'), { body, signal: AbortSignal.timeout(40_000) }); } catch (e) { return { refused: [e instanceof Failed ? e.message : 'Peer does not answer'] }; } }
-  let wants = needsCode(me, 'change') && !(asked && body.action === asked); let wrong = '';
+  const mine = asked && ['keep', 'undo'].includes(body.verb) && body.action === asked.action; let wants = needsCode(me, 'change') && !mine; let wrong = '';
   for (;;) {
     let digits; if (wants) { digits = await askCode(what, wrong); if (digits === null) return { given: false }; }
-    try { const r = await call(machine('/change'), { body, code: digits, signal: AbortSignal.timeout(50_000) }); asked = r.holds && !r.refused ? r.action : null; return r; } catch (e) {
+    try { const r = await call(machine('/change'), { body: mine ? { ...body, settle: asked.settle } : body, code: digits, signal: AbortSignal.timeout(50_000) }); asked = r.holds && !r.refused ? { action: r.action, settle: r.settle } : null; return r; } catch (e) {
       if (!(e instanceof Failed)) return { refused: ['Peer did not answer: look at the machine before you try again'] };
       if (e.code !== 401) return { refused: [e.message] };
       // Is it the code, or who we are? The server still knows us in the first case.

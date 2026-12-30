@@ -7,7 +7,7 @@ import { ask, follow, followed, following, invite, removeIn, removeOut, selfName
 import { isEvery, isName, own } from './link-rules.mjs';
 import { linksNow, rename } from './link-store.mjs';
 
-const USAGE = 'peer link [invite <hub> [--may read,talk,control] [--projects <repository>,…|all] | add [--as <name>] [--at <address>] | remove <name> | name <name>]';
+const USAGE = 'peer link [invite <hub> [--may read,talk,control,machine,terminal] [--projects <repository>,…|all] | add [--as <name>] [--at <address>] | remove <name> | name <name>]';
 export const LEAVES = `What will leave this machine through this link, to that hub and whoever reads its page:
   read       names of projects, issue numbers and titles, the step under way, what holds Peer back, why a task stopped (first
              line), your pause reasons, addresses of pull requests, the check-up's lines

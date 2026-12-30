@@ -64,7 +64,7 @@ export const COMMANDS = {
   },
   Setup: {
     fleet: ['', 'The machines that work on the same projects, what each does, and which one serves each model'],
-    link: ['[invite <hub> [--may read,talk,control] [--projects <repository>,…|all] | add [--as <name>] [--at <address>] | remove <name> | name <name>]', 'One page for several instances: let a hub read this one and instruct it, or follow another from here. Alone: both directions, each followed instance asked now. invite prints an invitation once; add reads it from the terminal, never as an argument. remove ends a link at once. name renames this instance'],
+    link: ['[invite <hub> [--may read,talk,control,machine,terminal] [--projects <repository>,…|all] | add [--as <name>] [--at <address>] | remove <name> | name <name>]', 'One page for several instances: let a hub read this one and instruct it, or follow another from here. Alone: both directions, each followed instance asked now. invite prints an invitation once; add reads it from the terminal, never as an argument. remove ends a link at once. name renames this instance'],
     init: ['<owner/name> [branch]', 'Add a project: clone it, write a starter description, create its label'],
     setup: ['[companion|backend]', 'Install or repair the services and what each project needs. The first time, it asks what Peer is here: a companion works by itself and has its page, a backend waits for your commands. With the word, choose or change it'],
     doctor: ['', 'Check every part, change nothing'],
@@ -209,6 +209,8 @@ const TOPICS = {
 
   may        read (the default): the state and the check-up · talk: the sessions, asking and accepting · control: pause, resume, retry, send back
              talk and control also need dashboard.write on the instance
+             machine: Sonde, the whole machine · terminal: a shell as the user who runs Peer. Both take --projects all, and wait for
+             dashboard.machine and dashboard.terminal on the instance: docs/sonde.md
   projects   the repositories it may see and talk about; none by default; all: every one, those added later too
   Who        only the owner invites, on the machine itself; a person with "admin" ends a link, or follows by an https:// name
   address    http://127.0.0.1:<port>, the end of your tunnel, or https://<name>. No instance listens to the network
@@ -269,6 +271,8 @@ const TOPICS = {
     api        port: the conversation for your own programs, on this machine only (0, the default: closed)
     dashboard  port: the page is there while the loop runs (0, the default: only with "peer dashboard") · write: pause, talk, accept,
                try again and send back from the page (false) · hosts: the names of your own tunnel; from there, each change asks for a code
+               machine: Sonde shows this machine (false) · change: the parts it may change (none) · terminal: a terminal in the page (false)
+    mode       companion: it works by itself, with its page · backend: it waits for commands. "peer setup" asks, and writes the settings
     tier       the size of this machine: auto, or 24, 48, 96, 128. It bounds the memory of the model and the free disk
     notify     remind_after: hours before a second and last notice (12, 0 for none) · done: also told of what is delivered (false)
     fleet      the other machines on the same projects: writer, bench or model (docs/peer-yaml.md)

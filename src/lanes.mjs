@@ -38,8 +38,8 @@ const list = (...args) => cloneGit(...args).split('\0').filter(Boolean);
 export const footprint = (number, part) => {
   const task = readTask(number); const before = P.part; P.part = part;
   try {
-    const flow = flowNow(); const p = project(); const step = flow.find((s) => s.step === task.stage);
-    const models = [...new Set(flow.map((s) => localEntry(agentNamed(s.agent, s.model))).filter(Boolean))];
+    const flow = flowNow(task); const p = project(); const step = flow.find((s) => s.step === task.stage);
+    const models = [...new Set(flow.filter((s) => kindOf(s) !== 'assets').map((s) => localEntry(agentNamed(s.agent, s.model))).filter(Boolean))];
     const base = { project: P.name, number, stage: task.stage, models, screen: Object.keys(p.acceptance?.targets ?? {}).length > 0 };
     if (task.stage === 'ready' || (step && READS.includes(kindOf(step)))) return base;
     const read = (name) => { const f = join(taskFolder(number), name); return existsSync(f) ? readFileSync(f, 'utf8') : ''; };

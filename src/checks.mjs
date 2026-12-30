@@ -220,7 +220,7 @@ export const nativeGate = (base, approved) => {
   if (policy().native !== 'auto') throw new NeedsApproval(`this native task runs outside the sandbox. ${how}`, { native });
 };
 
-export const judge = async (base, paths, trace, approved, { skipHost = false, clean = false, own = async () => [], passed = null, beforeNative = () => {}, targeted = false, full = true } = {}) => {
+export const judge = async (base, paths, trace, approved, { skipHost = false, clean = false, own = async () => [], passed = null, beforeNative = () => {}, targeted = false, full = true, mediaOnly = false } = {}) => {
   const { zones, checks } = project();
   const touched = zonesTouched(paths);
   const human = touched.find((z) => zones[z].human_only);
@@ -235,7 +235,8 @@ export const judge = async (base, paths, trace, approved, { skipHost = false, cl
   if (lost.length > 0) stop(lost.map((c) => noPlace(`"${c.name}"`, c.place.nowhere)).join('\n'));
   // Judged by others, so never played nor passed here: the pull request says who, and waits for them.
   const away = all.filter((c) => !c.place.here); const list = all.filter((c) => c.place.here && !(skipHost && c.host));
-  if (list.length + away.length === 0 && !skipHost) stop('no check covers this change: describe its zone in .peer/project.yaml');
+  // No zone checks a picture: the caller has compared each file with the one that was made.
+  if (list.length + away.length === 0 && !skipHost && !mediaOnly) stop('no check covers this change: describe its zone in .peer/project.yaml');
   if (!passed && needsPrepare(paths)) {
     const r = await prepare(trace);
     if (r.code !== 0) return { failures: [{ name: 'preparation', details: r.output.trim().slice(-6000) || `it ended with code ${r.code} and said nothing` }], proofs: [] };

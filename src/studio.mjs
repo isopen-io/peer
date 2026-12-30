@@ -189,6 +189,8 @@ export const progress = (folder) => {
   return { step: now.final ? 'approved' : 'finished', file: join(work.root, RESULT[kind]), sha256: finished.sha256, ...(finished.takes ? { take: finished.take, takes: finished.takes } : {}) };
 };
 
+// The parts of a finished film or track: what each is, its model, its licence and its seed.
+export const finishedParts = (folder) => (open(folder).state.finished?.report.items ?? []).map(({ label, name, model, license, seed }) => ({ label, name, model, license, seed }));
 // What the bench of music reads of a finished track.
 export const finishedTrack = (folder) => {
   const { root, state: { takes, heard, tunes, finished } } = open(folder); const [take] = Object.values(takes).flat().filter((t) => t.files.some((f) => finished.report.items[0].sha256 === f.sha256)); const { sha256: sha } = take.files[0];

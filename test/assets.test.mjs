@@ -170,3 +170,59 @@ test('a 3D object is made from a picture of the same list, and again when that p
   const file3 = join(folder, 'made.json'); const kept = JSON.parse(readFileSync(file3, 'utf8')); const key = Object.keys(kept).find((k) => kept[k].picture); kept[key].picture = 'another'; writeFileSync(file3, JSON.stringify(kept));
   await makeAssets(list, media, folder); assert.equal(calls().length, before + 1); assert.match(calls().at(-1), /^solid/);
 });
+
+// --- a task that delivers media and nothing else -----------------------------------------------------
+const ONLY = (list) => `${file('.peer-task/plan.md', 'MEDIA ONLY\n- the cart is seen: public/media/cart.png')}\n${file('.peer-task/assets.json', JSON.stringify(list))}`;
+const accepts = 'assets: { paths: ["public/media/**"], kinds: [image, video, sound] }';
+const auto = (extra = (t) => t) => writeFileSync(MACHINE_FILE, `${extra(readFileSync(MACHINE_FILE, 'utf8'))}assets: auto\n`);
+const refusing = (times, where) => `c=$(ls ${home}/fake/seen | wc -l); f=${home}/fake/refused; echo x >> $f; if [ $(wc -l < $f) -le ${times} ]; then echo 'VERDICT: {"accepted":false,"findings":[{"severity":"blocking","where":"${where}","text":"the cart is not red"}]}'; else ${ACCEPT}; fi`;
+const reviewBy = (script) => { rmSync(join(home, 'fake/refused'), { force: true }); const f = join(home, 'fake/agent.sh'); writeFileSync(f, readFileSync(f, 'utf8').replace(/(\*"THE REVIEW"\*\) if .*?fi\n)[\s\S]*?\n;;/, (_, head) => `${head}${script}\n;;`)); };
+const journal = (n) => readFileSync(join(host.P.state, String(n), 'journal.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.type === 'step-done').map((e) => `${e.facts.step} ${e.facts.by} ${e.facts.to}`);
+const prompts = (words) => seen('.prompt').filter((p) => p.includes(words));
+
+test('an image, a video and a sound are delivered without a test or code, judged, up to the pull request', { skip, timeout: 60_000 }, async () => {
+  const clip = { path: 'public/media/intro.mp4', kind: 'video', words: 'waves', width: 256, height: 256, seconds: 1 };
+  const n = await world('only', { assets: accepts, plan: ONLY([...LIST, clip]) });
+  auto((t) => t.replace('models:\n', `models:\n  move: { kind: video, file: mp4, license: MIT, run: "ffmpeg -v error -y -f lavfi -i testsrc=size={width}x{height}:rate=24 -frames:v {frames} -pix_fmt yuv420p {out}" }\n`).replace('sound: bell }', 'sound: bell, video: move }').replace('reviewer: { tool: fake }', 'reviewer: { tool: fake, vision: true }'));
+  await runTask(n);
+  const task = readTask(n); assert.deepEqual([task.stage, task.work, task.assets.map((a) => a.path)], ['open', 'media', [LIST[0].path, LIST[1].path, clip.path]]);
+  assert.deepEqual(journal(n), ['ready next plan', 'plan next assets', 'assets next review', 'review next merge', 'merge next pr', 'pr next open']);
+  assert.equal(prompts('THE FAILING TEST').length + prompts('THE CODE.').length + prompts('THE EXAMINER').length, 0);
+  assert.deepEqual(git('diff', '--name-only', `${task.base}...HEAD`).split('\n').sort(), [LIST[0].path, LIST[1].path, clip.path].sort());
+  const [read] = prompts('THE REVIEW'); assert.match(read, /no code and no test is expected/); assert.match(read, /intro\.mp4: 1\.\d s, 256x256\. Its beginning, middle and end: `\.peer-task\/media-3-1\.jpg`/); assert.match(read, /done\.wav: 1\.0 s\. Nobody here can hear it/);
+  const body = readFileSync(join(home, 'fake/pr.md'), 'utf8');
+  assert.match(body, /not applicable, this change holds media and no code/); assert.match(body, /review accepted them, which is a model's word/); assert.match(body, /intro\.mp4`: video, `move \(MIT\)`/);
+  assert.equal(merged(), ''); assert.match(task.merging.holds.join(), /nobody has looked at the media/); assert.doesNotMatch(task.merging.holds.join(), /tests were not all proven|hidden/);
+});
+
+test('a refused picture goes back to the plan: another take for the same words, the others untouched, and it ends', { skip, timeout: 60_000 }, async () => {
+  const n = await world('again', { assets: accepts, plan: ONLY(LIST) }); auto(); reviewBy(refusing(1, LIST[0].path));
+  await runTask(n);
+  assert.equal(readTask(n).stage, 'open'); assert.equal(calls().filter((c) => c.startsWith('draw')).length, 2); assert.equal(calls().filter((c) => c.startsWith('bell')).length, 1, 'the sound was not blamed');
+  assert.deepEqual(readTask(n).assets.map((a) => a.seed), [1010, 1]); assert.ok(journal(n).includes('review back plan'));
+  assert.match(prompts('THE PLAN').at(-1), /judged, and refused:[\s\S]*the cart is not red[\s\S]*Keep the words of the other files/);
+  const { rounds } = readTask(n); assert.equal(rounds.review, 2);
+  // Refused for ever, it stops after the tries of its judge and says what is wrong.
+  const m = await world('never', { assets: accepts, plan: ONLY(LIST) }); auto(); reviewBy(refusing(99, 'nothing'));
+  assert.match((await stopOf(runTask(m))).message, /review still refuses after 3 refusals:[\s\S]*not red/); assert.equal(calls().length, 6);
+});
+
+test('new words wait for the person again, and a plan may find that code is needed after all', { skip, timeout: 60_000 }, async () => {
+  const other = LIST.map((a, i) => (i === 0 ? { ...a, words: 'a bright red cart' } : a));
+  const n = await world('words', { assets: accepts, plan: `if [ -s ${CALLS} ]; then ${ONLY(other)}\nelse ${ONLY(LIST)}\nfi` }); reviewBy(refusing(1, LIST[0].path));
+  const first = (await stopOf(runTask(n))).assets.hash; const second = await stopOf(runTask(n, undefined, { assets: first }));
+  assert.match(second.message, /a bright red cart/); assert.notEqual(second.assets.hash, first); assert.equal(calls().length, 2, 'nothing more before the answer');
+  await runTask(n, undefined, { assets: second.assets.hash }); assert.equal(readTask(n).stage, 'open'); assert.equal(calls().length, 3);
+  const m = await world('code', { assets: accepts, plan: `if [ -s ${CALLS} ]; then ${PLAN}\nelse ${ONLY(LIST)}\nfi` }); auto(); reviewBy(refusing(1, 'src/double.mjs'));
+  await runTask(m); const task = readTask(m);
+  assert.deepEqual([task.stage, task.work, task.red], ['open', undefined, 'proven']); assert.deepEqual(git('diff', '--name-only', `${task.base}...HEAD`).split('\n'), ['src/double.mjs', 'test/double.test.mjs']);
+});
+
+test('a person sends media back with words, and "MEDIA ONLY" without a list is not taken at its word', { skip, timeout: 60_000 }, async () => {
+  const { sendBack, waysBack } = await import('../src/steer.mjs');
+  const n = await world('person', { assets: accepts, plan: ONLY(LIST) }); auto(); await runTask(n);
+  assert.deepEqual(waysBack(n), ['plan']); sendBack(n, 'plan', 'the cart must fill the picture'); await runTask(n);
+  assert.equal(readTask(n).stage, 'open'); assert.match(prompts('THE PLAN').at(-1), /the cart must fill the picture/); assert.equal(calls().length, 4);
+  const m = await world('bare', { assets: accepts, plan: file('.peer-task/plan.md', 'MEDIA ONLY') }); auto();
+  assert.match((await stopOf(runTask(m))).message, /needs the list of the files/); assert.deepEqual(calls(), []);
+});

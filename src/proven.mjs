@@ -10,28 +10,29 @@ import { bringsDependencies, separate, zonesTouched } from './checks.mjs';
 import { hostFailure } from './config.mjs';
 import { jobFailed, machinesSay, owedJobs, readRuns } from './elsewhere.mjs';
 import { baseRef, fetchBase, gh, git, gitList, policy, project, readTask, say, taskFolder, tryGit, writeTask } from './host.mjs';
-import { decidedIn, kindOf, sensitiveReasons, stripJournalSection, trailer } from './rules.mjs';
+import { decidedIn, flowFor, kindOf, sensitiveReasons, stripJournalSection, trailer, writerOf } from './rules.mjs';
 import { changeId, ciVerdict, leftToPeople, mergeHolds, pullHolds, reviewOwed, secretsAdded, withSecurity } from './trust.mjs';
 
-export const flowNow = () => withSecurity(policy().flow, project().zones);
+// The flow of the settings, or the part of it that this task is played by.
+export const flowNow = (task) => flowFor(withSecurity(policy().flow, project().zones), task?.work);
 const PLAIN = ['--no-color', '--no-ext-diff', '--no-textconv', '--no-renames'];
 export const changeOf = (base, head = 'HEAD') => changeId(git('diff', ...PLAIN, '--binary', '--full-index', `${base}...${head}`));
 export const secretsOf = (base, head = 'HEAD') => secretsAdded(git('diff', ...PLAIN, '--text', '-U0', `${base}...${head}`), project().test_files);
 export const owedReview = (task, paths, head = 'HEAD') => {
-  const { merge } = policy(); const flow = flowNow();
+  const { merge } = policy(); const flow = flowNow(task);
   return reviewOwed(flow, task, paths, paths.length === 0 ? '' : changeOf(task.base, head), { strict: merge === 'auto' });
 };
 
 const played = (number, ending) => { const f = join(taskFolder(number), 'hidden', ending); return existsSync(f) ? readFileSync(f, 'utf8') : null; };
 // What the pull request says of a task, and what is held against merging it alone.
 export const factsOf = (task, number, head) => {
-  const { flow, questions, native } = { ...policy(), flow: flowNow() }; const p = project();
+  const { flow, questions, native } = { ...policy(), flow: flowNow(task) }; const p = project();
   const paths = gitList('diff', '--name-only', '-z', '--no-renames', `${task.base}...${head}`);
   const planFile = join(taskFolder(number), 'plan.md');
   const plan = existsSync(planFile) ? stripJournalSection(readFileSync(planFile, 'utf8')) : '';
   const kinds = (kind) => flow.filter((s) => kindOf(s) === kind).map((s) => s.step);
   return {
-    head, judged: task.judged, paths, plan, questions, decided: decidedIn(plan), proofs: task.proofs, red: task.red,
+    head, judged: task.judged, work: task.work, paths, plan, questions, decided: decidedIn(plan), proofs: task.proofs, red: task.red,
     sensitive: sensitiveReasons(paths, p.sensitive),
     // Without an acceptance step, an interface that changed has been seen by nobody.
     seen: task.seen ?? (touchesScreen(paths) ? 'no' : 'none'), screen: task.screen,
@@ -60,10 +61,11 @@ const STARTS = 2 * 60_000;
 const ROUNDS = 3;
 // A check judged elsewhere refused this commit: the task goes back to its code, like after one played here.
 export const sentBack = (task, { name, details }) => {
-  const elsewhereRounds = (task.elsewhereRounds ?? 0) + 1;
+  const elsewhereRounds = (task.elsewhereRounds ?? 0) + 1; const writer = writerOf(flowNow(task));
+  if (!writer) return { holds: [`${name} refuses it, and nobody here may change what you approved`] };
   if (elsewhereRounds > ROUNDS) return { holds: [`${name} still refuses it after ${ROUNDS} corrections`] };
-  say(`${name} refuses ${task.head.slice(0, 10)}: back to the code`);
-  return { stage: flowNow().find((s) => kindOf(s) === 'code').step, elsewhereRounds, feedback: `## ${name}\n${details}`, accepted: {}, passed: undefined, readied: undefined, elsewhere: undefined };
+  say(`${name} refuses ${task.head.slice(0, 10)}: back to the ${kindOf(writer)}`);
+  return { stage: writer.step, elsewhereRounds, feedback: `## ${name}\n${details}`, accepted: {}, passed: undefined, readied: undefined, elsewhere: undefined };
 };
 
 // One look at a pull request that may merge by itself: `holds` says why it does not, `waits` what it waits for.

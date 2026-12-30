@@ -26,7 +26,7 @@ export const sentTo = (number, flow, stage) => {
   return null;
 };
 // Where a person may send this task now. None once its branch is delivered, refused, or merged and only waiting for the CI.
-export const waysBack = (number) => { const t = readTask(number); return !t.branch || t.merged || t.stopped?.delivered || ['ready', 'assets', 'closed'].includes(t.stage) ? [] : returnsFor(flowNow(), t.stage); };
+export const waysBack = (number) => { const t = readTask(number); return !t.branch || t.merged || t.stopped?.delivered || ['ready', 'assets', 'closed'].includes(t.stage) ? [] : returnsFor(flowNow(t), t.stage); };
 // Stops when it cannot be done, before a code is asked or anything is written.
 export const canSendBack = (number, to, words) => {
   const ways = waysBack(number);

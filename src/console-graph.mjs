@@ -8,7 +8,7 @@ import { graphOf } from './graph.mjs';
 import { P, readTask, useProject } from './host.mjs';
 import { flowNow } from './proven.mjs';
 import { requestOf } from './requests.mjs';
-import { isRequest, nameOf } from './rules.mjs';
+import { flowFor, isRequest, nameOf } from './rules.mjs';
 import { plain } from './status.mjs';
 import { issuesHere, walkHere, waysBack } from './steer.mjs';
 import { secretIn } from './trust.mjs';
@@ -37,7 +37,7 @@ export const wayOf = (project, number) => {
   const approval = Boolean(stopped?.native || stopped?.assets); const why = whyOf(stopped?.reason);
   return {
     project, number, name: nameOf(number), title: oneLine(titleOf(number)), stage: t.stage, url: link(t.url), stopped: !stopped ? null : why.length > 0 ? why : ['stopped'],
-    graph: graphOf(flowOf(project)), walk: walkHere(number), ways: waysBack(number), retry: Boolean(stopped) && !stopped.delivered && !approval, approval, sent: existsSync(join(P.state, number, 'sent-back.json')),
+    graph: graphOf(flowFor(flowOf(project), t.work)), walk: walkHere(number), ways: waysBack(number), retry: Boolean(stopped) && !stopped.delivered && !approval, approval, sent: existsSync(join(P.state, number, 'sent-back.json')),
   };
 };
 export const mapOf = (project) => {

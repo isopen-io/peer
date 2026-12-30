@@ -414,6 +414,17 @@ export const flowProblems = (flow, agents) => {
 export const sequence = (flow) => [
   'ready', ...flow.filter((s) => kindOf(s) !== 'acceptance').map((s) => s.step), 'merge', ...flow.filter((s) => kindOf(s) === 'acceptance').map((s) => s.step), 'pr',
 ];
+// What a task delivers decides which steps of the flow it is played by. `media`: the files its plan asks for, and nothing
+// else, so no test and no code; who judged the code judges them. `production`: a film or a track that a person approved.
+export const flowFor = (flow, work) => {
+  const assets = { step: 'assets', kind: 'assets' };
+  if (work === 'production') return [assets];
+  return work === 'media' ? [...flow.filter((s) => kindOf(s) === 'plan'), assets, ...flow.filter((s) => ['review', 'security', 'acceptance'].includes(kindOf(s)))] : flow;
+};
+// Where a refusal sends the work back: whoever wrote it. Nobody, for what a person has already approved.
+export const writerOf = (flow) => flow.find((s) => kindOf(s) === 'code') ?? flow.find((s) => kindOf(s) === 'plan') ?? null;
+// The plan says so in a line of its own, before anything else.
+export const mediaOnly = (plan) => /^[\s>#*`-]*MEDIA ONLY\b/.test(plan);
 // A hook without a selector runs for every step; with one, every selector must match the step that is about to run.
 export const hooksFor = (hooks = {}, { step, kind, agent } = {}) => {
   const runs = (list) => (list ?? []).filter((h) => (h.step === undefined || h.step === step) && (h.kind === undefined || h.kind === kind) && (h.agent === undefined || h.agent === agent));
@@ -499,7 +510,7 @@ export const missingReview = (flow, accepted = {}, paths = []) =>
 export const nextStep = (flow, current, paths = []) => {
   const order = sequence(flow);
   // The flow changed under the task: its code is judged again, then follows the new one.
-  if (!order.includes(current)) return flow.find((s) => kindOf(s) === 'code').step;
+  if (!order.includes(current)) return writerOf(flow)?.step ?? order[1];
   return order.slice(order.indexOf(current) + 1).find((name) => {
     const s = flow.find((x) => x.step === name);
     return !s || !['hidden', 'review', 'security', 'acceptance'].includes(kindOf(s)) || concerns(s, paths);
@@ -531,6 +542,8 @@ export const trailer = (n) => (isRequest(n) ? `Peer request ${n}` : `Refs #${n}`
 export const conversationOf = (events) => events.reduce((c, e, i) => {
   if (c.status === 'cancelled') return c;
   if (e.type === 'cancelled') return { ...c, status: 'cancelled' };
+  // Once approved, the file of a film or a track may be asked for in the repository.
+  if (e.type === 'deliver') return { ...c, deliver: { to: e.to, sha256: e.sha256 } };
   if (c.status === 'accepted') return c;
   if (e.type === 'opened') return { ...c, key: e.key, part: e.part, issue: e.issue, kind: e.kind };
   if (e.type === 'said') return { ...c, status: 'thinking', last: i, proposal: null, questions: [] };

@@ -58,6 +58,7 @@ test('whose turn a session is', () => {
   const at = (stage, more, w) => turn('accepted', { task: { stage, ...more } }, w);
   assert.deepEqual([at('code'), at('code', { stopped: 'no' }), at('open'), at('open', {}, { later: true }), at('closed')], ['work', 'yours', 'yours', 'work', 'over']);
   assert.deepEqual([film({ step: 'studio' }), film({ step: 'studio', stopped: 'x' }), film({ step: 'finished' }), film({ step: 'approved' })], ['work', 'yours', 'yours', 'over']);
+  const sent = (task, w) => turn('accepted', { kind: 'film', production: { step: 'approved' }, deliver: { to: 'media/a.mp4' }, task }, w); assert.deepEqual([sent(null), sent({ stage: 'merge' }), sent({ stage: 'open' }), sent({ stage: 'closed' })], ['work', 'work', 'yours', 'over'], 'on its way to the repository');
 });
 const told = (id, status, more = {}) => ({ id, project: 'shop', kind: 'software', status, proposal: null, by: null, task: null, production: null, events: [{ type: 'opened', at: `2026-01-0${id.slice(1)}T00:00:00Z` }, { type: 'said', text: `do ${id}` }], ...more });
 const session = (id, status, more) => sessionOf(told(id, status, more), { instance: 'desk', repo: 'acme/shop', stages: ['ready', 'code', 'pr'] });

@@ -32,7 +32,8 @@ export const offer = ({ paths, made, max_mb: most }) => `If the change needs new
 - "kind" and the end of "path": ${Object.entries(made).map(([kind, m]) => `${kind} (.${m.file})`).join(', ')}. "path" must match one of: ${paths.join(', ')}. ${most} MB at most.
 - "words" describe the result to a generator, in English; for a voice, they are the words to say, in their own language, with "language" such as "fr".
 - image and video: "width" and "height", multiples of 64. video, music and sound: "seconds".${made['3d'] ? '\n- 3d: "image", the "path" of a picture of this same list that shows the whole object alone on a plain background: the object is made from it.' : ''}
-Name these files in the plan, and say what uses them. Peer makes them before the tests. Without such a need, write no list.`;
+Name these files in the plan, and say what uses them. Peer makes them before the tests. Without such a need, write no list.
+When these files are ALL that is asked for, and no code, text or setting has to change, write \`MEDIA ONLY\` on the first line of the plan, and one line for each criterion that says which file meets it. There is then no test and no code: the files themselves are judged. If anything else has to change, do not write it.`;
 
 export const readList = (text, media) => {
   let list; try { list = JSON.parse(text); } catch { return { problem: '`.peer-task/assets.json` is not JSON.' }; }
@@ -80,15 +81,22 @@ const valuesOf = ({ kind, words, width, height, seconds, language }) => ({
   ...(seconds === undefined ? {} : { seconds }), ...(kind === 'video' ? { fps: 24, frames: framesFor(seconds, 24) } : {}),
   ...(kind === 'voice' && language ? { language, language_name: languageName(language) } : {}),
 });
+const jobsOf = (list, media) => list.map((a) => { const model = media.made[a.kind]; const values = valuesOf(a); const { kind, model: id, run, options, config } = model; return { ...a, model, values, key: hash(JSON.stringify([kind, id, run, options, config, values, ...(a.image ? [a.image] : [])])).slice(0, 16) }; });
+const madeIn = (folder) => { const file = join(folder, 'made.json'); const kept = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}; return { kept, save: () => writeFileSync(file, JSON.stringify(kept, null, 2)) }; };
+// What a judge refused is not proposed again: the same words give another take, from another seed. `paths`: those it named.
+export const refuseTakes = (list, media, folder, paths) => {
+  const { kept, save } = madeIn(folder);
+  const out = jobsOf(list.filter((a) => media.made[a.kind]), media).filter((j) => paths.includes(j.path) && kept[j.key]?.file);
+  out.forEach(({ key }) => { kept[key] = { refused: (kept[key].tried ?? 0) + 1 }; });
+  if (out.length > 0) save();
+};
 // `folder` is the task's: what is made stays there, so an interruption makes nothing twice.
 export const makeAssets = async (list, media, folder) => {
   needFfmpeg();
   mkdirSync(folder, { recursive: true });
-  const minutes = policy().limits.make_minutes; const file = join(folder, 'made.json');
-  const kept = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
-  const save = () => writeFileSync(file, JSON.stringify(kept, null, 2));
+  const minutes = policy().limits.make_minutes; const { kept, save } = madeIn(folder);
   const large = inLfs(list.map((a) => a.path));
-  const jobs = list.map((a) => { const model = media.made[a.kind]; const values = valuesOf(a); const { kind, model: id, run, options, config } = model; return { ...a, model, values, key: hash(JSON.stringify([kind, id, run, options, config, values, ...(a.image ? [a.image] : [])])).slice(0, 16) }; });
+  const jobs = jobsOf(list, media);
   // An object belongs to the very picture it was made from: another take of it, and the object is made again.
   const pictureOf = ({ image }) => (image ? kept[jobs.find((j) => j.path === image).key] : undefined);
   const ready = (j) => { const k = kept[j.key]; return Boolean(k?.file) && existsSync(join(folder, k.file)) && hash(readFileSync(join(folder, k.file))) === k.sha256 && k.picture === pictureOf(j)?.sha256; };
@@ -112,7 +120,7 @@ export const makeAssets = async (list, media, folder) => {
         const size = statSync(from).size;
         if (size > media.max_mb * MB && !large.includes(path)) stop(`${path} weighs ${(size / MB).toFixed(1)} MB, ${media.max_mb} at most (assets.max_mb in project.yaml). The file: ${from}`);
         const name = `${key}${extname(from)}`; copyFileSync(from, join(folder, name));
-        kept[key] = { file: name, sha256: hash(readFileSync(join(folder, name))), seed, ...(marks.length > 0 ? { marks } : {}), ...(picture ? { picture: picture.sha256 } : {}), ignored: ignoredSettings(model, given), when: new Date().toISOString() };
+        kept[key] = { file: name, sha256: hash(readFileSync(join(folder, name))), seed, tried: n, ...(marks.length > 0 ? { marks } : {}), ...(picture ? { picture: picture.sha256 } : {}), ignored: ignoredSettings(model, given), when: new Date().toISOString() };
         save(); rmSync(at, { recursive: true, force: true });
         return;
       }

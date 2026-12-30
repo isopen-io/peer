@@ -186,13 +186,12 @@ latest
 ln -sf "$APP/bin/peer" "$HOME/.local/bin/peer"
 ok "$("$APP/bin/peer" --version) in $APP"
 
+# What Peer is here is asked first, on the terminal: "curl | bash" uses the standard input. PEER_MODE answers without one.
 if [ -n "$PROJECT" ]; then step "Project $PROJECT"; "$APP/bin/peer" init "$PROJECT"; fi
 step 'Services, projects and model (about 21 GB the first time)'
-"$APP/bin/peer" setup
+if (: </dev/tty) 2>/dev/null; then "$APP/bin/peer" setup ${PEER_MODE:-} </dev/tty; else "$APP/bin/peer" setup ${PEER_MODE:-}; fi
 
 printf '\nPeer is installed.\n'
-[ -n "$PROJECT" ] || printf '  peer init owner/name    add a project\n'
-printf '  peer doctor             check everything\n  peer start              work day and night\n  peer help               the rest\n'
 if [ "$OS" = Linux ] && [ "$(basename "${SHELL:-bash}")" != zsh ]; then shell=/bin/bash rc='~/.bashrc'; else shell=/bin/zsh rc='~/.zshrc'; fi
 case ":$("$shell" -lic 'printf %s "$PATH"' 2>/dev/null </dev/null):" in *":$HOME/.local/bin:"*) ;; *) printf '\nAdd this line to %s: export PATH="$HOME/.local/bin:$PATH"\n' "$rc" ;; esac
 }

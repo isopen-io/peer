@@ -66,7 +66,7 @@ export const COMMANDS = {
     fleet: ['', 'The machines that work on the same projects, what each does, and which one serves each model'],
     link: ['[invite <hub> [--may read,talk,control] [--projects <repository>,…|all] | add [--as <name>] [--at <address>] | remove <name> | name <name>]', 'One page for several instances: let a hub read this one and instruct it, or follow another from here. Alone: both directions, each followed instance asked now. invite prints an invitation once; add reads it from the terminal, never as an argument. remove ends a link at once. name renames this instance'],
     init: ['<owner/name> [branch]', 'Add a project: clone it, write a starter description, create its label'],
-    setup: ['', 'Install or repair the services and what each project needs'],
+    setup: ['[companion|backend]', 'Install or repair the services and what each project needs. The first time, it asks what Peer is here: a companion works by itself and has its page, a backend waits for your commands. With the word, choose or change it'],
     doctor: ['', 'Check every part, change nothing'],
     config: ['[get <key> | set <key> <value> | unset <key> | edit | path]', 'Read or change the settings; they apply at the next step, without a restart'],
     'test-agent': ['[agent]', 'Each agent of your flow writes a file, runs a command and answers'],

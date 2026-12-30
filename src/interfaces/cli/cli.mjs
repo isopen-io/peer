@@ -187,7 +187,7 @@ export const main = async () => {
     kinds: async () => (await import('../../ci.mjs')).kinds(args[0]),
     ci: async () => { const jobs = args.includes('--jobs'); if (args.length > (jobs ? 1 : 0)) stop(help('ci').split('\n')[0]); return (await import('../../ci.mjs')).ci({ ...inCi, jobs }); },
     // setup
-    init: () => init(args[0], args[1]), setup, doctor,
+    init: () => init(args[0], args[1]), setup: () => setup(args[0]), doctor,
     fleet: () => console.log(fleetText(machine())),
     config: () => {
       const [action, key, value] = args;

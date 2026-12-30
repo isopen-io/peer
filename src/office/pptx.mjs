@@ -2,26 +2,15 @@
 // the slides at once. The size of the words follows how many there are, and what cannot fit is refused before.
 
 import { HEAD, NS, office, pictureXml, relations, sizeOf, within, xml } from './package.mjs';
-import { address, blockProblems, blocksOf, inline, plainOf } from './markdown.mjs';
+import { address, blockProblems, inline, layoutOf, plainOf, slidesOf } from './markdown.mjs';
+
+export { slidesOf };
 
 const P = 'http://schemas.openxmlformats.org/presentationml/2006/main'; const TYPE = 'application/vnd.openxmlformats-officedocument';
 const WIDE = 12_192_000; const HIGH = 6_858_000; const EDGE = 640_000; const PT = 12_700;
 const BODY = { x: EDGE, y: 1_650_000, width: WIDE - 2 * EDGE, height: 4_450_000 }; const GAP = 400_000; const HALF = Math.floor((BODY.width - GAP) / 2);
 
 // --- the slides -------------------------------------------------------------------------------------
-// "---" between two slides, "# " for the title, "||" alone on a line between two columns, "Notes:" for what is only said.
-export const slidesOf = (body) => {
-  const parts = ['']; let code = false;
-  for (const l of body.split('\n')) { if (/^(```|~~~)/.test(l)) code = !code; if (!code && /^-{3,}\s*$/.test(l)) parts.push(''); else parts[parts.length - 1] += `${l}\n`; }
-  return parts.map((text) => {
-    const [shown, ...said] = text.split(/^Notes?\s*:[ \t]*/mi); const [left, ...right] = shown.split(/^\|\|\s*$/m);
-    const [first, ...rest] = blocksOf(left); const titled = first?.type === 'heading';
-    return { title: titled ? first.text : '', columns: [titled ? rest : [first, ...rest].filter(Boolean), ...right.map(blocksOf)], notes: said.join('\n').trim(), empty: text.trim() === '' };
-  }).filter((s) => !s.empty);
-};
-// How a slide is laid out follows from what it holds.
-const layoutOf = (s, i) => (s.columns.length > 1 ? 'columns' : s.columns[0].every((b) => b.type === 'text') && s.columns[0].length <= 1 ? (i === 0 ? 'title' : 'section') : 'content');
-
 // Lines of text that a box takes at a size. The width of a letter is that of a common font: a rough measure, on the safe side.
 const linesAt = (text, size, width) => Math.max(1, Math.ceil((plainOf(text).length * size * 0.52 * PT) / width));
 const wordsIn = (blocks) => blocks.flatMap((b) => (b.type === 'list' ? b.items.map((it) => ({ text: it.text, level: it.level, bullet: true, ordered: it.ordered })) : ['text', 'quote', 'heading'].includes(b.type) ? [{ text: b.text, level: 0, quote: b.type === 'quote', strong: b.type === 'heading' }] : b.type === 'code' ? b.text.split('\n').map((text) => ({ text, level: 0, code: true })) : []));

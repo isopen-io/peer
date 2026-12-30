@@ -6,9 +6,9 @@ import { MACHINE_DEFAULTS } from '../../config.mjs';
 import { sequence } from '../../rules.mjs';
 
 const S = 1000; const M = 60 * S; const H = 60 * M; const D = 24 * H;
-const all = ['read', 'talk', 'control', 'admin'];
+const all = ['read', 'talk', 'control', 'admin', 'machine', 'terminal'];
 export const PEOPLE = [
-  { name: 'ana', may: ['read', 'talk', 'control', 'admin'], paired: true, console: true, media: ['whatsapp'] },
+  { name: 'ana', may: all, paired: true, console: true, media: ['whatsapp'] },
   { name: 'leo', may: ['talk'], paired: true, console: true, media: [] },
   { name: 'noor', may: ['read', 'approve'], paired: false, console: false, media: ['sms'] },
 ];
@@ -55,11 +55,11 @@ export const beginning = (at) => {
   return {
     at,
     instances: [
-      { name: 'desk', os: 'macos', role: 'writer', write: true, machine: { tier: 48, memory: 48, sandbox: 'sandbox-exec' }, on: true, paused: false, held: [], link: null, move: { stage: 'code', since: at - 11 * M, every: 90 * S },
+      { name: 'desk', os: 'macos', role: 'writer', write: true, opens: { machine: true, terminal: true }, machine: { tier: 48, memory: 48, sandbox: 'sandbox-exec' }, on: true, paused: false, held: [], link: null, move: { stage: 'code', since: at - 11 * M, every: 90 * S },
         projects: [{ name: 'shop', repo: 'acme/shop', enabled: true, parts: ['web', 'server'] }, { name: 'handbook', repo: 'acme/handbook', enabled: true, parts: [] }], kinds: ['software'] },
-      { name: 'tower', os: 'linux', role: 'writer', write: true, machine: { tier: 128, memory: 128, sandbox: 'bubblewrap' }, on: true, paused: false, held: [], link: { state: 'ok', seen: at, ms: 38, error: null, may: ['read', 'talk', 'control'] },
+      { name: 'tower', os: 'linux', role: 'writer', write: true, opens: { machine: true, terminal: true }, machine: { tier: 128, memory: 128, sandbox: 'bubblewrap' }, on: true, paused: false, held: [], link: { state: 'ok', seen: at, ms: 38, error: null, may: ['read', 'talk', 'control', 'machine', 'terminal'] },
         projects: [{ name: 'storefront', repo: 'acme/shop', enabled: true, parts: ['web', 'server'] }, { name: 'api', repo: 'acme/api', enabled: true, parts: [] }], kinds: ['software', 'film', 'music'] },
-      { name: 'studio', os: 'macos', role: 'writer', write: true, machine: { tier: 96, memory: 96, sandbox: 'sandbox-exec' }, on: true, paused: 'a new disk goes in tonight', pausedBy: 'its owner', held: [{ text: '9 GB free on the disk, 20 are needed', remedy: 'free some disk space, or lower limits.free_disk_gb', since: at - 3 * H }], link: { state: 'ok', seen: at, ms: 112, error: null, may: ['read', 'talk', 'control'] },
+      { name: 'studio', os: 'macos', role: 'writer', write: true, machine: { tier: 96, memory: 96, sandbox: 'sandbox-exec' }, on: true, paused: 'a new disk goes in tonight', pausedBy: 'its owner', held: [{ text: '9 GB free on the disk, 20 are needed', remedy: 'free some disk space, or lower limits.free_disk_gb', since: at - 3 * H }], link: { state: 'ok', seen: at, ms: 112, error: null, may: ['read', 'talk', 'control', 'machine'] },
         projects: [{ name: 'lighthouse', repo: 'acme/lighthouse', enabled: true, parts: [] }], kinds: ['software', 'film', 'music'] },
       { name: 'cabin', os: 'linux', role: 'writer', write: true, machine: { tier: 24, memory: 32, sandbox: 'bubblewrap' }, on: true, paused: false, held: [], link: { state: 'ok', seen: at, ms: 64, error: null, may: ['talk'] },
         projects: [{ name: 'handbook', repo: 'acme/handbook', enabled: true, parts: [] }], kinds: ['software'] },
@@ -113,7 +113,7 @@ export const beginning = (at) => {
       tower: { api: [{ number: 91, stage: 'open', branch: 'peer/91-rate-limit', url: 'https://github.com/acme/api/pull/92' }, { number: 90, stage: 'open', branch: 'peer/90-openapi', url: 'https://github.com/acme/api/pull/93', merging: { waits: 'the CI' } }] },
     },
     links: {
-      out: [['tower', 41 * D, 'tower.example.net', 'b7f2-09ce', ['read', 'talk', 'control'], ['all']], ['studio', 40 * D, null, '51d0-e3a8', ['read', 'talk', 'control'], ['all']], ['cabin', 20 * D, null, '77c2-1f0b', ['talk'], ['acme/handbook']], ['loft', 12 * D, null, 'c94e-7716', ['read'], ['acme/api']], ['van', 5 * D, null, '20ab-f58d', ['read', 'talk'], ['acme/shop']]]
+      out: [['tower', 41 * D, 'tower.example.net', 'b7f2-09ce', ['read', 'talk', 'control', 'machine', 'terminal'], ['all']], ['studio', 40 * D, null, '51d0-e3a8', ['read', 'talk', 'control', 'machine'], ['all']], ['cabin', 20 * D, null, '77c2-1f0b', ['talk'], ['acme/handbook']], ['loft', 12 * D, null, 'c94e-7716', ['read'], ['acme/api']], ['van', 5 * D, null, '20ab-f58d', ['read', 'talk'], ['acme/shop']]]
         .map(([name, ago, host, fingerprint, may, projects], i) => ({ name, may, projects, since: at - ago, seen: null, state: 'ok', address: host ? `https://${host}` : `http://127.0.0.1:${8013 + i}`, fingerprint, expires: null })),
       in: [
         { name: 'atlas', may: ['read', 'talk', 'control'], projects: ['all'], since: at - 18 * D, seen: at - 6 * M, state: null, address: null, fingerprint: '8e31-4bd2', expires: null },

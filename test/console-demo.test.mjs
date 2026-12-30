@@ -22,7 +22,7 @@ const fit = (shape, value) => assert.deepEqual(fits(shape, value), []);
 const refused = (code) => (e) => e.code === code;
 
 test('every address answers what its shape says, in each role, or refuses what the role may not see', () => serving(async (as) => {
-  const PATHS = Object.keys(ANSWERS).filter((a) => a.startsWith('GET ') && a !== 'GET /who').map((a) => [a, a.slice(4).replace(':name', 'desk').replace(':project', 'handbook').replace(':number', 'r2').replace(/^\/papers\/handbook\/:id(.*)$/, (_, end) => `/papers/shop/d1${end}${end === '/file' ? '?as=docx' : ''}`)]);
+  const PATHS = Object.keys(ANSWERS).filter((a) => a.startsWith('GET ') && a !== 'GET /who' && !a.includes('/terminal/')).map((a) => [a, a.slice(4).replace(':name', 'desk').replace(':project', 'handbook').replace(':number', 'r2').replace(/^\/papers\/handbook\/:id(.*)$/, (_, end) => `/papers/shop/d1${end}${end === '/file' ? '?as=docx' : ''}`)]);
   for (const [role, sees] of [['owner', PATHS.length], ['tunnel', PATHS.length], ['admin', PATHS.length], ['user', 3]]) {
     let n = 0; for (const [address, path] of PATHS) { try { fit(ANSWERS[address], await as(`demo=${role}`)(path)); n += 1; } catch (e) { if (e.code !== 403) throw e; } }
     assert.equal(n, sees, role);
@@ -114,4 +114,11 @@ test('the documents are read, written and kept by the rules of the real ones, an
   const made = await owner('/papers/shop', { body: { kind: 'document', title: 'Minutes' } }); fit('paper', made); assert.equal(made.id, 'd4'); const body = { settings: made.open.settings, body: '# Changed\n', revision: 1 };
   const saved = await owner('/papers/shop/d4', { body }); fit('paper', saved); assert.equal(saved.text, '---\ntitle: Minutes\n---\n\n# Changed\n'); await assert.rejects(owner('/papers/shop/d4', { body }), refused(412)); await assert.rejects(owner('/papers/shop/d9'), refused(404)); await assert.rejects(owner('/papers/none', { body: {} }), refused(404));
   await assert.rejects(as('demo=tunnel')('/papers/shop/d4', { body: { ...body, revision: 2 } }), refused(401)); fit('paper', await as('demo=admin')('/papers/shop/d4', { body: { text: '# Ana', revision: 2 } })); await assert.rejects(as('demo=user')('/papers.json'), refused(403));
+}));
+
+test('an invented machine is walked, and its terminal answers and runs nothing', () => serving(async (as) => {
+  const call = as('demo=owner'); const seen = new Set(); const walk = async (key) => { if (seen.has(key)) return; seen.add(key); const o = await call(`/instances/tower/machine?key=${encodeURIComponent(key)}`); fit('thing', o); assert.notEqual(o.kind, 'none', key); for (const n of [...o.road, ...o.parts, ...o.doors.flatMap((x) => x.items)]) await walk(n.key); }; await walk('machine'); assert.ok(seen.size > 15); assert.equal((await call('/instances/tower/machine')).name, 'tower');
+  const t = await call('/instances/tower/terminal', { body: { admin: true } }); fit('terminal', t); assert.deepEqual([t.user, t.admin], ['root', true]); const at = `/instances/tower/terminal/${t.id}`; const first = await call(`${at}?after=0`); fit('screen', first);
+  fit('done', await call(at, { body: { text: 'whoami\rexit\r' } })); const then = await call(`${at}?after=${first.count}&wait=5`); assert.match(Buffer.from(then.data, 'base64').toString(), /root/); assert.equal(then.ended, 0); await call(`${at}/end`, { body: {} }); await assert.rejects(call(at), refused(404));
+  await assert.rejects(call('/instances/studio/terminal', { body: {} }), (e) => e.code === 403 && /--may read,talk,control,machine,terminal --projects all/.test(e.message)); await assert.rejects(as('demo=user')('/instances/tower/machine'), refused(403)); await assert.rejects(as('demo=admin')('/instances/tower/terminal', { body: {} }), refused(401), 'a code each time');
 }));

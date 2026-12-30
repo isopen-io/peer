@@ -19,7 +19,7 @@ const PAPER = 'document|slides|sheet';
 const STATES = 'ok|late|unreachable|refused|unknown|clock|none';
 
 export const SHAPES = {
-  right: 'read|talk|control|admin',
+  right: 'read|talk|control|admin|machine|terminal',
   // Who asks, as the page shows it.
   who: (v) => (KINDS.object(v) && (v.owner === true || typeof v.person === 'string') ? [] : ['expected { owner: true } or { person }']),
   // Who opened a session, and through which hub, as the instance that holds it knows it; `hub` is null at that instance's own
@@ -85,6 +85,14 @@ export const SHAPES = {
   version: { revision: 'number', at: 'number', by: 'by?', why: 'string', ai: 'boolean' },
   file: { name: 'string', type: 'string', data: 'string' },
 
+  // One object of a machine, as the atlas of examples/sonde gives it, and what leads out of it.
+  thing: { key: 'string', name: 'string', kind: 'string', what: 'string', road: '[object]', measures: '[object]', parts: '[object]', rest: 'object?', count: 'number', doors: '[door]', facts: '[object]', notes: '[string]', counting: 'boolean', live: 'boolean' },
+  door: { name: 'string', why: 'string?', count: 'number', items: '[object]' },
+  // A shell of that machine; then what it has shown since the last look, in base 64: `count` is where that ends.
+  terminal: { id: 'string', user: 'string', shell: 'string', folder: 'string', admin: 'boolean' },
+  screen: { data: 'string', count: 'number', lost: 'boolean', ended: 'number?' },
+  done: { done: 'boolean' },
+
   doctor: { at: 'number', lines: '[line]' },
   line: { ok: 'boolean', text: 'string' },
 
@@ -103,7 +111,7 @@ export const SHAPES = {
 // `viewOf` of src/interfaces/console/dashboard.mjs builds, a conversation is what `told` of src/interfaces/api.mjs builds, with `by`.
 export const ANSWERS = {
   'GET /me': 'me', 'GET /who': 'proof', 'POST /signin': 'signin', 'GET /fleet.json': 'fleet', 'GET /sessions.json': 'sessions', 'POST /sessions': 'placed', 'GET /repos.json': 'repos',
-  'GET /instances/:name/doctor.json': 'doctor', 'GET /instances/:name/graphs/:project': 'map', 'GET /instances/:name/standing/:project': 'standing', 'GET /instances/:name/graphs/:project/:number': 'way', 'GET /links.json': 'links', 'GET /papers.json': 'papers', 'POST /papers/:project': 'paper', 'GET /papers/:project/:id': 'paper', 'POST /papers/:project/:id': 'paper', 'GET /papers/:project/:id/versions': 'versions', 'GET /papers/:project/:id/file': 'file', 'POST /links/in': 'invited', 'GET /people.json': 'people', 'GET /journal.json': 'journal',
+  'GET /instances/:name/doctor.json': 'doctor', 'GET /instances/:name/machine': 'thing', 'POST /instances/:name/terminal': 'terminal', 'GET /instances/:name/terminal/:id': 'screen', 'POST /instances/:name/terminal/:id': 'done', 'POST /instances/:name/terminal/:id/end': 'done', 'GET /instances/:name/graphs/:project': 'map', 'GET /instances/:name/standing/:project': 'standing', 'GET /instances/:name/graphs/:project/:number': 'way', 'GET /links.json': 'links', 'GET /papers.json': 'papers', 'POST /papers/:project': 'paper', 'GET /papers/:project/:id': 'paper', 'POST /papers/:project/:id': 'paper', 'GET /papers/:project/:id/versions': 'versions', 'GET /papers/:project/:id/file': 'file', 'POST /links/in': 'invited', 'GET /people.json': 'people', 'GET /journal.json': 'journal',
 };
 
 // → what is wrong with this value, one line for each fault; an empty list when it fits.

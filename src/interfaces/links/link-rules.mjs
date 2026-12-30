@@ -17,7 +17,7 @@ export const REQUEST_LIMIT = 100_000;
 export const WAITS = { usual: 10_000, most: 35_000 };
 // How long an address that proved itself is trusted with words.
 export const PROVED_FOR = 10_000;
-export const LINK_RIGHTS = ['read', 'talk', 'control'];
+export const LINK_RIGHTS = ['read', 'talk', 'control', 'machine', 'terminal'];
 
 const HEX = { nonce: /^[0-9a-f]{32}$/, half: /^[0-9a-f]{64}$/ };
 const NAME = /^[a-z0-9][a-z0-9.-]{0,62}$/;
@@ -35,8 +35,8 @@ export const isName = (v) => typeof v === 'string' && NAME.test(v);
 export const nameFrom = (text) => { const n = String(text ?? '').toLowerCase().replace(/[^a-z0-9.-]+/g, '-').replace(/^[^a-z0-9]+/, '').slice(0, 63).replace(/[^a-z0-9]+$/, ''); return isName(n) ? n : 'peer'; };
 // → why this link cannot be given, null when it can.
 export const rightsProblem = (may) => {
-  if (!Array.isArray(may) || may.length === 0) return 'say what it may do: read, talk, control';
-  if (may.includes('admin')) return 'a link never administers: read, talk, control';
+  if (!Array.isArray(may) || may.length === 0) return `say what it may do: ${LINK_RIGHTS.join(', ')}`;
+  if (may.includes('admin')) return `a link never administers: ${LINK_RIGHTS.join(', ')}`;
   const odd = may.find((r) => !LINK_RIGHTS.includes(r)); return odd === undefined ? null : `"${String(odd).slice(0, 40)}" is not one of ${LINK_RIGHTS.join(', ')}`;
 };
 // Every repository, the ones added later too. It is kept as this one word, which no repository can be called: they hold a "/".
@@ -94,6 +94,8 @@ const ASKS = [
   // The titles of the issues and the way of a task: what `state` shows, one at a time.
   ['GET', /^\/own\/graphs\/([^/]+)(\/[^/]+)?$/, 'read'],
   ['GET', /^\/own\/standing\/([^/]+)$/, 'read'],
+  // What is inside the machine, and a shell on it: rights of their own, never given with another one.
+  ['GET', /^\/own\/machine$/, 'machine'], ['POST', /^\/own\/terminal(\/[^/]+(\/end)?)?$/, 'terminal'], ['GET', /^\/own\/terminal\/[^/]+$/, 'terminal'],
 ];
 // → { right, project }, null for what no link may ask.
 export const asksFor = (method, pathname) => {
@@ -106,6 +108,10 @@ export const covers = (projects, repo) => typeof repo === 'string' && projects.s
 
 // To leave takes nothing but the link itself, and is never too much.
 const isChange = (method, pathname) => method !== 'GET' && pathname !== '/own/leave';
+// To open a terminal is one change. What is typed in it afterwards is not one more each time: it is neither counted nor
+// noted on disk, and the same bytes sent again are still refused, for as long as that terminal can live.
+const isTyped = (pathname) => /^\/own\/terminal\/./.test(pathname);
+const PART = 'this is about the whole machine, and this link names only some of its repositories: invite this hub again there, with --projects all';
 // Why this link does not give what is asked, null when it does.
 const notGiven = (link, { method, pathname, person }, { repoOf, write }) => {
   const no = (code, words) => ({ code, words });
@@ -113,6 +119,7 @@ const notGiven = (link, { method, pathname, person }, { repoOf, write }) => {
   const asks = asksFor(method, pathname);
   if (!asks) return no(403, 'never through a link: do it on the instance itself');
   if (asks.right !== 'any' && !link.may.includes(asks.right)) return no(403, `this link does not give "${asks.right}": invite this hub again, with --may`);
+  if (/^\/own\/(machine|terminal)(\/|$)/.test(pathname) && !isEvery(link.projects)) return no(403, PART);
   if (/^\/own\/(pause|resume)$/.test(pathname) && !isEvery(link.projects)) return no(403, WHOLE);
   // One answer for a project it does not name and for one that does not exist.
   if (asks.project !== null && !isEvery(link.projects) && !covers(link.projects, repoOf(asks.project))) return no(403, 'this link does not name that project: invite this hub again, with --projects');
@@ -129,7 +136,7 @@ export const judged = async (link, { method, target, pathname, headers, body }, 
   if (!said) return { bare: true };
   const refused = (code, words) => ({ said, refused: { code, words } });
   if (Math.abs(now - said.at) > CLOCK) return refused(401, 'the clocks of the two machines are more than 90 seconds apart: set them right');
-  const change = isChange(method, pathname); let why = notGiven(link, { method, pathname, person: said.person }, { repoOf, write }); let taken = false;
+  const change = isChange(method, pathname) && !isTyped(pathname); let why = notGiven(link, { method, pathname, person: said.person }, { repoOf, write }); let taken = false;
   if (!why && change) { why = hourly.take(); taken = !why; }
   const again = await fresh(said.nonce, change && !why);
   if (again && taken) hourly.back();

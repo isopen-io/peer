@@ -77,7 +77,7 @@ before(async () => {
 });
 
 test('the desk sees its three instances, every answer has its shape, and what a link does not name is never told', async () => {
-  for (const [address, shape] of Object.entries(ANSWERS)) if (address.startsWith('GET ') && !address.includes('/papers/:') && !['GET /who', 'GET /instances/:name/graphs/:project/:number'].includes(address)) for (const [name, project] of [['desk', 'shop'], ['tower', 'storefront'], ['mini', null]]) if (project || !address.includes(':project')) fit(shape, await owner(address.slice(4).replace(':name', name).replace(':project', project)));
+  for (const [address, shape] of Object.entries(ANSWERS)) if (address.startsWith('GET ') && !address.includes('/papers/:') && !/\/(machine|terminal\/:id)$/.test(address) && !['GET /who', 'GET /instances/:name/graphs/:project/:number'].includes(address)) for (const [name, project] of [['desk', 'shop'], ['tower', 'storefront'], ['mini', null]]) if (project || !address.includes(':project')) fit(shape, await owner(address.slice(4).replace(':name', name).replace(':project', project)));
   for (const path of ['/instances/tower/graphs/vault', '/instances/mini/graphs/api', '/instances/tower/graphs/vault/7', '/instances/tower/standing/vault', '/instances/mini/standing/api']) await assert.rejects(owner(path), refused(403), path);
   const { instances } = await owner('/fleet.json');
   assert.deepEqual(instances.map((i) => [i.name, i.self, i.link?.state ?? null, i.may]), [['desk', true, null, ['read', 'talk', 'control', 'admin']], ['tower', false, 'ok', ['read', 'talk', 'control']], ['mini', false, 'ok', ['read']]]);
@@ -145,4 +145,21 @@ test('an instance that stops slows nobody down, is said to be silent, and is bac
 });
 test('no key, no secret and no word of a session is written where it should not be', () => {
   for (const i of [desk, tower, mini]) { const text = i.said + readFileSync(join(i.home, 'console/journal.jsonl'), 'utf8'); for (const secret of [i.token, ana.secret, leo.secret, ana.address, leo.address, invited.invitation, 'wish list']) assert.ok(!text.includes(secret), i.name); }
+});
+
+const settle = (i, change) => { const f = join(i.home, 'peer.yaml'); writeFileSync(f, change(readFileSync(f, 'utf8'))); };
+const shows = async (call, at, wanted) => { let count = 0; let text = ''; return sooner(async () => { const s = fit('screen', await call(`${at}?after=${count}&wait=2`)); count = s.count; text += Buffer.from(s.data, 'base64').toString(); return wanted.test(text) ? text : null; }, `never shown: ${wanted}`); };
+test('a terminal on a followed machine: closed until that machine opens it, a right of its own, and shut again at once', async () => {
+  const MAY = ['read', 'talk', 'control', 'machine', 'terminal']; const path = '/instances/tower/terminal';
+  await assert.rejects(owner(path, { body: {} }), refused(403, /the link to tower does not give "terminal".*terminal --projects all/));
+  await owner('/links/out/tower', { method: 'DELETE' }); await follow(tower, { may: MAY, projects: ['acme/shop'] }); await assert.rejects(owner(path, { body: {} }), refused(403)); await assert.rejects(owner('/instances/tower/machine'), refused(403, /whole machine/));
+  await owner('/links/out/tower', { method: 'DELETE' }); await follow(tower, { may: MAY, projects: 'all' });
+  await assert.rejects(owner(path, { body: {} }), refused(403, /dashboard\.terminal true/)); await assert.rejects(owner('/instances/tower/machine'), refused(403, /dashboard\.machine true/));
+  settle(tower, (s) => s.replace('write: true }', 'write: true, terminal: true }')); await sooner(async () => { const t = (await owner('/fleet.json')).instances.find((i) => i.name === 'tower'); return t.may.includes('terminal') && !t.may.includes('machine'); }, 'the setting is never seen');
+  const t = fit('terminal', await owner(path, { body: { columns: 90, rows: 20 } })); const at = `${path}/${t.id}`;
+  await owner(at, { body: { text: 'echo $((40+2))-$(stty size | tr " " x)\r' } }); await shows(owner, at, /42-20x90/); await owner(at, { body: { columns: 70, rows: 10 } }); await owner(at, { body: { text: 'echo now-$(stty size | tr " " x)\r' } }); await shows(owner, at, /now-10x70/);
+  await assert.rejects(tower.as(tower.token)(`/own/terminal/${t.id}`), refused(404), 'the owner of tower does not read what the desk opened');
+  await minute(); for (const p of [ana, leo]) await assert.rejects((await enter(p))(path, { body: {} }), refused(403, /rights/));
+  assert.match(JSON.stringify(await tower.as(tower.token)('/journal.json')), /opened a terminal/); assert.doesNotMatch(readFileSync(join(tower.home, 'console/journal.jsonl'), 'utf8'), /echo/);
+  settle(tower, (s) => s.replace(', terminal: true', '')); await assert.rejects(owner(at, { body: { text: 'x' } }), refused(403)); settle(tower, (s) => s.replace('write: true }', 'write: true, terminal: true }')); await assert.rejects(owner(at), refused(404), 'closing the setting ended it');
 });

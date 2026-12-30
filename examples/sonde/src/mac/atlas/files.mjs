@@ -87,7 +87,7 @@ const factsOf = (s) => [known('modified', 'Changed', s.mtime.toISOString(), 'dat
 
 export const path = async ({ ask, count, guarded, home = homedir(), time }, asked) => {
   if (!asked.startsWith('/') || asked.includes('\0')) return nothing(`path:${asked}`, 'A path starts with a slash');
-  const at = plain(asked); const s = quietly(() => lstatSync(at)); if (!s) return nothing(`path:${at}`, 'There is no such file, or macOS does not let Sonde see it');
+  const at = plain(asked); const s = quietly(() => lstatSync(at)); if (!s) return nothing(`path:${at}`, 'There is no such file, or macOS does not let this program see it');
   const kind = KIND(s); const isApp = kind === 'folder' && at.endsWith('.app'); const base = { key: `path:${at}`, name: at === home ? 'Your home' : basename(at) || 'macOS disk', kind, road: roadTo(at, home) };
   const [people, opened, volume, media] = await Promise.all([processesOf(ask), openedOf(ask), volumeOf(ask, quietly(() => realpathSync(at), at), s.dev), mediaOf(ask)]); const inside = (p) => p === at || (kind === 'folder' && at !== '/' && p?.startsWith(`${at}/`));
   const runs = [...people.values()].filter((p) => inside(p.path)); const holds = [...opened].flatMap(([pid, list]) => { const n = list.filter((f) => f.how !== 'txt' && ['REG', 'DIR'].includes(f.type) && inside(f.name && plain(f.name))).length; const p = people.get(pid); return n && p ? [{ ...p, n }] : []; }).sort((a, b) => b.n - a.n);

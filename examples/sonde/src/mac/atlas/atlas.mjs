@@ -54,6 +54,6 @@ export const atlas = ({ run = runner({ programs: PROGRAMS }), home = homedir(), 
   const members = memberOf(ask); ctx.classOf = members;
   return async (key) => {
     if (Object.hasOwn(PLACES, key)) return PLACES[key](ctx); const cut = key.indexOf(':'); const [kind, rest] = [key.slice(0, cut), key.slice(cut + 1)];
-    if (cut < 1 || !Object.hasOwn(KINDS, kind) || (FORM[kind] && !FORM[kind].test(rest))) return nothing(key.slice(0, 200), 'Sonde does not know this kind of object'); return KINDS[kind](ctx, rest);
+    if (cut < 1 || !Object.hasOwn(KINDS, kind) || (FORM[kind] && !FORM[kind].test(rest))) return nothing(key.slice(0, 200), 'no object of this kind is known here'); return KINDS[kind](ctx, rest);
   };
 };

@@ -59,7 +59,7 @@ test('on a real server, every address answers the owner with its shape, and the 
   const key = { headers: { authorization: `Bearer ${token()}` } };
   await closing(dashboardServer({ settings: () => ON, state: resting, people: () => [] }), async (port) => {
     const get = async (path) => { const a = await sent(port, 'GET', path, key); assert.equal(a.code, 200, `${path} ${a.text}`); return a.body; };
-    const me = await get('/me'); assert.deepEqual(fits('me', me), []); assert.deepEqual([me.as, me.from, me.write, me.code, me.may], [{ owner: true }, 'here', true, false, ALL]); const { name } = me.instance;
+    const me = await get('/me'); assert.deepEqual(fits('me', me), []); assert.deepEqual([me.as, me.from, me.write, me.code, me.may], [{ owner: true }, 'here', true, false, [...ALL, 'machine', 'terminal']]); const { name } = me.instance;
     for (const [path, shape] of [['/fleet.json', 'fleet'], ['/sessions.json', 'sessions'], ['/repos.json', 'repos'], ['/journal.json', 'journal'], [`/instances/${name}/doctor.json`, 'doctor'], ['/own/summary.json', 'summary'], ['/own/sessions.json', 'sessions'], ['/own/doctor.json', 'doctor'], ['/own/repos.json', 'repos']]) assert.deepEqual(fits(shape, await get(path)), [], path);
     const [session] = (await get('/sessions.json')).sessions; assert.deepEqual([session.id, session.by, session.turn, session.repo, session.title], ['r1', null, 'peer', 'me/demo', 'double']);
     assert.equal((await get('/fleet.json')).instances[0].loop, 'off'); assert.ok((await get('/repos.json')).repos[0].instances[0].kinds.includes('software'));

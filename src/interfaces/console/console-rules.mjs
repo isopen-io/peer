@@ -6,7 +6,11 @@ import { KIND_WORDS, shown } from '../../rules.mjs';
 import { plain } from '../../status.mjs';
 import { secretIn } from '../../trust.mjs';
 
-export const RIGHTS = ['read', 'talk', 'control', 'admin'];
+export const RIGHTS = ['read', 'talk', 'control', 'admin', 'machine', 'terminal'];
+// What is inside the machine and a shell on it are another matter than Peer's own work: whatever a caller may, they stay
+// closed until the owner of that machine opens them there. A terminal changes things: it takes `write` too.
+export const openHere = (right, { machine = false, terminal = false, write = false }) => (right === 'machine' ? machine === true : right === 'terminal' ? terminal === true && write === true : true);
+export const rightsHere = (may, settings) => RIGHTS.filter((r) => may.includes(r) && openHere(r, settings));
 const isMap = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 const and = (list) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`);
@@ -32,12 +36,12 @@ export const asked = (method, [head, project, id, action, ...more]) => {
 };
 
 // --- who may ----------------------------------------------------------------------------------------
-const RIGHT = { open: 'talk', answer: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', back: 'control', hold: 'control', compose: 'talk', save: 'talk', rewind: 'talk', remove: 'talk', recover: 'talk' };
+const RIGHT = { open: 'talk', answer: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', back: 'control', hold: 'control', terminal: 'terminal', compose: 'talk', save: 'talk', rewind: 'talk', remove: 'talk', recover: 'talk' };
 // What is written is read first: a document is changed by whoever may do both.
 const READ_TOO = ['compose', 'save', 'rewind', 'remove', 'recover'];
-const FRESH = ['accept', 'cancel', 'pause', 'resume', 'retry', 'back', 'hold'];
+const FRESH = ['accept', 'cancel', 'pause', 'resume', 'retry', 'back', 'hold', 'terminal'];
 export const isChange = (what) => Object.hasOwn(RIGHT, what);
-export const rightFor = (what) => RIGHT[what] ?? 'read';
+export const rightFor = (what) => RIGHT[what] ?? (what === 'machine' ? 'machine' : 'read');
 // Through a tunnel the owner's key only reads: each change takes a code. A person gave one to sign in, and gives another to
 // start or stop work. A hub has asked for it on its own side.
 export const asksCode = (caller, what) => isChange(what) && (caller.kind === 'owner' ? caller.from === 'tunnel' : caller.kind === 'person' && FRESH.includes(what));

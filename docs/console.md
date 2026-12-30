@@ -10,9 +10,9 @@ A **session** is one [request](requests.md) of one instance, with who opened it 
 |---|---|---|
 | the owner, on the machine | everything | everything below |
 | the owner's key, through a tunnel | everything | the same, each change with the code of a paired person who has the right; what somebody else opened, tried again or sent back included, with the code of a person who has `admin`. No invitation: that is made on the machine |
-| a person with `talk` | which repositories can be asked about, and their own sessions | opens and answers their own sessions; accepts or gives them up with a fresh code |
-| … with `read` | the fleet, each instance, everybody's sessions | nothing |
-| … with `read` and `talk` | | writes the [documents](documents.md) of this instance, without a code |
+| a person with `talk` | which repositories can be asked about, their own sessions, their own [documents](documents.md) and those of their sessions | opens and answers their own sessions, writes and sends documents, without a code; accepts or gives them up with a fresh code |
+| … with `read` | the fleet, each instance, everybody's sessions and documents | nothing |
+| … with `read` and `talk` | | changes any document of this instance, without a code |
 | … with `control` | | pauses, resumes, retries, each with a fresh code |
 | … with `admin` | links, people, the journal | follows an instance, removes a link, each with a fresh code. Invites no hub: only the owner does, on the machine |
 | a hub, through its link | what its link says, for the repositories it names | the same; the hub has asked for the code. Pause and resume: only through a link for every repository |
@@ -35,7 +35,7 @@ GET  /me                    who you are, what you may do, whether a change asks 
 GET  /fleet.json            this instance and each one it follows, in one summary each
 GET  /sessions.json         the sessions you may see, newest first; "missing": the instances that did not answer
 GET  /repos.json            the repositories that can be asked about, and the name each instance gives them
-POST /sessions              {"repo":"acme/shop","text":"…","kind":"film","part":"…","instance":"tower"}
+POST /sessions              {"repo":"acme/shop","text":"…","kind":"film","part":"…","instance":"tower"}; "given":["f3","d1"], documents of this instance, opens it here
 GET  /journal.json          each change made through the page or a link: who, what, when, never the words
 ```
 
@@ -61,10 +61,10 @@ POST /instances/<name>/hold/<project>/<number>             {"words":"…"}
 POST /instances/<name>/back/<project>/<number>             { to, words }
 ```
 
-The [documents](documents.md) of this instance, for whoever has `read`; a change takes `talk` too. No link carries them.
+The [documents](documents.md) of this instance: one's own with `talk`, those of everybody with `read`. Changing somebody else's takes both. No link carries them.
 
 ```
-GET  /papers.json                               the documents of every project here, the removed ones included
+GET  /papers.json                               "papers", written here; "files", sent; "made", by the sessions; the removed ones included
 POST /papers/<project>                          {"kind":"document","title":"…"}, or "text"; kind: document, slides or sheet
 GET  /papers/<project>/<id>?revision=<n>        one of them, or a version it had
 POST /papers/<project>/<id>                     {"revision":3,"text":"…"}, or "settings" and "body", or "book"
@@ -72,6 +72,12 @@ GET  /papers/<project>/<id>/versions
 GET  /papers/<project>/<id>/file?as=docx        the file, made now, in base64; as=csv&sheet=2 for one sheet
 POST /papers/<project>/<id>/back                {"to":2,"revision":3}
 POST /papers/<project>/<id>/remove | recover    {}
+
+POST /files/<project>                           the bytes of a file, content-type: application/octet-stream; x-peer-name: its name, percent-encoded
+GET  /files/<project>/<id>                      one that was sent (f3), or that a session made (r12.1)
+GET  /files/<project>/<id>/words                what a model reads in it
+GET  /files/<project>/<id>/file                 the file, in base64
+POST /files/<project>/<id>/remove | recover     {}; for one that was sent
 ```
 
 `revision` is the version the text was written from. When somebody saved meanwhile, the answer is 412 and nothing is written; `"apart":true` keeps the version before among the others, whoever wrote it.

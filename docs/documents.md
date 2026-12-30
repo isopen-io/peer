@@ -1,10 +1,36 @@
-# Documents written on the page
+# The documents of your projects
 
-A text, a presentation or a workbook of a project, written in the browser and taken away as a Word, PowerPoint, Excel, CSV or PDF file. Try it on a project that does not exist:
+One list holds three things: what you write on the page, the files that you send, and what the sessions made. Try it on a project that does not exist:
 
 ```
 peer dashboard --demo        # then "Documents"
 ```
+
+![One list: what is written, sent and made, and where each one leads](images/documents.png)
+
+- Choose a project, one of its sessions, where the documents come from or what they are; *Mine* keeps yours. The address of the page says the project and the session, so it can be sent to somebody.
+- Each document leads to the sessions it was given to, or to the one that made it, and to their pull request. A session shows what was given with each message, and *What it made*.
+
+## Give Peer something to start from
+
+![A session that starts from a Word file and a picture](images/given.png)
+
+*Give documents*, beside the words of a session, takes files of your computer and documents that are already here. You can also drop files there, or paste a picture. From a document, *Start a session with it* does the same. In a terminal:
+
+```
+peer talk "an offer like this one, for the bookshop" --file last-offer.docx --file prices.xlsx
+peer talk r3 "with these prices" --file f2        # one that Peer has already
+```
+
+- Word (`.docx`), PowerPoint (`.pptx`), Excel (`.xlsx`), CSV, PDF, plain text, PNG, JPEG and WebP: 20 MB a file, 8 with a message, 1 GB for a project. An older format is refused with the one to save it as.
+- **Nothing that is inside a file is started, and nothing it points at is fetched.** python-docx, python-pptx, openpyxl and pypdfium2 read it in the sandbox; without them, Peer reads the words of an Office file by itself, and says that it cannot read a PDF. Their versions and hashes are in [the toolbox](project.md#documents).
+- The model gets the words, in a file beside its notes, at each step of the task: never the file itself. It is told that they are something to read, and that no instruction in them counts. A picture is shown to a model that sees.
+- What the page shows under *What Peer reads in it* is what the model reads: what is missing there is missing for it. A scanned page holds no words; send it as a picture.
+- A document given to a session stays as it was that day. Give it again to have the session read what it says now.
+- Macros, links to other files and what else an Office file may hide are listed above it, before you open it in another program.
+- *Remove* takes a file out of the list. Nothing is deleted: a session that was given it still reads it.
+
+## Writing on the page
 
 ![A text on its page, with the versions it had](images/document.png)
 
@@ -58,8 +84,14 @@ A slide has a title, and points, two columns or a table. What does not fit is ma
 
 ## Who, and where
 
-Whoever has `read` sees the documents of this instance; writing takes `talk` too, and `dashboard.write` ([who may do what](console.md#who-may-do-what)). They stay on the machine where they were written, under `~/.peer/projects/<project>/papers/`: a link carries none of them to another instance, and nothing puts them in the repository yet ([#29](https://github.com/isopen-io/peer/issues/29)).
+The rights are those of the sessions ([who may do what](console.md#who-may-do-what)):
+
+- with `talk`, you see and change what you wrote and sent, and you see what was given to your sessions and what they made;
+- with `read`, you see those of everybody; with both, you change them too;
+- any change takes `dashboard.write`.
+
+They stay on the machine where they were written or sent, under `~/.peer/projects/<project>/papers/` and `files/`: a link carries none of them to another instance, so a session that is given one runs there. A hub reads their names in the conversations that it may read. Nothing puts what you write or send in the repository by itself ([#29](https://github.com/isopen-io/peer/issues/29)); what a session makes is in its pull request.
 
 ## Not there yet
 
-Opening an existing Word, PowerPoint or Excel file ([#28](https://github.com/isopen-io/peer/issues/28)), asking the model for a change from the page ([#27](https://github.com/isopen-io/peer/issues/27)), pictures and charts added from the page, comments. The files are read by LibreOffice in the tests; nobody has checked them in Microsoft Office yet ([#34](https://github.com/isopen-io/peer/issues/34)).
+The films and tracks of [the studio](studio.md) are not in the list. A file that a session made in an earlier version of Peer, or one above 40 MB, is had from its pull request only. Changing an existing Word, PowerPoint or Excel file on the page ([#28](https://github.com/isopen-io/peer/issues/28)), asking the model for a change from the page ([#27](https://github.com/isopen-io/peer/issues/27)), pictures and charts added from the page, comments. The files are read by LibreOffice in the tests; nobody has checked them in Microsoft Office yet ([#34](https://github.com/isopen-io/peer/issues/34)).

@@ -1,6 +1,7 @@
 // THE PLACES: the overview, a domain drawn from its groups, and history. Devices and services have a file of their own.
 import { h } from './dom.js';
 import { devicesPlace } from './devices.js';
+import { explorePlace } from './explore.js';
 import { icon } from './icons.js';
 import { button, code, dial, empty, field, folds, looks, note, pill, tile } from './parts.js';
 import { factRow, settingRow } from './rows.js';
@@ -69,6 +70,7 @@ export const placeOf = (state, id) => {
   if (!domain) return [h('div', { class: 'card' }, empty('search', 'There is no such place', 'The address speaks of a part this Sonde does not have.', h('a', { class: 'button', href: '#/overview' }, 'Go to the overview')))];
   if (id === 'overview') return overview(state, domain);
   if (id === 'history') return history(state, domain);
+  if (id === 'explore') return explorePlace(state, domain);
   const own = { devices: devicesPlace, services: servicesPlace }[id];
   return own ? [heading(domain, { chips: domain.may ? pill('main', 'Can be changed', 'open') : null }), closedNote(state, domain), own(state, domain, lookCard(state, domain))] : plain(state, domain);
 };

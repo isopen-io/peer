@@ -23,7 +23,9 @@ test('the machine itself is read as what it runs, and a folder only as the copy 
 });
 
 test('each system has the same parts, in the same order, and says which of them may change something', () => {
-  for (const s of [MACOS, WINDOWS]) assert.deepEqual(s.domains.map((d) => d.id), ['overview', 'devices', 'kernel', 'power', 'storage', 'network', 'services', 'identity', 'history']);
+  // Only a Mac can be explored yet.
+  assert.ok(MACOS.domains.some((d) => d.id === 'explore') && MACOS.atlas && !LINUX.atlas && !WINDOWS.atlas);
+  for (const s of [MACOS, WINDOWS]) assert.deepEqual(s.domains.map((d) => d.id).filter((id) => id !== 'explore'), ['overview', 'devices', 'kernel', 'power', 'storage', 'network', 'services', 'identity', 'history']);
   assert.deepEqual([changedOf(MACOS), changedOf(WINDOWS)], [['kernel', 'power', 'network', 'identity'], ['power', 'network']]); assert.deepEqual(changedOf(LINUX), ['devices', 'kernel', 'power', 'storage', 'network', 'services']);
   // What was saved before Sonde read others is of Linux.
   assert.deepEqual([tongueOf('mac').system, tongueOf('windows').binds ?? false, tongueOf(undefined).id, tongueOf('other').binds], ['macOS', false, 'linux', true]);

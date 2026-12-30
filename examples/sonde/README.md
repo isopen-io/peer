@@ -36,6 +36,7 @@ macOS gives no temperature to a program that is not its own: Sonde then says whe
 | `sonde undo [action]` | the last action backwards, or the one named; `--apply` does it |
 | `sonde keep [action]` | answers yes to "Keep it?" from any terminal: the change that waits stays |
 | `sonde actions` | what was done here |
+| `sonde look [object]` | on macOS: one object and those next to it, such as `memory`, `process:1` or `path:/usr` |
 | `sonde serve` | the dashboard, on `127.0.0.1:7333`. `--allow kernel,power` says what it may change |
 
 `<bus>` is `pci`, `usb`, `virtio` or `platform`. Reading needs no right; writing needs root, or an administrator on Windows. Names come from `pci.ids` and `usb.ids` (package `hwdata`) when they are installed, and from the numbers otherwise.
@@ -56,6 +57,18 @@ macOS gives no temperature to a program that is not its own: Sonde then says whe
 <img src="docs/images/phone.png" width="260" alt="The same page on a phone, in the dark">
 
 The first picture, the terminal and the devices are those of a real Linux virtual machine; the others are the made-up laptop of `--demo`, because a virtual machine has no battery, no Wi-Fi and no heat. `node docs/images/make.mjs`, at the root of the repository, takes them all again.
+
+## Explore a Mac
+
+`sonde serve --explore` opens a map where everything the system is made of is an object: a process, an application, a folder, a file, a part of the memory, a device, a connection. One does not go from menu to menu. One follows what really ties them: a disk holds a folder, a process has a file of it open, that process talks to a machine through an interface, which is a device on the board.
+
+- **At its size.** An object is drawn by what it holds, each part as big as it is: the memory by use, a folder by the room it takes, a program by what it keeps in memory. A press goes in.
+- **With its doors.** Below are the objects it touches, whatever their kind: the processes that have a file open, the devices a process uses, the volume a folder lives on.
+- **With the way back.** The way walked stays at the top. The search takes a name, the number of a process or a path.
+
+It reads `ps`, `top`, `lsof`, `ioreg`, `vm_stat`, `footprint` and a few others, and needs no right. It is off until asked for, and the page then has a key, because it names your files, your programs and your connections. Some things are never read nor shown: what a file holds, the words a program was started with, serial numbers and hardware addresses. The folders that macOS guards (Documents, Photos, the data of other applications) are not counted until you open them, and macOS may then ask you.
+
+What it does not know, it says: the files and connections of another user's processes are told only to an administrator, macOS gives no temperature, and the size of a folder is marked as unfinished while it is counted. Linux and Windows cannot be explored yet.
 
 ## How a change goes
 
@@ -97,9 +110,11 @@ The overview says what to look at first, then shows the gauges that move. Each p
 
 Nothing is written at the press of a control. A sheet first says what Sonde will do: the file and the text, or the command, what leans on it, whether it lasts and whether it can be undone. Only then is there an Apply, and after it a notice with Undo. A change that waits for its answer stays on the screen with its count-down, wherever you go in the page and after it is loaded again. Read-only, the same sheet says what the page knows of the change, the address to start it with, and the command that shows the whole plan. History keeps every change, with who made it and the way back.
 
-`web/` is made of plain modules, with no framework and no build step. What it computes (`words.js`, `watch.js`, `find.js`, `plan.js`) touches no page, so its tests need no browser.
+`web/` is made of plain modules, with no framework and no build step. What it computes (`words.js`, `watch.js`, `find.js`, `plan.js`, `territory.js`) touches no page, so its tests need no browser.
 
 `GET /api/state` gives everything; `/api/devices`, `/api/drivers`, `/api/modules`, `/api/temperatures`, `/api/disks`, `/api/networks`, `/api/findings`, `/api/machine`, `/api/actions`, `/api/domains`, `/api/settings`, `/api/services` and `/api/held` (the change that waits for "Keep it?", until when and who asked) give one part.
+
+`GET /api/object?key=memory` gives one object of the map with its parts and its doors, only with `--explore` and its token.
 
 `POST /api/action` takes `bind`, `unbind`, `set` (`setting`, `value`, `keep`), `service` (`unit`, `do`), `keep` (`action`: yes to "Keep it?") and `undo` (`action`, or the last one), each with `apply` and `knows`. Without `apply`, it answers the plan. A plan names each file as the machine does, and its `root` when that is not `/`. A service whose end was not seen answers `state: "unknown"`.
 

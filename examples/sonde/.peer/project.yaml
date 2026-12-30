@@ -24,8 +24,10 @@ zones:
     paths: ["web/**"]
     checks:
       - { name: page app, run: node --check web/app.js }
+      - { name: page atlas, run: node --check web/atlas.js }
       - { name: page devices, run: node --check web/devices.js }
       - { name: page dom, run: node --check web/dom.js }
+      - { name: page explore, run: node --check web/explore.js }
       - { name: page find, run: node --check web/find.js }
       - { name: page icons, run: node --check web/icons.js }
       - { name: page palette, run: node --check web/palette.js }
@@ -37,6 +39,7 @@ zones:
       - { name: page sheet, run: node --check web/sheet.js }
       - { name: page shell, run: node --check web/shell.js }
       - { name: page store, run: node --check web/store.js }
+      - { name: page territory, run: node --check web/territory.js }
       - { name: page watch, run: node --check web/watch.js }
       - { name: page words, run: node --check web/words.js }
       - { name: server and page, run: 'node --test test/serve.test.mjs test/page.test.mjs "test/web*.test.mjs"', on: [linux, macos], ci: linux }

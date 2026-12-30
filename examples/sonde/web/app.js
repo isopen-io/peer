@@ -1,5 +1,7 @@
 // THE PAGE STARTS HERE: it asks for the state every two seconds, and changes on the screen only what changed.
+import { leave, visit } from './atlas.js';
 import { patch } from './dom.js';
+import { settled } from './explore.js';
 import { loading } from './parts.js';
 import { openSearch, searchBody } from './palette.js';
 import { placeOf } from './places.js';
@@ -15,7 +17,7 @@ const draw = () => {
   document.body.dataset.ready = String(ready); $('place').dataset.place = at.place;
   patch($('place'), ready ? [lostNote(), ...placeOf(state, at.place)] : at.door ? door() : at.lost ? absent() : loading());
   patch($('rail'), ready ? rail(state) : null); patch($('bar'), ready ? bar(state) : null); patch($('browse'), ready ? browseBody(state) : null);
-  patch($('held'), heldCard(state)); patch($('notices'), notices()); patch($('sheet'), sheetBody()); patch($('find'), searchBody());
+  patch($('held'), heldCard(state)); patch($('notices'), notices()); patch($('sheet'), sheetBody()); patch($('find'), searchBody()); settled();
   const name = state?.domains.find((d) => d.id === at.place)?.name; const title = [name, state?.machine.name ?? 'Sonde'].filter(Boolean).join(', '); if (document.title !== title) document.title = title;
 };
 drawsWith(draw);
@@ -36,7 +38,10 @@ const aim = () => {
 
 const arrive = async () => {
   if (takeToken()) { at.state = null; at.place = 'overview'; draw(); await refresh(); }
-  const { place, aim: row } = readPlace(); const moved = place !== at.place; at.aim = row;
+  const { place, aim } = readPlace(); const moved = place !== at.place;
+  // In Explore, what follows is not a row to show: it is the object itself.
+  if (place === 'explore' && !moved) { await visit(aim); return; } if (place === 'explore') visit(aim); else leave();
+  const row = place === 'explore' ? null : aim; at.aim = row;
   const change = () => { at.place = place; draw(); if (!row) scrollTo({ top: 0, behavior: 'instant' }); };
   if (moved && at.state && document.startViewTransition && !still.matches) await document.startViewTransition(change).updateCallbackDone.catch(() => {}); else change();
   if (row) aim(); else if (moved) $('title')?.focus({ preventScroll: true });
@@ -54,6 +59,6 @@ $('skip').addEventListener('click', (e) => { e.preventDefault(); $('place').focu
 setInterval(() => { if (at.state?.held && !document.hidden) patch($('held'), heldCard(at.state)); }, 500);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 
-showTheme(); takeToken(); const first = readPlace(); at.place = first.place; at.aim = first.aim; draw();
+showTheme(); takeToken(); const first = readPlace(); at.place = first.place; if (first.place === 'explore') visit(first.aim); else at.aim = first.aim; draw();
 const beat = async () => { if (!document.hidden) await refresh(); if (at.aim) aim(); setTimeout(beat, 2000); };
 beat();

@@ -21,7 +21,7 @@ export const chooseTheme = (theme) => { at.theme = theme; local.set('sonde-theme
 // --- the token, taken out of the address so that it is not shown nor copied with it ---
 let token = session.get('token') ?? '';
 export const takeToken = () => { if (!/^#[\w-]{20,}$/.test(location.hash)) return false; token = location.hash.slice(1); session.set('token', token); history.replaceState(null, '', `${location.pathname}#/overview`); return true; };
-const headers = () => (token ? { authorization: `Bearer ${token}` } : {});
+export const headers = () => (token ? { authorization: `Bearer ${token}` } : {});
 const post = async (body) => {
   try { const r = await fetch('/api/action', { method: 'POST', headers: { 'content-type': 'application/json', ...headers() }, body: JSON.stringify(body), signal: AbortSignal.timeout(40_000) }); return await r.json(); } catch { return { refused: ['Sonde does not answer: is it still running?'] }; }
 };

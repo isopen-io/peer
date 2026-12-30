@@ -13,7 +13,7 @@ import { stateOf } from './state.mjs';
 const WEB = new URL('../web/', import.meta.url);
 // The page's own files, and nothing else of the folder.
 const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml' };
-const FILES = ['app.js', 'devices.js', 'dom.js', 'find.js', 'icons.js', 'palette.js', 'parts.js', 'places.js', 'plan.js', 'rows.js', 'services.js', 'sheet.js', 'shell.js', 'store.js', 'watch.js', 'words.js', 'style.css', 'parts.css', 'places.css', 'icon.svg'];
+const FILES = ['app.js', 'atlas.js', 'devices.js', 'dom.js', 'explore.js', 'find.js', 'icons.js', 'palette.js', 'parts.js', 'places.js', 'plan.js', 'rows.js', 'services.js', 'sheet.js', 'shell.js', 'store.js', 'territory.js', 'watch.js', 'words.js', 'style.css', 'parts.css', 'places.css', 'explore.css', 'icon.svg'];
 const PAGES = { '/': ['index.html', TYPES.html], ...Object.fromEntries(FILES.map((f) => [`/${f}`, [f, TYPES[f.split('.').at(-1)]]])) };
 const HEADERS = {
   'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
@@ -24,17 +24,18 @@ const same = (a, b) => timingSafeEqual(...[a, b].map((t) => createHash('sha256')
 const VERBS = ['bind', 'unbind', 'set', 'service', 'keep', 'undo'];
 const bodyOf = async (q) => { let text = ''; for await (const piece of q) { text += piece; if (text.length > 4096) throw new Error('too long'); } const o = JSON.parse(text); if (o === null || typeof o !== 'object' || Array.isArray(o)) throw new Error('not a map'); return o; };
 
-// What the token may change is a list of domains. A state that was saved is only shown.
-export const handler = (m, { token, system, allow = token ? ['devices'] : [], played, demo = false, run, room, now, up, guard, saved }) => {
+// What the token may change is a list of domains. A state that was saved is only shown. `atlas` answers what an object of
+// the machine is: it names files and connections, so it is only ever given behind the token.
+export const handler = (m, { token, system, allow = token ? ['devices'] : [], played, demo = false, run, room, now, up, guard, saved, atlas = null }) => {
   // Several servers may run on one machine, and each ends for its own page alone.
   const server = randomBytes(6).toString('hex'); const ctx = saved ? null : contextOf(m, { system, demo, played, run, room, now, up, guard, by: 'page', server });
   // Every page that is open asks at its own time: they share one reading for a second.
   let kept = { at: -Infinity };
-  const state = () => { if (saved) return saved; if (performance.now() - kept.at > 1000) kept = { value: stateOf(ctx, { allow }), at: performance.now() }; return kept.value; };
+  const state = () => { if (saved) return saved; if (performance.now() - kept.at > 1000) kept = { value: { ...stateOf(ctx, { allow }), explore: Boolean(atlas && token) }, at: performance.now() }; return kept.value; };
   const known = (q) => same(q.headers.authorization ?? '', `Bearer ${token}`);
   const act = async (q, say) => {
     if (saved) return say(403, { refused: ['this is a saved state: it can only be read'] });
-    if (!token) return say(403, { refused: ['read-only: start it again with --allow and what may change, such as --allow kernel,power'] });
+    if (!token || allow.length === 0) return say(403, { refused: ['read-only: start it again with --allow and what may change, such as --allow kernel,power'] });
     if (!known(q)) return say(401, { refused: ['open the address that "sonde serve" printed: it holds the token'] });
     if (!/^application\/json\b/.test(q.headers['content-type'] ?? '')) return say(415, { refused: ['send JSON'] });
     let b; try { b = await bodyOf(q); } catch { return say(400, { refused: ['the request cannot be read'] }); }
@@ -63,6 +64,10 @@ export const handler = (m, { token, system, allow = token ? ['devices'] : [], pl
       if (!reads) return say(405, { refused: ['this only reads'] }, { allow: 'GET, HEAD' });
       if (Object.hasOwn(PAGES, path)) { const [file, type] = PAGES[path]; return send(200, type, readFileSync(new URL(file, WEB))); }
       if (token && !known(q)) return say(401, { refused: ['open the address that "sonde serve" printed: it holds the token'] });
+      if (path === '/api/object') {
+        if (!atlas || !token) return say(403, { refused: ['start it again with --explore: the page then has a key, because this names files and connections'] });
+        return say(200, await atlas(new URL(q.url, 'http://127.0.0.1').searchParams.get('key') ?? 'machine'));
+      }
       // Nobody looked for a while: the first look waits for the answers of now.
       if (path.startsWith('/api/')) await run?.warm?.();
       if (path === '/api/state') return say(200, state());
@@ -75,9 +80,9 @@ export const handler = (m, { token, system, allow = token ? ['devices'] : [], pl
 
 // A terminal that is closed, or a session that is cut, ends it as a person does.
 const ENDS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
-export const serve = (m, { port, system, allow = [], played, demo, run, room, guard, saved, print, close }) => new Promise((done) => {
-  const token = allow.length > 0 ? randomBytes(18).toString('base64url') : null;
-  const answers = handler(m, { token, system, allow, played, demo, run, room, guard, saved }); const server = createServer(answers);
+export const serve = (m, { port, system, allow = [], played, demo, run, room, guard, saved, atlas, print, close }) => new Promise((done) => {
+  const token = allow.length > 0 || atlas ? randomBytes(18).toString('base64url') : null;
+  const answers = handler(m, { token, system, allow, played, demo, run, room, guard, saved, atlas }); const server = createServer(answers);
   let code = 0; let beat;
   // Whoever ends it can no longer answer "Keep it?" from its page: what that page asked comes back now. What a terminal
   // or the page of another server asked still has them to answer it.
@@ -86,7 +91,8 @@ export const serve = (m, { port, system, allow = [], played, demo, run, room, gu
   server.on('close', () => { ENDS.forEach((s) => process.off(s, end)); close(); done(code); });
   server.listen(port, '127.0.0.1', () => {
     print(`http://127.0.0.1:${server.address().port}/${token ? `#${token}` : ''}`);
-    print(token ? `Whoever has this address may change: ${allow.join(', ')}. Keep it to yourself.` : saved ? 'A saved state: it can only be read.' : 'Read-only. To change things from the page: --allow and what may change, such as --allow kernel,power');
+    if (atlas) print('Whoever has this address sees the names of your files, your programs and your connections. Keep it to yourself.');
+    print(allow.length > 0 ? `Whoever has this address may change: ${allow.join(', ')}. Keep it to yourself.` : saved ? 'A saved state: it can only be read.' : 'Read-only. To change things from the page: --allow and what may change, such as --allow kernel,power');
     print('Ctrl+C ends it.');
     const over = answers.tick(); if (over) print(settledText(over)); beat = setInterval(() => answers.tick(), 1000);
     ENDS.forEach((s) => process.on(s, end));

@@ -2,24 +2,27 @@
 // by itself or that fetches something, and its formulas count. Then it is packed again, with who wrote it.
 
 import { core, unzip, zip } from './package.mjs';
+import { attribute, tags, unread, unxml } from './tags.mjs';
 import { REACHES } from './xlsx.mjs';
 
 const MAIN = { docx: 'wordprocessingml.document.main+xml', pptx: 'presentationml.presentation.main+xml', xlsx: 'spreadsheetml.sheet.main+xml' };
-const unxml = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&');
 const letters = (parts, re) => Object.entries(parts).filter(([n]) => re.test(n)).map(([n, b]) => [n, b.toString('utf8')]);
-// → { parts, problems }
-export const inspect = (bytes, file) => {
-  let parts; try { parts = unzip(bytes); } catch (e) { return { problems: [e.message] }; }
+// → { parts, problems }; no parts when it does not open. `most`: its size at most once unpacked, in bytes.
+export const inspect = (bytes, file, { most } = {}) => {
+  let parts; try { parts = unzip(bytes, most); } catch (e) { return { problems: [e.message] }; }
   const types = parts['[Content_Types].xml']?.toString('utf8') ?? ''; const problems = [];
   if (!types.includes(MAIN[file])) problems.push(`it is not a .${file} file`);
   const odd = Object.keys(parts).filter((n) => /vbaProject|vbaData|\/activeX\/|\/ctrlProps\/|oleObject|\.(exe|dll|js|vbs|ps1|bat|cmd|scr|jar|sh)$/i.test(n)); if (odd.length > 0) problems.push(`it holds what can start a program: ${odd.slice(0, 3).join(', ')}`);
-  for (const [name, text] of letters(parts, /\.rels$/)) for (const [tag] of text.matchAll(/<Relationship\b[^>]*>/g)) {
-    if (!/TargetMode="External"/.test(tag)) continue; const target = unxml(tag.match(/Target="([^"]*)"/)?.[1] ?? '');
-    if (!/\/hyperlink"/.test(tag) || !/^(https?:\/\/|mailto:)/i.test(target)) problems.push(`${name} reaches ${target.slice(0, 100)}: put the thing itself in the file`);
+  for (const [name, b] of Object.entries(parts)) { const why = /\.(xml|rels|vml)$/i.test(name) && unread(b); if (why) problems.push(`${name} ${why}`); }
+  for (const [name, text] of letters(parts, /\.rels$/i)) for (const tag of tags(text, 'Relationship')) {
+    if (!/^external$/i.test(attribute(tag, 'TargetMode')?.trim() ?? '')) continue; const target = attribute(tag, 'Target') ?? '';
+    if (!/\/hyperlink$/.test(attribute(tag, 'Type') ?? '') || !/^(https?:\/\/|mailto:)/i.test(target)) problems.push(`${name} reaches ${target.slice(0, 100)}: put the thing itself in the file`);
   }
-  const text = letters(parts, /^(word\/document|ppt\/slides\/slide\d+|xl\/(worksheets\/sheet\d+|sharedStrings))\.xml$/); if (/\b(DDEAUTO|DDE|INCLUDETEXT|INCLUDEPICTURE)\b/.test(letters(parts, /^word\/.*\.xml$/).flatMap(([, t]) => [...t.matchAll(/<w:instrText[^>]*>([^<]*)|w:instr="([^"]*)"/g)].map((m) => m[1] ?? m[2])).join(' '))) problems.push('a field of it reads another file or starts a program');
-  for (const [name, t] of letters(parts, /^xl\/worksheets\/.*\.xml$/)) for (const [, f] of t.matchAll(/<f\b[^>]*>([^<]*)<\/f>/g)) { const said = unxml(f); const bare = said.replace(/"(?:[^"]|"")*"/g, '""'); if (REACHES.test(bare) || /\||\[\d+\]/.test(bare)) problems.push(`${name}: the formula ${said.slice(0, 80)} reaches outside of the workbook`); }
-  if (/<ddeLink|<oleLink|<externalBook/.test(letters(parts, /^xl\/externalLinks\//).map(([, t]) => t).join(''))) problems.push('it is linked to another workbook');
+  const text = letters(parts, /^(word\/document|ppt\/slides\/slide\d+|xl\/(worksheets\/sheet\d+|sharedStrings))\.xml$/);
+  // Word reads a field in pieces: DDE may be written as D, D and E.
+  if (letters(parts, /^word\/.*\.xml$/).some(([, t]) => { const all = [...tags(t, 'instrText', 'fldSimple', 'fldChar')]; const simple = all.filter((x) => x.name === 'fldSimple').map((x) => attribute(x, 'instr') ?? '').join(' '); return /\b(DDEAUTO|DDE|INCLUDETEXT|INCLUDEPICTURE)\b/i.test(`${simple} ${all.map((x) => (x.name === 'instrText' && !x.closes ? x.text : x.name === 'fldChar' ? ' ' : '')).join('')}`); })) problems.push('a field of it reads another file or starts a program');
+  for (const [name, t] of letters(parts, /^xl\/worksheets\/.*\.xml$/)) for (const { closes, text: said } of tags(t, 'f')) { if (closes || !said) continue; const plain = said.replace(/"(?:[^"]|"")*"/g, '""'); if (REACHES.test(plain) || /\||\[\d+\]/.test(plain)) problems.push(`${name}: the formula ${said.slice(0, 80)} reaches outside of the workbook`); }
+  if (letters(parts, /^xl\/externalLinks\//).some(([, t]) => !tags(t, 'ddeLink', 'oleLink', 'externalBook').next().done)) problems.push('it is linked to another workbook');
   if (file !== 'xlsx' && !text.some(([, t]) => /<(w|a):t[ >][^<]*[^<\s]/.test(t))) problems.push('it holds no text');
   if (file === 'xlsx' && !letters(parts, /^xl\/worksheets\//).some(([, t]) => /<c\b/.test(t))) problems.push('it holds no cell');
   if (file === 'pptx' && !Object.keys(parts).some((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n))) problems.push('it holds no slide');

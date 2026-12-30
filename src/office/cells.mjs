@@ -25,7 +25,7 @@ class Unknown extends Error {}
 const read = (text) => {
   const all = []; let i = 0;
   while (i < text.length) {
-    if (/^\s*$/.test(text.slice(i))) break; TOKEN.lastIndex = i; const m = TOKEN.exec(text); if (!m) throw new Unknown(); i = TOKEN.lastIndex;
+    if (/^\s*$/.test(text.slice(i))) break; if (text.startsWith('#REF!', i)) { all.push({ lost: true }); i += 5; continue; } TOKEN.lastIndex = i; const m = TOKEN.exec(text); if (!m) throw new Unknown(); i = TOKEN.lastIndex;
     if (m[1] !== undefined) all.push({ n: Number(m[1]) }); else if (m[2] !== undefined) all.push({ t: m[2].replaceAll('""', '"') });
     else if (m[4]) all.push({ ref: { sheet: m[3] ? m[3].slice(0, -1).replace(/^'|'$/g, '').replaceAll("''", "'") : null, c: indexOf(m[4]), r: Number(m[5]) - 1, ...(m[6] ? { c2: indexOf(m[6]), r2: Number(m[7]) - 1 } : {}) } });
     else if (m[8]) all.push({ name: m[8].toUpperCase() }); else all.push({ op: m[9] });
@@ -152,7 +152,7 @@ export const counting = (book, { today = Math.floor(Date.now() / 86_400_000) + 2
   const single = (a) => { if (a.cells) { if (a.cells.length === 1 && a.cells[0].length === 1) return bare(a.cells[0][0]); throw new Unknown(); } return bare(a.v); };
   const run = (t, i, r, c) => {
     const go = (x) => run(x, i, r, c); const value = (x) => single(go(x)); if (t.none) return { v: null, none: true };
-    if (t.n !== undefined) return { v: t.n }; if (t.t !== undefined) return { v: t.t }; if (t.bool !== undefined) return { v: t.bool }; if (t.ref) return reach(t.ref, i); if (t.percent) return { v: num(value(t.percent)) / 100 };
+    if (t.lost) wrong('#REF!'); if (t.n !== undefined) return { v: t.n }; if (t.t !== undefined) return { v: t.t }; if (t.bool !== undefined) return { v: t.bool }; if (t.ref) return reach(t.ref, i); if (t.percent) return { v: num(value(t.percent)) / 100 };
     if (t.sign) { const v = value(t.a); return { v: t.sign === '-' ? -num(v) : v }; }
     if (t.op) {
       const [a, b] = [value(t.a), value(t.b)]; if (t.op === '&') return { v: text(a) + text(b) };

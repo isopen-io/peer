@@ -14,6 +14,7 @@ export const REACHES = /\b(WEBSERVICE|FILTERXML|HYPERLINK|IMAGE|RTD|DDE|CALL|REG
 const formulaProblem = (formula, here, sheets) => {
   const text = formula.replace(/"(?:[^"]|"")*"/g, '""');
   if (REACHES.test(text)) return `${text.match(REACHES)[1].toUpperCase()} reaches outside of the workbook`;
+  if (text.includes('#REF!')) return 'it counts a place that was removed';
   if (/[|[\]{}]/.test(text)) return 'it names another file, or holds a character that has no place here';
   let open = 0; for (const c of text) { open += c === '(' ? 1 : c === ')' ? -1 : 0; if (open < 0) break; } if (open !== 0) return 'its brackets do not close';
   for (const [, quoted, plain, from, r1, to, r2] of text.matchAll(/(?:'((?:[^']|'')+)'!|([\p{L}_][\p{L}\p{N}_.]*)!)?\$?([A-Z]{1,3})\$?(\d{1,7})(?::\$?([A-Z]{1,3})\$?(\d{1,7}))?(?![\p{L}\p{N}_(])/gu)) {

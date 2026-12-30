@@ -86,6 +86,15 @@ test('what is given with a message is read by the model at each step, as it was 
   const prompts = seen('.prompt'); for (const step of ['THE FAILING TEST', 'THE CODE.', 'THE REVIEW']) assert.match(prompts.findLast((x) => x.includes(step)), /given-1\.md[\s\S]*given-2\.md/, step);
 });
 
+test('in the terminal, a file is given by its path, or by the name that Peer has for it', async () => {
+  const { talk } = await import('../src/interfaces/cli/talk.mjs'); const { filesOf } = await import('../src/files.mjs'); origin('handed'); agents({ clarify: QUESTION }); put(home, 'mine/prices.csv', 'item;price\n'); put(home, 'mine/setup.exe', '\0\u0001'); const at = join(home, 'mine/prices.csv'); const ask = (words, given) => talk(words, undefined, [], undefined, { given }); const before = filesOf('demo').length; const { log } = console; console.log = () => {};
+  try {
+    for (const [words, given, why] of [[['x'], [join(home, 'mine/none.csv')], /no file ".*none\.csv": give its path/], [['x'], [join(home, 'mine')], /no file/], [['x'], [''], /no file ""/], [['x'], [join(home, 'mine/setup.exe')], /none of what Peer reads/], [['x'], ['f99'], /no file "f99"/], [[], [at], /usage: peer talk/]]) await assert.rejects(ask(words, given), why);
+    assert.equal(filesOf('demo').length, before, 'what is refused is not kept'); await ask(['double', 'it'], [at]); const { requests } = await import('../src/requests.mjs'); const last = () => requests('demo').at(-1); const [{ id, name }] = last().given; assert.equal(name, 'prices.csv'); assert.deepEqual(filesOf('demo').find((f) => f.id === id).by, { owner: true, hub: null });
+    await ask([last().number, 'and', 'this'], [id]); assert.deepEqual(last().events.filter((e) => e.type === 'said').map((e) => e.given[0].id), [id, id]);
+  } finally { console.log = log; }
+});
+
 test('a proposal that a program cannot verify goes back to the model, and a silent model is said', async () => {
   origin('vague');
   agents({ clarify: `case "$1" in *"Done when"*"is refused"*) ${PROPOSAL}\n;; *) ${file('.peer-task/request.md', '# Better\n\nmake it better')};; esac` });

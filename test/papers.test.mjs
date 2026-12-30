@@ -59,6 +59,14 @@ test('what is not right yet is kept and said, and no file is made of it', async 
   assert.match(p.problems.join(), /skips a level/); await assert.rejects(exported('site', id, 'docx'), /no \.docx file yet: .*skips/); assert.equal(String((await exported('site', id, 'md')).bytes), '# One\n\n### Three\n'); await assert.rejects(exported('site', id, 'exe'), /had as \.docx/);
   assert.throws(() => savePaper('site', id, { text: 'x'.repeat(400_001), revision: p.revision, by: ada }), /400000 at most/); assert.throws(() => savePaper('site', id, { text: 7, revision: p.revision, by: ada }), /give the "text"/);
 });
+test('a .csv holds the values of one sheet, and says when it cannot', async () => {
+  const text = (more = {}) => composed('sheet', { book: { title: 'Costs', sheets: [{ name: 'A', columns: [{ header: 'What' }, { header: 'On', type: 'date' }, { header: 'Price', type: 'money' }, { header: 'With VAT', type: 'money', formula: '=C{row}*1.2' }], rows: [['One', '2027-01-31', 0.1], ['-Two', null, 10, '=C3/0'], ['Three', '=B2+1', 3]], total: ['Total', null, '=SUM(C2:C{last})', null] }, { name: 'B', columns: [{ header: 'Of A', type: 'number' }], rows: [['=A!C5']] }], ...more } });
+  const { id } = openPaper('csv', 'sheet', { text: text() }); const as = async (sheet) => { const f = await exported('csv', id, 'csv', { sheet }); return [f.name, String(f.bytes).slice(1)]; };
+  assert.deepEqual(await as(1), ['Costs - A.csv', "What,On,Price,With VAT\r\nOne,2027-01-31,0.1,0.12\r\n'-Two,,10,#DIV/0!\r\nThree,2027-02-01,3,3.6\r\nTotal,,13.1,\r\n"]); assert.deepEqual(await as(2), ['Costs - B.csv', 'Of A\r\n13.1\r\n']);
+  await assert.rejects(as(undefined), /one sheet: say which, 1 to 2/); await assert.rejects(as(3), /no sheet 3/); assert.match((await exported('csv', id, 'yaml')).bytes.toString(), /=SUM\(C2/);
+  const odd = openPaper('csv', 'sheet', { text: 'title: Odd\nsheets:\n  - name: A\n    columns: [{ header: x, type: number }]\n    rows: [["=BESSELJ(1,2)"]]\n' }); await assert.rejects(exported('csv', odd.id, 'csv'), /A2: Peer does not count this formula/);
+  assert.equal((await exported('csv', openPaper('csv', 'sheet', { title: 'New' }).id, 'csv')).name, 'New.csv');
+});
 test('a character that nobody sees is not kept; the ones that make an emoji or a Persian word are', () => {
   const { id, revision } = openPaper('site', 'document', { by: ada }); assert.equal(paper('site', id).title, 'Without a title');
   assert.equal(savePaper('site', id, { text: '# a\u202eb\u0007\r\n👩\u200d💻 می\u200cخواهم\ufeff', revision, by: ada }).text, '# ab\n👩\u200d💻 می\u200cخواهم');

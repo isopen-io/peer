@@ -12,6 +12,7 @@ A **session** is one [request](requests.md) of one instance, with who opened it 
 | the owner's key, through a tunnel | everything | the same, each change with the code of a paired person who has the right; what somebody else opened, tried again or sent back included, with the code of a person who has `admin`. No invitation: that is made on the machine |
 | a person with `talk` | which repositories can be asked about, and their own sessions | opens and answers their own sessions; accepts or gives them up with a fresh code |
 | … with `read` | the fleet, each instance, everybody's sessions | nothing |
+| … with `read` and `talk` | | writes the [documents](documents.md) of this instance, without a code |
 | … with `control` | | pauses, resumes, retries, each with a fresh code |
 | … with `admin` | links, people, the journal | follows an instance, removes a link, each with a fresh code. Invites no hub: only the owner does, on the machine |
 | a hub, through its link | what its link says, for the repositories it names | the same; the hub has asked for the code. Pause and resume: only through a link for every repository |
@@ -59,6 +60,21 @@ POST /instances/<name>/retry/<project>/<number>            {}
 POST /instances/<name>/hold/<project>/<number>             {"words":"…"}
 POST /instances/<name>/back/<project>/<number>             { to, words }
 ```
+
+The [documents](documents.md) of this instance, for whoever has `read`; a change takes `talk` too. No link carries them.
+
+```
+GET  /papers.json                               the documents of every project here, the removed ones included
+POST /papers/<project>                          {"kind":"document","title":"…"}; kind: document, slides or sheet
+GET  /papers/<project>/<id>?revision=<n>        one of them, or a version it had
+POST /papers/<project>/<id>                     {"revision":3,"text":"…"}, or "settings" and "body", or "book"
+GET  /papers/<project>/<id>/versions
+GET  /papers/<project>/<id>/file?as=docx        the file, made now, in base64; as=csv&sheet=2 for one sheet
+POST /papers/<project>/<id>/back                {"to":2,"revision":3}
+POST /papers/<project>/<id>/remove | recover    {}
+```
+
+`revision` is the version the text was written from. When somebody saved meanwhile, the answer is 412 and nothing is written; `"apart":true` keeps the version before among the others, whoever wrote it.
 
 A wait lasts 30 seconds at most and ends when the page leaves; one caller holds four at the same time, a link counting as one whoever it names, and an instance holds sixty-four in all. The addresses of before the console (`/requests/…`) count in the same places. When the link's four are taken, the hub looks every two seconds instead.
 

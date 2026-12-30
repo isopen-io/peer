@@ -167,6 +167,14 @@ export const counting = (book, { today = Math.floor(Date.now() / 86_400_000) + 2
   return { at: (i, r, c) => { const v = cell(i, r, c); return v instanceof Unknown ? { error: '?' } : v instanceof Wrong ? { error: v.code } : v; } };
 };
 
+// One sheet as what it shows: no formula is left, for a file that holds values only. → { sheet }, or { unknown }, the cells that
+// are not counted here.
+export const valuesOf = (book, i, more) => {
+  const { at } = counting(book, more); const s = book.sheets[i]; const unknown = [];
+  const value = (r, c) => { const v = at(i, r, c); if (v !== null && typeof v === 'object') { if (v.error === '?') unknown.push(`${letterOf(c)}${r + 1}`); return v.error; } return typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : typeof v !== 'number' ? v : (s.columns[c].type === 'date' && dateOf(v)) || Number(v.toPrecision(15)); };
+  const rows = linesOf(s).map((_, r) => s.columns.map((_c, c) => value(r + 1, c))); return unknown.length > 0 ? { unknown } : { sheet: { name: s.name, columns: s.columns.map(({ formula, ...c }) => c), rows } };
+};
+
 // --- as it is shown, and as it is typed ---------------------------------------------------------------
 const formats = new Map(); const format = (language, more) => { const key = JSON.stringify([language, more]); if (!formats.has(key)) formats.set(key, new Intl.NumberFormat(language, more)); return formats.get(key); };
 export const shownAs = (v, column = {}, language = 'en') => {

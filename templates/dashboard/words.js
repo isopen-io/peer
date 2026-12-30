@@ -141,7 +141,7 @@ export const PAPER_KINDS = {
   document: { label: 'Document', many: 'Texts', icon: 'doc', hint: 'A report, an offer, a guide: a Word file', example: 'Offer for the new shop' }, slides: { label: 'Presentation', many: 'Slides', icon: 'slides', hint: 'Slides and their notes: a PowerPoint file', example: 'What we learned' },
   sheet: { label: 'Workbook', many: 'Workbooks', icon: 'sheet', hint: 'Tables that count: an Excel or CSV file', example: 'What it costs' },
 };
-export const FILE_WORDS = { docx: 'Word (.docx)', pptx: 'PowerPoint (.pptx)', xlsx: 'Excel (.xlsx)', csv: 'CSV (.csv)', pdf: 'PDF (.pdf)', md: 'Its text (.md)', yaml: 'Its text (.yaml)' };
+export const FILE_WORDS = { docx: 'Word (.docx)', pptx: 'PowerPoint (.pptx)', xlsx: 'Excel (.xlsx)', csv: 'This sheet, in values (.csv)', pdf: 'PDF (.pdf)', md: 'Its text (.md)', yaml: 'Its text (.yaml)' };
 export const mayWrite = (me) => me.write && me.may.includes('talk') && me.may.includes('read');
 // Who wrote a version of it, last.
 export const writtenBy = ({ by, ai }, me) => { const mine = by && (by.person ? by.person === me.as.person : Boolean(by.owner) && Boolean(me.as.owner)); return `${mine ? 'you' : by?.person ?? (by?.owner ? 'the owner' : 'Peer')}${ai ? ', with the model' : ''}`; };

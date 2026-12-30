@@ -61,7 +61,7 @@ const versionsPane = (p) => h('aside', { class: 'versions', key: 'versions', 'ar
 // --- the files -----------------------------------------------------------------------------------------------------
 const take = (p, as) => press.run('file', async () => {
   p.editor?.commit?.();
-  document.getElementById('files-menu')?.hidePopover?.(); if (!p.past && p.saver.dirty() && await p.saver.flush() !== 'saved') return; const file = await call(at(p, `/file?as=${as}${p.past ? `&revision=${p.past.revision}` : ''}`), { signal: AbortSignal.timeout(120_000) });
+  document.getElementById('files-menu')?.hidePopover?.(); if (!p.past && p.saver.dirty() && await p.saver.flush() !== 'saved') return; const file = await call(at(p, `/file?as=${as}${as === 'csv' ? `&sheet=${p.shown?.sheet?.() ?? 1}` : ''}${p.past ? `&revision=${p.past.revision}` : ''}`), { signal: AbortSignal.timeout(120_000) });
   const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([Uint8Array.from(atob(file.data), (c) => c.charCodeAt(0))], { type: file.type })); link.download = file.name; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 60_000); toast(`${file.name} is made`);
 });
 // A menu opens under its button, wherever the page is.
@@ -88,14 +88,14 @@ const settings = async (p) => {
 // The text itself, for who prefers it, and for one that nothing else here can read.
 const toText = (p) => press.run('text', async () => { p.editor?.commit?.(); if (await p.saver.flush() !== 'saved') return; keep(p); p.view = 'text'; p.words = p.read.text; p.turn += 1; });
 const toEdit = (p) => press.run('text', async () => { if (await p.saver.flush() !== 'saved') return; if (p.read.open.problem) { p.error = null; toast('It cannot be read as a document yet: see what is wrong above'); return; } p.view = 'edit'; shows(p, p.read); });
-const remove = async (p) => { if (!await sure({ title: 'Remove this document?', text: 'It leaves the list with all its versions. Nothing is deleted: it can be brought back from the list, whenever you want.', yes: 'Remove it' })) return; press.run('remove', async () => { if (auto()) await p.saver.flush(); const made = await change('remove', at(p, '/remove'), { what: 'Remove the document' }); if (made === GIVEN_UP) return; p.read = made; p.saver.now(p.saver.revision); go(hashOf('papers')); toast('Removed. "Show removed documents" brings it back'); }); };
+const remove = async (p) => { if (!await sure({ title: 'Remove this document?', text: 'It leaves the list with all its versions. Nothing is deleted: it can be brought back from the list, whenever you want.', yes: 'Remove it' })) return; press.run('remove', async () => { if (auto()) await p.saver.flush(); const made = await change('remove', at(p, '/remove'), { what: 'Remove the document' }); if (made === GIVEN_UP) return; p.read = made; p.saver.now(p.saver.revision); go(hashOf('papers')); toast('Removed. It can be brought back, from the end of the list'); }); };
 const recover = (p) => press.run('recover', async () => { const made = await change('recover', at(p, '/recover'), { what: 'Bring the document back' }); if (made === GIVEN_UP) return; p.saver.now(made.revision); shows(p, made); });
 
 // --- on the screen ---------------------------------------------------------------------------------------------------------
 const born = (p) => (node) => {
   const still = !canWrite(p); const from = structuredClone(p.past ? p.past.open : p.open); let made = null;
   // The node takes its size once it is on the page.
-  queueMicrotask(() => { if (!node.isConnected) return; made = EDITORS[p.read.kind](node, { open: from, still, changed: () => { p.saver.touched(); }, title: p.read.title }); if (p.past) return; p.editor = made; redraw(); });
+  queueMicrotask(() => { if (!node.isConnected) return; made = EDITORS[p.read.kind](node, { open: from, still, changed: () => { p.saver.touched(); }, title: p.read.title }); p.shown = made; if (p.past) return; p.editor = made; redraw(); });
 };
 const problems = (p) => { const all = (p.past ?? p.read).problems; const bad = p.view === 'text' && p.read.open.problem; if (all.length === 0) return null;
   return h('details', { class: 'to-fix', key: 'fix', open: Boolean(bad) }, h('summary', {}, icon('alert'), all.length === 1 ? 'One thing keeps it from being a file' : `${all.length === 20 ? '20 things or more' : `${all.length} things`} keep it from being a file`), h('ul', {}, all.map((x, i) => h('li', { key: i }, x)))); };

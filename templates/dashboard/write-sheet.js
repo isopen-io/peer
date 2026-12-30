@@ -126,5 +126,5 @@ export const writeSheet = (node, { open, still, changed, title }) => {
   draw(false);
   return {
      // What is still being typed in a cell is kept when somebody leaves, and never in the middle of a word.
-    pieces: () => ({ book }), commit: () => commit(), focus: () => draw(true), put: (to, { mine = false } = {}) => { edit = null; set(wholeBook(to.book), { keep: mine, say: false }); draw(false); }, end: () => off.abort() };
+    pieces: () => ({ book }), sheet: () => i + 1, commit: () => commit(), focus: () => draw(true), put: (to, { mine = false } = {}) => { edit = null; set(wholeBook(to.book), { keep: mine, say: false }); draw(false); }, end: () => off.abort() };
 };

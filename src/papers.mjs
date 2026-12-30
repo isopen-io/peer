@@ -13,7 +13,9 @@ import { join } from 'node:path';
 import { Document, parse, stringify, visit } from 'yaml';
 import { HOME, Stop, stop } from './config.mjs';
 import { documentProblems, DOCUMENTS, makeDocument, titleOf } from './documents.mjs';
+import { valuesOf } from './office/cells.mjs';
 import { settingsOf } from './office/markdown.mjs';
+import { csv } from './office/xlsx.mjs';
 import { which } from './platform/common.mjs';
 import { OFFICE, seen } from './scripts.mjs';
 
@@ -133,13 +135,19 @@ export const papersWith = (kept, { office = () => OFFICE.some((n) => which(n) !=
   const removePaper = (project, id, { by = null } = {}) => { known(project, id); kept.take(project, id, 'gone.json', { at: clock(), by }); return paper(project, id); };
   const restorePaper = (project, id) => { known(project, id); kept.drop(project, id, 'gone.json'); return paper(project, id); };
 
-  // → { name, type, bytes }: the file, made now from the version that is asked.
-  const exported = async (project, id, file, { revision } = {}) => {
+  // → { name, type, bytes }: the file, made now from the version that is asked. `sheet`: which one, from 1, for a .csv.
+  const exported = async (project, id, file, { revision, sheet } = {}) => {
     const { kind, title, text, ai } = paper(project, id, { revision }); const { files, source } = DOCUMENTS[kind];
     if (!filesOf(kind).includes(file)) stop(file === 'pdf' ? 'a .pdf file needs LibreOffice on this computer: brew install --cask libreoffice, or your system\'s package' : `a ${kind} is had as ${filesOf(kind).map((f) => `.${f}`).join(', ')}`);
     const done = (bytes) => ({ name: `${fileName(title)}.${file}`, type: TYPES[file], bytes });
     // The text goes out whatever state it is in: it is what somebody wrote.
     if (file === source) return done(Buffer.from(text));
+    // A .csv holds the values of one sheet, and here they are known: the formulas stay in the document.
+    if (file === 'csv') {
+      const bad = documentProblems(kind, 'xlsx', text); if (bad.length > 0) stop(`no .csv file yet: ${bad.slice(0, 5).join(' · ')}`); const { book } = opened(kind, text); const n = book.sheets.length; const at = sheet ?? (n === 1 ? 1 : stop(`a CSV file holds one sheet: say which, 1 to ${n}`));
+      if (!Number.isInteger(at) || at < 1 || at > n) stop(`no sheet ${at}: 1 to ${n}`); const { sheet: one, unknown } = valuesOf(book, at - 1); if (!one) stop(`${unknown.slice(0, 5).join(', ')}: Peer does not count this formula, so take the .xlsx file, and save it as .csv from there`);
+      return { ...done(Buffer.from(csv({ book: { separator: book.separator, sheets: [one] } }))), name: `${fileName(n === 1 ? title : `${title} - ${one.name}`)}.csv` };
+    }
     const base = files.includes(file) ? file : files[0]; const wrong = documentProblems(kind, base, text); if (wrong.length > 0) stop(`no .${file} file yet: ${wrong.slice(0, 5).join(' · ')}`);
     const bytes = makeDocument(kind, base, text, { ai }); if (file !== 'pdf') return done(bytes);
     const r = await seen(bytes, base, 1); return r.pdf ? done(r.pdf) : stop(r.problem);

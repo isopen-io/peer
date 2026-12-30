@@ -7,7 +7,7 @@
 //   POST /papers/<project>/<id>                     { revision, and text, or settings and body, or book } → saved; with
 //                                                   { apart: true }, the version before stays among the versions in any case
 //   GET  /papers/<project>/<id>/versions            what it was
-//   GET  /papers/<project>/<id>/file?as=docx        the file, made now
+//   GET  /papers/<project>/<id>/file?as=docx        the file, made now; as=csv&sheet=2 for one sheet of a workbook
 //   POST /papers/<project>/<id>/back|remove|recover
 
 import { cleaned, Changed, composed } from '../../papers.mjs';
@@ -45,5 +45,6 @@ export const papersRoute = async (request, url, caller, { papers, projects, inst
   if (action === 'versions') return [200, clean({ versions: papers.historyOf(project, id) })];
   const asked = url.searchParams.get('revision'); const revision = asked === null ? undefined : /^[1-9]\d{0,8}$/.test(asked) ? Number(asked) : refuse(400, '"revision" is the number of a version');
   if (action === undefined) return [200, clean(known(papers.paper(project, id, { revision })))];
-  const { name, type, bytes } = await papers.exported(project, id, url.searchParams.get('as') ?? '', { revision }); return [200, { name: cleaned(name), type, data: bytes.toString('base64') }];
+  const one = url.searchParams.get('sheet'); const sheet = one === null ? undefined : /^[1-9]\d{0,4}$/.test(one) ? Number(one) : refuse(400, '"sheet" is the number of a sheet, from 1');
+  const { name, type, bytes } = await papers.exported(project, id, url.searchParams.get('as') ?? '', { revision, sheet }); return [200, { name: cleaned(name), type, data: bytes.toString('base64') }];
 };

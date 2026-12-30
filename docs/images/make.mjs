@@ -74,6 +74,9 @@ test('the pictures', { timeout: 240_000 }, async () => {
     const at = (hash) => async (p) => { await p.goto(`${demo}#/${hash}`); }; const owner = `${demo}#demo=owner`;
     await shoot(here, 'front-end', owner, at('sessions/desk/shop/r8')); await shoot(here, 'nodes', owner, at('fleet')); await shoot(here, 'graph', owner, at('fleet/desk')); await shoot(here, 'administration', owner, at('admin'));
     await shoot(here, 'phases', owner, async (p) => { await at('fleet/desk')(p); await p.getByRole('button', { name: 'Phases of shop' }).click(); }, { height: 1000 });
+    await shoot(here, 'document', owner, async (p) => { await at('papers/shop/d1')(p); await p.getByRole('button', { name: 'Versions' }).click(); });
+    await shoot(here, 'slides', owner, async (p) => { await at('papers/shop/d2')(p); await p.locator('.thumb').nth(1).click(); });
+    await shoot(here, 'workbook', owner, async (p) => { await at('papers/shop/d3')(p); await p.locator('td[data-v="1"][data-c="3"]').click(); for (const k of ['ArrowDown', 'ArrowDown']) await p.keyboard.press(`Shift+${k}`); });
     const real = /(http\S+)/.exec(await serve(sonde, ['bin/sonde.mjs', 'serve', '--port', '7341']))[1]; const laptop = /(http\S+)/.exec(await serve(sonde, ['bin/sonde.mjs', 'serve', '--demo', '--allow', 'power,kernel', '--port', '7342']))[1];
     const place = (hash) => async (p) => { await p.evaluate((h) => { location.hash = h; }, `#/${hash}`); };
     await shoot(there, 'this-machine', real); await shoot(there, 'devices', real, place('devices')); await shoot(there, 'laptop', laptop);

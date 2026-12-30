@@ -125,6 +125,7 @@ export const writeSheet = (node, { open, still, changed, title }) => {
   const seen = (n) => { const r = n.getBoundingClientRect(); const o = box.getBoundingClientRect(); const top = o.top + (n.closest('thead') || n.closest('tfoot') ? 0 : main.querySelector('thead').offsetHeight); const bottom = o.top + box.clientHeight - (n.closest('tfoot') || n.closest('thead') ? 0 : main.querySelector('tfoot')?.offsetHeight ?? 0); const left = o.left + main.querySelector('.line-number').offsetWidth; if (r.top < top) box.scrollTop -= top - r.top; else if (r.bottom > bottom) box.scrollTop += r.bottom - bottom; if (r.left < left) box.scrollLeft -= left - r.left; else if (r.right > o.left + box.clientWidth) box.scrollLeft += r.right - o.left - box.clientWidth; };
   draw(false);
   return {
-     // What is still being typed in a cell is kept when somebody leaves, and never in the middle of a word.
-    pieces: () => ({ book }), sheet: () => i + 1, commit: () => commit(), focus: () => draw(true), put: (to, { mine = false } = {}) => { edit = null; set(wholeBook(to.book), { keep: mine, say: false }); draw(false); }, end: () => off.abort() };
+     // What is still being typed in a cell is kept when somebody leaves, and nothing takes its place meanwhile (`busy`). Undo stops
+    // at what somebody else wrote: going back over it would take it out.
+    pieces: () => ({ book }), sheet: () => i + 1, commit: () => commit(), busy: () => edit !== null, focus: () => draw(true), put: (to, { mine = false } = {}) => { edit = null; set(wholeBook(to.book), { keep: mine, say: false }); if (!mine) { past.length = 0; next.length = 0; } draw(false); }, end: () => off.abort() };
 };

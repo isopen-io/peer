@@ -27,6 +27,9 @@ test('a document is made, written, found again with what it was, and had as a fi
   assert.deepEqual(good('papers', await ask('/papers.json')).papers.map((p) => [p.id, p.title, p.revision]), [[made.id, 'Offer 👩‍💻', 3]]);
   assert.deepEqual(journal().lines.map((l) => l.what), ['brought back d1 in me/demo', 'removed d1 in me/demo', 'brought back a version of d1 in me/demo', 'made d1 in me/demo'], 'and never a word of it');
 }));
+test('a new one may start from a text, whatever state it is in', () => serving(async (ask) => {
+  const made = good('paper', await ask('/papers/demo', { kind: 'document', text: '---\ntitle: Kept\n---\n\n# One\n' }), 201); assert.deepEqual([made.title, made.problems, made.ai], ['Kept', [], false]); assert.ok(good('paper', await ask('/papers/demo', { kind: 'sheet', text: 'sheets: 3' }), 201).problems.length > 0); assert.equal((await ask('/papers/demo', { kind: 'document', text: 7 })).code, 409);
+}));
 test('what was chosen over the other stays beside it, for the same person too', () => serving(async (ask) => {
   const { id } = good('paper', await ask('/papers/demo', { kind: 'document', title: 'Twice' }), 201); const at = `/papers/demo/${id}`; for (const [revision, apart] of [[1], [2, true], [3]]) good('paper', await ask(at, { revision, text: `# ${revision}`, apart }));
   assert.deepEqual(good('versions', await ask(`${at}/versions`)).versions.map((v) => v.revision), [4, 2, 1]); assert.equal(good('paper', await ask(`${at}/back`, { to: 2, revision: 4 })).text, '# 1');

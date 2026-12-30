@@ -65,7 +65,7 @@ The [documents](documents.md) of this instance, for whoever has `read`; a change
 
 ```
 GET  /papers.json                               the documents of every project here, the removed ones included
-POST /papers/<project>                          {"kind":"document","title":"…"}; kind: document, slides or sheet
+POST /papers/<project>                          {"kind":"document","title":"…"}, or "text"; kind: document, slides or sheet
 GET  /papers/<project>/<id>?revision=<n>        one of them, or a version it had
 POST /papers/<project>/<id>                     {"revision":3,"text":"…"}, or "settings" and "body", or "book"
 GET  /papers/<project>/<id>/versions

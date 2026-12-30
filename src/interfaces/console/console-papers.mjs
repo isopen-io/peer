@@ -2,7 +2,7 @@
 // none of it goes through a link. What is kept, and how, is in src/papers.mjs.
 //
 //   GET  /papers.json                               the documents of every project here
-//   POST /papers/<project>                          { kind, title } → a new one
+//   POST /papers/<project>                          { kind, title }, or { kind, text } → a new one
 //   GET  /papers/<project>/<id>?revision=<n>        one, in the pieces that the page changes
 //   POST /papers/<project>/<id>                     { revision, and text, or settings and body, or book } → saved; with
 //                                                   { apart: true }, the version before stays among the versions in any case
@@ -36,7 +36,7 @@ export const papersRoute = async (request, url, caller, { papers, projects, inst
     if (what !== 'save' || made.at - (before?.at ?? 0) > 600_000 || JSON.stringify(before?.by) !== JSON.stringify(made.by)) noted(instance, `${DONE[what]} ${made.id} in ${all[project].repo}`);
     return [id ? 200 : 201, clean(known(made))];
   };
-  if (id === undefined) { by('POST'); return change('compose', ({ kind, title }, who) => papers.openPaper(project, kind, { title, by: who })); }
+  if (id === undefined) { by('POST'); return change('compose', ({ kind, title, text }, who) => papers.openPaper(project, kind, { title, text, by: who })); }
   if (action !== undefined && Object.hasOwn(DOES, action)) {
     by('POST'); return change(DOES[action], ({ to, revision }, who) => ({ back: () => papers.bringBack(project, id, { to, revision, by: who }), remove: () => papers.removePaper(project, id, { by: who }), recover: () => papers.restorePaper(project, id) })[action]());
   }

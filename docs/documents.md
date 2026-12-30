@@ -14,7 +14,7 @@ peer dashboard --demo        # then "Documents"
 | Presentation | the slides, their notes, and a full-screen show | `.pptx`, `.pdf`, `.md` |
 | Workbook | sheets that count while you type | `.xlsx`, `.csv`, `.pdf`, `.yaml` |
 
-A `.pdf` needs LibreOffice on the machine; without it, the page does not offer one. The other files need nothing: Peer writes them itself.
+A `.pdf` needs LibreOffice on the machine; without it, the page does not offer one, and says why. The other files need nothing: Peer writes them itself.
 
 What is kept is a plain text, the one that `peer make` and a task also write ([documents of a project](project.md#documents)). *More*, then *Its text*, shows it, and changes it.
 

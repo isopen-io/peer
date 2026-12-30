@@ -144,7 +144,7 @@ test('the API asks for a track, and approves only the file that was heard', { sk
   scene('api');
   const server = apiServer(); await new Promise((done) => server.listen(0, '127.0.0.1', done)); after(() => server.close());
   const send = (method, path, body) => new Promise((done, fail) => {
-    const r = call({ host: '127.0.0.1', port: server.address().port, method, path, headers: { authorization: `Bearer ${token()}`, 'content-type': 'application/json' } }, (a) => { let t = ''; a.on('data', (b) => { t += b; }); a.on('end', () => done({ code: a.statusCode, ...JSON.parse(t) })); });
+    const r = call({ host: '127.0.0.1', port: server.address().port, method, path, headers: { authorization: `Bearer ${token()}`, 'content-type': 'application/json', connection: 'close' } }, (a) => { let t = ''; a.on('data', (b) => { t += b; }); a.on('end', () => done({ code: a.statusCode, ...JSON.parse(t) })); });
     r.on('error', fail); r.end(body && JSON.stringify(body));
   });
   assert.equal((await send('POST', '/requests/demo', { text: 'rain', kind: 'opera' })).code, 409);

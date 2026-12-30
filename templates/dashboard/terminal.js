@@ -11,7 +11,7 @@ import { sentence, whyClosed } from './words.js';
 const enc = encodeURIComponent; const press = presser(() => redraw()); const sleep = (ms) => new Promise((done) => { setTimeout(done, ms); });
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform ?? ''); const all = []; const chosen = new Map(); const KEPT = 'peer-terminals';
 const on = (name) => all.filter((t) => t.instance === name); const current = (name) => { const mine = on(name); return mine.find((t) => t.id === chosen.get(name)) ?? mine.at(-1) ?? null; };
-const addressOf = (t) => `/instances/${enc(t.instance)}/terminal/${t.id}`; const seen = (t) => Boolean(t.node?.isConnected) && !document.hidden;
+const addressOf = (t) => `/instances/${enc(t.instance)}/terminal/${enc(t.id)}`; const ID = /^[0-9a-f]{32}$/; const seen = (t) => Boolean(t.node?.isConnected) && !document.hidden;
 // Read again after a reload: the shell goes on for a quarter of an hour without a page.
 const keep = () => { const live = all.filter((t) => !t.over).map(({ id, user, shell, folder, admin, instance }) => ({ id, user, shell, folder, admin, instance })); if (live.length > 0) sessionStorage.setItem(KEPT, JSON.stringify(live)); else sessionStorage.removeItem(KEPT); };
 
@@ -54,14 +54,17 @@ const follow = async (t) => {
   }
 };
 const made = (given, live) => { const t = { ...given, typed: '', size: null, sending: false, over: '', wrong: '', away: false, drawn: new Map(), due: false, node: null, input: null, live, control: false }; fresh(t); all.push(t); follow(t); return t; };
-export const restoreTerminals = () => { if (all.length > 0) return; let kept = []; try { kept = JSON.parse(sessionStorage.getItem(KEPT) ?? '[]'); } catch { /* nothing to read again */ } for (const g of kept) made(g, false); };
+export const restoreTerminals = () => { if (all.length > 0) return; let kept = []; try { kept = JSON.parse(sessionStorage.getItem(KEPT) ?? '[]'); } catch { /* nothing to read again */ } for (const g of kept) if (ID.test(g?.id)) made(g, false); };
 // Signed out: nothing of them stays, here or there. A session that is over has only the first.
 export const forgetTerminals = async ({ there = false } = {}) => { const mine = all.splice(0); sessionStorage.removeItem(KEPT); chosen.clear(); await Promise.allSettled(mine.filter((t) => !t.over).map((t) => { t.over = 'Closed.'; return there ? call(`${addressOf(t)}/end`, { body: {} }) : null; })); };
 
-export const openTerminal = (name, { admin = false, at } = {}) => press.run(admin ? 'admin' : 'open', async () => {
+export const openTerminal = (name, { admin = false, at, text = '' } = {}) => press.run(admin ? 'admin' : 'open', async () => {
   const answer = await change('terminal', `/instances/${enc(name)}/terminal`, { body: { admin, columns: 80, rows: 24, ...(at && { at }) }, what: admin ? `Open a terminal on ${name}, as administrator` : `Open a terminal on ${name}` }); if (answer === GIVEN_UP) return;
-  const t = made({ ...answer, instance: name }, true); chosen.set(name, t.id); t.wants = true; keep(); announce(`A terminal is open on ${name}`); redraw();
+  const t = made({ ...answer, instance: name }, true); chosen.set(name, t.id); t.wants = true; keep(); if (text) type(t, pasteText(text).replaceAll('\r', ' ')); announce(`A terminal is open on ${name}`); redraw();
 });
+// Sonde asked for a terminal of this machine, in a folder or for a command. The command is typed and never sent: whoever
+// reads it presses Enter.
+export const terminalAsked = () => { let asked = null; try { asked = JSON.parse(sessionStorage.getItem('peer-typed')); } catch { /* nothing was asked */ } sessionStorage.removeItem('peer-typed'); if (asked && S.route.view === 'terminal' && S.route.instance === asked.instance) openTerminal(asked.instance, { at: typeof asked.at === 'string' ? asked.at : undefined, text: typeof asked.text === 'string' ? asked.text : '' }); };
 const close = (t) => { const i = all.indexOf(t); if (i >= 0) all.splice(i, 1); if (!t.over) { t.over = 'Closed.'; call(`${addressOf(t)}/end`, { body: {} }).catch(() => { /* it ends by itself */ }); } keep(); redraw(); };
 
 // --- the view ----------------------------------------------------------------------------------------

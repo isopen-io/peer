@@ -61,7 +61,7 @@ test('a refusal keeps its reasons, and asks for the name only when the plan does
 test('read-only, the sheet says what the page knows, and how to allow it', (t) => {
   const { state } = page(t, { allow: ['power'] }); const s = state(); const asked = set('kernel.swappiness', 30);
   assert.deepEqual([isClosed(asked, s), isClosed(set('power.turbo', false), s)], [true, false]); assert.equal(allowing(s, 'kernel'), 'power,kernel');
-  const m = closedOf(asked, s); assert.deepEqual([m.from, m.to, m.into, m.closed.allow, m.closed.command], ['10', '30', '/proc/sys/vm/swappiness', 'sonde serve --allow power,kernel', 'sonde set kernel.swappiness 30']); assert.match(m.closed.why, /not given the right/);
+  const m = closedOf(asked, s); assert.deepEqual([m.from, m.to, m.into, m.closed.allow, m.closed.command], ['10', '30', '/proc/sys/vm/swappiness', 'power,kernel', 'sonde set kernel.swappiness 30']); assert.match(m.closed.why, /not given the right/);
   assert.deepEqual(closedOf({ verb: 'service', unit: 'dbus.service', do: 'stop' }, s).leans, ['the bus every program speaks through']); assert.match(closedOf({ verb: 'unbind', bus: 'pci', device: '0000:04:00.0' }, s).writes[0].files[0], /drivers\/nvme\/unbind$/); assert.equal(typed(set('power.turbo', false)), 'sonde set power.turbo off');
   const saved = closedOf(asked, { ...s, saved: true }); assert.equal(saved.closed.allow, null); assert.match(saved.closed.why, /saved state/);
 });

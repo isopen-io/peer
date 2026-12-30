@@ -10,14 +10,18 @@ import { APP } from '../../host.mjs';
 const PAGE = join(APP, 'templates/dashboard');
 const NAMES = {
   'text/css': ['app.css', 'parts.css', 'places.css', 'papers.css', 'machine.css'],
-  'text/javascript': ['app.js', 'key.js', 'store.js', 'words.js', 'dom.js', 'icons.js', 'pieces.js', 'boxes.js', 'gate.js', 'palette.js', 'sessions.js', 'compose.js', 'talk.js', 'fleet.js', 'instance.js', 'machine.js', 'terminal.js', 'screen.js', 'graph.js', 'way.js', 'phases.js', 'admin.js', 'papers.js', 'paper.js', 'rich.js', 'saving.js', 'bar.js', 'write-text.js', 'write-slides.js', 'write-sheet.js'],
+  'text/javascript': ['app.js', 'key.js', 'store.js', 'words.js', 'dom.js', 'icons.js', 'pieces.js', 'boxes.js', 'gate.js', 'palette.js', 'sessions.js', 'compose.js', 'talk.js', 'fleet.js', 'instance.js', 'terminal.js', 'screen.js', 'graph.js', 'way.js', 'phases.js', 'admin.js', 'papers.js', 'paper.js', 'rich.js', 'saving.js', 'bar.js', 'write-text.js', 'write-slides.js', 'write-sheet.js'],
   'image/svg+xml': ['icon.svg'],
 };
 // What the page shares with the backend: it reads a text, moves in it, draws a slide and counts a workbook with the same files.
 const SHARED = ['blocks.mjs', 'lines.mjs', 'slides.mjs', 'cells.mjs', 'grid.mjs'];
-// The inside of a machine is drawn as Sonde draws it, with its own files.
-const ATLAS = { 'text/css': ['explore.css'], 'text/javascript': ['atlas-icons.js', 'atlas-view.js', 'atlas-walk.js', 'atlas-words.js', 'territory.js', 'trail.js'] };
-export const FILES = { '/': ['index.html', 'text/html'], ...Object.fromEntries(Object.entries(NAMES).flatMap(([type, names]) => names.map((n) => [`/${n}`, [n, type]]))), ...Object.fromEntries(SHARED.map((n) => [`/${n}`, [join('../../src/office', n), 'text/javascript']])), ...Object.fromEntries(Object.entries(ATLAS).flatMap(([type, names]) => names.map((n) => [`/${n}`, [join('../../examples/sonde/web', n), type]]))) };
+// The page of a machine is Sonde's own, file by file, at /sonde/. Only the way it reaches the machine is Peer's.
+const SONDE = { 'text/css': ['style.css', 'parts.css', 'places.css', 'explore.css'], 'text/javascript': ['app.js', 'atlas-icons.js', 'atlas-view.js', 'atlas-walk.js', 'atlas-words.js', 'devices.js', 'dom.js', 'explore.js', 'find.js', 'icons.js', 'palette.js', 'parts.js', 'places.js', 'plan.js', 'rows.js', 'services.js', 'sheet.js', 'shell.js', 'store.js', 'territory.js', 'trail.js', 'watch.js', 'words.js'], 'image/svg+xml': ['icon.svg'] };
+const each = (list, at, folder) => Object.fromEntries(Object.entries(list).flatMap(([type, names]) => names.map((n) => [`${at}${n}`, [join(folder, n), type]])));
+export const FILES = {
+  '/': ['index.html', 'text/html'], ...each(NAMES, '/', ''), ...each({ 'text/javascript': SHARED }, '/', '../../src/office'),
+  '/sonde/': ['../../examples/sonde/web/index.html', 'text/html'], ...each(SONDE, '/sonde/', '../../examples/sonde/web'), '/sonde/wire.js': ['sonde-wire.js', 'text/javascript'],
+};
 
 // No inline script or style, no HTML built from text, nothing asked of another server.
 export const HEADERS = {

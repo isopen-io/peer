@@ -120,4 +120,5 @@ export const keyText = ({ key, ctrlKey = false, altKey = false, shiftKey = false
   if (ctrlKey) { const c = key.toUpperCase(); if (c === ' ' || c === '@') return '\0'; if (c >= 'A' && c <= '_') return `${altKey ? '\x1b' : ''}${String.fromCharCode(c.charCodeAt(0) & 31)}`; if (c === '?') return '\x7f'; return null; }
   return altKey && !mac ? `\x1b${key}` : null;
 };
-export const pasteText = (text, { pasted = false } = {}) => { const t = text.replace(/\r?\n/g, '\r').replace(/\x1b/g, ''); return pasted ? `\x1b[200~${t}\x1b[201~` : t; };
+// What is pasted is only text: a tab and a new line are all that it keeps of the control characters, which are commands here.
+export const pasteText = (text, { pasted = false } = {}) => { const t = text.replace(/\r?\n/g, '\r').replace(/[\x00-\x08\x0a-\x0c\x0e-\x1f\x7f-\x9f]/g, ''); return pasted ? `\x1b[200~${t}\x1b[201~` : t; };

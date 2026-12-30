@@ -6,7 +6,8 @@ import { openSearch, searchBody } from './palette.js';
 import { placeOf } from './places.js';
 import { absent, bar, browseBody, door, heldCard, lostNote, notices, rail } from './shell.js';
 import { sheetBody } from './sheet.js';
-import { at, drawsWith, readPlace, redraw, refresh, showTheme, takeToken } from './store.js';
+import { at, drawsWith, readPlace, redraw, refresh, showTheme } from './store.js';
+import { takeKey } from './wire.js';
 
 const $ = (id) => document.getElementById(id);
 const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -36,7 +37,7 @@ const aim = () => {
 };
 
 const arrive = async () => {
-  if (takeToken()) { at.state = null; at.place = 'overview'; draw(); await refresh(); }
+  if (takeKey()) { at.state = null; at.place = 'overview'; draw(); await refresh(); }
   const { place, aim } = readPlace(); const moved = place !== at.place;
   // In Explore, what follows is not a row to show: it is the object itself.
   if (place === 'explore' && !moved) { await visit(aim); return; } if (place === 'explore') visit(aim); else leave();
@@ -58,6 +59,6 @@ $('skip').addEventListener('click', (e) => { e.preventDefault(); $('place').focu
 setInterval(() => { if (at.state?.held && !document.hidden) patch($('held'), heldCard(at.state)); }, 500);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 
-showTheme(); takeToken(); const first = readPlace(); at.place = first.place; if (first.place === 'explore') visit(first.aim); else at.aim = first.aim; draw();
+showTheme(); takeKey(); const first = readPlace(); at.place = first.place; if (first.place === 'explore') visit(first.aim); else at.aim = first.aim; draw();
 const beat = async () => { if (!document.hidden) await refresh(); if (at.aim) aim(); setTimeout(beat, 2000); };
 beat();

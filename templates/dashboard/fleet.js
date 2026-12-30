@@ -3,7 +3,7 @@ import { h, arrows } from './dom.js';
 import { icon } from './icons.js';
 import { age, empty, loading, pill, steps, stepWord, title, trouble } from './pieces.js';
 import { got, redraw, S, troubleWith } from './store.js';
-import { answers, counted, figuresOf, FILTERS, fleetLine, hashOf, inOrder, LINK_HELP, many, restLine, sentence, stateOf, underName, VIEWS } from './words.js';
+import { answers, counted, figuresOf, FILTERS, fleetLine, hashOf, inOrder, LINK_HELP, many, restLine, sentence, sondeOf, stateOf, underName } from './words.js';
 
 let filter = 'all';
 const figure = (n, word, tone) => h('li', { 'data-tone': n > 0 ? tone : undefined }, h('strong', {}, n), h('span', {}, word));
@@ -28,7 +28,7 @@ const card = (s) => {
   return h('li', { key: s.name }, h('article', { class: 'card', 'data-state': stateOf(s).key },
     h('header', {}, h('h2', {}, linked ? h('a', { href: hashOf('fleet', s.name), class: 'card-link', 'data-entry': '' }, s.name) : s.name), pill(stateOf(s)), underName(s) && h('p', { class: 'soft small' }, underName(s))),
     h('div', { class: 'card-body' }, !there ? quiet(s) : [s.now.length > 0 && doing(s), held(s), s.now.length === 0 && !held(s) && h('p', { class: 'soft' }, restLine(s))]),
-    h('footer', {}, there && h('ul', { class: 'figures', role: 'list', 'aria-label': 'What waits' }, figuresOf(s).map((f) => figure(...f))), there && s.may.some((r) => VIEWS.includes(r)) && h('p', { class: 'card-ways' }, VIEWS.filter((v) => s.may.includes(v)).map((v) => h('a', { key: v, href: hashOf('fleet', s.name, v), 'aria-label': `${v === 'machine' ? 'Machine' : 'Terminal'} of ${s.name}` }, icon(v), v === 'machine' ? 'Machine' : 'Terminal'))), h('p', { class: 'health soft small' }, health(s)))));
+    h('footer', {}, there && h('ul', { class: 'figures', role: 'list', 'aria-label': 'What waits' }, figuresOf(s).map((f) => figure(...f))), there && s.may.some((r) => ['machine', 'terminal'].includes(r)) && h('p', { class: 'card-ways' }, s.may.includes('machine') && h('a', { key: 'machine', href: sondeOf(s.name), 'aria-label': `Sonde, the machine of ${s.name}` }, icon('machine'), 'Sonde'), s.may.includes('terminal') && h('a', { key: 'terminal', href: hashOf('fleet', s.name, 'terminal'), 'aria-label': `Terminal of ${s.name}` }, icon('terminal'), 'Terminal')), h('p', { class: 'health soft small' }, health(s)))));
 };
 
 export const drawFleet = () => {

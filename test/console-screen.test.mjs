@@ -37,5 +37,5 @@ test('the size changes under it, and nothing written breaks it', () => {
 test('keys: what each sends, and what stays with the browser', () => {
   const k = (key, more, m) => keyText({ key, ...more }, m); assert.deepEqual([k('Enter'), k('Backspace'), k('c', { ctrlKey: true }), k('ArrowUp'), k('ArrowUp', {}, { arrows: true }), k('ArrowRight', { ctrlKey: true }), k('Tab', { shiftKey: true }), k('Delete'), k('F1')], ['\r', '\x7f', '\x03', '\x1b[A', '\x1bOA', '\x1b[1;5C', '\x1b[Z', '\x1b[3~', '\x1bOP']);
   assert.deepEqual([k('a'), k('v', { metaKey: true }), k('|', { altKey: true, mac: true }), k('@', { ctrlKey: true, altKey: true, graph: true }), k('Dead'), k('Shift')], [null, null, null, null, null, null]); assert.equal(k('b', { altKey: true }), '\x1bb');
-  assert.equal(pasteText('a\nb'), 'a\rb'); assert.equal(pasteText('a\x1b[201~rm', { pasted: true }), '\x1b[200~a[201~rm\x1b[201~', 'a pasted text cannot end the paste itself');
+  assert.equal(pasteText('a\nb'), 'a\rb'); assert.equal(pasteText('a\x1b[201~rm', { pasted: true }), '\x1b[200~a[201~rm\x1b[201~', 'a pasted text cannot end the paste itself'); assert.equal(pasteText('a\x03b\x04c\x1ad\x1ce\x9b201~\tf\x7f\x00'), 'abcde201~\tf', 'nor give an order to the shell');
 });

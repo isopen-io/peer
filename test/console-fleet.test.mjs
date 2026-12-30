@@ -77,7 +77,7 @@ before(async () => {
 });
 
 test('the desk sees its three instances, every answer has its shape, and what a link does not name is never told', async () => {
-  for (const [address, shape] of Object.entries(ANSWERS)) if (address.startsWith('GET ') && !address.includes('/papers/:') && !/\/(machine|terminal\/:id)$/.test(address) && !['GET /who', 'GET /instances/:name/graphs/:project/:number'].includes(address)) for (const [name, project] of [['desk', 'shop'], ['tower', 'storefront'], ['mini', null]]) if (project || !address.includes(':project')) fit(shape, await owner(address.slice(4).replace(':name', name).replace(':project', project)));
+  for (const [address, shape] of Object.entries(ANSWERS)) if (address.startsWith('GET ') && !address.includes('/papers/:') && !/\/(machine|machine\/state|terminal\/:id)$/.test(address) && !['GET /who', 'GET /instances/:name/graphs/:project/:number'].includes(address)) for (const [name, project] of [['desk', 'shop'], ['tower', 'storefront'], ['mini', null]]) if (project || !address.includes(':project')) fit(shape, await owner(address.slice(4).replace(':name', name).replace(':project', project)));
   for (const path of ['/instances/tower/graphs/vault', '/instances/mini/graphs/api', '/instances/tower/graphs/vault/7', '/instances/tower/standing/vault', '/instances/mini/standing/api']) await assert.rejects(owner(path), refused(403), path);
   const { instances } = await owner('/fleet.json');
   assert.deepEqual(instances.map((i) => [i.name, i.self, i.link?.state ?? null, i.may]), [['desk', true, null, ['read', 'talk', 'control', 'admin']], ['tower', false, 'ok', ['read', 'talk', 'control']], ['mini', false, 'ok', ['read']]]);
@@ -162,4 +162,10 @@ test('a terminal on a followed machine: closed until that machine opens it, a ri
   await minute(); for (const p of [ana, leo]) await assert.rejects((await enter(p))(path, { body: {} }), refused(403, /rights/));
   assert.match(JSON.stringify(await tower.as(tower.token)('/journal.json')), /opened a terminal/); assert.doesNotMatch(readFileSync(join(tower.home, 'console/journal.jsonl'), 'utf8'), /echo/);
   settle(tower, (s) => s.replace(', terminal: true', '')); await assert.rejects(owner(at, { body: { text: 'x' } }), refused(403)); settle(tower, (s) => s.replace('write: true }', 'write: true, terminal: true }')); await assert.rejects(owner(at), refused(404), 'closing the setting ended it');
+});
+test('Sonde of a followed machine: seen whole with "machine", tried by a plan that writes nothing, changed only where its owner opened a part', async () => {
+  const path = '/instances/tower/machine'; settle(tower, (s) => s.replace('write: true', 'write: true, machine: true')); await sooner(async () => (await owner('/fleet.json')).instances.find((i) => i.name === 'tower').may.includes('machine'), 'the setting is never seen');
+  const s = fit('sonde', await owner(`${path}/state`)); assert.ok(s.domains.length > 5); assert.equal(s.may, false, 'nothing is open to change yet'); assert.ok(s.domains.every((d) => !d.may));
+  const plan = fit('answered', await owner(`${path}/plan`, { body: { verb: 'set', setting: 'nothing-of-that-name', value: '1' } })); assert.ok(plan.refused.length > 0);
+  await assert.rejects(owner(`${path}/change`, { body: { verb: 'set', setting: 'nothing-of-that-name', value: '1' } }), refused(403, /dashboard\.change/)); await minute(); await assert.rejects((await enter(leo))(`${path}/state`), refused(403, /rights/));
 });

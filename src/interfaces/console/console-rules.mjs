@@ -36,15 +36,16 @@ export const asked = (method, [head, project, id, action, ...more]) => {
 };
 
 // --- who may ----------------------------------------------------------------------------------------
-const RIGHT = { open: 'talk', answer: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', back: 'control', hold: 'control', terminal: 'terminal', compose: 'talk', save: 'talk', rewind: 'talk', remove: 'talk', recover: 'talk' };
+const RIGHT = { open: 'talk', answer: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', back: 'control', hold: 'control', terminal: 'terminal', change: 'control', settle: 'control', compose: 'talk', save: 'talk', rewind: 'talk', remove: 'talk', recover: 'talk' };
 // What is written is read first: a document is changed by whoever may do both.
 const READ_TOO = ['compose', 'save', 'rewind', 'remove', 'recover'];
-const FRESH = ['accept', 'cancel', 'pause', 'resume', 'retry', 'back', 'hold', 'terminal'];
+const FRESH = ['accept', 'cancel', 'pause', 'resume', 'retry', 'back', 'hold', 'terminal', 'change'];
 export const isChange = (what) => Object.hasOwn(RIGHT, what);
 export const rightFor = (what) => RIGHT[what] ?? (what === 'machine' ? 'machine' : 'read');
 // Through a tunnel the owner's key only reads: each change takes a code. A person gave one to sign in, and gives another to
 // start or stop work. A hub has asked for it on its own side.
-export const asksCode = (caller, what) => isChange(what) && (caller.kind === 'owner' ? caller.from === 'tunnel' : caller.kind === 'person' && FRESH.includes(what));
+// To "settle" is to answer "Keep it?", for whoever has just given a code for that very change.
+export const asksCode = (caller, what) => isChange(what) && what !== 'settle' && (caller.kind === 'owner' ? caller.from === 'tunnel' : caller.kind === 'person' && FRESH.includes(what));
 
 // Through a tunnel the key of the machine is not yet its owner: the code says who is there. What somebody else opened goes on
 // with the code of a person who administers; what the key itself opened, with the code of anybody who has the right.

@@ -1,7 +1,7 @@
 // The page of the console: the files that are served, and what it works out before it draws anything.
 
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { FILES, HEADERS, pageFile } from '../src/interfaces/console/console-page.mjs';
@@ -17,10 +17,14 @@ const instance = (name, more = {}) => ({ name, self: false, link: { state: 'ok',
 test('every file of the folder is served, every file that is asked for exists, and nothing else is', () => {
   const served = Object.values(FILES).map(([f]) => f).filter((f) => !f.includes('/')).sort(); assert.deepEqual(served, readdirSync(join(APP, 'templates/dashboard')).sort());
   // What the page shares with the backend reads nothing else: no file of the computer, no other module of Peer.
-  const shared = Object.entries(FILES).filter(([, [f]]) => f.includes('/')); assert.deepEqual(shared.map(([n]) => n).sort(), ['/atlas-icons.js', '/atlas-view.js', '/atlas-walk.js', '/atlas-words.js', '/blocks.mjs', '/cells.mjs', '/explore.css', '/grid.mjs', '/lines.mjs', '/slides.mjs', '/territory.js', '/trail.js']);
-  for (const [name] of shared) { assert.ok(FILES[name][0].endsWith(name.endsWith('.mjs') ? `src/office${name}` : `examples/sonde/web${name}`)); for (const [, from] of read(name).matchAll(/from '([^']+)'/g)) assert.ok(Object.hasOwn(FILES, from.replace(/^\.\//, '/')), `${name} reads ${from}`); }
+  const shared = Object.entries(FILES).filter(([n, [f]]) => f.includes('/') && !n.startsWith('/sonde/')); assert.deepEqual(shared.map(([n]) => n).sort(), ['/blocks.mjs', '/cells.mjs', '/grid.mjs', '/lines.mjs', '/slides.mjs']);
+  for (const [name] of shared) { assert.ok(FILES[name][0].endsWith(`src/office${name}`)); for (const [, from] of read(name).matchAll(/from '([^']+)'/g)) assert.ok(Object.hasOwn(FILES, from.replace(/^\.\//, '/')), `${name} reads ${from}`); }
+  // Sonde is given whole, and one of its files is Peer's: how it reaches the machine.
+  const sonde = Object.keys(FILES).filter((n) => n.startsWith('/sonde/')).map((n) => n.slice(7) || 'index.html').sort(); assert.deepEqual(sonde, readdirSync(join(APP, 'examples/sonde/web')).sort());
+  for (const name of sonde) for (const [, from] of read(`/sonde/${name === 'index.html' ? '' : name}`).matchAll(/(?:from |(?:src|href)=)['"]([^'"#]+)['"]/g)) if (/\.(js|css|svg)$/.test(from)) assert.ok(Object.hasOwn(FILES, new URL(from, 'http://x/sonde/').pathname), `${name} reads ${from}`);
+  const says = (f) => [...readFileSync(f, 'utf8').matchAll(/^export (?:const|let) (\w+)/gm)].map((m) => m[1]).sort(); assert.deepEqual(says(join(APP, 'templates/dashboard/sonde-wire.js')), says(join(APP, 'examples/sonde/web/wire.js')), 'both say the same names');
   for (const name of Object.keys(FILES)) assert.ok(pageFile(name).bytes.length > 0, name);
-  const wanted = [...read('/').matchAll(/(?:src|href)="(\/[^"]+)"/g)].map((m) => m[1]); for (const js of served.filter((f) => f.endsWith('.js'))) wanted.push(...[...read(`/${js}`).matchAll(/from '\.\/([^']+)'|import '\.\/([^']+)'/g)].map((m) => `/${m[1] ?? m[2]}`));
+  const wanted = [...read('/').matchAll(/(?:src|href)="(\/[^"]+)"/g)].map((m) => m[1]); for (const js of served.filter((f) => f.endsWith('.js') && f !== 'sonde-wire.js')) wanted.push(...[...read(`/${js}`).matchAll(/from '\.\/([^']+)'|import '\.\/([^']+)'/g)].map((m) => `/${m[1] ?? m[2]}`));
   assert.ok(wanted.length > 20); for (const w of wanted) assert.ok(Object.hasOwn(FILES, w), w);
   for (const no of ['/constructor', '/../package.json', '/words', '/README.md']) assert.equal(pageFile(no), null);
 });
@@ -28,7 +32,7 @@ test('nothing comes from elsewhere, no script or style is inside the page, and n
   const page = read('/');
   assert.doesNotMatch(page, /<style|\sstyle=|\son[a-z]+=|<script(?![^>]*\ssrc=)|<script[^>]*>[^<]/i);
   for (const name of Object.keys(FILES)) {
-    const text = read(name).replaceAll('xmlns="http://www.w3.org/2000/svg"', '');
+    const text = read(name).replaceAll(/xmlns="http:\/\/www\.w3\.org\/2000\/svg"|'http:\/\/www\.w3\.org\/2000\/svg'/g, '');
     assert.doesNotMatch(text, /https?:\/\/(?!127\.0\.0\.1)|@import|url\(|innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function|import\(/, name);
     if (name.endsWith('.js')) assert.doesNotMatch(text, /['"]style['"]|\bstyle:/, `${name}: a style given as an attribute is refused by the policy`);
     if (name.endsWith('.js')) assert.ok(text.split('\n').length < 400, name);
@@ -123,7 +127,7 @@ test('a long list of sessions never pushes the answer and its buttons out of the
   for (const pane of ['.list-pane', '.compose', '.talk']) assert.match(rule(pane), /position: relative/, `${pane} holds what is hidden inside it`);
 });
 test('whoever signs in again finds the conversation of the address open', () => {
-  assert.match(read('/app.js'), /if \(open !== inside\) \{ inside = open; if \(open\) \{ routeChanged\(\); restoreTerminals\(\); queueMicrotask\(machineChanged\); \} else \{ closeTalk\(\); forgetMachines\(\); if \(S\.locked\) forgetTerminals\(\); \} papersChanged\(open\); \}/);
+  assert.match(read('/app.js'), /if \(open !== inside\) \{ inside = open; if \(open\) \{ routeChanged\(\); restoreTerminals\(\); queueMicrotask\(terminalAsked\); \} else \{ closeTalk\(\); if \(S\.locked\) forgetTerminals\(\); \} papersChanged\(open\); \}/);
 });
 test('"you" is only what the person who looks opened: another hub, or another machine, is named', () => {
   const owner = me(); const ana = me({ as: { person: 'ana' } }); const says = (by, m, instance = 'desk') => whoOpened(session('r1', { by, instance }), m);

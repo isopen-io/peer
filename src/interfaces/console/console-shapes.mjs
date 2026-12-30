@@ -89,7 +89,12 @@ export const SHAPES = {
   thing: { key: 'string', name: 'string', kind: 'string', what: 'string', road: '[object]', measures: '[object]', parts: '[object]', rest: 'object?', count: 'number', doors: '[door]', facts: '[object]', notes: '[string]', counting: 'boolean', live: 'boolean' },
   door: { name: 'string', why: 'string?', count: 'number', items: '[object]' },
   // A shell of that machine; then what it has shown since the last look, in base 64: `count` is where that ends.
-  terminal: { id: 'string', user: 'string', shell: 'string', folder: 'string', admin: 'boolean' },
+  // The page draws what Sonde says part by part, and this only holds the outline: what it is made of changes with each system.
+  sonde: (v) => (!KINDS.object(v) ? ['expected an object'] : [...['machine', 'settings', 'system'].filter((k) => !KINDS.object(v[k])).map((k) => `${k}: expected an object`), ...['domains', 'devices', 'services', 'actions', 'networks', 'drivers', 'modules', 'findings'].filter((k) => !Array.isArray(v[k]) || !v[k].every(KINDS.object)).map((k) => `${k}: expected a list of objects`)]),
+  answered: (v) => (!KINDS.object(v) ? ['expected an object'] : v.refused === undefined || (Array.isArray(v.refused) && v.refused.every(KINDS.string)) ? [] : ['refused: expected a list of words']),
+  // It becomes a part of an address: nothing else than what terminals.mjs makes.
+  terminalId: (v) => (typeof v === 'string' && /^[0-9a-f]{32}$/.test(v) ? [] : ['expected 32 hexadecimal digits']),
+  terminal: { id: 'terminalId', user: 'string', shell: 'string', folder: 'string', admin: 'boolean' },
   screen: { data: 'string', count: 'number', lost: 'boolean', ended: 'number?' },
   done: { done: 'boolean' },
 
@@ -111,7 +116,7 @@ export const SHAPES = {
 // `viewOf` of src/interfaces/console/dashboard.mjs builds, a conversation is what `told` of src/interfaces/api.mjs builds, with `by`.
 export const ANSWERS = {
   'GET /me': 'me', 'GET /who': 'proof', 'POST /signin': 'signin', 'GET /fleet.json': 'fleet', 'GET /sessions.json': 'sessions', 'POST /sessions': 'placed', 'GET /repos.json': 'repos',
-  'GET /instances/:name/doctor.json': 'doctor', 'GET /instances/:name/machine': 'thing', 'POST /instances/:name/terminal': 'terminal', 'GET /instances/:name/terminal/:id': 'screen', 'POST /instances/:name/terminal/:id': 'done', 'POST /instances/:name/terminal/:id/end': 'done', 'GET /instances/:name/graphs/:project': 'map', 'GET /instances/:name/standing/:project': 'standing', 'GET /instances/:name/graphs/:project/:number': 'way', 'GET /links.json': 'links', 'GET /papers.json': 'papers', 'POST /papers/:project': 'paper', 'GET /papers/:project/:id': 'paper', 'POST /papers/:project/:id': 'paper', 'GET /papers/:project/:id/versions': 'versions', 'GET /papers/:project/:id/file': 'file', 'POST /links/in': 'invited', 'GET /people.json': 'people', 'GET /journal.json': 'journal',
+  'GET /instances/:name/doctor.json': 'doctor', 'GET /instances/:name/machine': 'thing', 'GET /instances/:name/machine/state': 'sonde', 'POST /instances/:name/machine/plan': 'answered', 'POST /instances/:name/machine/change': 'answered', 'POST /instances/:name/terminal': 'terminal', 'GET /instances/:name/terminal/:id': 'screen', 'POST /instances/:name/terminal/:id': 'done', 'POST /instances/:name/terminal/:id/end': 'done', 'GET /instances/:name/graphs/:project': 'map', 'GET /instances/:name/standing/:project': 'standing', 'GET /instances/:name/graphs/:project/:number': 'way', 'GET /links.json': 'links', 'GET /papers.json': 'papers', 'POST /papers/:project': 'paper', 'GET /papers/:project/:id': 'paper', 'POST /papers/:project/:id': 'paper', 'GET /papers/:project/:id/versions': 'versions', 'GET /papers/:project/:id/file': 'file', 'POST /links/in': 'invited', 'GET /people.json': 'people', 'GET /journal.json': 'journal',
 };
 
 // → what is wrong with this value, one line for each fault; an empty list when it fits.

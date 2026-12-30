@@ -9,6 +9,7 @@ import { servicesPlace } from './services.js';
 import { ask, at, hrefOf, redraw } from './store.js';
 import { holds } from './find.js';
 import { allowing, pace, pressing } from './watch.js';
+import { TELLS } from './wire.js';
 import { actionOf, byWhom, canUndo, clock, dayName, lasting, memory, size, tongue } from './words.js';
 
 const FEW = 6;
@@ -34,7 +35,7 @@ const overview = (state, domain) => {
 
 const closedNote = (state, domain) => (domain.may || !domain.groups.some((g) => g.settings.length > 0) && !(tongue(state).binds && ['devices', 'services'].includes(domain.id)) ? null
   : state.saved ? note('calm', 'file', h('p', {}, 'This is a saved state. Each control still says what it would take, and changes nothing.'))
-    : note('calm', 'lock', h('p', {}, 'Read-only: each control still shows what it would write. To change things here, start it again with ', code(`sonde serve --allow ${allowing(state, domain.id)}`))));
+    : note('calm', 'lock', h('p', {}, 'Read-only: each control still shows what it would write. To change things here, ', TELLS.allow(allowing(state, domain.id))[0], code(TELLS.allow(allowing(state, domain.id))[1]))));
 
 const speed = (id) => { const n = at.nets.get(id); if (!n?.before) return null; const s = (n.now.at - n.before.at) / 1000; const [i, o] = ['received', 'sent'].map((k) => pace(n.before[k], n.now[k], s)); return i === null || o === null ? null : `Now ${size(i)}/s in, ${size(o)}/s out`; };
 const deep = (g) => g.facts.length > 0 && g.settings.length === 0 && ['modules', 'parameters'].includes(g.id);

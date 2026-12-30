@@ -11,8 +11,7 @@ import { drawAdmin } from './admin.js';
 import { drawSessions, routeChanged } from './sessions.js';
 import { closeTalk } from './talk.js';
 import { drawPapers, papersChanged } from './papers.js';
-import { forgetMachines, machineChanged, machineSettled } from './machine.js';
-import { forgetTerminals, restoreTerminals } from './terminal.js';
+import { forgetTerminals, restoreTerminals, terminalAsked } from './terminal.js';
 import { drawnBy, got, refresh, S, signOut, steer, take } from './store.js';
 import { hashOf, placesFor, sameRoute, spent } from './words.js';
 
@@ -29,7 +28,7 @@ const rail = () => {
   ];
 };
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform ?? '');
-const RIGHTS = { read: 'see every instance and session', talk: 'ask and answer', control: 'pause, resume and retry', admin: 'administer links', machine: 'look inside the machines that allow it', terminal: 'open a terminal on those that allow it' };
+const RIGHTS = { read: 'see every instance and session', talk: 'ask and answer', control: 'pause, resume and retry', admin: 'administer links', machine: 'see the machines that allow it, in Sonde', terminal: 'open a terminal on those that allow it' };
 const whoMenu = () => { const { me } = S; return [
   h('button', { type: 'button', class: 'quiet who', popovertarget: 'who-menu', 'aria-label': `You are ${me.as.person ?? 'the owner'}` }, h('span', { class: 'face', 'aria-hidden': 'true' }, me.as.person?.[0].toUpperCase() ?? icon('person')), h('span', { class: 'who-name' }, me.as.person ?? 'Owner')),
   h('div', { id: 'who-menu', popover: 'auto', class: 'menu' },
@@ -57,12 +56,12 @@ const NAMES = { sessions: 'Sessions', fleet: 'Fleet', instance: 'Instance', admi
 let inside = false;
 const render = () => {
   const open = Boolean(S.me) && !S.locked;
-  if (open !== inside) { inside = open; if (open) { routeChanged(); restoreTerminals(); queueMicrotask(machineChanged); } else { closeTalk(); forgetMachines(); if (S.locked) forgetTerminals(); } papersChanged(open); }
+  if (open !== inside) { inside = open; if (open) { routeChanged(); restoreTerminals(); queueMicrotask(terminalAsked); } else { closeTalk(); if (S.locked) forgetTerminals(); } papersChanged(open); }
   $('shell').hidden = !open; $('gate').hidden = open;
   if (!open) { closeAll(); patch($('gate'), gate()); document.title = 'Peer'; return; }
   patch($('gate'), []); patch($('rail'), rail()); patch($('top'), top());
   $('content').dataset.place = S.route.place; $('content').dataset.look = S.route.view ?? '';
-  patch($('content'), [h('div', { class: 'banners', key: 'banners' }, banners()), h('div', { class: `place-body in-${S.route.place}`, key: S.route.place === 'instance' ? `instance ${S.route.instance}` : S.route.place }, PLACES[S.route.place]())]); machineSettled();
+  patch($('content'), [h('div', { class: 'banners', key: 'banners' }, banners()), h('div', { class: `place-body in-${S.route.place}`, key: S.route.place === 'instance' ? `instance ${S.route.instance}` : S.route.place }, PLACES[S.route.place]())]);
   const yours = (got('/sessions.json')?.sessions ?? []).filter((s) => s.turn === 'yours').length;
   document.title = `${yours > 0 ? `(${yours}) ` : ''}${S.route.place === 'instance' ? S.route.instance : NAMES[S.route.place]} · Peer`;
 };
@@ -75,7 +74,7 @@ const moved = async () => {
   if (!S.me) return;
   const before = S.route; steer(); if (sameRoute(before, S.route)) return;
   const other = before.place !== S.route.place || before.instance !== S.route.instance && S.route.place === 'instance';
-  const turn = () => { routeChanged(); papersChanged(true); machineChanged(); render(); if (other) $('content').scrollTop = 0; };
+  const turn = () => { routeChanged(); papersChanged(true); render(); if (other) $('content').scrollTop = 0; };
   if (other && document.startViewTransition && !still.matches && !document.hidden) await document.startViewTransition(turn).updateCallbackDone; else turn();
   // Whoever moves with the keyboard or a screen reader starts at the title of the place they asked for.
   const wide = matchMedia('(min-width: 60rem)').matches;

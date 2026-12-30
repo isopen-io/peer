@@ -95,7 +95,7 @@ const ASKS = [
   ['GET', /^\/own\/graphs\/([^/]+)(\/[^/]+)?$/, 'read'],
   ['GET', /^\/own\/standing\/([^/]+)$/, 'read'],
   // What is inside the machine, and a shell on it: rights of their own, never given with another one.
-  ['GET', /^\/own\/machine$/, 'machine'], ['POST', /^\/own\/terminal(\/[^/]+(\/end)?)?$/, 'terminal'], ['GET', /^\/own\/terminal\/[^/]+$/, 'terminal'],
+  ['GET', /^\/own\/machine(\/state)?$/, 'machine'], ['POST', /^\/own\/machine\/(plan|change)$/, 'machine'], ['POST', /^\/own\/terminal(\/[^/]+(\/end)?)?$/, 'terminal'], ['GET', /^\/own\/terminal\/[^/]+$/, 'terminal'],
 ];
 // → { right, project }, null for what no link may ask.
 export const asksFor = (method, pathname) => {
@@ -106,8 +106,8 @@ export const asksFor = (method, pathname) => {
 };
 export const covers = (projects, repo) => typeof repo === 'string' && projects.some((p) => p.toLowerCase() === repo.toLowerCase());
 
-// To leave takes nothing but the link itself, and is never too much.
-const isChange = (method, pathname) => method !== 'GET' && pathname !== '/own/leave';
+// To leave takes nothing but the link itself, and is never too much. A plan says what a change would do, and does nothing.
+const isChange = (method, pathname) => method !== 'GET' && !['/own/leave', '/own/machine/plan'].includes(pathname);
 // To open a terminal is one change. What is typed in it afterwards is not one more each time: it is neither counted nor
 // noted on disk, and the same bytes sent again are still refused, for as long as that terminal can live.
 const isTyped = (pathname) => /^\/own\/terminal\/./.test(pathname);

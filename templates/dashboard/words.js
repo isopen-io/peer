@@ -25,22 +25,24 @@ export const placesFor = (me) => {
 const safe = (s) => { try { return decodeURIComponent(s); } catch { return ''; } };
 export const hashOf = (...parts) => `#/${parts.map(encodeURIComponent).join('/')}`;
 // What one looks at of an instance, beside its work: each is a right of its own.
-export const VIEWS = ['machine', 'terminal'];
+export const VIEWS = ['terminal'];
+// Sonde is a page of its own: the whole machine under an instance, to look at and to change. This page keeps to Peer's work.
+export const sondeOf = (name, place = null) => `/sonde/?node=${encodeURIComponent(name)}${place ? `#/${place}` : ''}`;
 // The address says the place; one that this caller does not have becomes their first.
 export const routeOf = (hash, me) => {
   const [place, a, b, c] = hash.replace(/^#\/?/, '').split('/').map(safe); const has = placesFor(me).map((p) => p.id);
   if (place === 'sessions' && has.includes('sessions')) return a === 'new' ? { place, compose: true } : a && b && c ? { place, instance: a, project: b, id: c } : { place };
   if (place === 'papers' && has.includes('papers')) return a === 'new' ? { place, compose: true } : a && b ? { place, project: a, id: b } : { place };
-  if (place === 'fleet' && a && me.may.includes('read')) return { place: 'instance', instance: a, ...(VIEWS.includes(b) && me.may.includes(b) && { view: b, ...(b === 'machine' && c && { key: c }) }) };
+  if (place === 'fleet' && a && me.may.includes('read')) return { place: 'instance', instance: a, ...(VIEWS.includes(b) && me.may.includes(b) && { view: b }) };
   if (place === 'admin' && has.includes('admin')) return { place };
   const home = me.may.includes('read') ? (me.links > 0 ? 'fleet' : 'instance') : has[0] ?? 'none';
   return home === 'instance' ? { place: home, instance: me.instance.name } : { place: home };
 };
 // What the address bar says of a route: whoever is led elsewhere than they asked reads where they are.
 export const hashFor = (r) => ({
-  sessions: () => (r.compose ? hashOf('sessions', 'new') : r.id ? hashOf('sessions', r.instance, r.project, r.id) : hashOf('sessions')), instance: () => hashOf('fleet', r.instance, ...(r.view ? [r.view] : []), ...(r.key ? [r.key] : [])), fleet: () => hashOf('fleet'), papers: () => (r.compose ? hashOf('papers', 'new') : r.id ? hashOf('papers', r.project, r.id) : hashOf('papers')), admin: () => hashOf('admin'),
+  sessions: () => (r.compose ? hashOf('sessions', 'new') : r.id ? hashOf('sessions', r.instance, r.project, r.id) : hashOf('sessions')), instance: () => hashOf('fleet', r.instance, ...(r.view ? [r.view] : [])), fleet: () => hashOf('fleet'), papers: () => (r.compose ? hashOf('papers', 'new') : r.id ? hashOf('papers', r.project, r.id) : hashOf('papers')), admin: () => hashOf('admin'),
 }[r.place]?.() ?? '#/');
-export const sameRoute = (a, b) => ['place', 'instance', 'project', 'id', 'compose', 'view', 'key'].every((k) => a?.[k] === b?.[k]);
+export const sameRoute = (a, b) => ['place', 'instance', 'project', 'id', 'compose', 'view'].every((k) => a?.[k] === b?.[k]);
 
 // A session reads, opens, answers and writes documents. The machine's key through a tunnel asks for a code at each change.
 const FREELY = ['open', 'answer', 'compose', 'save', 'rewind', 'remove', 'recover'];
@@ -191,7 +193,7 @@ export const fleetLine = (instances) => {
 };
 // The first to look at comes first; the order holds between two refreshes that say the same.
 export const inOrder = (instances) => { const rank = (s) => (s.self ? 0 : needsYou(s) ? 1 : answers(s) ? 2 : s.link.state === 'none' ? 4 : 3); return [...instances].sort((a, b) => rank(a) - rank(b) || (a.name < b.name ? -1 : 1)); };
-export const machineLine = (s) => [({ macos: 'macOS', linux: 'Linux', windows: 'Windows' })[s.os] ?? s.os, s.machine?.memory && `${s.machine.memory} GB`, s.version && `Peer ${s.version}`].filter(Boolean).join(' · ');
+export const machineLine = (s) => [({ macos: 'macOS', linux: 'Linux', windows: 'Windows' })[s.os] ?? s.os, !s.may?.includes('machine') && s.machine?.memory && `${s.machine.memory} GB`, s.version && `Peer ${s.version}`].filter(Boolean).join(' · ');
 
 // Under its name on the fleet's page. One that was seen before says when at the bottom of its card, so nothing here denies it.
 export const underName = (s) => machineLine(s) || (s.link?.state === 'none' ? 'Named in "fleet"' : s.link?.seen ? '' : 'Nothing known yet');
@@ -224,7 +226,7 @@ export const inviteSays = (may, which) => {
     ...(has('read') ? [which === 'none' ? 'It sees whether this machine works, and the name of no repository.' : `It sees the state of ${these}.`] : []),
     ...(has('talk') ? [which === 'none' ? 'It can ask for nothing: that takes a repository.' : `It asks for work in ${which === 'all' ? 'every repository' : 'these repositories'}, and goes on with the sessions it opened.`] : []),
     ...(which === 'all' && has('control') ? ['It can pause and resume this whole machine, retry any task and send it back to a step.'] : has('control') ? [`It cannot pause or resume this machine: that takes every repository.${which === 'some' ? ' It can retry a task of these.' : ''}`] : ['It cannot pause, resume or retry anything.']),
-    ...(has('machine') || has('terminal') ? [which !== 'all' ? 'It sees nothing inside this machine and opens no terminal: that takes every repository.' : [has('machine') && 'It sees what is inside this machine: its processes, its files, its devices.', has('terminal') && 'It opens a terminal here, and runs any command you could run yourself.'].filter(Boolean).join(' ')] : []),
+    ...(has('machine') || has('terminal') ? [which !== 'all' ? 'It sees nothing inside this machine and opens no terminal: that takes every repository.' : [has('machine') && `It sees this machine whole, in Sonde: its settings, its services, its processes, its files, its devices.${has('control') ? ' It changes the parts that dashboard.change names here.' : ''}`, has('terminal') && 'It opens a terminal here, and runs any command you could run yourself.'].filter(Boolean).join(' ')] : []),
   ];
 };
 

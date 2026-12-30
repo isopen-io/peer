@@ -104,6 +104,7 @@ const hooks = shape({ before: list(hook), after: list(hook) });
 const machineShape = shape({
   ...POLICY,
   hooks,
+  mode: one('companion', 'backend'),
   tier: one('auto', ...TIERS),
   tools: mapOf(shape({ run: text, env: mapOf(text), read: words }, ['run'])),
   models: mapOf(shape({ kind: one(...MODEL_KINDS), model: text, url: text, context: number, vision: flag, memory: text, serve: text, run: text, with_image: text, options: words, voices: mapOf(text), config: text, file: text, install: text, license: text,
@@ -113,7 +114,7 @@ const machineShape = shape({
   mcp: mapOf(server),
   engine: shape({ model: text, port: number, context: number, vision: flag, memory: text, serve: text }),
   api: shape({ port: number }),
-  dashboard: shape({ port: number, write: flag, hosts: words, machine: flag, terminal: flag }),
+  dashboard: shape({ port: number, write: flag, hosts: words, machine: flag, change: list(one('devices', 'kernel', 'power', 'storage', 'network', 'services', 'identity')), terminal: flag }),
   notify: shape({ done: flag, remind_after: number }),
   fleet: shape({ name: text, machines: mapOf(shape({ role: one(...ROLES), os: one('linux', 'macos', 'windows'), url: text, model: text, context: number, vision: flag }, ['role'])) }, ['name', 'machines']),
   remote,
@@ -281,7 +282,7 @@ export const MACHINE_DEFAULTS = {
   toolbox: { download: 'auto', python: [] },
   // 0: nothing listens.
   api: { port: 0 },
-  dashboard: { port: 0, write: false, hosts: [], machine: false, terminal: false },
+  dashboard: { port: 0, write: false, hosts: [], machine: false, change: [], terminal: false },
   // remind_after, in hours; 0: never a second time.
   notify: { done: false, remind_after: 12 },
   // Without a channel, nothing is asked and nothing leaves.

@@ -34,6 +34,8 @@ import {
   assertsFailure, branchName, compactPlan, dependsOn, draftDependencies, draftProblems, exact, fill, formatOf, hooksFor, imagesIn, interrupted, isMedia, isRequest, journalEntry, journalProblems, journalSection, linkDependencies, placeholdersIn, readRequirements, kindOf, matches, mediaOnly, nameOf, networkLoss, nextStep, notReady, partOf, protectedPaths, readReview, reasonFor, resumeBrief, sequence, signatures, stageNotes, stripJournalSection, trailer, unannounced, readDelivered, writerOf,
 } from './rules.mjs';
 import { sayPlace } from './places.mjs';
+import { DISCIPLINES } from './practices.mjs';
+import { practicesHere, practicesText } from './standing.mjs';
 import { foldersOf, guardedPaths, readSecurity } from './trust.mjs';
 
 // A step's own prompt comes from this machine (absolute path) or from the project's base branch.
@@ -696,7 +698,7 @@ export const kinds = {
     for (let attempt = 1; attempt <= tries; attempt += 1) {
       doubted = false; now({ attempt, tries });
       if (media) guidesFor(media).forEach(([name, text]) => giveAgent(name, text));
-      await ask(task, step, [lesson, task.reread, policy().questions === 'decide' && DECIDE, media && offer(media), refused].filter(Boolean).join('\n\n'));
+      await ask(task, step, [lesson, task.reread, policy().questions === 'decide' && DECIDE, practicesHere({ documents: Boolean(media?.documents), media: Boolean(media?.made) }), media && offer(media), refused].filter(Boolean).join('\n\n'));
       restore(changes());
       const plan = readFromAgent('plan.md') ?? stop('the model wrote no plan');
       writeFileSync(join(taskFolder(number), 'plan.md'), plan);
@@ -1402,7 +1404,7 @@ export const designProject = async (text, { again } = {}) => {
   let feedback = '';
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     if (attempt > 1) await again?.();
-    await ask({ issue: { number: 0, title: 'idea', body: text } }, { step: 'design', kind: 'design', agent, model }, `Required sections of every issue, in this order: ${issues.required_sections.map(([n]) => `"## ${n}"`).join(', ')}.${feedback}`);
+    await ask({ issue: { number: 0, title: 'idea', body: text } }, { step: 'design', kind: 'design', agent, model }, `Required sections of every issue, in this order: ${issues.required_sections.map(([n]) => `"## ${n}"`).join(', ')}.\n\n## Practices of the trade\n\n${practicesText(['lead', ...DISCIPLINES])}${feedback}`);
     restore(changes());
     const product = readFromAgent('product.md');
     const read = Array.from({ length: MOST + 1 }, (_, i) => readFromAgent(draftFile(i)));

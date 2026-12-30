@@ -28,6 +28,9 @@ import { shapeText } from '../../shape.mjs';
 import { holdTask, issuesHere, sendBack, walkHere, waysBack } from '../../steer.mjs';
 import { spent } from '../../status.mjs';
 import { status } from './status.mjs';
+import { baseSha } from '../../standing.mjs';
+import { lastLead, lead } from '../../lead.mjs';
+import { projectState, showLead, takeSteps } from './project.mjs';
 import { HANDS, nameIn, WRITERS } from '../../slots.mjs';
 import { apiHelp } from '../api.mjs';
 import { answerAll } from '../../clarify.mjs';
@@ -47,7 +50,7 @@ const argv = process.argv.slice(2);
 const flag = (name) => { const i = argv.indexOf(name); if (i < 0) return undefined; const [, value] = argv.splice(i, 2); return value ?? stop(`${name} needs a value`); };
 const interactive = (cmd, args, options = {}) => { const r = spawnSync(cmd, args, { stdio: 'inherit', ...options }); if (r.error) stop(r.error.message); process.exitCode = r.status ?? 1; };
 
-const ENGINE = ['setup', 'start', 'run', 'talk', 'draft', 'design', 'review', 'bench', 'make', 'mark', 'new', 'produce', 'test-agent', 'smoke', 'chat', 'update', 'upgrade'];
+const ENGINE = ['setup', 'start', 'run', 'talk', 'draft', 'design', 'lead', 'review', 'bench', 'make', 'mark', 'new', 'produce', 'test-agent', 'smoke', 'chat', 'update', 'upgrade'];
 // Each slot knows its own sandboxes: one that was used is asked to empty them.
 const reapOthers = () => [...WRITERS.slice(1), HANDS].filter((s) => existsSync(join(HOME, nameIn('box/code', s)))).forEach((s) => { const r = run(process.execPath, [join(APP, 'src/cli.mjs'), 'reap'], { env: { ...process.env, PEER_SLOT: String(s) } }); if (r.code !== 0) say(`slot ${s}: ${r.output.trim()}`); });
 
@@ -148,6 +151,8 @@ export const main = async () => {
     retry: inProject(() => retry(task())), remind: inProject(() => remind(task(), args[1])), close: inProject(async () => { await others; return closeTask(software()); }),
     draft: inProject(() => investigate(() => draftIssue(args.join(' ')))), open: inProject(() => openIssue(args[0], args[1])),
     design: inProject(() => investigate((again) => designProject(args.join(' '), { again }))),
+    project: inProject(() => projectState(args[0])),
+    lead: inProject(() => (args[0] === 'take' ? takeSteps(args.slice(1)) : args.length === 0 && lastLead()?.next.length > 0 && lastLead().sha === baseSha() ? showLead() : investigate(async (again) => { await lead(args.join(' '), { again }); showLead(); }))),
     review: inProject(() => investigate(() => reviewBranch(args[0]), { kind: 'review' })),
     // The benches of music and of faces need no project.
     bench: () => { if (args[0] === 'faces') return benchFaces(args.slice(1)); if (args[0] !== 'music') return inProject(() => bench(args, passes))(); chooseModels(); return benchMusic(args.slice(1), { model: musicModel }); },

@@ -20,6 +20,7 @@ import { sized, TIERS } from './tiers.mjs';
 import { joinProblems } from './graph.mjs';
 import { LARGE, MADE, MOST, STEPS } from './shape.mjs';
 import { DOCUMENT_KINDS } from './documents.mjs';
+import { DELIVERABLE_NAMES } from './practices.mjs';
 import { chooseAgents, DEFAULT_MODEL, flowProblems, KINDS, MARK_PLACEHOLDERS, MODEL_KINDS, PLACEHOLDERS, placeholdersIn, SETTINGS, toRegExp } from './rules.mjs';
 
 export const HOME = process.env.PEER_HOME ?? join(homedir(), '.peer');
@@ -96,7 +97,7 @@ const remoteProblems = (raw) => {
 const use = shape({ ...Object.fromEntries(MODEL_KINDS.map((k) => [k, k === 'mark' ? (v, at) => (typeof v === 'string' ? [] : words(v, at)) : text])), document: text });
 const parts = list(shape({ part: text, titles: patterns, labels: patterns, agents, use }, ['part']));
 const loops = shape({ most: number, limits: mapOf(number), large: shape({ from: number, limits: mapOf(number) }) });
-const POLICY = { agents, use, flow, loops, pick: one('auto', 'label'), merge: one('draft', 'auto'), native: one('ask', 'auto'), assets: one('ask', 'auto'), questions: one('ask', 'decide') };
+const POLICY = { agents, use, flow, loops, pick: one('auto', 'label'), merge: one('draft', 'auto'), native: one('ask', 'auto'), assets: one('ask', 'auto'), questions: one('ask', 'decide'), lead: one('ask', 'idle') };
 // A command of the machine, run on the host around a flow step. A repository cannot grant itself one: it is not in POLICY.
 const hook = shape({ run: text, step: text, kind: text, agent: text, minutes: number }, ['run']);
 const hooks = shape({ before: list(hook), after: list(hook) });
@@ -147,6 +148,8 @@ const projectShape = shape({
   ci: shape({ workflow: text }),
   assets: shape({ paths: patterns, kinds: list(one(...ASSETS, '3d')), max_mb: number }, ['paths']),
   documents: shape({ paths: patterns, kinds: list(one(...DOCUMENT_KINDS)), max_mb: number }),
+  // What the phases of a project deliver: where, when Peer does not see it, and what this project does without.
+  practices: shape({ elsewhere: (v, at) => (isMap(v) ? [...Object.keys(v).flatMap((k) => one(...DELIVERABLE_NAMES)(k, `${at}.${k}`)), ...mapOf(text)(v, at)] : [`${at}: expected a name and a place on each line`]), unneeded: list(one(...DELIVERABLE_NAMES)) }),
   acceptance: shape({
     servers: mapOf(shape({ url: text, health: text, read_only: flag }, ['url'])), server: text,
     account: shape({ username: text, keychain: text, register: shape({ url: text, body: mapOf(text) }, ['url', 'body']) }, ['username', 'keychain']),
@@ -169,7 +172,7 @@ export const machineTemplate = (text) => (OS === 'macos' ? text : text.replace(/
 
 // --- defaults ---------------------------------------------------------------------------------------
 export const MACHINE_DEFAULTS = {
-  pick: 'label', merge: 'draft', native: 'ask', assets: 'ask', questions: 'ask',
+  pick: 'label', merge: 'draft', native: 'ask', assets: 'ask', questions: 'ask', lead: 'ask',
   tools: {}, mcp: {},
   // How often each loop may be played, beyond what the flow says: src/shape.mjs.
   loops: { most: MOST, limits: {}, large: LARGE },
@@ -305,6 +308,7 @@ export const PROJECT_DEFAULTS = {
   zones: {}, checks: [], regenerate: [], host_env: {}, ci: { workflow: 'ci.yml' },
   // Written by the model and made by Peer, with no generator: any project may ask for one. "kinds: []" refuses them.
   documents: { paths: ['docs/**', 'design/**'], kinds: DOCUMENT_KINDS, max_mb: 10 },
+  practices: { elsewhere: {}, unneeded: [] },
 };
 
 const merge = (base, over) => (isMap(base) && isMap(over)

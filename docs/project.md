@@ -154,6 +154,16 @@ The reviews read what the document was made from. A model that sees also gets it
 - The branch may hold nothing else: a change of code, text or settings stops the task before the pull request. An issue that needs both is an ordinary task.
 - On the merged tree, your repository-wide `checks` run as usual. Peer also compares each file with the one it made.
 
+## Phases
+
+[`peer project`](hub.md) looks in the base branch for what each phase of a project delivers. Correct what it sees:
+
+```yaml
+practices:
+  elsewhere: { runbook: "https://wiki.example.org/runbook" }   # it exists, somewhere else
+  unneeded: [licence, support]                                  # this project does without
+```
+
 ## Limits of the model
 
 - `sensitive`: `[{ reason: billing, match: ["src/billing/**"] }]`. These tasks never merge by themselves.

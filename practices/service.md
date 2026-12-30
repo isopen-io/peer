@@ -1,0 +1,7 @@
+- The contract comes first and is written down (OpenAPI, GraphQL schema, protobuf): both sides are tested against it.
+- Everything that is called over a network has a time limit, a number of tries with growing waits, and an answer when it stays silent. What may be sent twice gives the same result once.
+- Data: one owner for each piece, changes of schema in two steps that can go back, what is kept, for how long and why, and its deletion.
+- Who calls is known, what they may do is checked on the server for each object, and abuse is limited.
+- Settings come from outside the code. The same build goes from test to production.
+- It says whether it is alive and ready; it stops cleanly; it keeps count of requests, errors, durations and saturation, with an alert on what users feel.
+- A runbook: deploy, go back, restore, and the first three things to look at when it breaks.

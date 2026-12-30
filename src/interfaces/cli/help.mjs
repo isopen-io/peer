@@ -31,6 +31,10 @@ export const COMMANDS = {
     review: ['<branch>', 'A fresh session tries to prove a pushed branch wrong, whoever wrote it. It plays no check and publishes nothing'],
     open: ['<file or folder> ["<milestone>"]', 'Open on GitHub the issue, or the set of issues, you have read'],
   },
+  'The whole project': {
+    project: ['', 'Where the project stands: what its base branch shows of each phase (frame, design, build, verify, release, operate), what is not seen and how to ask for it, the work under way. No model is asked'],
+    lead: ['["<what matters now>"] | take <n>...', 'A session reads the project as its lead would, says where it stands, and proposes one to five next steps: code, documents, designs, films. take turns the ones you choose into requests. Alone, shows again the last ones as long as nothing moved'],
+  },
   'Without an issue': {
     talk: ['["<request>" | <issue> | <request id> ["<message>"]] [--film | --music] [--about <issue | request id>] [--apart] [--image <file>]... [--part <part>]', 'Ask for something in your own words, even vague: software, or a film or a piece of music. Peer reads the repository, your pictures and the web, asks what only you can say, then says what it will do. With the number of an issue, it makes that issue clear. When your words are about a task under way, Peer says which, and changes or stops it only once you accept; --about names it yourself, --apart answers that it is something new. Alone, it lists your requests'],
     go: ['<request id>', 'Accept what Peer proposes: it is then done like an issue, before the others; a film or a track takes turns with them'],
@@ -118,6 +122,30 @@ const TOPICS = {
 
   peer make runs a program you installed, with your rights. No agent can start it: a task asks with a list you approve.
   Each file comes with a .json beside it: model, licence, words and seed.`,
+  project: `Peer follows a digital project from the idea to its life in production, not one task after the other.
+
+  peer design "<idea>"     from an idea: a product description, then ordered issues that cover the phases it needs
+  peer project             what the repository shows of each phase, what it does not, and how to ask for it
+  peer lead                the few next steps that bring the most, each with its reason
+  peer lead "<your words>" the same, from what matters to you now
+  peer lead take 1 3       these become requests: Peer makes them clear, and nothing starts before your "peer go"
+
+  lead: idle in peer.yaml: with nothing left to do, the loop reads the project and proposes its next step by itself, one at
+  a time. You accept it, change it or drop it. ask, the default: only when you say "peer lead".
+
+  frame     who it is for, what is done first          verify    tests, CI, use on screen, watched dependencies
+  design    architecture, screens, contract            release   licence, changes, delivery, guide
+  build     set-up, versions, conventions              operate   runbook, signs of life, where users write
+
+  Only what your kind of product needs is asked for, and only what is seen is said: a file that exists is not a file that is
+  good. In .peer/project.yaml, say where something is when Peer does not see it, or that you do without it:
+
+    practices:
+      elsewhere: { runbook: "https://wiki.example.org/runbook" }
+      unneeded: [licence]
+
+  The practices themselves are short texts in practices/: software, interface, service, document, media, lead. A session that
+  plans receives those of your product. Yours win: .peer/practices/<name>.md, on the base branch.`,
   documents: `Word, PowerPoint, Excel, CSV, PDF, Mermaid and UML diagrams, designs of screens and logos.
 
     peer make word "an offer for the new site of a bookshop, 12 days" --out offer.docx
@@ -365,6 +393,7 @@ ${lines.join('\n\n')}
 Topics
   peer help config              The YAML files: tools, agents, flow, projects
   peer help models              Choose a model for each project, part and kind of work
+  peer help project             The phases of a project, and what comes next
   peer help documents           Word, PowerPoint, Excel, diagrams, designs
   peer help studio              Films and music: from an idea to an approved file
   peer help requests            Ask for work without an issue

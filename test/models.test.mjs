@@ -187,7 +187,9 @@ test('what can be refused without the model is refused before waiting for it', (
 });
 test('a server that finds its port still held tries again by itself', { timeout: 60_000 }, async () => {
   const { want } = await import('../src/host.mjs'); want('default'); await until(() => !served());
-  const before = createServer().listen(port, '127.0.0.1'); await new Promise((r) => before.once('listening', r));
+  // The engine of the test before no longer answers, but may hold the port for a moment more.
+  const before = createServer(); const held = () => new Promise((r) => { const no = () => r(false); before.once('error', no); before.listen(port, '127.0.0.1', () => { before.off('error', no); r(true); }); });
+  let mine = false; for (let i = 0; i < 100 && !(mine = await held()); i += 1) await new Promise((r) => setTimeout(r, 100)); assert.ok(mine);
   const next = spawn(process.execPath, [new URL('../src/cli.mjs', import.meta.url).pathname, 'engine'], { env: process.env, stdio: 'ignore' });
   try {
     await until(served); await new Promise((r) => setTimeout(r, 1500)); await new Promise((r) => before.close(r));

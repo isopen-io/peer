@@ -31,7 +31,3 @@ export const beside = (boxes, from, key) => {
   });
   return best;
 };
-
-// The way: going back to an object already on it cuts what came after.
-const LONG = 10;
-export const wayWith = (way, { key, name, kind }) => { const had = way.findIndex((s) => s.key === key); return had >= 0 ? [...way.slice(0, had), { key, name, kind }] : [...way, { key, name, kind }].slice(-LONG); };

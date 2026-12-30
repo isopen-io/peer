@@ -1,7 +1,6 @@
 // THE PAGE STARTS HERE: it asks for the state every two seconds, and changes on the screen only what changed.
-import { leave, visit } from './atlas.js';
 import { patch } from './dom.js';
-import { settled } from './explore.js';
+import { leave, settled, visit } from './explore.js';
 import { loading } from './parts.js';
 import { openSearch, searchBody } from './palette.js';
 import { placeOf } from './places.js';

@@ -32,6 +32,18 @@ Peer already had steps in a row and corrections in loops. But each loop was writ
 
 Written as data, the whole is checked **before** a task runs, and what the dashboard draws is what the engine follows.
 
+## Media alone
+
+What a task delivers decides which steps of your flow it is played by.
+
+| It delivers | Sequence | A refusal goes to |
+|---|---|---|
+| software, with or without media | plan, (media), test, code, judges, merge, acceptance, pull request | the code |
+| [media only](project.md#when-media-is-all-that-is-asked): images, videos, sounds | plan, assets, reviews, merge, acceptance, pull request | the plan |
+| a [film or a track](studio.md#to-the-repository) that you approved | assets, merge, pull request | nobody: it stops for you |
+
+The counts are the same: `tries` of each judge, and 3 returns from the merge. The hidden checks leave with the code, since they are tests. What is proved below is proved for the three.
+
 ## The loops
 
 A failure is corrected at the lowest level that can, and climbs only when that level has spent its tries.

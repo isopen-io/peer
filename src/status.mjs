@@ -48,14 +48,16 @@ const already = ({ number, project, stopped: { delivered: d } }) => [
   `    peer close ${number} -p ${project}`,
 ].join('\n');
 
+const going = (deliver, p) => Boolean(deliver) && deliver.sha256 === p.sha256;
+const coming = (r) => r.production?.step === 'approved' && going(r.deliver, r.production);
 // A film or a track, from its folder: who has the next move, and how.
 export const yours = (p) => Boolean(p.stopped) || ['changed', 'finished'].includes(p.step);
-export const productionText = ({ number, kind }, p, project) => {
+export const productionText = ({ number, kind, deliver }, p, project) => {
   if (p.stopped) return `${KIND_WORDS[kind]} stopped: ${plain(p.stopped.split('\n')[0])}; correct ${p.folder}/production.yaml and peer approve ${number} -p ${project}, or peer retry ${number} -p ${project}`;
   return exact({
     changed: () => `${plain(p.why.split('\n')[0])}: read ${p.folder}/production.yaml, then peer approve ${number} -p ${project}`,
     finished: () => `${KIND_WORDS[kind]} to ${kind === 'film' ? 'watch' : 'listen to'}: ${p.file}, then peer approve ${number} -p ${project}${p.takes?.length > 1 ? ` [--take ${p.takes.join('|')}]` : ''}`,
-    approved: () => `${KIND_WORDS[kind]}: ${p.file}`,
+    approved: () => `${KIND_WORDS[kind]}: ${p.file}${going(deliver, p) ? `, goes to ${deliver.to} by a pull request` : ''}`,
     studio: () => `${KIND_WORDS[kind]}${p.hours ? `, made from ${p.hours.replace('-', ' to ')} h` : ''}`,
   }[p.step]());
 };
@@ -75,8 +77,9 @@ export const statusText = ({ engine, loop, paused, hindrances = [], now, project
   const answers = { asks: (r) => `asks you ${r.questions.length} question(s): ${talk(r)}`, proposed: (r) => `proposes "${plain(r.proposal.title)}": ${talk(r)}`, failed: (r) => `could not be answered: ${talk(r)}` };
   const later = { thinking: () => 'your message, answered between two steps', accepted: (r) => `accepted, goes next: ${plain(r.proposal.title)}` };
   const those = (words) => said.filter((r) => words[r.status] && !mine(r)).map((r) => line(r, words[r.status](r)));
-  const made = projects.flatMap((p) => (p.requests ?? []).filter((r) => r.production && !mine({ ...r, project: p.name })).map((r) => ({ ...r, project: p.name })));
-  const productions = (test) => made.filter((r) => test(r.production)).map((r) => line(r, `${plain(r.proposal.title)}  ${productionText(r, r.production, r.project)}`));
+  const made = projects.flatMap((p) => (p.requests ?? []).filter((r) => r.production && !mine({ ...r, project: p.name }) && !(coming(r) && p.tasks.some((t) => t.number === r.number))).map((r) => ({ ...r, project: p.name })));
+  // Approved, and asked for in the repository: its task tells the rest once it has started.
+  const productions = (test) => made.filter((r) => test(r.production, r)).map((r) => line(r, `${plain(r.proposal.title)}  ${productionText(r, r.production, r.project)}`));
   const line = (t, text) => `  ${t.project} ${nameOf(t.number)}  ${text}`;
   const group = (title, list) => (list.length > 0 ? ['', title, ...list] : []);
   // Why it waits, since when, and what ends it. A loop that is off has seen nothing lately.
@@ -90,8 +93,8 @@ export const statusText = ({ engine, loop, paused, hindrances = [], now, project
     ...group('AT THE SAME TIME', slots.map(slotLine)),
     ...group('WAITING FOR YOU', [...those(answers), ...productions(yours), ...waiting.map((t) => line(t, t.stopped ? why(t) : pull(t)))]),
     ...group('ALREADY DELIVERED, TO CLOSE', there.map((t) => line(t, already(t)))),
-    ...group('UNDER WAY, WAITING FOR ITS TURN', [...those(later), ...productions((p) => !yours(p) && p.step === 'studio'), ...all.filter(mergesLater).map((t) => line(t, t.merged ? `merged by itself, closes once the CI is green on ${t.merged.base}: ${t.url}` : `merges by itself once its CI is green: ${t.url}\n    waits: ${plain(t.merging.waits)}`)), ...queue.map((t) => line(t, `at ${t.stage}  ${t.branch ?? ''}${t.waits ? `\n    ${plain(t.waits)}` : ''}`))]),
-    ...group('DONE', [...productions((p) => p.step === 'approved'), ...closed.map((t) => line(t, t.url ?? ''))]),
+    ...group('UNDER WAY, WAITING FOR ITS TURN', [...those(later), ...productions((p, r) => !yours(p) && (p.step === 'studio' || coming(r))), ...all.filter(mergesLater).map((t) => line(t, t.merged ? `merged by itself, closes once the CI is green on ${t.merged.base}: ${t.url}` : `merges by itself once its CI is green: ${t.url}\n    waits: ${plain(t.merging.waits)}`)), ...queue.map((t) => line(t, `at ${t.stage}  ${t.branch ?? ''}${t.waits ? `\n    ${plain(t.waits)}` : ''}`))]),
+    ...group('DONE', [...productions((p, r) => p.step === 'approved' && !coming(r)), ...closed.map((t) => line(t, t.url ?? ''))]),
     ...projects.flatMap((p) => ['', `${p.name}  ${p.repo}@${p.base}${p.enabled ? '' : '  (disabled)'}`, `  ${p.settings}`]),
     '', 'peer logs <issue> shows a task in detail; peer status --watch stays up to date.',
   ].flatMap((l) => l.split('\n')).map((l) => ([...l].length > width && !/^    (peer run|git -C|!|\+) /.test(l) ? `${[...l].slice(0, width - 1).join('')}…` : l)).join('\n');

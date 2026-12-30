@@ -105,7 +105,8 @@ export const accept = (project, id, revision) => {
 };
 export const cancel = (project, id) => {
   // A production publishes nothing: it can be given up at any time, and its folder stays.
-  if (!requestOf(project, id).kind && started(project, id)) stop(`${id} has started: close its pull request instead`);
+  const { kind, deliver } = requestOf(project, id);
+  if ((!kind || deliver) && started(project, id) && (!kind || JSON.parse(readFileSync(join(stateOf(project), id, 'task.json'), 'utf8')).branch)) stop(`${id} has started: close its pull request instead`);
   note(project, id, { type: 'cancelled' });
   return requestOf(project, id);
 };
@@ -115,9 +116,9 @@ export const settled = (project, id) => note(project, id, { type: 'cancelled', t
 // What the pipeline works from: the accepted text, with the shape of an issue.
 // `key` tells apart the r1 of two machines that work on the same repository.
 export const requestIssue = (project, id) => {
-  const { status, proposal, part, key, pictures, kind } = requestOf(project, id);
-  if (kind) stop(`${id} is a ${KIND_WORDS[kind]}: peer produce ${id}`);
+  const { status, proposal, part, key, pictures, kind, deliver } = requestOf(project, id);
+  if (kind && !deliver) stop(`${id} is a ${KIND_WORDS[kind]}: peer produce ${id}`);
   if (status !== 'accepted') stop(`${id} is not accepted, it is ${status}: peer talk ${id}`);
   if (proposal.about) stop(`${id} is about ${nameOf(proposal.about.number)}, not a task of its own: peer go ${id}`);
-  return { number: id, title: proposal.title, body: proposal.body, state: 'OPEN', authorAssociation: 'OWNER', milestone: {}, labels: [], part, key, pictures };
+  return { number: id, title: proposal.title, body: proposal.body, state: 'OPEN', authorAssociation: 'OWNER', milestone: {}, labels: [], part, key, pictures: kind ? [] : pictures, ...(kind ? { kind } : {}) };
 };

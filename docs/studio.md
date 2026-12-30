@@ -23,6 +23,16 @@ peer approve keeper                                        # the film, once you 
 - **A stop** waits for you in `peer status`: correct `production.yaml` and approve it again, or `peer retry r3` for new tries.
 - `peer approve r3`, `peer produce r3` and `peer drop r3` take the request in place of the folder. Giving up keeps the folder.
 
+### To the repository
+
+`peer approve r3 --to public/media/intro.mp4` approves the finished file, then has the loop open a pull request that brings it there, a film with its subtitles beside it. Without `--to`, the file stays in its folder.
+
+- The path must be allowed by [`assets`](project.md#media) in `project.yaml`, with `video` or `music` among its `kinds`. A place that is refused approves nothing.
+- The pull request holds the very file you approved, checked by its hash, with the plan and the model, licence and seed of each part. If the file or the plan changed since, the task stops and says so.
+- A file above `max_mb` stops the task, unless the path belongs to Git LFS. A film often is: set one or the other first.
+- It is never merged by itself, even with `merge: auto`.
+- `peer approve <folder>`, for a production outside any project, has no repository to go to.
+
 One software turn carries a task to its pull request, which may take hours: a film advances slowly beside a full queue.
 
 ## The folder

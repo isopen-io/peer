@@ -147,11 +147,12 @@ export const viewFor = (view, projects) => {
 
 // --- a session --------------------------------------------------------------------------------------
 // Whose turn it is: `yours`, the person's; `peer`, it answers; `work`, it is being made or waits for its place; `over`.
-export const turnOf = ({ status, kind, task, production }, { later = false } = {}) => {
+export const turnOf = ({ status, kind, task, production, deliver }, { later = false } = {}) => {
   if (status === 'cancelled') return 'over';
   if (status === 'thinking') return 'peer';
   if (status !== 'accepted') return 'yours';
-  if (kind !== 'software') return !production ? 'work' : production.step === 'approved' ? 'over' : production.stopped || ['changed', 'finished'].includes(production.step) ? 'yours' : 'work';
+  // A film or a track that was asked for in the repository goes on as a task.
+  if (kind !== 'software' && !(production?.step === 'approved' && deliver)) return !production ? 'work' : production.step === 'approved' ? 'over' : production.stopped || ['changed', 'finished'].includes(production.step) ? 'yours' : 'work';
   if (task?.stopped) return 'yours';
   if (task?.stage === 'closed') return 'over';
   // An open pull request waits for a person, unless Peer merges it by itself.

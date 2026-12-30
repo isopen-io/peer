@@ -35,14 +35,14 @@ const calls = () => (existsSync(CALLS) ? readFileSync(CALLS, 'utf8').split('\n')
 const PLAN = file('.peer-task/plan.md', 'Change src/double.mjs, show public/media/cart.png and play public/media/done.wav');
 const LIST = [{ path: 'public/media/cart.png', kind: 'image', words: "a red cart'; touch HACKED #", width: 256, height: 256 }, { path: 'public/media/done.wav', kind: 'sound', words: 'a soft bell', seconds: 1 }];
 const REQUEST = file('.peer-task/request.md', '# Any number is doubled\n\n## Context\nx\n\n## Done when\n- [ ] double(x) is twice x');
-const world = async (name, { assets = 'assets: { paths: ["public/media/**"], kinds: [image, sound] }', plan, code = file('src/double.mjs', RIGHT) } = {}) => {
+const world = async (name, { assets = 'assets: { paths: ["public/media/**"], kinds: [image, sound] }', plan, spec, code = file('src/double.mjs', RIGHT) } = {}) => {
   const from = origin(name); writeFileSync(CALLS, '');
   put(home, 'fake/bin/gh', `#!/bin/sh\ncase "$1 $2" in "pr list") echo '[]';; "pr create") echo https://x/pull/1; while [ $# -gt 0 ]; do [ "$1" = --body-file ] && cp "$2" ${home}/fake/pr.md; shift; done;; "pr ready"|"pr merge") echo "$2" >> ${home}/fake/merged;; "api repos/me/demo/issues?state=open"*) echo '[]';; *) exit 1;; esac\n`); put(home, 'fake/merged', '');
   chmodSync(join(home, 'fake/bin/gh'), 0o755);
   if (!process.env.PATH.startsWith(home)) process.env.PATH = `${home}/fake/bin:${process.env.PATH}`;
   put(home, 'draw.sh', `echo "$1 $3" >> ${CALLS}\ncase $1 in *silent) f="anullsrc=d=1";; *bell) f="sine=frequency=600:duration=1";; *) f="testsrc=size=$4";; esac\n[ "\${1#draw}" = "$1" ] || set -- "$1" "$2" "$3" "$4" -frames:v 1\nout=$2; shift 4\nexec ffmpeg -v error -y -f lavfi -i "$f" "$@" "$out"\n`);
   const model = (n, kind, extension, option) => `  ${n}: { kind: ${kind}, file: ${extension}, license: MIT, run: "/bin/sh ${home}/draw.sh ${n} {out} {prompt}", options: ["${option}"] }\n`;
-  agents({ plan: plan ?? `${PLAN}\n${file('.peer-task/assets.json', JSON.stringify(LIST))}`, clarify: REQUEST, test: file('test/double.test.mjs', VISIBLE), code, examiner, fair: ACCEPT, review: ACCEPT },
+  agents({ plan: plan ?? `${PLAN}\n${file('.peer-task/assets.json', JSON.stringify(LIST))}`, clarify: REQUEST, spec, test: file('test/double.test.mjs', VISIBLE), code, examiner, fair: ACCEPT, review: ACCEPT },
     { extra: `models:\n${model('draw-one', 'image', 'png', '{width}x{height}')}${model('draw-web', 'image', 'png', '{width}x{height}')}${model('bell', 'sound', 'wav', '{seconds}')}${model('silent', 'sound', 'wav', '{seconds}')}use: { image: draw-one, sound: bell }\n` });
   writeFileSync(MACHINE_FILE, readFileSync(MACHINE_FILE, 'utf8').replace('base: main }', 'base: main, merge: auto, parts: [{ part: web, use: { image: draw-web } }] }'));
   writeFileSync(join(host.P.root, 'project.yaml'), `${sh(from, 'show', 'HEAD:.peer/project.yaml')}\n${assets}\n`);
@@ -169,4 +169,76 @@ test('a 3D object is made from a picture of the same list, and again when that p
   await makeAssets(list, media, folder); assert.equal(calls().length, before, 'nothing twice');
   const file3 = join(folder, 'made.json'); const kept = JSON.parse(readFileSync(file3, 'utf8')); const key = Object.keys(kept).find((k) => kept[k].picture); kept[key].picture = 'another'; writeFileSync(file3, JSON.stringify(kept));
   await makeAssets(list, media, folder); assert.equal(calls().length, before + 1); assert.match(calls().at(-1), /^solid/);
+});
+
+// --- a task that delivers media and nothing else -----------------------------------------------------
+const ONLY = (list) => `${file('.peer-task/plan.md', 'MEDIA ONLY\n- the cart is seen: public/media/cart.png')}\n${file('.peer-task/assets.json', JSON.stringify(list))}`;
+const accepts = 'assets: { paths: ["public/media/**"], kinds: [image, video, sound] }';
+const auto = (extra = (t) => t) => writeFileSync(MACHINE_FILE, `${extra(readFileSync(MACHINE_FILE, 'utf8'))}assets: auto\n`);
+const refusing = (times, where) => `c=$(ls ${home}/fake/seen | wc -l); f=${home}/fake/refused; echo x >> $f; if [ $(wc -l < $f) -le ${times} ]; then echo 'VERDICT: {"accepted":false,"findings":[{"severity":"blocking","where":"${where}","text":"the cart is not red"}]}'; else ${ACCEPT}; fi`;
+const reviewBy = (script) => { rmSync(join(home, 'fake/refused'), { force: true }); const f = join(home, 'fake/agent.sh'); writeFileSync(f, readFileSync(f, 'utf8').replace(/(\*"THE REVIEW"\*\) if .*?fi\n)[\s\S]*?\n;;/, (_, head) => `${head}${script}\n;;`)); };
+const journal = (n) => readFileSync(join(host.P.state, String(n), 'journal.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.type === 'step-done').map((e) => `${e.facts.step} ${e.facts.by} ${e.facts.to}`);
+const prompts = (words) => seen('.prompt').filter((p) => p.includes(words));
+
+test('an image, a video and a sound are delivered without a test or code, judged, up to the pull request', { skip, timeout: 60_000 }, async () => {
+  const clip = { path: 'public/media/intro.mp4', kind: 'video', words: 'waves', width: 256, height: 256, seconds: 1 };
+  const n = await world('only', { assets: accepts, plan: ONLY([...LIST, clip]) });
+  auto((t) => t.replace('models:\n', `models:\n  move: { kind: video, file: mp4, license: MIT, run: "ffmpeg -v error -y -f lavfi -i testsrc=size={width}x{height}:rate=24 -frames:v {frames} -pix_fmt yuv420p {out}" }\n`).replace('sound: bell }', 'sound: bell, video: move }').replace('reviewer: { tool: fake }', 'reviewer: { tool: fake, vision: true }'));
+  await runTask(n);
+  const task = readTask(n); assert.deepEqual([task.stage, task.work, task.assets.map((a) => a.path)], ['open', 'media', [LIST[0].path, LIST[1].path, clip.path]]);
+  assert.deepEqual(journal(n), ['ready next plan', 'plan next assets', 'assets next review', 'review next merge', 'merge next pr', 'pr next open']);
+  assert.equal(prompts('THE FAILING TEST').length + prompts('THE CODE.').length + prompts('THE EXAMINER').length, 0);
+  assert.deepEqual(git('diff', '--name-only', `${task.base}...HEAD`).split('\n').sort(), [LIST[0].path, LIST[1].path, clip.path].sort());
+  const [read] = prompts('THE REVIEW'); assert.match(read, /no code and no test is expected/); assert.match(read, /intro\.mp4: 1\.\d s, 256x256\. Its beginning, middle and end: `\.peer-task\/media-3-1\.jpg`/); assert.match(read, /done\.wav: 1\.0 s\. Nobody here can hear it/);
+  const body = readFileSync(join(home, 'fake/pr.md'), 'utf8');
+  assert.match(body, /not applicable, this change holds media and no code/); assert.match(body, /review accepted them, which is a model's word/); assert.match(body, /intro\.mp4`: video, `move \(MIT\)`/);
+  assert.equal(merged(), ''); assert.match(task.merging.holds.join(), /nobody has looked at the media/); assert.doesNotMatch(task.merging.holds.join(), /tests were not all proven|hidden/);
+});
+
+test('a refused picture goes back to the plan: another take for the same words, the others untouched, and it ends', { skip, timeout: 60_000 }, async () => {
+  const n = await world('again', { assets: accepts, plan: ONLY(LIST) }); auto(); reviewBy(refusing(1, LIST[0].path));
+  await runTask(n);
+  assert.equal(readTask(n).stage, 'open'); assert.equal(calls().filter((c) => c.startsWith('draw')).length, 2); assert.equal(calls().filter((c) => c.startsWith('bell')).length, 1, 'the sound was not blamed');
+  assert.deepEqual(readTask(n).assets.map((a) => a.seed), [1010, 1]); assert.ok(journal(n).includes('review back plan'));
+  assert.match(prompts('THE PLAN').at(-1), /judged, and refused:[\s\S]*the cart is not red[\s\S]*Keep the words of the other files/);
+  const { rounds } = readTask(n); assert.equal(rounds.review, 2);
+  // Refused for ever, it stops after the tries of its judge and says what is wrong.
+  const m = await world('never', { assets: accepts, plan: ONLY(LIST) }); auto(); reviewBy(refusing(99, 'nothing'));
+  assert.match((await stopOf(runTask(m))).message, /review still refuses after 3 refusals:[\s\S]*not red/); assert.equal(calls().length, 6);
+});
+
+test('new words wait for the person again, and a plan may find that code is needed after all', { skip, timeout: 60_000 }, async () => {
+  const other = LIST.map((a, i) => (i === 0 ? { ...a, words: 'a bright red cart' } : a));
+  const n = await world('words', { assets: accepts, plan: `if [ -s ${CALLS} ]; then ${ONLY(other)}\nelse ${ONLY(LIST)}\nfi` }); reviewBy(refusing(1, LIST[0].path));
+  const first = (await stopOf(runTask(n))).assets.hash; const second = await stopOf(runTask(n, undefined, { assets: first }));
+  assert.match(second.message, /a bright red cart/); assert.notEqual(second.assets.hash, first); assert.equal(calls().length, 2, 'nothing more before the answer');
+  await runTask(n, undefined, { assets: second.assets.hash }); assert.equal(readTask(n).stage, 'open'); assert.equal(calls().length, 3);
+  const m = await world('code', { assets: accepts, plan: `if [ -s ${CALLS} ]; then ${PLAN}\nelse ${ONLY(LIST)}\nfi` }); auto(); reviewBy(refusing(1, 'src/double.mjs'));
+  await runTask(m); const task = readTask(m);
+  assert.deepEqual([task.stage, task.work, task.red], ['open', undefined, 'proven']); assert.deepEqual(git('diff', '--name-only', `${task.base}...HEAD`).split('\n'), ['src/double.mjs', 'test/double.test.mjs']);
+});
+
+test('a person sends media back with words, and "MEDIA ONLY" without a list is not taken at its word', { skip, timeout: 60_000 }, async () => {
+  const { sendBack, waysBack } = await import('../src/steer.mjs');
+  const n = await world('person', { assets: accepts, plan: ONLY(LIST) }); auto(); await runTask(n);
+  assert.deepEqual(waysBack(n), ['plan']); sendBack(n, 'plan', 'the cart must fill the picture'); await runTask(n);
+  assert.equal(readTask(n).stage, 'open'); assert.match(prompts('THE PLAN').at(-1), /the cart must fill the picture/); assert.equal(calls().length, 4);
+  const m = await world('bare', { assets: accepts, plan: file('.peer-task/plan.md', 'MEDIA ONLY') }); auto();
+  assert.match((await stopOf(runTask(m))).message, /needs the list of the files/); assert.deepEqual(calls(), []);
+});
+
+test('the plan of a task of media is read before anything is made, and another text starts again from the plan', { skip, timeout: 60_000 }, async () => {
+  const { change, taskAt } = await import('../src/change.mjs'); const { graphOf, graphProblems } = await import('../src/graph.mjs'); const { flowFor } = await import('../src/proven.mjs');
+  const once = `if [ -e ${home}/fake/read ]; then ${ACCEPT}; else touch ${home}/fake/read; echo 'VERDICT: {"accepted":false,"findings":[{"severity":"blocking","where":"the cart","text":"its colour is missing"}]}'; fi`;
+  const n = await world('read', { assets: accepts, plan: ONLY(LIST), spec: once }); const { hash, body, title } = taskAt(host.P.state, n);
+  change(host.P.state, n, { title, body: `${body}\n\nLoops: spec 3, review 5`, hash, from: 'r9' });
+  const waits = await stopOf(runTask(n)); assert.deepEqual(calls(), []); assert.equal(readTask(n).work, 'media');
+  assert.deepEqual(journal(n).filter((m) => /plan|spec/.test(m)), ['ready next plan', 'plan next spec', 'spec back plan', 'plan next spec', 'spec next assets']);
+  assert.match(prompts('THE READING OF THE PLAN')[0], /made after your reading:[\s\S]*a soft bell/); assert.match(prompts('Step: THE PLAN').at(-1), /its colour is missing/);
+  const t = readTask(n); const flow = flowFor(t); assert.deepEqual(flow.map((s) => [s.step, s.tries]).filter(([s]) => s !== 'plan'), [['spec', 3], ['assets', undefined], ['review', 5]]); assert.deepEqual(graphProblems(graphOf(flow, { shape: t.shape, media: true })), []);
+  // Made, judged and delivered; before that, the person accepts another text: nothing of the former one is kept.
+  change(host.P.state, n, { title, body: `${body}\n- [ ] the cart is blue`, hash: taskAt(host.P.state, n).hash, from: 'r10' });
+  await runTask(n, undefined, { assets: waits.assets.hash });
+  assert.match(prompts('Step: THE PLAN').at(-1), /The issue was rewritten[\s\S]*set aside/); assert.doesNotMatch(prompts('Step: THE PLAN').at(-1), /judged, and refused/);
+  assert.deepEqual([readTask(n).stage, readTask(n).work, readTask(n).asked.revision], ['open', 'media', 2]);
 });

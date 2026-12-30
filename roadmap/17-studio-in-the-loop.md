@@ -14,6 +14,9 @@ is counted in time (`limits.studio_minutes`, 60), not in groups of assets. A
 film has about six groups, and some last a minute: one software task between
 each would have made a film wait for days.
 
+30 December 2026: `peer approve r3 --to <path>` has the loop open a pull request
+with the approved file (`test/studio-loop.test.mjs`, a film and a track).
+
 ## Before (read in the code)
 
 - `turn` in `src/loop.mjs` knows issues and requests only. `peer produce` is

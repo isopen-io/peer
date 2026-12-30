@@ -50,7 +50,7 @@ peer talk --film "a lighthouse keeper finds a letter" --image lighthouse.png
 peer talk --music "slow piano, the rain, two minutes"
 ```
 
-The same conversation leads to a plan instead of a list of criteria: `go` approves it, and Peer makes it in `~/.peer/projects/<name>/productions/r1`. `peer status` says when it is ready to watch or to listen to, then `peer approve r1` approves the file. [The studio](studio.md#in-the-loop) says how it shares the machine with your software.
+The same conversation leads to a plan instead of a list of criteria: `go` approves it, and Peer makes it in `~/.peer/projects/<name>/productions/r1`. `peer status` says when it is ready to watch or to listen to, then `peer approve r1` approves the file, and `peer approve r1 --to <path>` also [opens a pull request](studio.md#to-the-repository) with it. [The studio](studio.md#in-the-loop) says how it shares the machine with your software.
 
 ## When you get an answer
 
@@ -69,7 +69,7 @@ curl -H "authorization: Bearer $token" -H "content-type: application/json" -d '{
 ```
 
 - Accepting names the revision that was read. If the text has changed since, the answer is 409 and nothing starts.
-- `"kind": "film"` or `"music"` asks for a production. Its `production` says its step, its folder and its file; `/approve` takes the `sha256` of the file that was watched, so nobody approves another one.
+- `"kind": "film"` or `"music"` asks for a production. Its `production` says its step, its folder and its file; `/approve` takes, with an optional `to` (a path of the repository, for a pull request), the `sha256` of the file that was watched, so nobody approves another one.
 - The API only files messages. The loop answers them, so it must run (`peer start`), and a paused loop answers when it resumes.
 - **Whoever holds the token can have code written in your repositories.** It is readable by you alone, and out of the sandbox's reach. Do not forward this port to a network; a chat elsewhere should go through a program of yours that decides who may speak.
 

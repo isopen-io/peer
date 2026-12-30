@@ -37,8 +37,8 @@ export const bodyOf = async (request) => {
 };
 const taskOf = (project, id) => { const f = join(HOME, 'projects', project, 'state', id, 'task.json'); if (!existsSync(f)) return null; const { stage, url, stopped } = JSON.parse(readFileSync(f, 'utf8')); return { stage, url: url ?? null, stopped: stopped?.reason ?? null }; };
 // `by` is null for a request opened in a terminal or by this API.
-export const told = ({ number, project, status, questions, proposal, why, events, kind, pictures }) => ({
-  id: number, project, repo: machine().projects[project]?.repo ?? null, by: events.find((e) => e.type === 'opened')?.by ?? null, kind: kind ?? 'software', status, questions, proposal, why: status === 'failed' ? why : null, ...(kind ? { production: productionOf(project, { number, kind, status, proposal, pictures }) } : { task: taskOf(project, number) }), count: events.length,
+export const told = ({ number, project, status, questions, proposal, why, events, kind, pictures, deliver }) => ({
+  id: number, project, repo: machine().projects[project]?.repo ?? null, by: events.find((e) => e.type === 'opened')?.by ?? null, kind: kind ?? 'software', status, questions, proposal, why: status === 'failed' ? why : null, ...(kind ? { production: productionOf(project, { number, kind, status, proposal, pictures }), ...(deliver ? { deliver, task: taskOf(project, number) } : {}) } : { task: taskOf(project, number) }), count: events.length,
   events: events.map(({ key, read, link, ...e }) => e),
 });
 const brief = ({ events, ...rest }) => rest;
@@ -73,7 +73,8 @@ export const route = async (request, url, gone, by, tell = told, { apart = false
     if (step !== 'finished' && step !== 'approved') refuse(409, `${id} is not finished`);
     if (body.sha256 !== sha256) refuse(409, `give the "sha256" of the finished file: it is ${sha256} now`);
     if (body.take !== undefined && !Number.isInteger(body.take)) refuse(400, '"take" is a number');
-    approveProduction(project, id, { take: body.take === undefined ? undefined : String(body.take) });
+    if (body.to !== undefined && typeof body.to !== 'string') refuse(400, '"to" is a path in the repository');
+    approveProduction(project, id, { take: body.take === undefined ? undefined : String(body.take), to: body.to });
     return [200, tell(requestOf(project, id))];
   }
   if (action === 'cancel') return [200, tell(cancel(project, id))];
@@ -130,7 +131,7 @@ export const apiHelp = () => {
   GET   /requests/<project>/<id>               the conversation; ?after=<count>&wait=30 waits for what comes next
   POST  /requests/<project>/<id>/messages      {"text":"…"}              your answer; with "apart":true, it is not about the task Peer named
   POST  /requests/<project>/<id>/accept        {"revision":1}            the proposal you have read: the work starts
-  POST  /requests/<project>/<id>/approve       {"sha256":"…"}         the finished film or track; with "take", another take of it
+  POST  /requests/<project>/<id>/approve       {"sha256":"…"}         the finished film or track; with "take", another take of it; with "to", a path of the repository, a pull request brings it there
   POST  /requests/<project>/<id>/cancel        {}
 
   status   thinking (Peer's turn) · asks · proposed · failed (your turn) · accepted · cancelled

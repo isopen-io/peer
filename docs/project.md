@@ -129,7 +129,15 @@ You then approve the list (`assets: ask` in [peer.yaml](peer-yaml.md), the defau
 - A 3D object is made from a picture of the same list, so `kinds` needs `image` too. Peer reads the structure of a `glb`, never its look, and that file does not say that a model made it.
 - The extension is the one your model writes: Peer converts nothing.
 - A place that `.gitattributes` keeps in Git LFS works when `git lfs install --skip-repo` was run on this computer: Peer checks that the commit holds a pointer, and sends the file before the branch. `max_mb` does not apply there. Any other git filter is refused.
-- An issue that only wants a picture has no test that can fail: use `peer make`.
+
+### When media is all that is asked
+
+"Draw the logo", "record the welcome message", "make a three-second loop of waves": there is no test that can fail and no code to write. The plan then says `MEDIA ONLY`, and the task follows [its own part of the graph](graph.md#media-alone): plan, files, reviews, merge, pull request.
+
+- The reviews judge the files against each criterion of the issue. A model that sees opens each picture, and the beginning, middle and end of each video. **No model here hears a sound**: the review gets its length, and you listen to it.
+- A file that is refused goes back to the plan, with the reason. New words wait for your approval again, with `assets: ask`. The same words give another take. What was not refused is kept.
+- The branch may hold nothing else: a change of code, text or settings stops the task before the pull request. An issue that needs both is an ordinary task.
+- On the merged tree, your repository-wide `checks` run as usual. Peer also compares each file with the one it made.
 
 ## Limits of the model
 

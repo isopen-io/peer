@@ -198,6 +198,8 @@ export const progress = (folder) => {
   return { step: now.final ? 'approved' : 'finished', file: join(work.root, RESULT[kind]), sha256: finished.sha256, ...(finished.takes ? { take: finished.take, takes: finished.takes } : {}) };
 };
 
+// The parts of a finished film or track: what each is, its model, its licence and its seed.
+export const finishedParts = (folder) => (open(folder).state.finished?.report.items ?? []).map(({ label, name, model, license, seed }) => ({ label, name, model, license, seed }));
 // The graph of this plan, where it stands on it, and what each step cost: read from the folder, nothing is made.
 export const wayOfProduction = (folder) => {
   const work = open(folder); const { plan, kind, digest, state, approvals } = work; const graph = productionGraph(kind, plan, factsOf(plan, settings()));

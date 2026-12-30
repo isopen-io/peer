@@ -23,7 +23,7 @@ import { keepTold, notices, reminderFile, tell, waitingFor } from './notify.mjs'
 import { toPhones } from './outbox.mjs';
 import { closeTask, reopened, tidy } from './pipeline.mjs';
 import { requests, unanswered } from './requests.mjs';
-import { advanceProduction, nextProduction, productionOf } from './productions.mjs';
+import { advanceProduction, nextProduction, productionOf, toDeliver } from './productions.mjs';
 import { latestEngine, refreshEngine, restart, serviceState } from './services.mjs';
 import { issueGraph } from './graph.mjs';
 import { keepIssues } from './steer.mjs';
@@ -161,7 +161,7 @@ const followPulls = (known) => known.filter((t) => t.stage === 'open').forEach((
 // Sent back by a person: a stopped task starts again, and an open pull request goes back to work.
 const heardAll = () => tasks().forEach((t) => { try { reopened(t.number); } catch (e) { if (e instanceof BadSettings) throw e; say(`${nameOf(t.number)}: not sent back, ${e.message.slice(0, 200)}`); } });
 const stillOpen = (known) => known.filter((t) => t.stage === 'open' && readTask(t.number).stage === 'open').length;
-const askedFor = (known) => requests(P.name).filter((r) => r.status === 'accepted' && !r.kind && !r.proposal.about && !known.some((t) => t.number === r.number));
+const askedFor = (known) => requests(P.name).filter((r) => r.status === 'accepted' && (!r.kind || toDeliver(P.name, r)) && !r.proposal.about && !known.some((t) => t.number === r.number));
 // Follow the pull requests, then carry one task as far as it goes. Without the network, what is on this machine goes on.
 const softwareTurn = async () => {
   if (crowded()) return crowdTurn();

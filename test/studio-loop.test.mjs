@@ -9,10 +9,11 @@ import { after, test } from 'node:test';
 
 const { apiServer, token } = await import('../src/api.mjs');
 const { clarify } = await import('../src/clarify.mjs');
-const { retry, tasks, turn } = await import('../src/loop.mjs');
+const { allProjects, retry, tasks, turn } = await import('../src/loop.mjs');
 const { runTask } = await import('../src/pipeline.mjs');
 const { approveProduction, nextProduction, productionFolder, productionOf } = await import('../src/productions.mjs');
 const { accept, answer, cancel, openRequest, requestOf } = await import('../src/requests.mjs');
+const { statusText } = await import('../src/status.mjs');
 const { withinHours } = await import('../src/rules.mjs');
 const skip = ['ffmpeg', 'ffprobe'].every((p) => spawnSync(p, ['-version']).status === 0) ? false : 'ffmpeg is not installed here: brew install ffmpeg';
 
@@ -157,4 +158,38 @@ test('the API asks for a track, and approves only the file that was heard', { sk
   assert.equal(production.step, 'finished'); assert.ok(existsSync(production.file));
   assert.equal((await send('POST', `/requests/demo/${id}/approve`, { sha256: 'x' })).code, 409);
   assert.equal((await send('POST', `/requests/demo/${id}/approve`, { sha256: production.sha256 })).production.step, 'approved');
+});
+
+test('an approved film or track reaches the repository by a pull request, when it is asked for', { skip, timeout: 90_000 }, async () => {
+  scene('deliver');
+  put(home, 'fake/bin/gh', `#!/bin/sh\ncase "$1 $2" in "pr list") echo '[]';; "pr create") echo https://x/pull/1; while [ $# -gt 0 ]; do [ "$1" = --body-file ] && cp "$2" ${home}/fake/pr.md; shift; done;; "pr view") echo '{"state":"OPEN","headRefOid":"x"}';; "api repos/me/demo/issues?state=open"*) echo '[]';; *) exit 1;; esac\n`);
+  const rules = join(host.P.root, 'project.yaml'); const plain = host.cloneGit('show', 'HEAD:.peer/project.yaml');
+  const film = await agreed('film', FILM);
+  assert.throws(() => approveProduction('demo', film, { to: 'media/quay.mp4' }), /no finished file to deliver yet/);
+  assert.equal(await turn(), 0); assert.equal(step(film), 'finished');
+  assert.throws(() => approveProduction('demo', film, { to: 'media/quay.mp4' }), /accepts no media/);
+  writeFileSync(rules, `${plain}\nassets: { paths: ["media/**"], kinds: [video, music] }\n`);
+  for (const [to, why] of [['src/quay.mp4', /not where this project keeps its media/], ['media/quay.mov', /written as \.mp4/], ['media/../quay.mp4', /plain path/]]) assert.throws(() => approveProduction('demo', film, { to }), why, to);
+  assert.equal(step(film), 'finished', 'a place that is refused approves nothing');
+  approveProduction('demo', film, { to: 'media/quay.mp4' });
+  assert.equal(step(film), 'approved'); assert.deepEqual(requestOf('demo', film).deliver.to, 'media/quay.mp4');
+  assert.match(statusText({ engine: 'on', loop: 'on', paused: false, now: null, projects: allProjects() }), /UNDER WAY[\s\S]*goes to media\/quay\.mp4 by a pull request/);
+  const before = made().length; assert.equal(await turn(), 0);
+  const task = host.readTask(film); assert.deepEqual([task.stage, task.work, task.url], ['open', 'production', 'https://x/pull/1']); assert.equal(made().length, before, 'nothing is made again');
+  const folder = productionFolder('demo', film);
+  assert.ok(spawnSync('git', ['-C', host.P.work, 'show', 'HEAD:media/quay.mp4'], { maxBuffer: 1e9 }).stdout.equals(readFileSync(join(folder, 'film.mp4'))), 'the very file that was watched');
+  assert.equal(host.git('diff', '--name-only', `${task.base}...HEAD`), 'media/quay.mp4');
+  const body = readFileSync(join(home, 'fake/pr.md'), 'utf8');
+  assert.match(body, /the person who asked for it approved this very file/); assert.match(body, /shot 1, video: `move` \(MIT\), seed/); assert.match(body, /title: The quay/); assert.match(body, /Made by generators from a plan that a person approved/); assert.doesNotMatch(body, /undefined/);
+  assert.throws(() => approveProduction('demo', film, { to: 'media/quay.mp4' }), /already on its way/); assert.throws(() => cancel('demo', film), /close its pull request/);
+  assert.equal(await turn(), 10, 'it waits for the person, and is not delivered twice');
+
+  // A track whose file changed after its approval is not the one that was heard.
+  const track = await agreed('music', TRACK); assert.equal(await turn(), 0);
+  approveProduction('demo', track, { to: 'media/rain.flac' });
+  const file = join(productionFolder('demo', track), 'track.flac'); const good = readFileSync(file); writeFileSync(file, 'another');
+  assert.equal(await turn(), 0); assert.match(host.readTask(track).stopped.reason, /not the file you approved/); assert.equal(await turn(), 10, 'it is said once, not tried for ever');
+  writeFileSync(file, good); retry(track); assert.equal(await turn(), 0); assert.equal(host.readTask(track).stage, 'open'); assert.ok(host.git('ls-files', 'media').includes('media/rain.flac'));
+  // Not asked for, it stays on the disk.
+  const quiet = await agreed('music', { ...TRACK, title: 'Snow' }); assert.equal(await turn(), 0); approveProduction('demo', quiet); assert.equal(await turn(), 10); assert.equal(host.readTask(quiet).stage, 'studio');
 });

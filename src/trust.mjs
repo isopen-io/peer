@@ -93,11 +93,14 @@ export const mergeHolds = (f) => [
   !(f.proofs?.length > 0) && 'no check judged it',
   // What a CI job judges is asked of that very job, by `ciVerdict`: it is not green yet, and nobody pretends it is.
   ...(f.proofs ?? []).filter((p) => !/^passes/.test(p.state ?? '') && !(p.state === 'elsewhere' && p.place?.ci)).map((p) => `"${p.name}" is not green: ${p.state ?? 'no result'}`),
-  f.red !== 'proven' && 'its tests were not all proven to fail before the code',
+  // Without code, no test can fail before it: what is left is that somebody looks.
+  !f.work && f.red !== 'proven' && 'its tests were not all proven to fail before the code',
   f.hidden?.wanted && !f.hidden.played && 'no hidden check judged it',
   f.hidden?.wanted && f.hidden.doubt && 'nobody could say whether a hidden check was fair',
   f.owed && `the review "${f.owed}" has not accepted this version`,
-  !f.reviews && 'no review has accepted it',
+  f.work !== 'production' && !f.reviews && 'no review has accepted it',
+  f.work === 'production' && 'a film or a track is merged by a person',
+  f.work && !(f.media?.length > 0) && 'it brings nothing',
   f.security?.length > 0 && `the security review left ${f.security.length} finding(s)`,
   f.secrets?.length > 0 && `it adds what looks like a secret: ${some(f.secrets)}`,
   f.sensitive?.length !== 0 && `it is sensitive: ${some(f.sensitive ?? ['unknown'])}`,
@@ -106,7 +109,7 @@ export const mergeHolds = (f) => [
   f.native && 'it needed your approval to run outside the sandbox',
   f.touched?.length !== 0 && `it changes existing tests: ${some(f.touched ?? ['unknown'])}`,
   f.corrected?.length > 0 && `it corrects a proven test: ${some(f.corrected)}`,
-  f.media?.length > 0 && `nobody has looked at the media it brings: ${some(f.media)}`,
+  f.work !== 'production' && f.media?.length > 0 && `nobody has looked at the media it brings: ${some(f.media)}`,
   f.decided && 'its plan made choices in your place',
   f.decided === null && f.questions === 'decide' && 'its plan does not say which choices it made',
 ].filter(Boolean);

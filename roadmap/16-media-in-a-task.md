@@ -24,7 +24,18 @@ was read in the port's own page and code, and never run. `peer models test`
 gives it a picture that Peer draws. The files of a task carry the layers of
 `use.mark`, and the pull request names those found in them.
 
+30 December 2026: a task whose only result is media reaches its pull request.
+Before, it stopped at "no failing test", then at "No production code", then at
+"no check covers this change". `partFor` in `src/rules.mjs` gives it its own
+part of the flow, `test/graph.test.mjs` proves that part for every flow, and
+`test/assets.test.mjs` plays an image, a video and a sound up to the pull
+request, with fake generators and a scripted reviewer. Not tried: a real
+generator, a real reviewer that looks. Point 4 holds for pictures and three
+moments of each video; no model listens to a sound.
+
 Not done, on purpose:
+- a refused picture in a task that also writes code: the code step may not
+  change it, so the task stops, and `peer back <issue> plan` starts it again;
 - a 3D object from a picture already in the repository: the approval would have
   to cover that picture too. `peer make 3d --image` does it by hand;
 - a mark inside the `glb`: no open program was found that puts one and finds it

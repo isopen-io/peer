@@ -11,7 +11,7 @@ import { productionOf } from './productions.mjs';
 import { flowNow } from './proven.mjs';
 import { requestOf } from './requests.mjs';
 import { shapedFlow } from './shape.mjs';
-import { isRequest, nameOf } from './rules.mjs';
+import { isRequest, nameOf, partFor } from './rules.mjs';
 import { plain } from './status.mjs';
 import { wayOfProduction } from './studio.mjs';
 import { issuesHere, walkHere, waysBack } from './steer.mjs';
@@ -24,7 +24,7 @@ export const link = (url) => (/^https:\/\//.test(url ?? '') ? url : null);
 export const flowOf = (name) => { useProject(name); try { return flowNow(); } catch { return policyFor(name).flow; } };
 
 // With the media that a plan may ask for, when this project takes some, or when a task is at them. A task has its own shape.
-export const taskGraph = (name, { stage, shape } = {}) => { const flow = shape ? shapedFlow(flowOf(name), shape) : flowOf(name); let media = stage === 'assets'; try { media ||= Boolean(mediaFor()); } catch { /* said where the project file is read */ } return graphOf(flow, { media, shape }); };
+export const taskGraph = (name, { stage, shape, work } = {}) => { const flow = partFor(shape ? shapedFlow(flowOf(name), shape) : flowOf(name), work); let media = stage === 'assets'; try { media ||= Boolean(mediaFor()); } catch { /* said where the project file is read */ } return graphOf(flow, { media, shape }); };
 
 const titleOf = (number) => {
   const f = join(P.state, String(number), 'issue.json');
@@ -44,9 +44,11 @@ export const productionWay = (project, number) => {
   const why = at.stopped ?? (at.step === 'changed' ? at.why : undefined);
   return { project, number, name: nameOf(number), title: oneLine(way.title), stage: way.stage, url: null, stopped: why === undefined ? null : whyOf(why), graph: way.graph, walk: way.walk, ways: [], retry: Boolean(at.stopped), approval: false, sent: false };
 };
+const delivering = (project, number) => { useProject(project); return existsSync(join(P.state, number, 'task.json')) && readTask(number).work === 'production'; };
 // → null when this project has no such task.
 export const wayOf = (project, number) => {
-  const made = isRequest(number) && productionWay(project, number); if (made) return made;
+  // Once approved for the repository, a film goes on as a task.
+  const made = isRequest(number) && !delivering(project, number) && productionWay(project, number); if (made) return made;
   useProject(project); if (!existsSync(join(P.state, number, 'task.json'))) return null;
   const t = readTask(number); const { stopped } = t;
   // What waits for an approval is approved on the machine, after reading it there.

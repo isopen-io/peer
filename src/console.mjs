@@ -20,7 +20,7 @@ import { ask, followed, linksRoute, selfName } from './links.mjs';
 import { peopleRoute } from './people.mjs';
 import { OS } from './platform.mjs';
 import { which } from './platform/common.mjs';
-import { KIND_WORDS, sequence, shown } from './rules.mjs';
+import { KIND_WORDS, partFor, sequence, shown } from './rules.mjs';
 import { openRequest, requests, wake, worded } from './requests.mjs';
 import { plain } from './status.mjs';
 import { mayHold } from './change.mjs';
@@ -60,8 +60,8 @@ const oneSession = (name, id, make) => {
 };
 const sessionsHere = (instance, view, projects) => withAhead(projects.flatMap(({ name, repo }) => {
   const tasks = view.projects.find((p) => p.name === name)?.tasks ?? []; const flows = new Map();
-  const stagesOf = (part) => { if (!flows.has(part)) flows.set(part, sequence(policyFor(name, part).flow)); return flows.get(part); };
-  return requests(name).flatMap((r) => { const stages = stagesOf(r.part); return oneSession(name, r.number, () => sessionOf(telling(instance)(r), { instance, repo, stages, later: Boolean(tasks.find((t) => t.number === r.number)?.later), issue: r.issue ?? null })); });
+  const stagesOf = (part) => { if (!flows.has(part)) flows.set(part, policyFor(name, part).flow); return flows.get(part); };
+  return requests(name).flatMap((r) => { const mine = tasks.find((t) => t.number === r.number); const stages = sequence(partFor(stagesOf(r.part), mine?.work)); return oneSession(name, r.number, () => sessionOf(telling(instance)(r), { instance, repo, stages, later: Boolean(mine?.later), issue: r.issue ?? null })); });
 }));
 
 const MINUTE = 60_000;

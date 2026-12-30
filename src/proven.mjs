@@ -10,14 +10,15 @@ import { bringsDependencies, separate, zonesTouched } from './checks.mjs';
 import { hostFailure } from './config.mjs';
 import { jobFailed, machinesSay, owedJobs, readRuns } from './elsewhere.mjs';
 import { baseRef, fetchBase, gh, git, gitList, policy, project, readTask, say, taskFolder, tryGit, writeTask } from './host.mjs';
-import { decidedIn, kindOf, sensitiveReasons, stripJournalSection, trailer } from './rules.mjs';
+import { decidedIn, kindOf, partFor, sensitiveReasons, stripJournalSection, trailer, writerOf } from './rules.mjs';
 import { returnsOf } from './graph.mjs';
 import { shapedFlow } from './shape.mjs';
 import { changeId, ciVerdict, leftToPeople, mergeHolds, pullHolds, reviewOwed, secretsAdded, withSecurity } from './trust.mjs';
 
 export const flowNow = () => withSecurity(policy().flow, project().zones);
-// The flow of one task: with the limits that its size and its words ask for, fixed when it started (src/shape.mjs).
-export const flowFor = (task) => shapedFlow(flowNow(), task.shape);
+// The flow of one task: with the limits that its size and its words ask for, fixed when it started (src/shape.mjs), and the
+// part of it that plays what this task delivers.
+export const flowFor = (task) => partFor(shapedFlow(flowNow(), task.shape), task.work);
 const PLAIN = ['--no-color', '--no-ext-diff', '--no-textconv', '--no-renames'];
 export const changeOf = (base, head = 'HEAD') => changeId(git('diff', ...PLAIN, '--binary', '--full-index', `${base}...${head}`));
 export const secretsOf = (base, head = 'HEAD') => secretsAdded(git('diff', ...PLAIN, '--text', '-U0', `${base}...${head}`), project().test_files);
@@ -35,7 +36,7 @@ export const factsOf = (task, number, head) => {
   const plan = existsSync(planFile) ? stripJournalSection(readFileSync(planFile, 'utf8')) : '';
   const kinds = (kind) => flow.filter((s) => kindOf(s) === kind).map((s) => s.step);
   return {
-    head, judged: task.judged, paths, plan, questions, decided: decidedIn(plan), proofs: task.proofs, red: task.red,
+    head, judged: task.judged, work: task.work, paths, plan, questions, decided: decidedIn(plan), proofs: task.proofs, red: task.red,
     sensitive: sensitiveReasons(paths, p.sensitive),
     // Without an acceptance step, an interface that changed has been seen by nobody.
     seen: task.seen ?? (touchesScreen(paths) ? 'no' : 'none'), screen: task.screen,
@@ -62,10 +63,12 @@ export const baseMoved = (task, head, paths) => {
 const STARTS = 2 * 60_000;
 // A check judged elsewhere refused this commit: the task goes back to its code, like after one played here.
 export const sentBack = (task, { name, details }) => {
-  const elsewhereRounds = (task.elsewhereRounds ?? 0) + 1;
-  const { elsewhere: most } = returnsOf(task.shape); if (elsewhereRounds > most) return { holds: [`${name} still refuses it after ${most} corrections`] };
-  say(`${name} refuses ${task.head.slice(0, 10)}: back to the code`);
-  return { stage: flowNow().find((s) => kindOf(s) === 'code').step, elsewhereRounds, feedback: `## ${name}\n${details}`, accepted: {}, passed: undefined, readied: undefined, elsewhere: undefined };
+  const { elsewhere: most } = returnsOf(task.shape);
+  const elsewhereRounds = (task.elsewhereRounds ?? 0) + 1; const writer = writerOf(flowFor(task));
+  if (!writer) return { holds: [`${name} refuses it, and nobody here may change what you approved`] };
+  if (elsewhereRounds > most) return { holds: [`${name} still refuses it after ${most} corrections`] };
+  say(`${name} refuses ${task.head.slice(0, 10)}: back to the ${kindOf(writer)}`);
+  return { stage: writer.step, elsewhereRounds, feedback: `## ${name}\n${details}`, accepted: {}, passed: undefined, readied: undefined, elsewhere: undefined };
 };
 
 // One look at a pull request that may merge by itself: `holds` says why it does not, `waits` what it waits for.

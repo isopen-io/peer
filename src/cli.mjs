@@ -78,7 +78,7 @@ const walkLine = (w) => `${spent(w.seconds * 1000)} of work, ${w.returns} time(s
 // A film or a piece of music, by its folder or its request.
 const graphOfProduction = (name, folder) => { const { graph, walk, stage, title } = wayOfProduction(folder); console.log([`${name}, "${title}", at ${stage}: ${walkLine(walk)}`, workText(graph, walk), ...walk.moves.map((m) => `  ${m.from}: ${moveWords(m)}, ${m.times} time(s)`)].join('\n')); };
 const graphOfTask = (n) => {
-  const made = isRequest(n) && requests(P.name).find((r) => r.number === n && r.kind && r.status === 'accepted'); if (made) { usePart(made.part); return graphOfProduction(n, productionOf(P.name, made).folder); }
+  const made = isRequest(n) && readTask(n).work !== 'production' && requests(P.name).find((r) => r.number === n && r.kind && r.status === 'accepted'); if (made) { usePart(made.part); return graphOfProduction(n, productionOf(P.name, made).folder); }
   const t = readTask(n); const { stage, shape } = t; const w = walkHere(n); const ways = waysBack(n); const own = shapeText(shape);
   console.log([flowText(flowFor(t), { media: stage === 'assets', shape }), ...(own ? [`limits     ${own}${shape.revision > 1 ? `, revision ${shape.revision}` : ''}`] : []), '', `${nameOf(n)} at ${stage}: ${walkLine(w)}`,
     ...Object.entries(w.steps).map(([name, s]) => `  ${name.padEnd(14)}${s.times} time(s), ${spent(s.seconds * 1000)}${s.refused ? `, refused ${s.refused}` : ''}`),
@@ -103,13 +103,14 @@ const main = async () => {
   // A runner has neither settings nor projects.
   const inCi = argv[0] === 'ci' ? { job: flag('--job'), file: flag('--file'), base: flag('--base') } : {};
   const take = argv[0] === 'approve' ? flag('--take') : undefined;
+  const to = argv[0] === 'approve' ? flag('--to') : undefined;
   const [command, ...args] = argv;
   const inProject = (work) => () => { choose(named); if (part) usePart(part); return work(); };
   // Outside any project, the machine's own models serve.
   const chooseModels = () => { choose(named, { optional: true }); if (part) { if (!P) stop('--part needs a project: -p <name>'); usePart(part); } };
   // A task is named by its issue, or by the request it comes from.
   const task = () => (isRequest(args[0]) ? args[0] : issue());
-  const software = () => { const n = task(); if (isRequest(n)) { const { kind } = requestOf(P.name, n); if (kind) stop(`${n} is a ${KIND_WORDS[kind]}: peer produce ${n}, peer approve ${n} or peer drop ${n}`); } return n; };
+  const software = () => { const n = task(); if (isRequest(n)) { const { kind, deliver } = requestOf(P.name, n); if (kind && !deliver) stop(`${n} is a ${KIND_WORDS[kind]}: peer produce ${n}, peer approve ${n} or peer drop ${n}`); } return n; };
   const issue = () => (/^[1-9]\d*$/.test(args[0] ?? '') ? Number(args[0]) : stop(`usage: ${help(command).split('\n')[0]}`));
   const label = (action, done) => { const n = issue(); gh('issue', 'edit', String(n), '-R', P.repo, `--${action}-label`, project().issues.priority_label); say(`#${n} ${done}`); };
 
@@ -171,7 +172,7 @@ const main = async () => {
     // music and films
     new: () => { chooseModels(); if (args.length > 3) stop(`the idea goes between quotes: ${help('new').split('\n')[0]}`); return alone(() => newProduction(args[0], args[1], args[2]), { wait: true }); },
     // A request names its folder: r3.
-    approve: () => { if (!isRequest(args[0])) return approve(args[0], { take }); choose(named); return approveProduction(P.name, args[0], { take }); },
+    approve: () => { if (!isRequest(args[0])) return to === undefined ? approve(args[0], { take }) : stop('--to brings a film or a track of a project to its repository: ask for it with peer talk --film or --music, or copy this file by hand'); choose(named); return approveProduction(P.name, args[0], { take, to }); },
     produce: () => {
       if (isRequest(args[0])) { choose(named); return alone(() => advanceProduction(args[0], { minutes: Infinity }), { wait: true }).then(() => undefined); }
       chooseModels(); return alone(() => produce(args[0]), { wait: true });

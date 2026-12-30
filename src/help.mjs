@@ -47,7 +47,7 @@ export const COMMANDS = {
   Studio: {
     mark: ['check <file> | test <file>...', 'check says which layers a file still holds: metadata, watermark, signature. test marks copies of your own files, compresses them once and counts how often each watermark is found again'],
     new: ['music|film "<idea>" [folder]', 'The text model writes a plan, production.yaml, for you to read and correct. Nothing is made yet'],
-    approve: ['<folder | request id> [--take <n>]', 'Approve the plan as it is now, then the finished file. Any later change to the plan voids it. --take chooses another take of a track'],
+    approve: ['<folder | request id> [--take <n>] [--to <path>]', 'Approve the plan as it is now, then the finished file. Any later change to the plan voids it. --take chooses another take of a track. --to, for a request, also opens a pull request that brings the approved file to that path of the repository'],
     produce: ['<folder | request id>', 'Make everything the approved plan asks for, check it and assemble it. Run it again after an interruption: what is made stays'],
   },
   Measure: {
@@ -130,6 +130,8 @@ const TOPICS = {
 
   In the loop  peer talk --film "…" or --music "…" asks for it in a project: Peer asks its questions, peer go approves
               the plan, and the loop makes it between two software tasks. peer status shows it, peer approve r3 ends it.
+  Pull request peer approve r3 --to public/media/intro.mp4 approves it and brings it to the repository, where assets.paths
+              of project.yaml allows it. Without --to, it stays in its folder.
               limits.studio_minutes: the longest studio turn (60). limits.studio_hours: only then, such as 22-7.
 
   Checks      each asset is decoded to its end and measured: length, black or still pictures, silence, clipping.
@@ -256,7 +258,8 @@ const TOPICS = {
   (delivered)  if the base already does it, Peer checks the commits and plays the tests that prove it; peer close
                <issue> then posts the evidence
   (media)      if the plan asks for pictures or sounds, and the project accepts some (assets in project.yaml), you approve
-               the list, then Peer makes them
+               the list, then Peer makes them. When files are all that is asked for, there is no test and no code: the reviews
+               judge the files, a refusal goes back to the plan, and the pull request follows
   spec         when words, a setting or 8 criteria ask for it: a fresh session reads the plan before the tests, and sends it
                back. Say "at most 8 reviews of the spec or of the integration" in a request, or write "Loops: spec 8, merge 8"
                in an issue; "loops" in peer.yaml sets it for all. peer graph <issue> shows the limits of a task

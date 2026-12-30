@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import dns from 'node:dns';
 import http from 'node:http';
 import https from 'node:https';
-import { machine } from './config.mjs';
+import { machine } from '../../config.mjs';
 import { ANSWER_LIMIT, addressProblem, fingerprint, isLoopback, learned, NEW_HEALTH, own, PROVED_FOR, readAnswer, REQUEST_LIMIT, signedHeaders, WAITS } from './link-rules.mjs';
 import { linksNow } from './link-store.mjs';
 

@@ -1,8 +1,8 @@
 // `peer link`: the links of this instance, in the terminal.
 
 import { createInterface } from 'node:readline/promises';
-import { Refused } from './api.mjs';
-import { machine, stop } from './config.mjs';
+import { Refused } from '../api.mjs';
+import { machine, stop } from '../../config.mjs';
 import { ask, follow, followed, following, invite, removeIn, removeOut, selfName } from './links.mjs';
 import { isEvery, isName, own } from './link-rules.mjs';
 import { linksNow, rename } from './link-store.mjs';

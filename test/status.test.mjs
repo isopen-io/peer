@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { plain, spent, statusText } from '../src/status.mjs';
+import { statusText } from '../src/interfaces/cli/status.mjs';
+import { plain, spent } from '../src/status.mjs';
 
 const at = 10_000_000;
 const base = { engine: 'running', loop: 'running', paused: false, now: null };

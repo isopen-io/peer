@@ -1,23 +1,23 @@
 // LINKS: the right of one instance to read and instruct another, with a key of its own (roadmap/23-console.md, point 2).
 //
-// Rules without input or output live in src/link-rules.mjs: what is signed, what is checked and in which order. What is
-// kept is in src/link-store.mjs, the command `peer link` in src/link-command.mjs, the request to another instance in
-// src/link-ask.mjs.
+// Rules without input or output live in src/interfaces/links/link-rules.mjs: what is signed, what is checked and in which order. What is
+// kept is in src/interfaces/links/link-store.mjs, the command `peer link` in src/interfaces/links/link-command.mjs, the request to another instance in
+// src/interfaces/links/link-ask.mjs.
 
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { bodyOf, rawOf, refuse } from './api.mjs';
-import { machine } from './config.mjs';
-import { note } from './console-journal.mjs';
-import { say } from './host.mjs';
-import { closesPorts } from './platform.mjs';
+import { bodyOf, rawOf, refuse } from '../api.mjs';
+import { machine } from '../../config.mjs';
+import { note } from '../console/console-journal.mjs';
+import { say } from '../../host.mjs';
+import { closesPorts } from '../../platform.mjs';
 import { ask, exchange, forgotten, healthOf } from './link-ask.mjs';
 import { addressProblem, CHANGES_AN_HOUR, CLOCK, EVERY, fingerprint, greeted, helloKey, INVITATION_LASTS, invitationText, isEvery, isHalf, isName, isRepo, judged, linkKey, localPort, own, readInvitation, rightsProblem, signAnswer, signedBy, without } from './link-rules.mjs';
 import { changeLinks, linksNow, nonceKeeper, selfName } from './link-store.mjs';
 
 export { ask, healthOf, selfName };
 export const linkCommand = async (args) => (await import('./link-command.mjs')).linkCommand(args);
-const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+const VERSION = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')).version;
 const list = (names) => names.join(', ') || 'nothing';
 
 // The very bytes the dashboard sends: the proof covers them.
@@ -143,7 +143,7 @@ const hourlyOf = (mark, now) => {
     back: () => { const l = lately(); const i = l.lastIndexOf(now); changes.set(mark, l.filter((_, n) => n !== i)); },
   };
 };
-// A request that says `authorization: PeerLink <hub>`. → the caller src/console.mjs describes, with `seal(status, body)`,
+// A request that says `authorization: PeerLink <hub>`. → the caller src/interfaces/console/console.mjs describes, with `seal(status, body)`,
 // which gives the headers that prove the answer, and `holds()`: whether the link is still there, asked again before an answer
 // leaves. It refuses with a bare 401 until the signature is good.
 // What is refused after that must carry its proof: the caller then has no right left and `refused`, which `linksRoute`

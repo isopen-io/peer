@@ -7,13 +7,13 @@ import { createServer, request as call } from 'node:http';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 
-const { apiServer, token } = await import('../src/api.mjs');
+const { apiServer, token } = await import('../src/interfaces/api.mjs');
 const { clarify } = await import('../src/clarify.mjs');
 const { allProjects, retry, tasks, turn } = await import('../src/loop.mjs');
 const { runTask } = await import('../src/pipeline.mjs');
 const { approveProduction, nextProduction, productionFolder, productionOf } = await import('../src/productions.mjs');
 const { accept, answer, cancel, openRequest, requestOf } = await import('../src/requests.mjs');
-const { statusText } = await import('../src/status.mjs');
+const { statusText } = await import('../src/interfaces/cli/status.mjs');
 const { withinHours } = await import('../src/rules.mjs');
 const skip = ['ffmpeg', 'ffprobe'].every((p) => spawnSync(p, ['-version']).status === 0) ? false : 'ffmpeg is not installed here: brew install ffmpeg';
 

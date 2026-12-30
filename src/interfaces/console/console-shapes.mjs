@@ -80,7 +80,7 @@ export const SHAPES = {
 };
 
 // Which shape each address answers with. The others give what they give today: `/instances/<name>/state.json` is what
-// `viewOf` of src/dashboard.mjs builds, a conversation is what `told` of src/api.mjs builds, with `by`.
+// `viewOf` of src/interfaces/console/dashboard.mjs builds, a conversation is what `told` of src/interfaces/api.mjs builds, with `by`.
 export const ANSWERS = {
   'GET /me': 'me', 'GET /who': 'proof', 'POST /signin': 'signin', 'GET /fleet.json': 'fleet', 'GET /sessions.json': 'sessions', 'POST /sessions': 'placed', 'GET /repos.json': 'repos',
   'GET /instances/:name/doctor.json': 'doctor', 'GET /instances/:name/graphs/:project': 'map', 'GET /instances/:name/graphs/:project/:number': 'way', 'GET /links.json': 'links', 'POST /links/in': 'invited', 'GET /people.json': 'people', 'GET /journal.json': 'journal',

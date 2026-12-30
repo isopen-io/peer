@@ -15,7 +15,7 @@ test proves before a task runs, and that a person sees and steers from the dashb
 5. **The issues** as a graph: circles are named, and the longest row of dependencies starts first.
 6. **A person's way back** (`src/steer.mjs`, `peer back`, the dashboard). Never forward: no judge is skipped.
 7. **The page** draws the way of a task with its counts, and what holds what among the issues.
-8. **The fleet** (`src/console-graph.mjs`, `templates/dashboard/way.js`). The same on an instance that this one follows: a link with
+8. **The fleet** (`src/interfaces/console/console-graph.mjs`, `templates/dashboard/way.js`). The same on an instance that this one follows: a link with
    `read` shows the graphs, one with `control` also sends a task back, and only for the repositories it names.
 
 ## Written on 28 December 2026

@@ -10,26 +10,26 @@ import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } fro
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
-import { bodyOf, Refused, refuse, route, same, token } from './api.mjs';
-import { HOME, machine, Stop, stop } from './config.mjs';
+import { bodyOf, Refused, refuse, route, same, token } from '../api.mjs';
+import { HOME, machine, Stop, stop } from '../../config.mjs';
 import { consoleRoute, openable, openerOf } from './console.mjs';
 import { flowOf, link, oneLine, productionWay, taskGraph } from './console-graph.mjs';
 import { note } from './console-journal.mjs';
 import { asked, codeRight } from './console-rules.mjs';
 import { waits } from './console-waits.mjs';
 import { HEADERS, pageFile } from './console-page.mjs';
-import { graphOf, moveWords } from './graph.mjs';
-import { P, readTask, say } from './host.mjs';
-import { doctorLines as linkLines, hello, linkCaller } from './links.mjs';
-import { waitingFor } from './notify.mjs';
+import { graphOf, moveWords } from '../../graph.mjs';
+import { P, readTask, say } from '../../host.mjs';
+import { doctorLines as linkLines, hello, linkCaller } from '../links/links.mjs';
+import { waitingFor } from '../../notify.mjs';
 import { forgetCommand, inviteCommand, personCaller, proofFor, signin } from './people.mjs';
-import { platform } from './platform.mjs';
-import { nameOf, partFor, sequence, shown } from './rules.mjs';
-import { shapedFlow } from './shape.mjs';
-import { mergesLater, plain } from './status.mjs';
-import { issuesHere, walkHere } from './steer.mjs';
-import { memoryHere, tierOf } from './tiers.mjs';
-import { codeKeeper, openAgain } from './tunnel-codes.mjs';
+import { platform } from '../../platform.mjs';
+import { nameOf, partFor, sequence, shown } from '../../rules.mjs';
+import { shapedFlow } from '../../shape.mjs';
+import { mergesLater, plain } from '../../status.mjs';
+import { issuesHere, walkHere } from '../../steer.mjs';
+import { memoryHere, tierOf } from '../../tiers.mjs';
+import { codeKeeper, openAgain } from '../remote/tunnel-codes.mjs';
 
 // --- what the page shows ----------------------------------------------------------------------------
 const FACTS = {
@@ -74,7 +74,7 @@ export const recent = (projects, most = 10) => projects.flatMap(({ name, tasks }
 
 const profile = () => { const { tier } = machine(); const memory = memoryHere(); return { tier: tierOf(memory, tier), memory, sandbox: platform().sandbox?.kind ?? null }; };
 export const stateNow = async () => {
-  const { picture } = await import('./loop.mjs');
+  const { picture } = await import('../../loop.mjs');
   const seen = picture(); const flows = {}; const graphs = {}; const issues = {}; let walk = null;
   // A film or a piece of music has a graph of its own.
   const { now } = seen; const made = now?.stage === 'studio' && now.number ? productionWay(now.project, now.number) : null;
@@ -137,7 +137,7 @@ const who = (url, port) => {
 };
 
 // Who is calling: the owner with the machine's key, a person with their session, or a hub with its link.
-// → the caller that src/console.mjs describes.
+// → the caller that src/interfaces/console/console.mjs describes.
 const OWNER = ['read', 'talk', 'control', 'admin'];
 const callerOf = async (request, url, { from, allowed, clock, settings }) => {
   const [, scheme, given] = /^(\w+) (.+)$/.exec(request.headers.authorization ?? '') ?? [];
@@ -162,7 +162,7 @@ export const dashboardServer = ({ settings = () => machine().dashboard, state = 
     note({ who: person ?? 'owner', what: wordsOf(url.pathname) });
     if (!loop) return route(request, url, () => false).finally(look.forget);
     const { why } = await bodyOf(request);
-    const { pause, resume } = await import('./loop.mjs');
+    const { pause, resume } = await import('../../loop.mjs');
     if (url.pathname === '/pause') pause(typeof why === 'string' ? plain(why).slice(0, 200) : ''); else resume();
     look.forget(); return [200, { done: true }];
   };

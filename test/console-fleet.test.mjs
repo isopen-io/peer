@@ -8,8 +8,8 @@ import { createServer } from 'node:http';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { ANSWERS, fits } from '../src/console-shapes.mjs';
-import { codeAt, stepAt } from '../src/totp.mjs';
+import { ANSWERS, fits } from '../src/interfaces/console/console-shapes.mjs';
+import { codeAt, stepAt } from '../src/interfaces/totp.mjs';
 import { asking } from '../templates/dashboard/key.js';
 
 const url = (f) => JSON.stringify(new URL(`../src/${f}`, import.meta.url).href);
@@ -17,8 +17,8 @@ const url = (f) => JSON.stringify(new URL(`../src/${f}`, import.meta.url).href);
 // have answered.
 const PROGRAM = `
   const real = Date.now; let skew = Number(process.env.SKEW); Date.now = () => real() + skew;
-  const { dashboardServer, listen, stateNow } = await import(${url('dashboard.mjs')}); const { machine } = await import(${url('config.mjs')});
-  const { note, requestOf } = await import(${url('requests.mjs')}); const { inviteCommand } = await import(${url('people.mjs')}); const { codeAt, stepAt } = await import(${url('totp.mjs')}); const { token } = await import(${url('api.mjs')});
+  const { dashboardServer, listen, stateNow } = await import(${url('interfaces/console/dashboard.mjs')}); const { machine } = await import(${url('config.mjs')});
+  const { note, requestOf } = await import(${url('requests.mjs')}); const { inviteCommand } = await import(${url('interfaces/console/people.mjs')}); const { codeAt, stepAt } = await import(${url('interfaces/totp.mjs')}); const { token } = await import(${url('interfaces/api.mjs')});
   const does = {
     skew: (ms) => { skew = ms; },
     says: (project, id, event) => note(project, id, { read: requestOf(project, id).events.length, ...event }),

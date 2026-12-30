@@ -6,14 +6,14 @@
 
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { refuse } from './api.mjs';
-import { HOME } from './config.mjs';
-import { note } from './console-journal.mjs';
-import { pairedPeople } from './dashboard.mjs';
-import { say } from './host.mjs';
-import { REST, WRONG, WRONG_A_DAY } from './people-rules.mjs';
-import { held, noteUsed, used } from './people.mjs';
-import { verify } from './totp.mjs';
+import { refuse } from '../api.mjs';
+import { HOME } from '../../config.mjs';
+import { note } from '../console/console-journal.mjs';
+import { pairedPeople } from '../console/dashboard.mjs';
+import { say } from '../../host.mjs';
+import { REST, WRONG, WRONG_A_DAY } from '../console/people-rules.mjs';
+import { held, noteUsed, used } from '../console/people.mjs';
+import { verify } from '../totp.mjs';
 
 const DAY = 24 * 60 * 60_000; const FILE = join(HOME, 'console/tunnel.json');
 // What cannot be read closes, like twenty wrong codes: `count` is then unknown.

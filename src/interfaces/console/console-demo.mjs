@@ -1,21 +1,21 @@
 // THE INVENTED FLEET: `peer dashboard --demo` serves the page on made-up instances, sessions, links and people.
 //
 // Everything is in memory: nothing is read from this machine and nothing is written. Every answer fits
-// src/console-shapes.mjs, like the real server's.
+// src/interfaces/console/console-shapes.mjs, like the real server's.
 
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
-import { bodyOf, Refused, refuse, same } from './api.mjs';
-import { stop } from './config.mjs';
+import { bodyOf, Refused, refuse, same } from '../api.mjs';
+import { stop } from '../../config.mjs';
 import { PEOPLE, ROLES } from './console-demo-fleet.mjs';
 import { world } from './console-demo-work.mjs';
 import { HEADERS, pageFile } from './console-page.mjs';
 import { cameFrom, listen } from './dashboard.mjs';
-import { APP } from './host.mjs';
-import { addressProblem, invitationText, readInvitation } from './link-rules.mjs';
-import { conversationOf } from './rules.mjs';
+import { APP } from '../../host.mjs';
+import { addressProblem, invitationText, readInvitation } from '../links/link-rules.mjs';
+import { conversationOf } from '../../rules.mjs';
 
 // The keys are the names of the roles, and open nothing but this: the page asks for the proof of them as of any other.
 const keyOf = (role) => `demo=${role}`; export const ANA = { person: 'ana', key: 'an-invented-address-of-ana' };
@@ -133,7 +133,7 @@ export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
     if (head === 'requests') return talk(caller, request, url, gone, [name, ...rest]);
     if (request.method === 'GET') {
       needs(caller, 'read'); if (i.link && !i.link.may.includes('read')) refuse(403, `the link to ${name} does not allow this (read)`); if (head === 'state.json') return [200, { ...d.stateOf(i), write: i.write, code: caller.code }];
-      if (head === 'doctor.json') return [200, { at: clock(), lines: [{ ok: true, text: 'git and gh answer, and gh is signed in' }, { ok: true, text: `the sandbox works (${i.machine.sandbox})` }, { ok: true, text: `the model fits in ${i.machine.memory} GB` }, { ok: true, text: 'the page listens on this machine only' }, ...(i.held.length > 0 ? [{ ok: false, text: '9 GB free on the disk, 20 are needed: peer clean' }] : []), ...(name === 'desk' ? [{ ok: false, text: 'noor is not paired: "peer dashboard invite noor"' }] : [])] }];
+      if (head === 'doctor.json') return [200, { at: clock(), lines: [{ ok: true, text: 'git and gh answer, and gh is signed in' }, { ok: true, text: `the sandbox works (${i.machine.sandbox})` }, { ok: true, text: `the model fits in ${i.machine.memory} GB` }, { ok: true, text: 'the page listens on this machine only' }, ...(i.held.length > 0 ? [{ ok: false, text: '9 GB free on the disk, 20 are needed' }] : []), ...(name === 'desk' ? [{ ok: false, text: 'noor is not paired: "peer dashboard invite noor"' }] : [])] }];
       if (head === 'graphs' && rest.length === 1) return [200, i.projects.some((p) => p.name === rest[0]) ? d.mapOf(i, rest[0]) : refuse(404, `no project "${rest[0]}" here for you`)];
       if (head === 'graphs' && rest.length === 2) return [200, d.wayOf(i, ...rest) ?? refuse(404, `no task "${rest[1]}"`)];
     }

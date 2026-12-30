@@ -5,15 +5,15 @@ import { randomInt } from 'node:crypto';
 import { appendFileSync, chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { channelOf } from './channels.mjs';
-import { HOME, machine, Stop, stop } from './config.mjs';
-import { freed, hindered } from './hindrance.mjs';
-import { cloneGit, readTask, say, sleep, useProject, writeTask } from './host.mjs';
-import { tell, waitingFor } from './notify.mjs';
-import { OUTBOX } from './outbox.mjs';
+import { HOME, machine, Stop, stop } from '../../config.mjs';
+import { freed, hindered } from '../../hindrance.mjs';
+import { cloneGit, readTask, say, sleep, useProject, writeTask } from '../../host.mjs';
+import { tell, waitingFor } from '../../notify.mjs';
+import { OUTBOX } from '../../outbox.mjs';
 import { conversationPage, cut, EMPTY, hasRead, isPaired, judge, mediumOf, offerFor, outgoing, pairingFor, routeTo, statusLine, unpaired, unread } from './remote-rules.mjs';
-import { accept, answer, cancel, openRequest, requestOf, wake } from './requests.mjs';
-import { isRequest, listed } from './rules.mjs';
-import { newSecret } from './totp.mjs';
+import { accept, answer, cancel, openRequest, requestOf, wake } from '../../requests.mjs';
+import { isRequest, listed } from '../../rules.mjs';
+import { newSecret } from '../totp.mjs';
 
 const ROOT = join(HOME, 'remote'); const STATE = join(ROOT, 'state.json'); const LOCK = join(ROOT, 'lock'); const POLLED = join(ROOT, 'polled.json');
 const HOUR = 3_600_000;
@@ -109,7 +109,7 @@ const VERBS = {
 };
 
 // --- one message, one look --------------------------------------------------------------------------
-const theLoop = async () => { const [l, h] = await Promise.all([import('./loop.mjs'), import('./hindrance.mjs')]); return { picture: l.picture, pause: l.pause, resume: l.resume, remind: l.remind, held: h.noted, isPaused: h.paused }; };
+const theLoop = async () => { const [l, h] = await Promise.all([import('../../loop.mjs'), import('../../hindrance.mjs')]); return { picture: l.picture, pause: l.pause, resume: l.resume, remind: l.remind, held: h.noted, isPaused: h.paused }; };
 // `ready`: a page of a conversation, already searched as a whole.
 const send = (doors, { channel, to }, text, { ready = false } = {}) => doors(channel).send(to, ready ? text : cut(safe(text).text));
 
@@ -253,7 +253,7 @@ const pair = async (name) => {
 
 Whoever holds both that phone and this secret commands Peer. Clear this screen afterwards. The loop must run: peer start`);
 };
-// Paired in the terminal of this machine, for the console (src/people.mjs): the app has shown a good code, and no phone has
+// Paired in the terminal of this machine, for the console (src/interfaces/console/people.mjs): the app has shown a good code, and no phone has
 // spoken. `numbers: false` is no number at all, so nothing opens by SMS or WhatsApp until "peer remote pair".
 export const pairHere = (name, { secret, step, at }) => update((s) => { const rest = unpaired(s, name); return { state: { ...rest, paired: { ...rest.paired, [name]: { secret, since: at, lastStep: step, wrong: 0, numbers: false } } } }; });
 const consoleOnly = (s, name) => s.paired[name]?.numbers === false;

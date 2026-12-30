@@ -1,5 +1,5 @@
 // PEOPLE AT THE CONSOLE: an address of one's own, a session of 12 hours, a code for each change that starts or stops work
-// (roadmap/23-console.md, point 3). What a code is worth is judged in src/people-rules.mjs.
+// (roadmap/23-console.md, point 3). What a code is worth is judged in src/interfaces/console/people-rules.mjs.
 //
 // ~/.peer/console/people.json keeps the SHA-256 of each person's key and their wrong codes. It is read at each request, so
 // that an address removed in a terminal is worth nothing at the next one. Sessions live in memory: a restart ends them.
@@ -8,13 +8,13 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { bodyOf, refuse, same, token } from './api.mjs';
-import { HOME, machine, Stop, stop } from './config.mjs';
+import { bodyOf, refuse, same, token } from '../api.mjs';
+import { HOME, machine, Stop, stop } from '../../config.mjs';
 import { note } from './console-journal.mjs';
 import { addresses, pairedPeople } from './dashboard.mjs';
-import { say } from './host.mjs';
+import { say } from '../../host.mjs';
 import { hashOf, hostOf, judged, oneMore, PER_HOUR, rightsOf, SESSION, twoOf } from './people-rules.mjs';
-import { newSecret, verify } from './totp.mjs';
+import { newSecret, verify } from '../totp.mjs';
 
 // --- what is kept -----------------------------------------------------------------------------------
 const ROOT = join(HOME, 'console'); const FILE = join(ROOT, 'people.json'); const LOCK = join(ROOT, 'people.lock');
@@ -55,7 +55,7 @@ const known = (name) => {
     complained = e.message; return null;
   }
 };
-// The steps of the codes used at the page, which the remote control reads too (src/dashboard.mjs, src/remote.mjs).
+// The steps of the codes used at the page, which the remote control reads too (src/interfaces/console/dashboard.mjs, src/interfaces/remote/remote.mjs).
 const STEPS = join(HOME, 'dashboard-codes.json');
 export const used = () => { try { return JSON.parse(readFileSync(STEPS, 'utf8')) ?? {}; } catch { return {}; } };
 export const noteUsed = (all) => { const beside = `${STEPS}.people.${process.pid}`; writeFileSync(beside, JSON.stringify(all), { mode: 0o600 }); renameSync(beside, STEPS); };
@@ -119,7 +119,7 @@ export const signin = async (request, url, { clock = Date.now }) => {
 
 // What each person opened or answered within the hour, in all their sessions.
 const talked = new Map();
-// A request that says `authorization: Session <id>.<secret>`. → the caller src/console.mjs describes.
+// A request that says `authorization: Session <id>.<secret>`. → the caller src/interfaces/console/console.mjs describes.
 export const personCaller = async (request, url, { given, from, clock = Date.now }) => {
   const mine = sessionOf(given); const at = clock(); const { name } = mine;
   // Refused there, and still good where it was given.
@@ -167,7 +167,7 @@ const pairNow = async (name, { terminal, clock }) => {
       const code = await ask('The 6 digits the app shows now: '); const at = clock();
       if (code === null) break;
       const step = verify(secret, code.replace(/\s/g, ''), at);
-      if (step !== null) return await (await import('./remote.mjs')).pairHere(name, { secret, step, at });
+      if (step !== null) return await (await import('../remote/remote.mjs')).pairHere(name, { secret, step, at });
       console.log('This is not the code of this account at this hour.');
     }
   } finally { close(); }

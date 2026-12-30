@@ -4,10 +4,10 @@
 // by itself: it is known to peer.yaml, paired at this machine, and every command that changes something ends with a
 // code of the person's authenticator app, taken once. The words are a fixed grammar: none ever reaches a shell.
 
-import { exact, nameOf } from './rules.mjs';
-import { spent } from './status.mjs';
-import { verify } from './totp.mjs';
-import { secretIn } from './trust.mjs';
+import { exact, nameOf } from '../../rules.mjs';
+import { spent } from '../../status.mjs';
+import { verify } from '../totp.mjs';
+import { secretIn } from '../../trust.mjs';
 
 const MINUTE = 60_000; const HOUR = 60 * MINUTE; const DAY = 24 * HOUR;
 export const FRESH = 10 * MINUTE; const AHEAD = 2 * MINUTE;

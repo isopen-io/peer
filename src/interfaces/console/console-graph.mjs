@@ -3,19 +3,19 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { policyFor, Stop } from './config.mjs';
-import { graphOf } from './graph.mjs';
-import { P, readTask, usePart, useProject } from './host.mjs';
-import { mediaFor } from './assets.mjs';
-import { productionOf } from './productions.mjs';
-import { flowNow } from './proven.mjs';
-import { requestOf } from './requests.mjs';
-import { shapedFlow } from './shape.mjs';
-import { isRequest, nameOf, partFor } from './rules.mjs';
-import { plain } from './status.mjs';
-import { wayOfProduction } from './studio.mjs';
-import { issuesHere, walkHere, waysBack } from './steer.mjs';
-import { secretIn } from './trust.mjs';
+import { policyFor, Stop } from '../../config.mjs';
+import { graphOf } from '../../graph.mjs';
+import { P, readTask, usePart, useProject } from '../../host.mjs';
+import { mediaFor } from '../../assets.mjs';
+import { productionOf } from '../../productions.mjs';
+import { flowNow } from '../../proven.mjs';
+import { requestOf } from '../../requests.mjs';
+import { shapedFlow } from '../../shape.mjs';
+import { isRequest, nameOf, partFor } from '../../rules.mjs';
+import { plain } from '../../status.mjs';
+import { wayOfProduction } from '../../studio.mjs';
+import { issuesHere, walkHere, waysBack } from '../../steer.mjs';
+import { secretIn } from '../../trust.mjs';
 
 // One line of what a program or a model said, with nothing in it that looks like a secret.
 export const oneLine = (text, most = 400) => { const l = plain(String(text ?? '')); return secretIn(l) ? '(hidden: it looks like a secret)' : l.slice(0, most); };

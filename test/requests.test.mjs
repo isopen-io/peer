@@ -6,7 +6,7 @@ import { request as call } from 'node:http';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 
-const { apiServer, token } = await import('../src/api.mjs');
+const { apiServer, token } = await import('../src/interfaces/api.mjs');
 const { answerAll, clarify } = await import('../src/clarify.mjs');
 const { turn } = await import('../src/loop.mjs');
 const { runTask } = await import('../src/pipeline.mjs');

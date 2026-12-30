@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { FILES, HEADERS, pageFile } from '../src/console-page.mjs';
+import { FILES, HEADERS, pageFile } from '../src/interfaces/console/console-page.mjs';
 import { APP } from '../src/host.mjs';
 import { addressOf, answers, answerText, blocksOf, choices, counted, figuresOf, fleetLine, groups, hashFor, hashOf, inOrder, inviteSays, isMine, knowsState, mayGoOn, mayInvite, mayRead, nameLine, needsCode, news, ownerHere, placeHint, placesFor, rank, reposLine, restLine, routeOf, sieve, spent, standing, stateOf, track, underName, upTo, waitLine, when, whoOpened, whoSaid, whyLine } from '../templates/dashboard/words.js';
 

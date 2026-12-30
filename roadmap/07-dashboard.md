@@ -7,7 +7,7 @@ without giving the browser power over the machine.
 
 ## Written on 26 December 2026
 
-`peer dashboard`, `src/dashboard.mjs` and `templates/dashboard/`. The page also writes when `dashboard.write` is on (pause,
+`peer dashboard`, `src/interfaces/console/dashboard.mjs` and `templates/dashboard/`. The page also writes when `dashboard.write` is on (pause,
 resume, ask, answer, accept, give up), through the functions of the command line. From a tunnel each change asks for the
 code of a paired person. `docs/peer-yaml.md#dashboard` says who may do what.
 
@@ -25,7 +25,7 @@ tunnel only reads.
 ## Today (measured, before this lot)
 
 - `src/status.mjs` `statusText` renders a plain-text status; `loop`
-  prints progress to stdout. `src/api.mjs` exists but serves the agent
+  prints progress to stdout. `src/interfaces/api.mjs` exists but serves the agent
   API, not a UI.
 - `config` has `api: { port: 0 }` — "0: nothing listens".
 - `peer status` is the only view; it is terminal-only.

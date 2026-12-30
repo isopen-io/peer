@@ -1,9 +1,9 @@
 // THE INVENTED FLEET'S BEGINNING: machines, projects, sessions, links, people and a journal that show every state.
 //
-// Nobody and nothing here is real. src/console-demo.mjs makes it move.
+// Nobody and nothing here is real. src/interfaces/console/console-demo.mjs makes it move.
 
-import { MACHINE_DEFAULTS } from './config.mjs';
-import { sequence } from './rules.mjs';
+import { MACHINE_DEFAULTS } from '../../config.mjs';
+import { sequence } from '../../rules.mjs';
 
 const S = 1000; const M = 60 * S; const H = 60 * M; const D = 24 * H;
 const all = ['read', 'talk', 'control', 'admin'];
@@ -59,7 +59,7 @@ export const beginning = (at) => {
         projects: [{ name: 'shop', repo: 'acme/shop', enabled: true, parts: ['web', 'server'] }, { name: 'handbook', repo: 'acme/handbook', enabled: true, parts: [] }], kinds: ['software'] },
       { name: 'tower', os: 'linux', role: 'writer', write: true, machine: { tier: 128, memory: 128, sandbox: 'bubblewrap' }, on: true, paused: false, held: [], link: { state: 'ok', seen: at, ms: 38, error: null, may: ['read', 'talk', 'control'] },
         projects: [{ name: 'storefront', repo: 'acme/shop', enabled: true, parts: ['web', 'server'] }, { name: 'api', repo: 'acme/api', enabled: true, parts: [] }], kinds: ['software', 'film', 'music'] },
-      { name: 'studio', os: 'macos', role: 'writer', write: true, machine: { tier: 96, memory: 96, sandbox: 'sandbox-exec' }, on: true, paused: 'a new disk goes in tonight', pausedBy: 'its owner', held: [{ text: '9 GB free on the disk, 20 are needed', remedy: 'Free some space: "peer clean" removes the old builds', since: at - 3 * H }], link: { state: 'ok', seen: at, ms: 112, error: null, may: ['read', 'talk', 'control'] },
+      { name: 'studio', os: 'macos', role: 'writer', write: true, machine: { tier: 96, memory: 96, sandbox: 'sandbox-exec' }, on: true, paused: 'a new disk goes in tonight', pausedBy: 'its owner', held: [{ text: '9 GB free on the disk, 20 are needed', remedy: 'free some disk space, or lower limits.free_disk_gb', since: at - 3 * H }], link: { state: 'ok', seen: at, ms: 112, error: null, may: ['read', 'talk', 'control'] },
         projects: [{ name: 'lighthouse', repo: 'acme/lighthouse', enabled: true, parts: [] }], kinds: ['software', 'film', 'music'] },
       { name: 'cabin', os: 'linux', role: 'writer', write: true, machine: { tier: 24, memory: 32, sandbox: 'bubblewrap' }, on: true, paused: false, held: [], link: { state: 'ok', seen: at, ms: 64, error: null, may: ['talk'] },
         projects: [{ name: 'handbook', repo: 'acme/handbook', enabled: true, parts: [] }], kinds: ['software'] },

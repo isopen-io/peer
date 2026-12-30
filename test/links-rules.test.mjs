@@ -1,7 +1,7 @@
 // The rules of a link, without a network: what is signed, what is checked and in which order.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addressProblem, areLinks, asksFor, backOff, covers, EVERY, fingerprint, greeted, helloKey, invitationText, isEvery, isLoopback, isRepo, judged, learned, linkKey, localPort, nameFrom, NEW_HEALTH, NO_LINKS, own, readAnswer, readInvitation, rightsProblem, signAnswer, signedBy, signedHeaders, swept } from '../src/link-rules.mjs';
+import { addressProblem, areLinks, asksFor, backOff, covers, EVERY, fingerprint, greeted, helloKey, invitationText, isEvery, isLoopback, isRepo, judged, learned, linkKey, localPort, nameFrom, NEW_HEALTH, NO_LINKS, own, readAnswer, readInvitation, rightsProblem, signAnswer, signedBy, signedHeaders, swept } from '../src/interfaces/links/link-rules.mjs';
 
 const SECRET = 'ab'.repeat(32); const KEY = 'cd'.repeat(32); const NOW = 1_800_000_000_000; const NONCE = '01'.repeat(16);
 const INVITATION = { name: 'tower', hub: 'laptop', addresses: ['http://127.0.0.1:8012', 'https://tower.example.net'], secret: SECRET };

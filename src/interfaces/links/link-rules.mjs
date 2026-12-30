@@ -3,8 +3,8 @@
 
 import { createHash, createHmac } from 'node:crypto';
 import { BlockList, isIPv6 } from 'node:net';
-import { same } from './api.mjs';
-import { WHOLE } from './console-rules.mjs';
+import { same } from '../api.mjs';
+import { WHOLE } from '../console/console-rules.mjs';
 
 const MINUTE = 60_000;
 export const INVITATION_LASTS = 15 * MINUTE;

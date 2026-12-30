@@ -1,30 +1,30 @@
 // THE CONSOLE: one instance or a fleet, behind the addresses of roadmap/23-console.md, point 4.
 //
-// src/dashboard.mjs finds who is calling and hands the request over. What comes back is what src/console-shapes.mjs
-// says. Rules without input or output live in src/console-rules.mjs.
+// src/interfaces/console/dashboard.mjs finds who is calling and hands the request over. What comes back is what src/interfaces/console/console-shapes.mjs
+// says. Rules without input or output live in src/interfaces/console/console-rules.mjs.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { bodyOf, Refused, refuse, route, told } from './api.mjs';
-import { HOME, machine, policyFor, Stop } from './config.mjs';
+import { bodyOf, Refused, refuse, route, told } from '../api.mjs';
+import { HOME, machine, policyFor, Stop } from '../../config.mjs';
 import { mapOf, wayOf } from './console-graph.mjs';
 import { journal, note } from './console-journal.mjs';
 import { asked, asksCode, bareSummary, both, byOf, codeRight, hasHole, isChange, isKind, isTheirs, leaving, nameOfCaller, names, notNow, nowhere, openedBy, placeFor, received, refusal, reposOf, rightFor, RIGHTS, sessionOf, silent, speaksOf, steers, summaryOf, unlinked, unsteered, viewFor, WHOLE, withAhead } from './console-rules.mjs';
 import { notePause, pauseProblem } from './console-pause.mjs';
 import { fits } from './console-shapes.mjs';
 import { waiting, waitOf, waits as ofServer } from './console-waits.mjs';
-import { me } from './fleet.mjs';
-import { APP, P, readTask, say, sleep, useProject } from './host.mjs';
-import { ask, followed, linksRoute, selfName } from './links.mjs';
+import { me } from '../../fleet.mjs';
+import { APP, P, readTask, say, sleep, useProject } from '../../host.mjs';
+import { ask, followed, linksRoute, selfName } from '../links/links.mjs';
 import { peopleRoute } from './people.mjs';
-import { OS } from './platform.mjs';
-import { which } from './platform/common.mjs';
-import { KIND_WORDS, partFor, sequence, shown } from './rules.mjs';
-import { openRequest, requests, wake, worded } from './requests.mjs';
-import { plain } from './status.mjs';
-import { mayHold } from './change.mjs';
-import { canSendBack, holdTask, sendBack } from './steer.mjs';
+import { OS } from '../../platform.mjs';
+import { which } from '../../platform/common.mjs';
+import { KIND_WORDS, partFor, sequence, shown } from '../../rules.mjs';
+import { openRequest, requests, wake, worded } from '../../requests.mjs';
+import { plain } from '../../status.mjs';
+import { mayHold } from '../../change.mjs';
+import { canSendBack, holdTask, sendBack } from '../../steer.mjs';
 
 const VERSION = JSON.parse(readFileSync(join(APP, 'package.json'), 'utf8')).version;
 const no = (r) => (r ? refuse(r.code, r.words) : undefined);
@@ -68,7 +68,7 @@ const MINUTE = 60_000;
 let checked = null;
 const checkUp = async (clock) => {
   if (!checked || clock() - checked.at >= MINUTE || clock() < checked.at) {
-    const mine = { at: clock(), lines: import('./setup.mjs').then((m) => m.quickCheck()) };
+    const mine = { at: clock(), lines: import('../../setup.mjs').then((m) => m.quickCheck()) };
     checked = mine; mine.lines.catch(() => { if (checked === mine) checked = null; });
   }
   const { at, lines } = checked;
@@ -134,7 +134,7 @@ const DONE = { open: 'opened', answer: 'answered', accept: 'accepted', cancel: '
 const inWords = ({ what, id, number, to }, where) => [DONE[what], id ?? (/^\d/.test(number) ? `#${number}` : number), to && `to ${to}`, where && `in ${where}`].filter(Boolean).join(' ');
 const enc = encodeURIComponent; const NUMBER = /^r?[1-9]\d{0,8}$/;
 
-// What a test gives in place of the links: `ask` and `followed` as in src/links.mjs, `self` → this instance's name.
+// What a test gives in place of the links: `ask` and `followed` as in src/interfaces/links/links.mjs, `self` → this instance's name.
 export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a) => peopleRoute(...a), ask: question = (...a) => ask(...a), followed: following = () => followed(), self = () => selfName(), patience = 2000, waits = waiting() } = {}) => {
   const watch = watching(question, patience);
   const writes = ({ settings }) => Boolean(settings().write);
@@ -186,7 +186,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     if (!found) refuse(link ? 403 : 404, `no project "${project}" here for you`);
     no(refusal(caller, what, { write: writes(ground), ...(one ? { repo: own[project].repo } : {}) }));
     if (one && !NUMBER.test(number)) refuse(404, `no task "${number}"`);
-    const { why, to, words } = await bodyOf(request); const loop = await import('./loop.mjs');
+    const { why, to, words } = await bodyOf(request); const loop = await import('../../loop.mjs');
     if (caller.kind === 'link' && !one) no(pauseProblem(caller.hub, what));
     if (what === 'retry') { useProject(project); const t = readTask(number); if (!t.stopped && t.stage === 'ready' && !t.branch) refuse(409, `Peer does not know #${number}, or has not started it: there is nothing to try again`); }
     if (what === 'back') { useProject(project); canSendBack(number, to, words); }

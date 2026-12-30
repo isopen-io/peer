@@ -5,7 +5,7 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { APP } from './host.mjs';
+import { APP } from '../../host.mjs';
 
 const PAGE = join(APP, 'templates/dashboard');
 const NAMES = {

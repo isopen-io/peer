@@ -1,10 +1,10 @@
 // THE CONSOLE'S RULES: who may do what, what an instance says of itself, whose turn a session is, and where a new one goes
 // (roadmap/23-console.md, points 3 to 5). Pure functions, no input or output.
 
-import { outgoing } from './remote-rules.mjs';
-import { KIND_WORDS, shown } from './rules.mjs';
-import { plain } from './status.mjs';
-import { secretIn } from './trust.mjs';
+import { outgoing } from '../remote/remote-rules.mjs';
+import { KIND_WORDS, shown } from '../../rules.mjs';
+import { plain } from '../../status.mjs';
+import { secretIn } from '../../trust.mjs';
 
 export const RIGHTS = ['read', 'talk', 'control', 'admin'];
 const isMap = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -158,7 +158,7 @@ export const turnOf = ({ status, kind, task, production, deliver }, { later = fa
   // An open pull request waits for a person, unless Peer merges it by itself.
   return task?.stage === 'open' && !later ? 'yours' : 'work';
 };
-// `said`: what `told` of src/api.mjs gives. `opened`: when, in ms. `ahead` is filled once all of them are known.
+// `said`: what `told` of src/interfaces/api.mjs gives. `opened`: when, in ms. `ahead` is filled once all of them are known.
 export const sessionOf = (said, { instance, repo, stages = [], later = false, issue = null }) => {
   const { id, project, kind, status, proposal, events, task, production } = said;
   const opened = Date.parse(events.find((e) => e.type === 'opened')?.at ?? '');

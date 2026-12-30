@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { home, put } from './scene.mjs';
 
-const { keepApi } = await import('../src/api.mjs');
+const { keepApi } = await import('../src/interfaces/api.mjs');
 const free = async () => { const s = createServer().listen(0, '127.0.0.1'); await new Promise((r) => s.once('listening', r)); const { port } = s.address(); await new Promise((r) => s.close(r)); return port; };
 const answers = async (port) => { try { return (await fetch(`http://127.0.0.1:${port}/projects`)).status; } catch { return null; } };
 const until = async (work, wanted) => { for (let i = 0; i < 100; i += 1) { if (await work() === wanted) return true; await new Promise((r) => setTimeout(r, 30)); } return false; };

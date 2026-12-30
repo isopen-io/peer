@@ -1,7 +1,7 @@
 // WHAT A PERSON'S ADDRESS, SESSION AND CODES ARE WORTH. Pure functions, no input or output (roadmap/23-console.md, point 3).
 
 import { createHash } from 'node:crypto';
-import { verify } from './totp.mjs';
+import { verify } from '../totp.mjs';
 
 const MINUTE = 60_000; const HOUR = 60 * MINUTE; const DAY = 24 * HOUR;
 export const SESSION = 12 * HOUR; export const REST = 15 * MINUTE; export const WRONG = 5; export const WRONG_A_DAY = 20; export const PER_HOUR = 20;

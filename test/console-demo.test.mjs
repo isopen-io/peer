@@ -7,9 +7,9 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 
 const home = mkdtempSync(join(tmpdir(), 'peer-demo-')); process.env.PEER_HOME = home;
-const { ANA, demo, demoServer, INVITATION } = await import('../src/console-demo.mjs');
-const { ANSWERS, fits } = await import('../src/console-shapes.mjs');
-const { listen } = await import('../src/dashboard.mjs');
+const { ANA, demo, demoServer, INVITATION } = await import('../src/interfaces/console/console-demo.mjs');
+const { ANSWERS, fits } = await import('../src/interfaces/console/console-shapes.mjs');
+const { listen } = await import('../src/interfaces/console/dashboard.mjs');
 const { asking } = await import('../templates/dashboard/key.js');
 after(() => rmSync(home, { recursive: true, force: true }));
 

@@ -1,7 +1,7 @@
 // THE WAITS OF A CONVERSATION (`?wait=`): each holds a request open and reads the disk twice a second, so they are counted,
 // four for a caller and sixty-four for the server, whatever the address.
 
-import { refuse } from './api.mjs';
+import { refuse } from '../api.mjs';
 
 const WAIT = 30; const WAITS = 4; const ALL_WAITS = 64;
 export const waiting = () => {

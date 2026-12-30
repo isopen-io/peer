@@ -2,12 +2,12 @@
 // answers. A world in memory and a clock: no file, no network, no timer. What is due is done when somebody looks.
 
 import { beginning } from './console-demo-fleet.mjs';
-import { MACHINE_DEFAULTS } from './config.mjs';
-import { graphOf, issueGraph, returnsFor, walkOf } from './graph.mjs';
-import { aboutLine } from './change.mjs';
+import { MACHINE_DEFAULTS } from '../../config.mjs';
+import { graphOf, issueGraph, returnsFor, walkOf } from '../../graph.mjs';
+import { aboutLine } from '../../change.mjs';
 import { viewOf } from './dashboard.mjs';
-import { conversationOf, nameOf } from './rules.mjs';
-import { productionGraph, productionWalk, standing } from './studio-graph.mjs';
+import { conversationOf, nameOf } from '../../rules.mjs';
+import { productionGraph, productionWalk, standing } from '../../studio-graph.mjs';
 
 const THINKS = 4000; const STEP = 6000;
 const iso = (at) => new Date(at).toISOString();
@@ -119,7 +119,7 @@ export const world = ({ clock = Date.now, version = '0.1.0' } = {}) => {
     };
   };
 
-  // --- where a new one goes, in short: the rule itself is src/console-rules.mjs ----------------------------
+  // --- where a new one goes, in short: the rule itself is src/interfaces/console/console-rules.mjs ----------------------------
   const places = () => w.instances.filter((i) => well(i) && i.write && (!i.link || i.link.may.includes('talk'))).flatMap((i) => i.projects.map((p) => ({ i, p })));
   const reposOf = () => [...new Set(places().map(({ p }) => p.repo))].sort().map((repo) => ({ repo, instances: places().filter(({ p }) => p.repo === repo).map(({ i, p }) => ({ name: i.name, project: p.name, parts: p.parts, kinds: i.kinds })) }));
   const queue = (i) => { const { sessions, waiting } = summaryOf(i, ['read']); return sessions.thinking + sessions.accepted + waiting; };

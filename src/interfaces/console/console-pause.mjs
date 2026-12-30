@@ -5,8 +5,8 @@
 
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { HOME } from './config.mjs';
-import { PAUSE_FILE } from './host.mjs';
+import { HOME } from '../../config.mjs';
+import { PAUSE_FILE } from '../../host.mjs';
 
 const FILE = join(HOME, 'console/pause.json');
 const markOf = () => { const { mtimeMs, ctimeMs, size } = statSync(PAUSE_FILE); return [mtimeMs, ctimeMs, size]; };

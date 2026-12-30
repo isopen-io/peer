@@ -11,18 +11,18 @@ import { Readable } from 'node:stream';
 import { after, test } from 'node:test';
 
 const { setValue } = await import('../src/config.mjs');
-const { fits } = await import('../src/console-shapes.mjs');
-const { helloKey, invitationText, linkKey, readInvitation, signAnswer, signedHeaders } = await import('../src/link-rules.mjs');
-const { exchange } = await import('../src/link-ask.mjs');
-const { doctorLines, follow, linksRoute, removeOut, selfName } = await import('../src/links.mjs');
-const { nonceKeeper } = await import('../src/link-store.mjs');
+const { fits } = await import('../src/interfaces/console/console-shapes.mjs');
+const { helloKey, invitationText, linkKey, readInvitation, signAnswer, signedHeaders } = await import('../src/interfaces/links/link-rules.mjs');
+const { exchange } = await import('../src/interfaces/links/link-ask.mjs');
+const { doctorLines, follow, linksRoute, removeOut, selfName } = await import('../src/interfaces/links/links.mjs');
+const { nonceKeeper } = await import('../src/interfaces/links/link-store.mjs');
 
 const CLI = join(host.APP, 'src/cli.mjs'); const url = (f) => JSON.stringify(new URL(`../src/${f}`, import.meta.url).href);
 // An instance: its page, a clock the test moves, and its own functions, called from here.
 const PROGRAM = `
   const real = Date.now; let skew = 0; Date.now = () => real() + skew;
-  const { dashboardServer, listen } = await import(${url('dashboard.mjs')}); const { machine } = await import(${url('config.mjs')});
-  const links = await import(${url('links.mjs')}); const { token } = await import(${url('api.mjs')});
+  const { dashboardServer, listen } = await import(${url('interfaces/console/dashboard.mjs')}); const { machine } = await import(${url('config.mjs')});
+  const links = await import(${url('interfaces/links/links.mjs')}); const { token } = await import(${url('interfaces/api.mjs')});
   await listen(dashboardServer({ state: async () => ({}) }), machine().dashboard.port);
   process.on('message', async ({ id, name, args }) => {
     if (name === 'skew') { skew = args[0]; return process.send({ id, value: true }); }
@@ -299,7 +299,7 @@ test('the check-up says where the ends of the tunnels cannot be closed, and name
   agents({}); const f = join(home, 'console/links.json'); mkdirSync(join(home, 'console'), { recursive: true }); const link = (address) => ({ key: '00', may: [], projects: [], address }); const keep = (out) => writeFileSync(f, JSON.stringify({ out, in: {}, invites: {} }), { mode: 0o600 });
   const { platform } = await import('../src/platform.mjs'); const { sandbox } = platform(); const had = Object.getOwnPropertyDescriptor(sandbox, 'closes');
   try {
-    keep({ tower: link('http://127.0.0.1:9012'), attic: link('https://attic.example.net') }); sandbox.closes = () => false; const said = (await import('../src/dashboard.mjs')).doctorLines().map((l) => l.good).join('\n'); assert.match(said, /cannot close single ports.*1 tunnel/); assert.doesNotMatch(said, /tower|9012/);
+    keep({ tower: link('http://127.0.0.1:9012'), attic: link('https://attic.example.net') }); sandbox.closes = () => false; const said = (await import('../src/interfaces/console/dashboard.mjs')).doctorLines().map((l) => l.good).join('\n'); assert.match(said, /cannot close single ports.*1 tunnel/); assert.doesNotMatch(said, /tower|9012/);
     sandbox.closes = () => true; assert.deepEqual(doctorLines(), []); sandbox.closes = () => false; keep({ attic: link('https://attic.example.net') }); assert.deepEqual(doctorLines(), []);
     writeFileSync(f, 'broken'); assert.match(doctorLines()[0].bad, /cannot be read/);
   } finally { if (had) Object.defineProperty(sandbox, 'closes', had); else delete sandbox.closes; rmSync(f); }

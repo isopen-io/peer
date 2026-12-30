@@ -7,14 +7,14 @@ import { request as call } from 'node:http';
 import { join } from 'node:path';
 import { beforeEach, test } from 'node:test';
 
-const { token } = await import('../src/api.mjs');
+const { token } = await import('../src/interfaces/api.mjs');
 const { checkText, machine, MACHINE_FILE } = await import('../src/config.mjs');
-const { fits } = await import('../src/console-shapes.mjs');
-const { dashboardServer, listen, pairedPeople, viewOf } = await import('../src/dashboard.mjs');
-const { forgetCommand, inviteCommand, personCaller, proofFor } = await import('../src/people.mjs');
-const { EMPTY, judge } = await import('../src/remote-rules.mjs');
-const { remoteCommand, stateNow } = await import('../src/remote.mjs');
-const { codeAt, stepAt } = await import('../src/totp.mjs');
+const { fits } = await import('../src/interfaces/console/console-shapes.mjs');
+const { dashboardServer, listen, pairedPeople, viewOf } = await import('../src/interfaces/console/dashboard.mjs');
+const { forgetCommand, inviteCommand, personCaller, proofFor } = await import('../src/interfaces/console/people.mjs');
+const { EMPTY, judge } = await import('../src/interfaces/remote/remote-rules.mjs');
+const { remoteCommand, stateNow } = await import('../src/interfaces/remote/remote.mjs');
+const { codeAt, stepAt } = await import('../src/interfaces/totp.mjs');
 
 const ANA = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'; const BOB = 'MFRGGZDFMZTWQ2LKMFRGGZDFMZTWQ2LK'; const NUMBER = '+33600000001';
 const MINUTE = 60_000; const HOUR = 60 * MINUTE; const FILE = join(home, 'console/people.json');
@@ -165,7 +165,7 @@ test('a wait that a forgotten person left open ends at once, and hears nothing s
 });
 test('a restart ends every session', async () => {
   const { address } = await invite('ana'); const { session } = await serving(async ({ enter }) => (await enter(address, code())).body);
-  assert.equal((await callerOf(session)).person, 'ana'); const another = await import('../src/people.mjs?another-process');
+  assert.equal((await callerOf(session)).person, 'ana'); const another = await import('../src/interfaces/console/people.mjs?another-process');
   await assert.rejects(another.personCaller({ headers: { host: '127.0.0.1' } }, null, { given: session, from: 'here', clock }), refused(401, /over/));
 });
 test('twenty questions and answers an hour, without a code, in all the sessions of a person', async () => {

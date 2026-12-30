@@ -12,7 +12,7 @@ const { runTask } = await import('../src/pipeline.mjs');
 const { clarify } = await import('../src/clarify.mjs');
 const { accept, openRequest } = await import('../src/requests.mjs');
 const { assetProblems } = await import('../src/studio-rules.mjs');
-const { statusText } = await import('../src/status.mjs');
+const { statusText } = await import('../src/interfaces/cli/status.mjs');
 const { git, readTask } = host;
 const skip = ['ffmpeg', 'ffprobe'].every((p) => spawnSync(p, ['-version']).status === 0) ? false : 'ffmpeg is not installed here: brew install ffmpeg';
 

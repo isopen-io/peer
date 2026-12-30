@@ -6,8 +6,8 @@
 import { chmodSync, closeSync, existsSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
-import { HOME, machine, stop } from './config.mjs';
-import { sleep } from './host.mjs';
+import { HOME, machine, stop } from '../../config.mjs';
+import { sleep } from '../../host.mjs';
 import { areLinks, isName, nameFrom, NO_LINKS, NONCES_LAST, swept } from './link-rules.mjs';
 
 const ROOT = join(HOME, 'console'); const LINKS = join(ROOT, 'links.json'); const SELF = join(ROOT, 'self.json'); const NONCES = join(ROOT, 'nonces.jsonl');

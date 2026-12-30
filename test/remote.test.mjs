@@ -6,12 +6,12 @@ import { join } from 'node:path';
 import { beforeEach, test } from 'node:test';
 
 const { machine, MACHINE_FILE, checkText, setValue } = await import('../src/config.mjs');
-const { conversationPage, cut, EMPTY, hasRead, judge, outgoing, pages, parse, PER_HOUR, routeTo, unread } = await import('../src/remote-rules.mjs');
-const { doctorLines, keep, look, pairHere, remoteCommand, stateNow } = await import('../src/remote.mjs');
+const { conversationPage, cut, EMPTY, hasRead, judge, outgoing, pages, parse, PER_HOUR, routeTo, unread } = await import('../src/interfaces/remote/remote-rules.mjs');
+const { doctorLines, keep, look, pairHere, remoteCommand, stateNow } = await import('../src/interfaces/remote/remote.mjs');
 const { OUTBOX, toPhones } = await import('../src/outbox.mjs');
 const { note, openRequest, requestOf } = await import('../src/requests.mjs');
 const { noted } = await import('../src/hindrance.mjs');
-const { codeAt, stepAt } = await import('../src/totp.mjs');
+const { codeAt, stepAt } = await import('../src/interfaces/totp.mjs');
 
 const ANA = '+33600000001'; const BOB = '+33600000002'; const PEER = '+15550000000'; const SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
 const REMOTE = `remote:

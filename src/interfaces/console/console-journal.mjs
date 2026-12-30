@@ -5,7 +5,7 @@
 
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { HOME } from './config.mjs';
+import { HOME } from '../../config.mjs';
 
 const FILE = join(HOME, 'console/journal.jsonl');
 const text = (v, most = 120) => (typeof v === 'string' ? v.replace(/[\p{C}\p{Zl}\p{Zp}]+/gu, ' ').slice(0, most) : null);

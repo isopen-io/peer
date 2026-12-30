@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ANSWERS, fits, SHAPES } from '../src/console-shapes.mjs';
+import { ANSWERS, fits, SHAPES } from '../src/interfaces/console/console-shapes.mjs';
 
 const summary = () => ({
   name: 'tower', self: false, at: 1, link: { state: 'ok', seen: 1, ms: 12, error: null, may: ['read', 'talk'] }, os: 'linux', version: '0.1.0', role: 'writer', write: true, may: ['read'],

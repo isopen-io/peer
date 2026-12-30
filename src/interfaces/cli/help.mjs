@@ -1,5 +1,5 @@
 // THE HELP: `peer help`, `peer help <command>`, `peer help <topic>`.
-import { HOME, MACHINE_FILE } from './config.mjs';
+import { HOME, MACHINE_FILE } from '../../config.mjs';
 
 export const COMMANDS = {
   Daily: {

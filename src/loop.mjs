@@ -14,7 +14,6 @@ import {
   activity, adopt, agentNamed, alone, APP, cloneGit, doingIn, engineReady, fetchBase, LOGS, P, PAUSE_FILE, policy, project, readTask, replaceWorkTree, run, say, sleep, tryGit, useProject, wanted, writeTask, baseRef, ghBeside,
 } from './host.mjs';
 import { choosing, keepWaiting, lanes, leave, letGo, records, reserve, runHere, Waits, writersNow } from './lanes.mjs';
-import { keepApi } from './api.mjs';
 import { keepAll } from './seams.mjs';
 import { dropNote } from './change.mjs';
 import { answerAll } from './clarify.mjs';
@@ -29,7 +28,7 @@ import { issueGraph } from './graph.mjs';
 import { keepIssues } from './steer.mjs';
 import { isRequest, nameOf, taskOrder, taskToResume } from './rules.mjs';
 import { crowded, nameIn, SLOT, WRITERS } from './slots.mjs';
-import { plain, statusText } from './status.mjs';
+import { plain } from './status.mjs';
 
 const WORKED = 0; const IDLE = 10; const RETRY = 11; const NO_MODEL = 12;
 
@@ -294,7 +293,6 @@ const besideTheMain = () => {
 
 export const loop = async () => {
   const version = fingerprint();
-  keepApi(() => machine().api.port);
   await keepAll(machine);
   const endOthers = besideTheMain();
   let said = ''; let mark = ''; let followed = false;
@@ -381,16 +379,6 @@ export const remind = (number, hours = machine().notify.remind_after || 12) => {
   keepTold(reminderFile(name, number), Date.now() + Number(hours) * 3_600_000);
   say(`${nameOf(number)}: you will be told again in ${Number(hours)} h if it still waits for you`);
 };
-export const status = async ({ watch = false } = {}) => {
-  if (Object.keys(machine().projects).length === 0) stop('no project yet: "peer init owner/name"');
-  if (!watch || !process.stdout.isTTY) return console.log(statusText(picture()));
-  for (;;) {
-    let text; try { text = statusText(picture(), { width: process.stdout.columns }); } catch (e) { text = e.message; }
-    process.stdout.write(`\u001b[H\u001b[2J${text}\n\nCtrl-C to leave; Peer goes on.\n`);
-    await sleep(2000);
-  }
-};
-
 export const retry = (number) => {
   const { stopped, ...rest } = readTask(number);
   if (!stopped && rest.stage === 'ready' && !rest.branch) stop(isRequest(number) ? `${number} has not started: peer talk ${number}` : `Peer does not know #${number}: "peer add ${number}" puts it first`);

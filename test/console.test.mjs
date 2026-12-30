@@ -6,12 +6,12 @@ import { createServer, request as call } from 'node:http';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-const { Refused, refuse, token } = await import('../src/api.mjs');
+const { Refused, refuse, token } = await import('../src/interfaces/api.mjs');
 const { setValue, Stop } = await import('../src/config.mjs');
-const { consoleWith } = await import('../src/console.mjs');
-const { fits } = await import('../src/console-shapes.mjs');
-const { journal } = await import('../src/console-journal.mjs');
-const { dashboardServer, listen, stateNow, viewOf } = await import('../src/dashboard.mjs');
+const { consoleWith } = await import('../src/interfaces/console/console.mjs');
+const { fits } = await import('../src/interfaces/console/console-shapes.mjs');
+const { journal } = await import('../src/interfaces/console/console-journal.mjs');
+const { dashboardServer, listen, stateNow, viewOf } = await import('../src/interfaces/console/dashboard.mjs');
 const { note, openRequest, requestOf } = await import('../src/requests.mjs');
 
 const ON = { port: 0, write: true, hosts: ['desk.example.net'] };
@@ -25,7 +25,7 @@ const sent = (port, method, path, { body, headers = {} } = {}) => new Promise((d
 });
 const closing = async (server, work) => { const port = await listen(server, 0); try { return await work(port); } finally { server.close(); server.closeAllConnections(); } };
 
-// What src/dashboard.mjs does around the console, with a caller that the test names instead of proving it.
+// What src/interfaces/console/dashboard.mjs does around the console, with a caller that the test names instead of proving it.
 const CODE = '123456';
 const served = (route, { settings = () => ON, state = running, clock = Date.now, asks = () => {} } = {}) => createServer(async (request, response) => {
   const send = (code, body) => { if (response.destroyed) return; response.writeHead(code, { 'content-type': 'application/json' }); response.end(JSON.stringify(body)); };

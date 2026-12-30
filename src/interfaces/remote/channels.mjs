@@ -6,9 +6,9 @@
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { HOME, hostFailure } from './config.mjs';
-import { run } from './host.mjs';
-import { OS } from './platform.mjs';
+import { HOME, hostFailure } from '../../config.mjs';
+import { run } from '../../host.mjs';
+import { OS } from '../../platform.mjs';
 import { FRESH } from './remote-rules.mjs';
 
 const ask = (cmd, args) => run(cmd, args, { cwd: HOME, timeout: 15_000, killSignal: 'SIGKILL' });

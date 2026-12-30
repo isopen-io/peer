@@ -5,10 +5,10 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
-import { HOME, machine, Stop, stop } from './config.mjs';
-import { PAUSE_FILE, say, sleep } from './host.mjs';
-import { approveProduction, productionOf } from './productions.mjs';
-import { accept, answer, cancel, openRequest, requestOf, requests } from './requests.mjs';
+import { HOME, machine, Stop, stop } from '../config.mjs';
+import { PAUSE_FILE, say, sleep } from '../host.mjs';
+import { approveProduction, productionOf } from '../productions.mjs';
+import { accept, answer, cancel, openRequest, requestOf, requests } from '../requests.mjs';
 
 const TOKEN = join(HOME, 'api-token');
 // The sandbox can reach this Mac's ports, and cannot read this file: what the model writes never speaks for you.
@@ -116,6 +116,7 @@ export const apiFollows = (port) => {
 };
 // A file being written may be unreadable for an instant: the next look will do.
 export const keepApi = (port, every = 3000) => { const look = () => { try { apiFollows(port()); } catch { /* the loop says it */ } }; look(); return setInterval(look, every); };
+export const keep = (settings) => keepApi(() => settings().api.port);
 
 export const apiHelp = () => {
   token();

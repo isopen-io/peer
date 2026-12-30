@@ -3,15 +3,15 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { clarify } from './clarify.mjs';
-import { HOME, stop } from './config.mjs';
-import { activity, alone, aside, gh, isAside, P, readTask, say, sleep } from './host.mjs';
-import { retry } from './loop.mjs';
-import { readIssue } from './pipeline.mjs';
-import { accept, answer, cancel, openRequest, requestOf, requests, settled } from './requests.mjs';
-import { exact, fromTeam, isRequest, KIND_WORDS, listed, nameOf } from './rules.mjs';
-import { productionOf } from './productions.mjs';
-import { productionText } from './status.mjs';
+import { clarify } from '../../clarify.mjs';
+import { HOME, stop } from '../../config.mjs';
+import { activity, alone, aside, gh, isAside, P, readTask, say, sleep } from '../../host.mjs';
+import { retry } from '../../loop.mjs';
+import { readIssue } from '../../pipeline.mjs';
+import { accept, answer, cancel, openRequest, requestOf, requests, settled } from '../../requests.mjs';
+import { exact, fromTeam, isRequest, KIND_WORDS, listed, nameOf } from '../../rules.mjs';
+import { productionOf } from '../../productions.mjs';
+import { productionText } from '../../status.mjs';
 
 const show = (r) => console.log(`\n${exact({
   asks: () => listed(r.questions), proposed: () => `# ${r.proposal.title}\n\n${r.proposal.body}`, failed: () => `No answer: ${r.why}`,

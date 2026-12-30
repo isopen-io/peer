@@ -25,7 +25,7 @@ const version = () => JSON.parse(readFileSync(join(APP, 'package.json'), 'utf8')
 export const INVITATION = invitationText({ name: 'nook', hub: 'desk', addresses: ['https://nook.example.net'], secret: 'ab'.repeat(32) });
 // Wrong codes with the owner's key through a tunnel: some came today before you, so that the last ones are quickly typed.
 const A_DAY = 20; const BEFORE_YOU = 17;
-const RIGHT = { open: 'talk', messages: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', back: 'control', admin: 'admin' };
+const RIGHT = { open: 'talk', messages: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', back: 'control', hold: 'control', admin: 'admin' };
 const DAY = 12 * 3_600_000;
 
 export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
@@ -116,8 +116,11 @@ export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
     if (action === 'messages') { if (typeof body.text !== 'string' || body.text.trim() === '') refuse(409, 'write your answer first'); }
     if (action === 'accept' && (status !== 'proposed' || proposal.revision !== body.revision)) refuse(409, `${id} has changed: read its last proposal first`);
     allow(caller, action, request); s.slow = false;
-    s.events.push(action === 'messages' ? { type: 'said', text: body.text.trim(), ...caller.as.person && { person: caller.as.person }, at } : action === 'accept' ? { type: 'accepted', revision: body.revision, at } : { type: 'cancelled', at });
-    if (action === 'accept') s.started = clock();
+    s.events.push(action === 'messages' ? { type: 'said', text: body.text.trim(), ...(body.apart === true && { apart: true }), ...caller.as.person && { person: caller.as.person }, at } : action === 'accept' ? { type: 'accepted', revision: body.revision, at } : { type: 'cancelled', at });
+    if (action === 'accept' && proposal.about) {
+      const o = d.find(instance, project, proposal.about.number); const stops = proposal.about.do === 'stop'; o.task = stops ? { stage: d.wayOf(d.named(instance), project, o.id).stage, url: null, stopped: 'you stopped it' } : { stage: 'plan', url: null, stopped: null }; if (!stops) o.started = clock() - 6000;
+      s.events.push({ type: 'cancelled', text: `${o.id} ${stops ? 'stops' : 'takes this text'}`, at });
+    } else if (action === 'accept') s.started = clock();
     d.note(nameOf(caller), `${{ messages: 'answered', accept: 'accepted', cancel: 'gave up' }[action]} ${id} in ${project}`, instance); return [200, d.toldOf(s)];
   };
   // Through a link, a machine stops only when the link is for all of it, and starts again only when a link stopped it.
@@ -134,15 +137,17 @@ export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
       if (head === 'graphs' && rest.length === 1) return [200, i.projects.some((p) => p.name === rest[0]) ? d.mapOf(i, rest[0]) : refuse(404, `no project "${rest[0]}" here for you`)];
       if (head === 'graphs' && rest.length === 2) return [200, d.wayOf(i, ...rest) ?? refuse(404, `no task "${rest[1]}"`)];
     }
-    if (request.method !== 'POST' || !['pause', 'resume', 'retry', 'back'].includes(head)) refuse(404, 'no such address');
+    if (request.method !== 'POST' || !['pause', 'resume', 'retry', 'back', 'hold'].includes(head)) refuse(404, 'no such address');
     needs(caller, RIGHT[head]); if (i.link && !i.link.may.includes('control')) refuse(403, `the link to ${name} does not give this right (control)`);
-    if (i.link && !['retry', 'back'].includes(head)) holdable(i, head);
+    if (i.link && !['retry', 'back', 'hold'].includes(head)) holdable(i, head);
     const { to, words } = await bodyOf(request);
     if (head === 'back') { const { ways } = d.wayOf(i, ...rest) ?? refuse(404, `no task "${rest[1]}"`); if (!ways.includes(to)) refuse(409, `${rest[1]} can go back to ${ways.join(' or ')}: a step ahead is never skipped to`); if (typeof words !== 'string' || words.trim() === '') refuse(409, 'say what is wrong: these words are all that the next session gets from you'); }
+    if (head === 'hold') { const t = d.wayOf(i, ...rest) ?? refuse(404, `no task "${rest[1]}"`); if (t.stopped) refuse(409, `${rest[1]} is already stopped`); if (['open', 'closed'].includes(t.stage)) refuse(409, `${rest[1]} is done`); }
     allow(caller, head, request);
-    if (head === 'retry') { const s = d.find(name, rest[0], rest[1]) ?? refuse(404, `no task "${rest[1]}"`); if (!s.task?.stopped) refuse(409, `${s.id} is not stopped`); s.started = clock() - 6000 * (w.stages.indexOf(s.task.stage) + 1); s.task = { ...s.task, stopped: null }; }
+    if (head === 'hold') { const s = d.find(name, rest[0], rest[1]) ?? refuse(404, `no task "${rest[1]}"`); s.task = { stage: d.wayOf(i, ...rest).stage, url: null, stopped: 'you stopped it' }; }
+    else if (head === 'retry') { const s = d.find(name, rest[0], rest[1]) ?? refuse(404, `no task "${rest[1]}"`); if (!s.task?.stopped) refuse(409, `${s.id} is not stopped`); s.started = clock() - 6000 * (w.stages.indexOf(s.task.stage) + 1); s.task = { ...s.task, stopped: null }; }
     else if (head === 'back') { const s = d.find(name, rest[0], rest[1]); s.started = clock() - 6000 * (w.stages.indexOf(to) + 1); s.task = { stage: to, url: null, stopped: null }; } else Object.assign(i, head === 'pause' ? { paused: 'from the page', pausedBy: i.link ? self.name : 'its owner' } : { paused: false, pausedBy: null });
-    d.note(nameOf(caller), { pause: 'paused', resume: 'resumed', retry: `retried ${rest[1]} in ${rest[0]}`, back: `sent back ${rest[1]} to ${to} in ${rest[0]}` }[head], name); return [200, { done: true }];
+    d.note(nameOf(caller), { pause: 'paused', resume: 'resumed', retry: `retried ${rest[1]} in ${rest[0]}`, back: `sent back ${rest[1]} to ${to} in ${rest[0]}`, hold: `stopped ${rest[1]} in ${rest[0]}` }[head], name); return [200, { done: true }];
   };
   const signin = async (request) => {
     const [scheme, given] = (request.headers.authorization ?? '').split(' ');

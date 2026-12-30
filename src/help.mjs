@@ -20,8 +20,9 @@ export const COMMANDS = {
     remove: ['<issue>', 'Take that priority away'],
     check: ['<issue>', 'Say whether an issue is ready, and what it lacks'],
     run: ['<issue> [--native <commit>] [--assets <list>]', 'Carry one task now, or resume it. --native approves running that exact commit outside the sandbox, --assets making that exact list of media'],
-    graph: ['[<issue>]', 'The steps, their loops and how many times each may be taken, then the open issues and what holds what. With an issue: the way it went, and what its loops cost'],
+    graph: ['[<issue>|r3|<folder>]', 'The steps, their loops and how many times each may be taken, then the open issues and what holds what. With an issue, a request or the folder of a production: the way it went, and what its loops cost'],
     back: ['<issue> <plan|test|code> "<what is wrong>"', 'Send a task back to a step behind it, with your words: while it works, once it stopped, or when its pull request is open. No step ahead is ever skipped'],
+    hold: ['<issue | request id> ["<why>"]', 'Stop this task alone, even in the middle of a session: the loop takes the next one. Its work is kept, and peer retry goes on from it'],
     retry: ['<issue>', 'Forget why a task stopped: the loop will take it again at the same stage'],
     remind: ['<issue | request id> [hours]', 'Be told once more, later, if that task or request still waits for you'],
     close: ['<issue>', 'Close an issue whose pull request is merged and green, or that the base already delivered, with the evidence. With "merge: auto", look now whether it can merge'],
@@ -31,7 +32,7 @@ export const COMMANDS = {
     open: ['<file or folder> ["<milestone>"]', 'Open on GitHub the issue, or the set of issues, you have read'],
   },
   'Without an issue': {
-    talk: ['["<request>" | <issue> | <request id> ["<message>"]] [--film | --music] [--image <file>]... [--part <part>]', 'Ask for something in your own words, even vague: software, or a film or a piece of music. Peer reads the repository, your pictures and the web, asks what only you can say, then says what it will do. With the number of an issue, it makes that issue clear. Alone, it lists your requests'],
+    talk: ['["<request>" | <issue> | <request id> ["<message>"]] [--film | --music] [--about <issue | request id>] [--apart] [--image <file>]... [--part <part>]', 'Ask for something in your own words, even vague: software, or a film or a piece of music. Peer reads the repository, your pictures and the web, asks what only you can say, then says what it will do. With the number of an issue, it makes that issue clear. When your words are about a task under way, Peer says which, and changes or stops it only once you accept; --about names it yourself, --apart answers that it is something new. Alone, it lists your requests'],
     go: ['<request id>', 'Accept what Peer proposes: it is then done like an issue, before the others; a film or a track takes turns with them'],
     drop: ['<request id>', 'Give up a request whose work has not started, or a film or a track at any time'],
     api: ['', 'The same conversation for your own programs, over HTTP on this machine: how to turn it on and use it'],
@@ -259,6 +260,9 @@ const TOPICS = {
   (media)      if the plan asks for pictures or sounds, and the project accepts some (assets in project.yaml), you approve
                the list, then Peer makes them. When files are all that is asked for, there is no test and no code: the reviews
                judge the files, a refusal goes back to the plan, and the pull request follows
+  spec         when words, a setting or 8 criteria ask for it: a fresh session reads the plan before the tests, and sends it
+               back. Say "at most 8 reviews of the spec or of the integration" in a request, or write "Loops: spec 8, merge 8"
+               in an issue; "loops" in peer.yaml sets it for all. peer graph <issue> shows the limits of a task
   test         it writes tests, and Peer checks that they FAIL without the code
   code         it writes the code; Peer plays the tests around the change, then your checks, and compares any
                failure with the base branch. A check marked "slow" waits for the merged tree

@@ -26,7 +26,7 @@ gives it a picture that Peer draws. The files of a task carry the layers of
 
 30 December 2026: a task whose only result is media reaches its pull request.
 Before, it stopped at "no failing test", then at "No production code", then at
-"no check covers this change". `flowFor` in `src/rules.mjs` gives it its own
+"no check covers this change". `partFor` in `src/rules.mjs` gives it its own
 part of the flow, `test/graph.test.mjs` proves that part for every flow, and
 `test/assets.test.mjs` plays an image, a video and a sound up to the pull
 request, with fake generators and a scripted reviewer. Not tried: a real

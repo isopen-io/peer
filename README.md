@@ -98,7 +98,7 @@ flow:
 merge: auto
 ```
 
-The flow is a graph: steps in a row, and loops that are all counted. [The graph](docs/graph.md) says what is proved about it, and what it gains.
+The flow is a graph: steps in a row, and loops that are all counted. A film and a piece of music follow one too. Your words set the limits: "at most 8 reviews of the integration". [The graph](docs/graph.md) says what is proved about it, and what it gains.
 
 ### From a vague wish to an issue
 

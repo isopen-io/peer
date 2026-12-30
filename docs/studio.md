@@ -72,9 +72,9 @@ With `storyboard: approve` in the plan of a film, the first approval covers the 
 | `use` | another model of the catalogue for this film: `{ video: my-model }` |
 | `storyboard` | `approve`: you approve the key pictures with the plan. Off by default |
 | `judge` | `true`: the model that sees looks at each shot. Off by default |
-| `limits` | `tries` (3), `word_errors` (0.3), `loudness` (-14 LUFS) |
+| `limits` | `tries` (3), `each` (`{ shots: 8 }`: one step only, 10 at most), `word_errors` (0.3), `loudness` (-14 LUFS) |
 
-Only you write `storyboard`, `judge`, `use` and `limits`: a plan written by the model never holds them.
+Only you write `storyboard`, `judge`, `use` and `limits`: a plan written by the model never holds them. Peer writes `limits` for you from your words, such as "at most 8 tries for the shots", and from [`loops`](peer-yaml.md#loops). These steps form [a graph](graph.md), which `peer graph <folder>` and the page show.
 
 Peer makes the voices first, since a line longer than its shot stops the work. Then the effects, the music, a reference picture of each character, a key picture for each shot, and each video from its key picture. ffmpeg assembles them: the music steps back under the voices, the volume is set, and the dialogue becomes a subtitle track.
 

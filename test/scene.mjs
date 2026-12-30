@@ -32,7 +32,7 @@ export const ACCEPT = `echo 'VERDICT: {"accepted":true,"findings":[]}'`;
 // Each stage has its script. What every session could read is kept: the hidden checks must never be in it.
 let port;
 export const agents = (scripts, { restarts = 0, tries = 2, extra = '' } = {}) => {
-  const cases = { 'Step: THE PLAN': 'plan', 'THE EXAMINER': 'examiner', 'IS THE CHECK FAIR': 'fair', 'THE FIX': 'fix', 'THE CODE.': 'code', 'THE FAILING TEST': 'test', 'THE REVIEW': 'review', 'THE SECURITY REVIEW': 'security', 'FROM AN IDEA': 'design', 'CLARIFY THE REQUEST': 'clarify', 'THE ACCEPTANCE TEST': 'acceptance' };
+  const cases = { 'Step: THE PLAN': 'plan', 'THE READING OF THE PLAN': 'spec', 'THE EXAMINER': 'examiner', 'IS THE CHECK FAIR': 'fair', 'THE FIX': 'fix', 'THE CODE.': 'code', 'THE FAILING TEST': 'test', 'THE REVIEW': 'review', 'THE SECURITY REVIEW': 'security', 'FROM AN IDEA': 'design', 'CLARIFY THE REQUEST': 'clarify', 'THE ACCEPTANCE TEST': 'acceptance' };
   put(home, 'fake/agent.sh', `n=$(ls ${home}/fake/seen | wc -l | tr -d ' ')\nprintf '%s' "$1" > ${home}/fake/seen/$n.prompt\ncase "$1" in\n${Object.entries(cases).filter(([, k]) => scripts[k]).map(([words, k]) => `*"${words}"*) if [ ${k} = code ] || [ ${k} = fix ]; then grep -rl SECRET . ${home}/box > ${home}/fake/seen/$n.leak 2>/dev/null; fi\n${scripts[k]}\n;;`).join('\n')}\n*) echo "no script for this step"; exit 3;;\nesac\n`);
   rmSync(join(home, 'fake/seen'), { recursive: true, force: true }); mkdirSync(join(home, 'fake/seen'), { recursive: true });
   writeFileSync(MACHINE_FILE, `engine: { port: ${port} }
@@ -80,7 +80,7 @@ export const world = (number, project) => {
   writeFileSync(join(taskFolder(number), 'plan.md'), 'Change src/double.mjs');
   return task;
 };
-export const go = (number, task, until = ['review']) => advance(task, issueOf(number), task.branch, undefined, until);
+export const go = (number, task, until = ['review'], { issue = issueOf(number), latest } = {}) => advance(task, issue, task.branch, undefined, until, undefined, latest);
 export const examiner = file('test/examiner.test.mjs', HIDDEN) + file('.peer-task/hidden.json', LIST);
 
 before(async () => { await new Promise((done) => engine.listen(0, '127.0.0.1', done)); ({ port } = engine.address()); agents({}); markBoxes(); });

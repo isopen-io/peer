@@ -10,23 +10,27 @@ import { bringsDependencies, separate, zonesTouched } from './checks.mjs';
 import { hostFailure } from './config.mjs';
 import { jobFailed, machinesSay, owedJobs, readRuns } from './elsewhere.mjs';
 import { baseRef, fetchBase, gh, git, gitList, policy, project, readTask, say, taskFolder, tryGit, writeTask } from './host.mjs';
-import { decidedIn, flowFor, kindOf, sensitiveReasons, stripJournalSection, trailer, writerOf } from './rules.mjs';
+import { decidedIn, kindOf, partFor, sensitiveReasons, stripJournalSection, trailer, writerOf } from './rules.mjs';
+import { returnsOf } from './graph.mjs';
+import { shapedFlow } from './shape.mjs';
 import { changeId, ciVerdict, leftToPeople, mergeHolds, pullHolds, reviewOwed, secretsAdded, withSecurity } from './trust.mjs';
 
-// The flow of the settings, or the part of it that this task is played by.
-export const flowNow = (task) => flowFor(withSecurity(policy().flow, project().zones), task?.work);
+export const flowNow = () => withSecurity(policy().flow, project().zones);
+// The flow of one task: with the limits that its size and its words ask for, fixed when it started (src/shape.mjs), and the
+// part of it that plays what this task delivers.
+export const flowFor = (task) => partFor(shapedFlow(flowNow(), task.shape), task.work);
 const PLAIN = ['--no-color', '--no-ext-diff', '--no-textconv', '--no-renames'];
 export const changeOf = (base, head = 'HEAD') => changeId(git('diff', ...PLAIN, '--binary', '--full-index', `${base}...${head}`));
 export const secretsOf = (base, head = 'HEAD') => secretsAdded(git('diff', ...PLAIN, '--text', '-U0', `${base}...${head}`), project().test_files);
 export const owedReview = (task, paths, head = 'HEAD') => {
-  const { merge } = policy(); const flow = flowNow(task);
+  const { merge } = policy(); const flow = flowFor(task);
   return reviewOwed(flow, task, paths, paths.length === 0 ? '' : changeOf(task.base, head), { strict: merge === 'auto' });
 };
 
 const played = (number, ending) => { const f = join(taskFolder(number), 'hidden', ending); return existsSync(f) ? readFileSync(f, 'utf8') : null; };
 // What the pull request says of a task, and what is held against merging it alone.
 export const factsOf = (task, number, head) => {
-  const { flow, questions, native } = { ...policy(), flow: flowNow(task) }; const p = project();
+  const { flow, questions, native } = { ...policy(), flow: flowFor(task) }; const p = project();
   const paths = gitList('diff', '--name-only', '-z', '--no-renames', `${task.base}...${head}`);
   const planFile = join(taskFolder(number), 'plan.md');
   const plan = existsSync(planFile) ? stripJournalSection(readFileSync(planFile, 'utf8')) : '';
@@ -56,14 +60,13 @@ export const baseMoved = (task, head, paths) => {
   const mine = zonesTouched(paths);
   return theirs.length > 0 && (bringsDependencies(theirs) || zonesTouched(theirs).some((z) => mine.includes(z)) || theirs.some((p) => paths.includes(p)) || tryGit('merge-tree', '--write-tree', head, baseRef()).code !== 0);
 };
-export const MOVES = 3;
 const STARTS = 2 * 60_000;
-const ROUNDS = 3;
 // A check judged elsewhere refused this commit: the task goes back to its code, like after one played here.
 export const sentBack = (task, { name, details }) => {
-  const elsewhereRounds = (task.elsewhereRounds ?? 0) + 1; const writer = writerOf(flowNow(task));
+  const { elsewhere: most } = returnsOf(task.shape);
+  const elsewhereRounds = (task.elsewhereRounds ?? 0) + 1; const writer = writerOf(flowFor(task));
   if (!writer) return { holds: [`${name} refuses it, and nobody here may change what you approved`] };
-  if (elsewhereRounds > ROUNDS) return { holds: [`${name} still refuses it after ${ROUNDS} corrections`] };
+  if (elsewhereRounds > most) return { holds: [`${name} still refuses it after ${most} corrections`] };
   say(`${name} refuses ${task.head.slice(0, 10)}: back to the ${kindOf(writer)}`);
   return { stage: writer.step, elsewhereRounds, feedback: `## ${name}\n${details}`, accepted: {}, passed: undefined, readied: undefined, elsewhere: undefined };
 };
@@ -96,7 +99,7 @@ export const settle = (task, number, { issue, waiting, pr, check = () => {} }) =
   fetchBase();
   if (baseMoved(task, head, facts.paths)) {
     const moves = (task.moves ?? 0) + 1;
-    if (moves > MOVES) return hold(`${base} moved in the same zones ${MOVES} times while it was judged`);
+    const { moves: most } = returnsOf(task.shape); if (moves > most) return hold(`${base} moved in the same zones ${most} times while it was judged`);
     say(`${url}: ${base} moved in the same zones, joining it and judging again`);
     return { stage: 'merge', moves };
   }

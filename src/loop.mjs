@@ -16,6 +16,7 @@ import {
 import { choosing, keepWaiting, lanes, leave, letGo, records, reserve, runHere, Waits, writersNow } from './lanes.mjs';
 import { keepApi } from './api.mjs';
 import { keepAll } from './seams.mjs';
+import { dropNote } from './change.mjs';
 import { answerAll } from './clarify.mjs';
 import { freed, hindered, hindrances, missed, modelRemedy, modelRestarted, networkDown, noted, observed, paused } from './hindrance.mjs';
 import { keepTold, notices, reminderFile, tell, waitingFor } from './notify.mjs';
@@ -160,7 +161,7 @@ const followPulls = (known) => known.filter((t) => t.stage === 'open').forEach((
 // Sent back by a person: a stopped task starts again, and an open pull request goes back to work.
 const heardAll = () => tasks().forEach((t) => { try { reopened(t.number); } catch (e) { if (e instanceof BadSettings) throw e; say(`${nameOf(t.number)}: not sent back, ${e.message.slice(0, 200)}`); } });
 const stillOpen = (known) => known.filter((t) => t.stage === 'open' && readTask(t.number).stage === 'open').length;
-const askedFor = (known) => requests(P.name).filter((r) => r.status === 'accepted' && (!r.kind || toDeliver(P.name, r)) && !known.some((t) => t.number === r.number));
+const askedFor = (known) => requests(P.name).filter((r) => r.status === 'accepted' && (!r.kind || toDeliver(P.name, r)) && !r.proposal.about && !known.some((t) => t.number === r.number));
 // Follow the pull requests, then carry one task as far as it goes. Without the network, what is on this machine goes on.
 const softwareTurn = async () => {
   if (crowded()) return crowdTurn();
@@ -393,6 +394,7 @@ export const status = async ({ watch = false } = {}) => {
 export const retry = (number) => {
   const { stopped, ...rest } = readTask(number);
   if (!stopped && rest.stage === 'ready' && !rest.branch) stop(isRequest(number) ? `${number} has not started: peer talk ${number}` : `Peer does not know #${number}: "peer add ${number}" puts it first`);
+  dropNote(P.state, number, 'hold');
   writeTask(number, { ...rest, retries: 0 });
   say(stopped ? `${nameOf(number)} will start again at "${rest.stage}"` : `${nameOf(number)} was not stopped`);
 };

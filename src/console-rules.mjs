@@ -20,7 +20,7 @@ export const asked = (method, [head, project, id, action, ...more]) => {
   if (more.length > 0 || head === undefined) return null;
   if (Object.hasOwn(READS, head)) return project === undefined ? by('GET', { what: READS[head] }) : null;
   if (['pause', 'resume'].includes(head)) return project === undefined ? by('POST', { what: head }) : null;
-  if (['retry', 'back'].includes(head)) return id !== undefined && action === undefined ? by('POST', { what: head, project, number: id }) : null;
+  if (['retry', 'back', 'hold'].includes(head)) return id !== undefined && action === undefined ? by('POST', { what: head, project, number: id }) : null;
   if (head === 'graphs') return !project || action !== undefined ? null : by('GET', id === undefined ? { what: 'map', project } : { what: 'way', project, number: id });
   if (head !== 'requests' || !project) return null;
   if (id === undefined) return method === 'POST' ? { what: 'open', project } : by('GET', { what: 'list', project });
@@ -31,8 +31,8 @@ export const asked = (method, [head, project, id, action, ...more]) => {
 };
 
 // --- who may ----------------------------------------------------------------------------------------
-const RIGHT = { open: 'talk', answer: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', back: 'control' };
-const FRESH = ['accept', 'cancel', 'pause', 'resume', 'retry', 'back'];
+const RIGHT = { open: 'talk', answer: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', back: 'control', hold: 'control' };
+const FRESH = ['accept', 'cancel', 'pause', 'resume', 'retry', 'back', 'hold'];
 export const isChange = (what) => Object.hasOwn(RIGHT, what);
 export const rightFor = (what) => RIGHT[what] ?? 'read';
 // Through a tunnel the owner's key only reads: each change takes a code. A person gave one to sign in, and gives another to
@@ -101,6 +101,9 @@ export const notNow = (what, id, { status, kind, proposal, task }, { revision, i
   if (status !== 'proposed') return no(`${id} has no proposal to accept yet: it is ${status}`);
   return read ? null : no(`${id} has changed: read proposal ${proposal?.revision} first`);
 };
+// A session is one's own, the task it is about may not be: to stop or change work under way takes the right to do so.
+export const steers = (caller) => caller.may.includes('control') && (caller.kind === 'person' ? caller.may.includes('read') : true);
+export const unsteered = (what, caller, proposal) => (what === 'accept' && proposal?.about && !steers(caller) ? lacks(caller, 'control') : null);
 export const both = (mine, others) => RIGHTS.filter((r) => mine.includes(r) && others.includes(r));
 
 // --- what leaves, and what comes in -----------------------------------------------------------------

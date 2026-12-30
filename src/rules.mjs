@@ -275,7 +275,7 @@ export const filesFor = (paths, { cwd = '', files = [] }) => {
 // --- the flow ---------------------------------------------------------------------------------------
 // The project owner orders the steps. Three things are not theirs to remove: the claim at the start, the checks
 // played again on the merged tree, and the pull request at the end.
-export const KINDS = ['plan', 'test', 'code', 'hidden', 'review', 'security', 'acceptance'];
+export const KINDS = ['plan', 'spec', 'test', 'code', 'hidden', 'review', 'security', 'acceptance'];
 // Whether the server of this address can be refused by its name: not a number, nor this machine itself, which never leaves
 // the sandbox. A last part made of digits is an address, however it is written.
 export const hasName = (url) => {
@@ -405,6 +405,8 @@ export const flowProblems = (flow, agents) => {
     at('hidden').length > 1 && 'it can have only one step of kind "hidden"',
     at('hidden').some((i) => i < code) && '"hidden" comes after "code"',
     ...['plan', 'test'].flatMap((k) => (at(k).length > 1 ? [`it can have only one step of kind "${k}"`] : at(k).some((i) => i > code) ? [`"${k}" comes before "code"`] : [])),
+    at('spec').length > 1 && 'it can have only one step of kind "spec"',
+    at('spec').some((i) => at('plan').length === 0 || i < at('plan')[0] || i > Math.min(code, ...at('test'))) && '"spec" reads the plan: it comes after "plan", before "test" and "code"',
     at('review').some((i) => i < code) && '"review" comes after "code"',
     at('security').some((i) => i < code) && '"security" comes after "code"',
     ...flow.filter((s) => kindOf(s) === 'security' && s.when !== undefined).map((s) => `step "${s.step}": the project says which zones need it ("security: true"), not "when"`),
@@ -416,10 +418,10 @@ export const sequence = (flow) => [
 ];
 // What a task delivers decides which steps of the flow it is played by. `media`: the files its plan asks for, and nothing
 // else, so no test and no code; who judged the code judges them. `production`: a film or a track that a person approved.
-export const flowFor = (flow, work) => {
+export const partFor = (flow, work) => {
   const assets = { step: 'assets', kind: 'assets' };
   if (work === 'production') return [assets];
-  return work === 'media' ? [...flow.filter((s) => kindOf(s) === 'plan'), assets, ...flow.filter((s) => ['review', 'security', 'acceptance'].includes(kindOf(s)))] : flow;
+  return work === 'media' ? [...flow.filter((s) => ['plan', 'spec'].includes(kindOf(s))), assets, ...flow.filter((s) => ['review', 'security', 'acceptance'].includes(kindOf(s)))] : flow;
 };
 // Where a refusal sends the work back: whoever wrote it. Nobody, for what a person has already approved.
 export const writerOf = (flow) => flow.find((s) => kindOf(s) === 'code') ?? flow.find((s) => kindOf(s) === 'plan') ?? null;
@@ -451,7 +453,10 @@ export const journalProblems = (entries = []) => entries.flatMap((entry, i) => {
 });
 // A step that sent the work back is said as such: "done" would tell the next session that it agreed.
 const finishedSteps = (entries) => entries.filter((e) => e.type === 'step-done' && e.facts?.step).map(({ facts: f }) => (f.refused || ['back', 'restart', 'replan'].includes(f.by) ? `${f.step} (${f.refused ? 'refused' : 'sent back'})` : f.step));
-export const resumeBrief = (entries = [], task = {}) => {
+// What was done and decided for a former text of the issue says nothing about the one that counts now.
+const forThisText = (entries) => entries.slice(entries.findLastIndex((e) => e.type === 'amended') + 1);
+export const resumeBrief = (all = [], task = {}) => {
+  const entries = forThisText(all);
   const done = finishedSteps(entries);
   const cuts = entries.filter((e) => e.type === 'cut').map((e) => e.facts?.step).filter(Boolean);
   const notes = entries.filter((e) => e.type === 'stage-notes' && Array.isArray(e.facts?.notes));
@@ -461,7 +466,7 @@ export const resumeBrief = (entries = [], task = {}) => {
     `done: ${done.length ? done.join(', ') : 'none'}`,
     ...(cuts.length ? [`cuts: ${cuts.join(', ')}`] : []),
     ...(latest.size ? ['notes:', ...[...latest].flatMap(([step, list]) => list.map((n) => `- ${step}: ${n}`))] : []),
-    `entries: ${entries.length}`,
+    `entries: ${all.length}`,
   ].join('\n');
 };
 // Compaction lives inside plan.md: the agent's own plan stays, and the journal section between markers is
@@ -489,7 +494,8 @@ export const stageNotes = (output = '') => {
 };
 // A living brief rebuilt from journal facts and the diff stat: deterministic, no model call, no transcript.
 // It is the body of the journal section inside plan.md: goal, done, decided, rejected, next, changed.
-export const compactPlan = ({ number, stage, branch, goal = '', entries = [], diffStat = '' } = {}) => {
+export const compactPlan = ({ number, stage, branch, goal = '', entries: all = [], diffStat = '' } = {}) => {
+  const entries = forThisText(all);
   const done = finishedSteps(entries);
   const latest = new Map(entries.filter((e) => e.type === 'stage-notes').map((e) => [e.facts.step, e.facts.notes]));
   return [
@@ -541,17 +547,20 @@ export const trailer = (n) => (isRequest(n) ? `Peer request ${n}` : `Refs #${n}`
 // may write at the same time. An answer to an older message, or an agreement on text that has changed since, counts for nothing.
 export const conversationOf = (events) => events.reduce((c, e, i) => {
   if (c.status === 'cancelled') return c;
-  if (e.type === 'cancelled') return { ...c, status: 'cancelled' };
+  if (e.type === 'cancelled') return { ...c, status: 'cancelled', over: e.text };
   // Once approved, the file of a film or a track may be asked for in the repository.
   if (e.type === 'deliver') return { ...c, deliver: { to: e.to, sha256: e.sha256 } };
-  if (c.status === 'accepted') return c;
-  if (e.type === 'opened') return { ...c, key: e.key, part: e.part, issue: e.issue, kind: e.kind };
+  // Another text that the same person accepted for it, in another conversation (src/change.mjs).
+  if (c.status === 'accepted') return e.type === 'amended' ? { ...c, proposal: { ...c.proposal, title: e.title, body: e.body } } : c;
+  if (e.type === 'opened') return { ...c, key: e.key, part: e.part, issue: e.issue, kind: e.kind, about: e.about, apart: e.apart };
+  // "It is not about that task": from then on, it is something new.
+  if (e.type === 'said' && e.apart) return { ...c, status: 'thinking', last: i, proposal: null, questions: [], about: undefined, apart: true };
   if (e.type === 'said') return { ...c, status: 'thinking', last: i, proposal: null, questions: [] };
   if (e.type === 'accepted') return c.status === 'proposed' && e.revision === c.proposal.revision ? { ...c, status: 'accepted' } : c;
   const rounds = c.rounds + (e.type === 'asked' ? 1 : 0);
   if (!(e.read > c.last)) return { ...c, rounds };
   if (e.type === 'asked') return { ...c, rounds, status: 'asks', questions: e.questions };
-  if (e.type === 'proposed') return { ...c, status: 'proposed', proposal: { revision: e.revision, title: e.title, body: e.body } };
+  if (e.type === 'proposed') return { ...c, status: 'proposed', proposal: { revision: e.revision, title: e.title, body: e.body, ...(e.about ? { about: e.about } : {}) } };
   return e.type === 'failed' ? { ...c, status: 'failed', why: e.text } : c;
 }, { status: 'thinking', last: -1, rounds: 0, questions: [], proposal: null });
 export const listed = (questions) => questions.map((q, i) => `${i + 1}. ${q.question}${q.options.length > 0 ? `\n   ${q.options.map((o, k) => `${'abcd'[k]}) ${o}`).join('\n   ')}` : ''}`).join('\n');

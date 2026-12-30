@@ -71,6 +71,8 @@ const follows = (project, id, name, channel) => { const told = requestOf(project
 const later = (paused) => (paused ? ' Peer is paused: it answers after "resume".' : ' I send you what Peer answers.');
 const word = () => Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[randomInt(32)]).join('');
 
+// Stopping or changing the work of others takes more than the right to ask.
+const maySteer = (name) => { const { may = [] } = machine().remote.people[name] ?? {}; return may.includes('control') && may.includes('read'); };
 const VERBS = {
   status: async (_, { at, loop }) => { const p = loop.picture(); return { reply: statusLine({ ...p, waits: waitingFor({ ...p, projects: p.projects.filter((x) => x.enabled), hindrances: loop.held() }, at).length }, at) }; },
   waiting: async (_, { at, loop }) => { const p = loop.picture(); return { reply: waitingFor({ ...p, projects: p.projects.filter((x) => x.enabled), hindrances: loop.held() }, at).map((w) => `- ${w.text}`).join('\n') || 'Nothing waits for you' }; },
@@ -79,14 +81,15 @@ const VERBS = {
   resume: async (_, { loop }) => { loop.resume(); return { reply: 'The loop goes on.' }; },
   remind: async (act, { loop }) => { const project = placed(act); useProject(project); loop.remind(isRequest(act.id) ? act.id : Number(act.id), act.hours); return { reply: `${project} ${act.id}: told again later if it still waits.` }; },
   // The words are data for the usual conversation: the model asks or proposes, and nothing is developed before `go`.
-  talk: async ({ project, text }, { name, channel, loop }) => { const { number } = openRequest(known(project), text); return { reply: `${project} ${number}: received.${later(loop.isPaused())}`, after: follows(project, number, name, channel) }; },
+  talk: async ({ project, text }, { name, channel, loop }) => { const { number } = openRequest(known(project), text, undefined, { apart: !maySteer(name) }); return { reply: `${project} ${number}: received.${later(loop.isPaused())}`, after: follows(project, number, name, channel) }; },
   answer: async (act, { name, channel, loop }) => { const { project, id } = request(act); answer(project, id, act.text); return { reply: `${project} ${id}: received.${later(loop.isPaused())}`, after: follows(project, id, name, channel) }; },
   go: async (act, { name }) => {
     const { project, id, key } = request(act); const { proposal, status } = requestOf(project, id);
     if (status !== 'proposed') stop(`${key} has no proposal to accept: it is ${status}`);
     const missing = unread(stateNow(), name, key, proposal.revision);
     if (missing) stop(`${key}: ${missing}. Send: read ${key}`);
-    accept(project, id, proposal.revision); return { reply: `${key} is accepted and goes next.` };
+    if (proposal.about && !maySteer(name)) stop(`${key} is about a task under way: that takes the right "control"`);
+    const { over } = accept(project, id, proposal.revision); return { reply: over ? `${key} is accepted: ${over}.` : `${key} is accepted and goes next.` };
   },
   drop: async (act) => { const { project, id, key } = request(act); cancel(project, id); return { reply: `${key} is given up.` }; },
   approve: async (act, { at }) => {

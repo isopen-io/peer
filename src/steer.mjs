@@ -5,10 +5,11 @@
 
 import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { hold as leaveHold } from './change.mjs';
 import { stop } from './config.mjs';
 import { issueGraph, returnsFor, walkOf } from './graph.mjs';
 import { P, readTask, say, taskFolder } from './host.mjs';
-import { flowNow } from './proven.mjs';
+import { flowFor } from './proven.mjs';
 import { wake } from './requests.mjs';
 import { nameOf } from './rules.mjs';
 
@@ -26,7 +27,7 @@ export const sentTo = (number, flow, stage) => {
   return null;
 };
 // Where a person may send this task now. None once its branch is delivered, refused, or merged and only waiting for the CI.
-export const waysBack = (number) => { const t = readTask(number); return !t.branch || t.merged || t.stopped?.delivered || ['ready', 'assets', 'closed'].includes(t.stage) ? [] : returnsFor(flowNow(t), t.stage); };
+export const waysBack = (number) => { const t = readTask(number); return !t.branch || t.merged || t.stopped?.delivered || ['ready', 'assets', 'closed'].includes(t.stage) ? [] : returnsFor(flowFor(t), t.stage); };
 // Stops when it cannot be done, before a code is asked or anything is written.
 export const canSendBack = (number, to, words) => {
   const ways = waysBack(number);
@@ -41,6 +42,9 @@ export const sendBack = (number, to, words) => {
   writeFileSync(`${f}.new`, JSON.stringify({ to, words: words.trim(), at: Date.now() })); renameSync(`${f}.new`, f);
   wake(); say(`${nameOf(number)} goes back to "${to}" between two steps`);
 };
+
+// Only this task: the loop takes the next one.
+export const holdTask = (number, words) => { leaveHold(P.state, number, words); wake(); say(`${nameOf(number)} stops within seconds, or once the check under way has ended. Its work is kept: "peer retry ${number}" goes on`); };
 
 // --- what is read ------------------------------------------------------------------------------------
 export const walkHere = (number) => {

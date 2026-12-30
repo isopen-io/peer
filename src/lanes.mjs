@@ -12,7 +12,7 @@ import { noted } from './hindrance.mjs';
 import { agentNamed, baseRef, cloneGit, doingIn, git, inTree, lives, localEntry, modelChanging, now, P, policy, project, readTask, replaceWorkTree, say, sleep, taskFolder, tryGit, wanted, writeTask } from './host.mjs';
 import { runTask, setAside } from './pipeline.mjs';
 import { closesPorts, OS } from './platform.mjs';
-import { flowNow } from './proven.mjs';
+import { flowFor } from './proven.mjs';
 import { kindOf, nameOf, partOf, stripJournalSection } from './rules.mjs';
 import { announced, crowded, exclusively, mayStart, nameIn, SLOT, take, taken, WRITERS } from './slots.mjs';
 
@@ -32,13 +32,13 @@ const others = () => WRITERS.filter((s) => s !== SLOT).flatMap((slot) => readRec
 export const heldElsewhere = (number) => others().find((o) => o.project === P.name && String(o.number) === String(number));
 
 // --- what a task takes ------------------------------------------------------------------------------
-const READS = ['plan'];
+const READS = ['plan', 'spec'];
 const list = (...args) => cloneGit(...args).split('\0').filter(Boolean);
 // Read from the clone, the plan and the pushed or local commits: the task may not be in any tree now.
 export const footprint = (number, part) => {
   const task = readTask(number); const before = P.part; P.part = part;
   try {
-    const flow = flowNow(task); const p = project(); const step = flow.find((s) => s.step === task.stage);
+    const flow = flowFor(task); const p = project(); const step = flow.find((s) => s.step === task.stage);
     const models = [...new Set(flow.filter((s) => kindOf(s) !== 'assets').map((s) => localEntry(agentNamed(s.agent, s.model))).filter(Boolean))];
     const base = { project: P.name, number, stage: task.stage, models, screen: Object.keys(p.acceptance?.targets ?? {}).length > 0 };
     if (task.stage === 'ready' || (step && READS.includes(kindOf(step)))) return base;

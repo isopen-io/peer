@@ -90,7 +90,7 @@ const ASKS = [
   ['GET', /^\/own\/summary\.json$/, 'any'], ['GET', /^\/own\/(state|doctor)\.json$/, 'read'],
   ['GET', /^\/own\/(sessions|repos)\.json$/, 'talk'],
   ['GET', /^\/own\/requests\/([^/]+)(\/[^/]+)?$/, 'talk'], ['POST', /^\/own\/requests\/([^/]+)(\/[^/]+\/(messages|accept|cancel))?$/, 'talk'],
-  ['POST', /^\/own\/(pause|resume)$/, 'control'], ['POST', /^\/own\/(?:retry|back)\/([^/]+)\/[^/]+$/, 'control'],
+  ['POST', /^\/own\/(pause|resume)$/, 'control'], ['POST', /^\/own\/(?:retry|back|hold)\/([^/]+)\/[^/]+$/, 'control'],
   // The titles of the issues and the way of a task: what `state` shows, one at a time.
   ['GET', /^\/own\/graphs\/([^/]+)(\/[^/]+)?$/, 'read'],
 ];
@@ -98,7 +98,7 @@ const ASKS = [
 export const asksFor = (method, pathname) => {
   const [, pattern, right] = ASKS.find(([m, p]) => m === method && p.test(pathname)) ?? [];
   if (!right) return null;
-  if (!/^\/own\/(requests|retry|back|graphs)\//.test(pathname)) return { right, project: null };
+  if (!/^\/own\/(requests|retry|back|hold|graphs)\//.test(pathname)) return { right, project: null };
   try { return { right, project: decodeURIComponent(pattern.exec(pathname)[1]) }; } catch { return null; }
 };
 export const covers = (projects, repo) => typeof repo === 'string' && projects.some((p) => p.toLowerCase() === repo.toLowerCase());

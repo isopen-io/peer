@@ -3,31 +3,58 @@
 
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { HostFailure, Stop } from './config.mjs';
-import { baseRef, ensureWorkTree, fetchBase, freshNotes, git, inTree, isAside, lives, now, P, policy, project, readFromAgent, say, sleep, taskFolder, usePart } from './host.mjs';
+import { HostFailure, Stop, stop } from './config.mjs';
+import { baseRef, ensureWorkTree, fetchBase, freshNotes, git, giveAgent, inTree, isAside, lives, now, P, policy, project, readFromAgent, say, sleep, taskFolder, usePart } from './host.mjs';
+import { aboutLine, fileOf, hashOf, readAbout, sameText, taskAt, TASKS, tasksWords, underWay, withoutAbout } from './change.mjs';
 import { ifOnline } from './hindrance.mjs';
 import { ask } from './pipeline.mjs';
-import { KIND_WORDS, QUESTIONS, readProposal, readQuestions, transcript } from './rules.mjs';
+import { KIND_WORDS, nameOf, QUESTIONS, readProposal, readQuestions, transcript } from './rules.mjs';
+import { loopsOf, withLoops } from './shape.mjs';
 import { answerForStudio } from './productions.mjs';
 import { note, requestOf, unanswered } from './requests.mjs';
 
 const ROUNDS = 3; const TRIES = 3;
 
-const reply = async ({ number, events, rounds, pictures }) => {
+// The tasks this message may be about: the one the person named, or all those under way. None when it makes an issue clear, or
+// when they said it is something new.
+const mayConcern = ({ issue, about, apart }) => {
+  if (issue !== undefined || apart) return [];
+  if (about === undefined) return underWay(P.state).slice(0, TASKS);
+  const task = taskAt(P.state, about); return task ? [task] : stop(`${nameOf(about)} is not under way any more: ask for something new instead`);
+};
+// What the model wrote, once a program has read it. The task it names is one it was shown, and Peer writes the line that says so.
+const proposed = (tasks, forced, issues, words) => {
+  const written = readFromAgent('request.md'); const said = tasks.length > 0 ? readFromAgent('about.json') : null;
+  const plain = () => { const read = readProposal(written, issues); return read.problem ? read : { ...read, body: withLoops(withoutAbout(read.body), words) }; };
+  if (said === null) return forced ? { problem: `This message is about ${nameOf(tasks[0].number)}: write \`.peer-task/about.json\`.` } : written === null ? null : plain();
+  const read = readAbout(said, tasks); if (read.problem) return read;
+  const { task, what, why } = read; const about = { number: task.number, do: what, hash: task.hash };
+  if (what === 'stop') return { title: `Stop ${nameOf(task.number)}`, body: [aboutLine(task, what), why].filter(Boolean).join('\n\n'), about };
+  if (written === null) return { problem: `Write in \`.peer-task/request.md\` the whole new text of ${nameOf(task.number)}.` };
+  const text = readProposal(written, issues); if (text.problem) return text;
+  text.body = withLoops(withoutAbout(text.body), words, loopsOf(task.body).limits);
+  if (sameText(text, task)) return { problem: `This text of ${nameOf(task.number)} says the same as the one it has: write what the person changes, or no \`about.json\`.` };
+  return { title: text.title, body: `${aboutLine(task, hashOf(text) === hashOf(task) ? 'limits' : what)}\n\n${text.body}`, about };
+};
+
+const reply = async (request) => {
+  const { number, events, rounds, pictures } = request; const forced = request.about !== undefined; const tasks = mayConcern(request);
   const { issues } = project();
   const { agent, model } = policy().flow[0];
   const sections = `Required sections of request.md, in this order: ${issues.required_sections.map(([n]) => `"## ${n}"`).join(', ')}.`;
+  const words = events.filter((e) => e.type === 'said').map((e) => e.text).join('\n');
   const silent = policy().questions === 'decide';
-  const over = silent ? 'Ask nothing: this person lets you decide. Write `.peer-task/request.md` now. For each choice they could have made, take the option that fits the repository best and is easiest to undo, and say it under `## Assumptions` with its alternative.' : rounds >= ROUNDS ? 'You have asked enough questions. Write `.peer-task/request.md` now, and say under `## Assumptions` what you decided without an answer.' : `You may ask, ${QUESTIONS} questions at most.`;
+  const mayAsk = silent ? 'Ask nothing: this person lets you decide. Write `.peer-task/request.md` now. For each choice they could have made, take the option that fits the repository best and is easiest to undo, and say it under `## Assumptions` with its alternative.' : rounds >= ROUNDS ? 'You have asked enough questions. Write `.peer-task/request.md` now, and say under `## Assumptions` what you decided without an answer.' : `You may ask, ${QUESTIONS} questions at most.`;
   let refused = '';
   for (let attempt = 1; attempt <= TRIES; attempt += 1) {
-    freshNotes();
-    await ask({ issue: { number, title: 'what a person asks for, and the conversation so far', body: transcript(events), pictures } }, { step: 'clarify', kind: 'clarify', agent, model }, [sections, over, refused].filter(Boolean).join('\n\n'));
-    const questions = readFromAgent('questions.json'); const written = readFromAgent('request.md');
-    const read = written !== null ? readProposal(written, issues)
-      : questions !== null ? (silent || rounds >= ROUNDS ? { problem: 'No more questions: write `.peer-task/request.md`.' } : readQuestions(questions))
-        : { problem: 'You wrote neither `.peer-task/questions.json` nor `.peer-task/request.md`.' };
-    if (!read.problem) return read.questions ? { type: 'asked', questions: read.questions } : { type: 'proposed', revision: events.filter((e) => e.type === 'proposed').length + 1, title: read.title, body: read.body };
+    freshNotes(); tasks.forEach((t) => giveAgent(fileOf(t), `# ${t.title}\n\n${t.body}\n`));
+    await ask({ issue: { number, title: 'what a person asks for, and the conversation so far', body: transcript(events), pictures } }, { step: 'clarify', kind: 'clarify', agent, model }, [sections, tasksWords(tasks, forced), mayAsk, refused].filter(Boolean).join('\n\n'));
+    const questions = readFromAgent('questions.json');
+    const over = silent || rounds >= ROUNDS;
+    // A question alone comes first: whoever asks has not decided what the message is about.
+    const read = questions !== null && !over && readFromAgent('request.md') === null ? readQuestions(questions)
+      : proposed(tasks, forced, issues, words) ?? { problem: questions !== null ? 'No more questions: write `.peer-task/request.md`.' : 'You wrote neither `.peer-task/questions.json` nor `.peer-task/request.md`.' };
+    if (!read.problem) return read.questions ? { type: 'asked', questions: read.questions } : { type: 'proposed', revision: events.filter((e) => e.type === 'proposed').length + 1, ...read };
     refused = read.problem;
     say(`${number}: ${refused.split('\n')[0]}`);
   }

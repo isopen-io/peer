@@ -70,6 +70,14 @@ test('a task is seen on its graph and sent back to a step behind it, and the iss
   const now = await call(at); assert.deepEqual([now.stage, now.stopped], ['code', null]); await assert.rejects(as('demo=user')(at), refused(403));
   const map = await call('/instances/desk/graphs/shop'); fit('map', map); assert.deepEqual([map.longest, map.circles], [[220, 221, 224], [230, 231]]); const state = await call('/instances/desk/state.json'); assert.equal(state.projects[0].issues, 7); assert.ok(state.now[0].graph.nodes.length > 5);
 }));
+test('a message about a task under way is a proposal like another, until it is accepted; a button stops one task', () => serving(async (as, later) => {
+  const call = as('demo=owner'); const running = (await call('/sessions.json')).sessions.find((s) => s.instance === 'desk' && s.kind === 'software' && s.task && !s.task.stopped && !['open', 'closed'].includes(s.task.stage)); assert.ok(running);
+  const { repo, project, id } = running; const at = (r) => `/instances/desk/requests/${project}/${r}`; const stage = async () => (await call(`/instances/desk/graphs/${project}/${id}`));
+  const { session } = await call('/sessions', { body: { repo, instance: 'desk', text: `stop ${id}, please` } }); later(5000); const read = await call(at(session.id));
+  assert.deepEqual([read.status, read.proposal.about, (await stage()).stopped], ['proposed', { number: id, do: 'stop' }, null]); assert.match(read.proposal.body, /^\*\*Stops r\d+\*\*/);
+  const done = await call(`${at(session.id)}/accept`, { body: { revision: 1 } }); assert.deepEqual([done.status, done.events.at(-1).text, (await stage()).stopped], ['cancelled', `${id} stops`, ['you stopped it']]);
+  await assert.rejects(call(`/instances/desk/hold/${project}/${id}`, { body: {} }), refused(409)); await call(`/instances/desk/retry/${project}/${id}`, { body: {} }); await call(`/instances/desk/hold/${project}/${id}`, { body: {} }); assert.deepEqual((await stage()).stopped, ['you stopped it']);
+}));
 test('it writes nothing in the home of Peer, and says what it expects', async () => { await assert.rejects(demo(['--port', 'x']), /--demo \[--port/); await assert.rejects(demo(['x']), /--demo/); assert.deepEqual(readdirSync(home), []); });
 test('the owner on the machine invites for no repository, one, or every one; through a tunnel nobody does', () => serving(async (as) => {
   const call = as('demo=owner'); const invite = (name, projects) => call('/links/in', { body: { name, may: ['read', 'control'], projects } });

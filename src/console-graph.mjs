@@ -3,13 +3,17 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { policyFor } from './config.mjs';
+import { policyFor, Stop } from './config.mjs';
 import { graphOf } from './graph.mjs';
-import { P, readTask, useProject } from './host.mjs';
+import { P, readTask, usePart, useProject } from './host.mjs';
+import { mediaFor } from './assets.mjs';
+import { productionOf } from './productions.mjs';
 import { flowNow } from './proven.mjs';
 import { requestOf } from './requests.mjs';
-import { flowFor, isRequest, nameOf } from './rules.mjs';
+import { shapedFlow } from './shape.mjs';
+import { isRequest, nameOf, partFor } from './rules.mjs';
 import { plain } from './status.mjs';
+import { wayOfProduction } from './studio.mjs';
 import { issuesHere, walkHere, waysBack } from './steer.mjs';
 import { secretIn } from './trust.mjs';
 
@@ -18,6 +22,9 @@ export const oneLine = (text, most = 400) => { const l = plain(String(text ?? ''
 export const link = (url) => (/^https:\/\//.test(url ?? '') ? url : null);
 // With the security review that the project's zones add. A project file that cannot be read is said elsewhere.
 export const flowOf = (name) => { useProject(name); try { return flowNow(); } catch { return policyFor(name).flow; } };
+
+// With the media that a plan may ask for, when this project takes some, or when a task is at them. A task has its own shape.
+export const taskGraph = (name, { stage, shape, work } = {}) => { const flow = partFor(shape ? shapedFlow(flowOf(name), shape) : flowOf(name), work); let media = stage === 'assets'; try { media ||= Boolean(mediaFor()); } catch { /* said where the project file is read */ } return graphOf(flow, { media, shape }); };
 
 const titleOf = (number) => {
   const f = join(P.state, String(number), 'issue.json');
@@ -29,15 +36,26 @@ const whyOf = (reason = '') => {
   const lines = from >= 0 && Array.isArray(found) ? [reason.slice(0, from), ...found.map((f) => `${f?.where ?? ''} ${f?.text ?? f?.criterion ?? JSON.stringify(f)}`)] : reason.split('\n');
   return lines.map((l) => oneLine(l)).filter(Boolean).slice(0, 20);
 };
+// A film or a piece of music on its own graph. It has no way back to send it to: whoever wants another one changes its plan.
+export const productionWay = (project, number) => {
+  useProject(project); let r; try { r = requestOf(project, number); } catch { return null; }
+  if (!r.kind || r.status !== 'accepted') return null;
+  usePart(r.part); const at = productionOf(project, r); let way; try { way = wayOfProduction(at.folder); } catch (e) { if (!(e instanceof Stop)) throw e; return null; }
+  const why = at.stopped ?? (at.step === 'changed' ? at.why : undefined);
+  return { project, number, name: nameOf(number), title: oneLine(way.title), stage: way.stage, url: null, stopped: why === undefined ? null : whyOf(why), graph: way.graph, walk: way.walk, ways: [], retry: Boolean(at.stopped), approval: false, sent: false };
+};
+const delivering = (project, number) => { useProject(project); return existsSync(join(P.state, number, 'task.json')) && readTask(number).work === 'production'; };
 // → null when this project has no such task.
 export const wayOf = (project, number) => {
+  // Once approved for the repository, a film goes on as a task.
+  const made = isRequest(number) && !delivering(project, number) && productionWay(project, number); if (made) return made;
   useProject(project); if (!existsSync(join(P.state, number, 'task.json'))) return null;
   const t = readTask(number); const { stopped } = t;
   // What waits for an approval is approved on the machine, after reading it there.
   const approval = Boolean(stopped?.native || stopped?.assets); const why = whyOf(stopped?.reason);
   return {
     project, number, name: nameOf(number), title: oneLine(titleOf(number)), stage: t.stage, url: link(t.url), stopped: !stopped ? null : why.length > 0 ? why : ['stopped'],
-    graph: graphOf(flowFor(flowOf(project), t.work)), walk: walkHere(number), ways: waysBack(number), retry: Boolean(stopped) && !stopped.delivered && !approval, approval, sent: existsSync(join(P.state, number, 'sent-back.json')),
+    graph: taskGraph(project, t), walk: walkHere(number), ways: waysBack(number), retry: Boolean(stopped) && !stopped.delivered && !approval, approval, sent: existsSync(join(P.state, number, 'sent-back.json')),
   };
 };
 export const mapOf = (project) => {

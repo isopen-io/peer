@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ceilingOf, flowText, gathered, graphOf, graphProblems, issueGraph, joinProblems, moveOf, returnsFor, walkOf } from '../src/graph.mjs';
-import { flowFor, flowProblems, mediaOnly, sequence, taskOrder, writerOf } from '../src/rules.mjs';
+import { partFor, flowProblems, mediaOnly, sequence, taskOrder, writerOf } from '../src/rules.mjs';
 import { withSecurity } from '../src/trust.mjs';
 
 const FLOW = [{ step: 'plan' }, { step: 'test', tries: 4 }, { step: 'code', tries: 4, restarts: 1 }, { step: 'hidden', tries: 3 }, { step: 'review', tries: 3 }, { step: 'acceptance', tries: 3 }];
@@ -19,8 +19,8 @@ test('every flow that peer.yaml accepts gives a graph whose loops end and whose 
     for (const f of [flow, withSecurity(flow, { api: { paths: ['api/**'], security: true } })]) {
       tried += 1; assert.deepEqual(graphProblems(graphOf(f)), [], JSON.stringify(f)); assert.deepEqual(joinProblems(f), []);
       // The same flow, for a task that delivers media only, and for a film that a person approved. Only a plan asks for media.
-      if (f.some((s) => s.step === 'plan')) assert.deepEqual(graphProblems(graphOf(flowFor(f, 'media'))), [], `media: ${JSON.stringify(f)}`);
-      assert.deepEqual(graphProblems(graphOf(flowFor(f, 'production'))), []);
+      if (f.some((s) => s.step === 'plan')) assert.deepEqual(graphProblems(graphOf(partFor(f, 'media'))), [], `media: ${JSON.stringify(f)}`);
+      assert.deepEqual(graphProblems(graphOf(partFor(f, 'production'))), []);
     }
   }
   assert.ok(tried > 1000, `${tried} flows`);
@@ -42,14 +42,14 @@ test('the moves are those of the flow, and a person only goes back', () => {
   assert.deepEqual([returnsFor(FLOW, 'open'), returnsFor(FLOW, 'code'), returnsFor(FLOW, 'plan'), returnsFor(FLOW, 'ready'), returnsFor(FLOW, 'closed')], [['plan', 'test', 'code'], ['plan', 'test', 'code'], ['plan'], [], []]);
 });
 test('media alone has a graph of its own: no test, no code, and every refusal goes back to the plan, counted', () => {
-  const media = flowFor(FLOW, 'media'); const g = graphOf(media);
+  const media = partFor(FLOW, 'media'); const g = graphOf(media);
   assert.deepEqual(sequence(media), ['ready', 'plan', 'assets', 'review', 'merge', 'acceptance', 'pr']); assert.equal(writerOf(media).step, 'plan');
   assert.deepEqual(['review', 'acceptance', 'merge'].map((s) => [moveOf(media, s, 'plan'), g.edges.find((e) => e.from === s && e.to === 'plan').most]), [['back', 2], ['back', 2], ['back', 3]]);
   assert.match(graphProblems({ nodes: g.nodes, edges: [...g.edges, { from: 'plan', to: 'merge', kind: 'skip' }] }).join('\n'), /around "assets"\n.*around "review"/);
-  assert.deepEqual(returnsFor(media, 'open'), ['plan']); assert.equal(g.nodes.find((n) => n.name === 'assets').by, 'peer');
+  assert.deepEqual(returnsFor(media, 'open'), ['plan']); assert.equal(g.nodes.find((n) => n.name === 'assets').by, 'model');
   // What a person approved is written by nobody here: no way back, for anyone.
-  const film = flowFor(FLOW, 'production'); assert.deepEqual(sequence(film), ['ready', 'assets', 'merge', 'pr']); assert.equal(writerOf(film), null); assert.deepEqual(returnsFor(film, 'open'), []);
-  assert.ok(graphOf(film).edges.every((e) => e.kind !== 'back')); assert.equal(flowFor(FLOW, undefined), FLOW);
+  const film = partFor(FLOW, 'production'); assert.deepEqual(sequence(film), ['ready', 'assets', 'merge', 'pr']); assert.equal(writerOf(film), null); assert.deepEqual(returnsFor(film, 'open'), []);
+  assert.ok(graphOf(film).edges.every((e) => e.kind !== 'back')); assert.equal(partFor(FLOW, undefined), FLOW);
   assert.deepEqual(['MEDIA ONLY\n- x', '**MEDIA ONLY**', '# MEDIA ONLY: a logo', 'Change x\nMEDIA ONLY', 'MEDIA ONLYISH', 'no MEDIA ONLY'].map(mediaOnly), [true, true, true, false, false, false]);
   assert.match(flowText(FLOW), /media only ready → plan → assets → review → merge → acceptance → pr → open/);
 });

@@ -41,6 +41,7 @@ test('what cannot be made is said, with where', () => {
 test('a presentation keeps its layouts, its notes and its table; a workbook its formulas', () => {
   assert.deepEqual(documentProblems('slides', 'pptx', SLIDES), []); const deck = makeDocument('slides', 'pptx', SLIDES); assert.deepEqual(inspect(deck, 'pptx').problems, []);
   assert.ok(part(deck, 'ppt/slides/_rels/slide1.xml.rels').includes('slideLayout1.xml')); assert.ok(part(deck, 'ppt/slides/_rels/slide2.xml.rels').includes('slideLayout4.xml')); assert.ok(part(deck, 'ppt/notesSlides/notesSlide2.xml').includes('say it slowly')); assert.ok(part(deck, 'ppt/slides/slide3.xml').includes('<a:tbl>'));
+  for (const at of ['slides/slide2', 'slideLayouts/slideLayout3', 'slideMasters/slideMaster1']) assert.ok(part(deck, `ppt/${at}.xml`).includes('type="slidenum"'), `${at} holds the number of the slide`);
   const safe = book().replace('=cmd', 'Laptops'); assert.deepEqual(documentProblems('sheet', 'xlsx', safe), []); const xlsx = makeDocument('sheet', 'xlsx', safe); const costs = part(xlsx, 'xl/worksheets/sheet2.xml');
   assert.ok(costs.includes('<f>B3*(1+Rates!$B$2)</f>') && costs.includes('<f>SUM(B2:B3)</f>') && costs.includes('<v>46418</v>')); assert.deepEqual(inspect(xlsx, 'xlsx').problems, []);
   const csv = makeDocument('sheet', 'csv', JSON.stringify({ separator: ';', sheets: [{ name: 'a', columns: [{ header: 'x' }, { header: 'y', type: 'number' }], rows: [['a;"b"', -1.5], ['+33', 2]] }] })).toString('utf8');

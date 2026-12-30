@@ -17,7 +17,9 @@ import { waiting, waitOf, waits as ofServer } from './console-waits.mjs';
 import { me } from '../../fleet.mjs';
 import { APP, P, readTask, say, sleep, useProject } from '../../host.mjs';
 import { ask, followed, linksRoute, selfName } from '../links/links.mjs';
+import { papersRoute } from './console-papers.mjs';
 import { peopleRoute } from './people.mjs';
+import * as papers from '../../papers.mjs';
 import { OS } from '../../platform.mjs';
 import { which } from '../../platform/common.mjs';
 import { KIND_WORDS, partFor, sequence, shown } from '../../rules.mjs';
@@ -397,7 +399,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     if (head === 'sessions') return request.method === 'POST' ? place(request, caller, ground) : refuse(405, 'POST');
     return null;
   };
-  return async (request, url, caller, ground) => await links(request, url, caller, ground) ?? await people(request, url, caller, ground) ?? await mine(request, url, caller, ground) ?? null;
+  return async (request, url, caller, ground) => await links(request, url, caller, ground) ?? await people(request, url, caller, ground) ?? await papersRoute(request, url, caller, { papers, projects: () => machine().projects, instance: self(), write: writes(ground), permit }) ?? await mine(request, url, caller, ground) ?? null;
 };
 
 // → [status, body] for an address of the console, null for any other: the dashboard then answers as it did before.

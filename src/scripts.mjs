@@ -17,7 +17,7 @@ const taken = (folder, name) => {
 };
 const inside = async (work) => { mkdirSync(join(HOME, 'made'), { recursive: true }); const at = mkdtempSync(join(HOME, 'made', 'script-')); try { return await work(at); } finally { rmSync(at, { recursive: true, force: true }); } };
 const environment = (libs) => ({ PYTHONPATH: libs.path.join(delimiter), PYTHONDONTWRITEBYTECODE: '1', PYTHONNOUSERSITE: '1', PYTHONHASHSEED: '0', PYTHONIOENCODING: 'utf-8', MPLBACKEND: 'Agg', LANG: 'C.UTF-8' });
-const OFFICE = ['soffice', 'libreoffice', '/Applications/LibreOffice.app/Contents/MacOS/soffice'];
+export const OFFICE = ['soffice', 'libreoffice', '/Applications/LibreOffice.app/Contents/MacOS/soffice'];
 let office; export const officeProgram = () => { office ??= OFFICE.find((n) => run(n, ['--version'], { timeout: 60_000 }).code === 0) ?? ''; return office || null; };
 
 // Runs one of Peer's own readings on a file, there too: a library that opens a hostile file is not trusted either.

@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { FILES, HEADERS, pageFile } from '../src/interfaces/console/console-page.mjs';
 import { APP } from '../src/host.mjs';
-import { addressOf, answers, answerText, blocksOf, choices, counted, figuresOf, fleetLine, groups, hashFor, hashOf, inOrder, inviteSays, isMine, knowsState, mayGoOn, mayInvite, mayRead, nameLine, needsCode, news, ownerHere, placeHint, placesFor, rank, reposLine, restLine, routeOf, sieve, spent, standing, stateOf, track, underName, upTo, waitLine, when, whoOpened, whoSaid, whyLine } from '../templates/dashboard/words.js';
+import { NAMES } from '../templates/dashboard/icons.js';
+import { addressOf, answers, answerText, blocksOf, choices, counted, figuresOf, fleetLine, groups, hashFor, hashOf, inOrder, inviteSays, isMine, knowsState, mayGoOn, mayInvite, mayRead, mayWrite, nameLine, needsCode, news, ownerHere, papersFound, PAPER_KINDS, placeHint, placesFor, rank, reposLine, restLine, routeOf, savedLine, sieve, spent, standing, stateOf, track, underName, upTo, waitLine, when, whoOpened, whoSaid, whyLine, writtenBy } from '../templates/dashboard/words.js';
 
 const read = (name) => pageFile(name).bytes.toString('utf8');
 const me = (more = {}) => ({ instance: { name: 'desk', version: '1', os: 'linux' }, as: { owner: true }, from: 'here', may: ['read', 'talk', 'control', 'admin'], write: true, code: false, links: 2, ...more });
@@ -14,9 +15,12 @@ const session = (id, more = {}) => ({ instance: 'desk', project: 'shop', repo: '
 const instance = (name, more = {}) => ({ name, self: false, link: { state: 'ok', seen: 1, ms: 9, error: null, may: [] }, loop: 'idle', paused: false, now: [], held: [], waiting: 0, stopped: 0, sessions: { yours: 0, thinking: 0, accepted: 0 }, projects: [], may: ['read'], ...more });
 
 test('every file of the folder is served, every file that is asked for exists, and nothing else is', () => {
-  const served = Object.values(FILES).map(([f]) => f).sort(); assert.deepEqual(served, readdirSync(join(APP, 'templates/dashboard')).sort());
+  const served = Object.values(FILES).map(([f]) => f).filter((f) => !f.includes('/')).sort(); assert.deepEqual(served, readdirSync(join(APP, 'templates/dashboard')).sort());
+  // What the page shares with the backend reads nothing else: no file of the computer, no other module of Peer.
+  const shared = Object.entries(FILES).filter(([, [f]]) => f.includes('/')); assert.deepEqual(shared.map(([n]) => n).sort(), ['/blocks.mjs', '/cells.mjs', '/grid.mjs', '/lines.mjs', '/slides.mjs']);
+  for (const [name] of shared) { assert.ok(FILES[name][0].endsWith(`src/office${name}`)); for (const [, from] of read(name).matchAll(/from '([^']+)'/g)) assert.ok(Object.hasOwn(FILES, from.replace(/^\.\//, '/')), `${name} reads ${from}`); }
   for (const name of Object.keys(FILES)) assert.ok(pageFile(name).bytes.length > 0, name);
-  const wanted = [...read('/').matchAll(/(?:src|href)="(\/[^"]+)"/g)].map((m) => m[1]); for (const js of served.filter((f) => f.endsWith('.js'))) wanted.push(...[...read(`/${js}`).matchAll(/from '\.\/([^']+)'/g)].map((m) => `/${m[1]}`));
+  const wanted = [...read('/').matchAll(/(?:src|href)="(\/[^"]+)"/g)].map((m) => m[1]); for (const js of served.filter((f) => f.endsWith('.js'))) wanted.push(...[...read(`/${js}`).matchAll(/from '\.\/([^']+)'|import '\.\/([^']+)'/g)].map((m) => `/${m[1] ?? m[2]}`));
   assert.ok(wanted.length > 20); for (const w of wanted) assert.ok(Object.hasOwn(FILES, w), w);
   for (const no of ['/constructor', '/../package.json', '/words', '/README.md']) assert.equal(pageFile(no), null);
 });
@@ -34,11 +38,21 @@ test('nothing comes from elsewhere, no script or style is inside the page, and n
 });
 test('each caller sees the places of their rights, and an address they do not have leads to their first', () => {
   const ids = (m) => placesFor(m).map((p) => p.id); const talker = me({ as: { person: 'leo' }, may: ['talk'] });
-  assert.deepEqual(ids(me()), ['sessions', 'fleet', 'admin']); assert.deepEqual(ids(me({ links: 0 })), ['sessions', 'instance', 'admin'], 'alone, there is no fleet');
-  assert.deepEqual(ids(talker), ['sessions']); assert.deepEqual(ids(me({ may: ['read'] })), ['sessions', 'fleet']); assert.deepEqual(ids(me({ may: [] })), []);
+  assert.deepEqual(ids(me()), ['sessions', 'fleet', 'papers', 'admin']); assert.deepEqual(ids(me({ links: 0 })), ['sessions', 'instance', 'papers', 'admin'], 'alone, there is no fleet');
+  assert.deepEqual(ids(talker), ['sessions']); assert.deepEqual(ids(me({ may: ['read'] })), ['sessions', 'fleet', 'papers']); assert.deepEqual(ids(me({ may: [] })), []);
   assert.deepEqual(routeOf('', me()), { place: 'fleet' }); assert.deepEqual(routeOf('', me({ links: 0 })), { place: 'instance', instance: 'desk' }); assert.deepEqual(routeOf('#/admin', talker), { place: 'sessions' }); assert.deepEqual(routeOf('#/fleet/tower', talker), { place: 'sessions' });
   assert.deepEqual(routeOf(hashOf('sessions', 'my desk', 'a/b', 'r1'), me()), { place: 'sessions', instance: 'my desk', project: 'a/b', id: 'r1' }); assert.deepEqual(routeOf('#/sessions/new', me()), { place: 'sessions', compose: true });
   assert.deepEqual(routeOf('#/%E0%A4%A', me()), { place: 'fleet' }); assert.deepEqual(routeOf('#/x', me({ may: [] })), { place: 'none' });
+});
+test('the documents have their place and their addresses; what is said of one is what is known of it', () => {
+  assert.deepEqual(routeOf(hashOf('papers', 'my shop', 'd3'), me()), { place: 'papers', project: 'my shop', id: 'd3' }); assert.deepEqual(routeOf('#/papers/new', me()), { place: 'papers', compose: true }); assert.deepEqual(routeOf('#/papers/x', me()), { place: 'papers' }); assert.deepEqual(routeOf('#/papers', me({ as: { person: 'leo' }, may: ['talk'] })), { place: 'sessions' });
+  for (const r of ['#/papers', '#/papers/new', '#/papers/my%20shop/d3']) assert.equal(hashFor(routeOf(r, me())), r);
+  assert.ok(mayWrite(me())); for (const m of [{ write: false }, { may: ['read'] }, { may: ['talk'] }]) assert.ok(!mayWrite(me(m)));
+  const ana = me({ as: { person: 'ana' } }); const p = (by, ai = false) => ({ by, ai }); assert.deepEqual([writtenBy(p({ person: 'ana', hub: null }), ana), writtenBy(p({ person: 'ana', hub: null }, true), me()), writtenBy(p({ owner: true, hub: null }), me()), writtenBy(p({ owner: true, hub: null }), ana), writtenBy(p(null), ana)], ['you', 'ana, with the model', 'you', 'the owner', 'Peer']);
+  const all = [['d1', 'document', 'Offer', false], ['d2', 'sheet', 'Costs', false], ['d3', 'slides', 'Old talk', true]].map(([id, kind, t, gone]) => ({ id, kind, title: t, gone, repo: 'acme/shop', project: 'shop', by: { person: 'ana', hub: null } })); const ids = (v) => papersFound(all, v).map((x) => x.id);
+  assert.deepEqual([ids({}), ids({ gone: true }), ids({ kind: 'sheet' }), ids({ text: 'ANA off' }), ids({ text: 'workbook' }), ids({ text: 'zzz' })], [['d1', 'd2'], ['d1', 'd2', 'd3'], ['d2'], ['d1'], ['d2'], []]);
+  for (const state of ['saved', 'waits', 'saving', 'away', 'conflict', 'refused']) { const l = savedLine({ state, why: 'it was removed' }); assert.ok(NAMES.includes(l.icon) && l.text && l.tone, state); } assert.match(savedLine({ state: 'refused', why: 'it was removed' }).text, /it was removed/); assert.notEqual(savedLine({ state: 'waits' }).text, savedLine({ state: 'waits' }, { auto: false }).text);
+  for (const k of Object.values(PAPER_KINDS)) assert.ok(NAMES.includes(k.icon));
 });
 test('a code is asked for what starts or ends work; the machine’s key through a tunnel asks for each change', () => {
   const person = me({ as: { person: 'ana' }, code: true }); const owner = me({ code: true });
@@ -109,7 +123,7 @@ test('a long list of sessions never pushes the answer and its buttons out of the
   for (const pane of ['.list-pane', '.compose', '.talk']) assert.match(rule(pane), /position: relative/, `${pane} holds what is hidden inside it`);
 });
 test('whoever signs in again finds the conversation of the address open', () => {
-  assert.match(read('/app.js'), /if \(open !== inside\) \{ inside = open; if \(open\) routeChanged\(\); else closeTalk\(\); \}/);
+  assert.match(read('/app.js'), /if \(open !== inside\) \{ inside = open; if \(open\) routeChanged\(\); else closeTalk\(\); papersChanged\(open\); \}/);
 });
 test('"you" is only what the person who looks opened: another hub, or another machine, is named', () => {
   const owner = me(); const ana = me({ as: { person: 'ana' } }); const says = (by, m, instance = 'desk') => whoOpened(session('r1', { by, instance }), m);

@@ -25,13 +25,13 @@ export const refuse = (code, message) => { throw new Refused(code, message); };
 const BODY = 100_000;
 // The bytes of a request are read once: whoever checks a signature over them reads them before the address is known.
 const RAW = new WeakMap();
-export const rawOf = (request) => {
-  if (!RAW.has(request)) RAW.set(request, (async () => { const parts = []; let size = 0; for await (const b of request) { size += b.length; if (size > BODY) refuse(413, 'the message is too long'); parts.push(b); } return Buffer.concat(parts); })());
+export const rawOf = (request, most = BODY) => {
+  if (!RAW.has(request)) RAW.set(request, (async () => { const parts = []; let size = 0; for await (const b of request) { size += b.length; if (size > most) refuse(413, 'the message is too long'); parts.push(b); } return Buffer.concat(parts); })());
   return RAW.get(request);
 };
-export const bodyOf = async (request) => {
+export const bodyOf = async (request, most) => {
   if (!/^application\/json\b/.test(request.headers['content-type'] ?? '')) refuse(415, 'send JSON, with content-type: application/json');
-  const bytes = await rawOf(request);
+  const bytes = await rawOf(request, most);
   let read; try { read = JSON.parse(bytes.toString('utf8')); } catch { refuse(400, 'this is not JSON'); }
   return read !== null && typeof read === 'object' && !Array.isArray(read) ? read : refuse(400, 'expected a JSON object');
 };

@@ -32,7 +32,9 @@ export const asked = (method, [head, project, id, action, ...more]) => {
 };
 
 // --- who may ----------------------------------------------------------------------------------------
-const RIGHT = { open: 'talk', answer: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', back: 'control', hold: 'control' };
+const RIGHT = { open: 'talk', answer: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', back: 'control', hold: 'control', compose: 'talk', save: 'talk', rewind: 'talk', remove: 'talk', recover: 'talk' };
+// What is written is read first: a document is changed by whoever may do both.
+const READ_TOO = ['compose', 'save', 'rewind', 'remove', 'recover'];
 const FRESH = ['accept', 'cancel', 'pause', 'resume', 'retry', 'back', 'hold'];
 export const isChange = (what) => Object.hasOwn(RIGHT, what);
 export const rightFor = (what) => RIGHT[what] ?? 'read';
@@ -84,6 +86,7 @@ export const refusal = (caller, what, { repo, theirs = true, write = true } = {}
   }
   const right = rightFor(what);
   if (!may(right)) return lacks(caller, right);
+  if (READ_TOO.includes(what) && !may('read')) return lacks(caller, 'read');
   if (caller.kind === 'link' && caller.projects !== null && ['pause', 'resume'].includes(what)) return { code: 403, words: WHOLE };
   if (!isChange(what)) return null;
   if (!write) return { code: 403, words: 'nothing can be changed from here: on this machine, "peer config set dashboard.write true" allows it' };

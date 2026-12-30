@@ -15,6 +15,7 @@ const KINDS = {
   string: (v) => typeof v === 'string', number: (v) => typeof v === 'number' && Number.isFinite(v), boolean: (v) => typeof v === 'boolean',
   object: (v) => v !== null && typeof v === 'object' && !Array.isArray(v), any: () => true,
 };
+const PAPER = 'document|slides|sheet';
 const STATES = 'ok|late|unreachable|refused|unknown|clock|none';
 
 export const SHAPES = {
@@ -71,6 +72,19 @@ export const SHAPES = {
   deliverable: { name: 'string', what: 'string', seen: 'string?', ask: 'string' },
   next: { title: 'string', text: 'string', why: 'string', phase: 'string', kind: 'software|film|music', taken: 'string?' },
 
+  // The documents that people write here. `open`: { settings, body } for words, { book } for a workbook, { problem } when only
+  // its text can be changed.
+  papers: { papers: '[brief]' },
+  brief: { instance: 'string', repo: 'string', id: 'string', project: 'string', kind: PAPER, title: 'string', at: 'number', by: 'by?', revision: 'number', ai: 'boolean', gone: 'boolean' },
+  paper: {
+    instance: 'string', repo: 'string', id: 'string', project: 'string', kind: PAPER, title: 'string', at: 'number', by: 'by?', revision: 'number', ai: 'boolean', gone: 'boolean',
+    last: 'number', text: 'string', open: 'opened', problems: '[string]', files: '[string]',
+  },
+  opened: (v) => (KINDS.object(v) && (typeof v.problem === 'string' || KINDS.object(v.book) || (KINDS.object(v.settings) && typeof v.body === 'string')) ? [] : ['expected { settings, body }, { book } or { problem }']),
+  versions: { versions: '[version]' },
+  version: { revision: 'number', at: 'number', by: 'by?', why: 'string', ai: 'boolean' },
+  file: { name: 'string', type: 'string', data: 'string' },
+
   doctor: { at: 'number', lines: '[line]' },
   line: { ok: 'boolean', text: 'string' },
 
@@ -89,7 +103,7 @@ export const SHAPES = {
 // `viewOf` of src/interfaces/console/dashboard.mjs builds, a conversation is what `told` of src/interfaces/api.mjs builds, with `by`.
 export const ANSWERS = {
   'GET /me': 'me', 'GET /who': 'proof', 'POST /signin': 'signin', 'GET /fleet.json': 'fleet', 'GET /sessions.json': 'sessions', 'POST /sessions': 'placed', 'GET /repos.json': 'repos',
-  'GET /instances/:name/doctor.json': 'doctor', 'GET /instances/:name/graphs/:project': 'map', 'GET /instances/:name/standing/:project': 'standing', 'GET /instances/:name/graphs/:project/:number': 'way', 'GET /links.json': 'links', 'POST /links/in': 'invited', 'GET /people.json': 'people', 'GET /journal.json': 'journal',
+  'GET /instances/:name/doctor.json': 'doctor', 'GET /instances/:name/graphs/:project': 'map', 'GET /instances/:name/standing/:project': 'standing', 'GET /instances/:name/graphs/:project/:number': 'way', 'GET /links.json': 'links', 'GET /papers.json': 'papers', 'POST /papers/:project': 'paper', 'GET /papers/:project/:id': 'paper', 'POST /papers/:project/:id': 'paper', 'GET /papers/:project/:id/versions': 'versions', 'GET /papers/:project/:id/file': 'file', 'POST /links/in': 'invited', 'GET /people.json': 'people', 'GET /journal.json': 'journal',
 };
 
 // → what is wrong with this value, one line for each fault; an empty list when it fits.

@@ -1,7 +1,7 @@
 /* The four places. A card and a panel look at their own width, never at the window's. */
 
 /* --- sessions --- */
-.in-sessions { grid-row: 2; min-height: 0; } .list-pane, .compose, .talk { position: relative; } .content[data-place=sessions] { overflow: clip; scrollbar-gutter: auto; padding: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); } .content[data-place=sessions] .banners { margin: 0; padding: var(--s2) var(--s4); width: 100%; } .in-sessions { max-width: none; display: block; min-height: 0; width: 100%; }
+:is(.in-sessions, .in-papers) { grid-row: 2; min-height: 0; } .list-pane, .compose, .talk { position: relative; } .content:is([data-place=sessions], [data-place=papers]) { overflow: clip; scrollbar-gutter: auto; padding: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); } .content:is([data-place=sessions], [data-place=papers]) .banners { margin: 0; padding: var(--s2) var(--s4); width: 100%; } :is(.in-sessions, .in-papers) { max-width: none; display: block; min-height: 0; width: 100%; }
 .desk { height: 100%; } .list-pane, .talk-pane { height: 100%; min-height: 0; } .list-pane { overflow: auto; overscroll-behavior: contain; padding: var(--s2) var(--s4) var(--s8); display: grid; gap: var(--s4); align-content: start; }
 .desk[data-view=list] .talk-pane, .desk:not([data-view=list]) .list-pane { display: none; }
 .sieve { display: flex; gap: var(--s2); } .field-in { position: relative; flex: 1; min-width: 0; } .field-in .icon { position: absolute; left: var(--s3); top: 50%; translate: 0 -50%; width: 1.125rem; color: var(--soft); pointer-events: none; } .field-in input:not([type=radio]) { padding-left: 2.375rem; border-color: var(--line); font-size: max(1rem, var(--t-body)); }

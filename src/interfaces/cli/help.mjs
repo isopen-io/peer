@@ -165,6 +165,8 @@ const TOPICS = {
   What the file is made from stays beside it (.py, .md or .yaml): change it, and give it back with --from.
   A diagram or a design is that text itself. A .svg or .png diagram takes Mermaid's program or PlantUML, a .pdf LibreOffice.
 
+  To write one yourself in the browser, and take it away as a file: "peer dashboard", then Documents. docs/documents.md
+
   In a task, ask for them as for anything else: "peer talk", or an issue. The files, and what each is made from, come in
   the pull request. A project says where they may go: documents.paths in project.yaml, docs/** and design/** by default.
   toolbox in peer.yaml: download is auto, ask or never; python adds packages of your own, name==version.`,

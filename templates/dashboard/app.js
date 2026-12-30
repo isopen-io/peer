@@ -10,6 +10,7 @@ import { drawFleet } from './fleet.js';
 import { drawAdmin } from './admin.js';
 import { drawSessions, routeChanged } from './sessions.js';
 import { closeTalk } from './talk.js';
+import { drawPapers, papersChanged } from './papers.js';
 import { drawnBy, got, refresh, S, signOut, steer, take } from './store.js';
 import { hashOf, placesFor, sameRoute, spent } from './words.js';
 
@@ -48,13 +49,13 @@ const banners = () => [
   !S.me.write && h('div', { class: 'banner', 'data-tone': 'calm', key: 'write' }, icon('lock'), h('p', {}, 'This page is read-only. To ask, answer and pause from here, on the machine: ', h('code', {}, 'peer config set dashboard.write true'))),
 ];
 
-const PLACES = { sessions: drawSessions, fleet: drawFleet, instance: drawInstance, admin: drawAdmin, none: () => h('p', {}, 'Your address gives no right here. Its owner can change that: remote.people in peer.yaml.') };
-const NAMES = { sessions: 'Sessions', fleet: 'Fleet', instance: 'Instance', admin: 'Administration', none: 'Nothing' };
+const PLACES = { sessions: drawSessions, fleet: drawFleet, instance: drawInstance, admin: drawAdmin, papers: drawPapers, none: () => h('p', {}, 'Your address gives no right here. Its owner can change that: remote.people in peer.yaml.') };
+const NAMES = { sessions: 'Sessions', fleet: 'Fleet', instance: 'Instance', admin: 'Administration', papers: 'Documents', none: 'Nothing' };
 // Whoever comes in, by a key or by a code, finds the conversation of the address open; whoever is out follows none.
 let inside = false;
 const render = () => {
   const open = Boolean(S.me) && !S.locked;
-  if (open !== inside) { inside = open; if (open) routeChanged(); else closeTalk(); }
+  if (open !== inside) { inside = open; if (open) routeChanged(); else closeTalk(); papersChanged(open); }
   $('shell').hidden = !open; $('gate').hidden = open;
   if (!open) { closeAll(); patch($('gate'), gate()); document.title = 'Peer'; return; }
   patch($('gate'), []); patch($('rail'), rail()); patch($('top'), top());
@@ -72,11 +73,11 @@ const moved = async () => {
   if (!S.me) return;
   const before = S.route; steer(); if (sameRoute(before, S.route)) return;
   const other = before.place !== S.route.place || before.instance !== S.route.instance && S.route.place === 'instance';
-  const turn = () => { routeChanged(); render(); if (other) $('content').scrollTop = 0; };
+  const turn = () => { routeChanged(); papersChanged(true); render(); if (other) $('content').scrollTop = 0; };
   if (other && document.startViewTransition && !still.matches && !document.hidden) await document.startViewTransition(turn).updateCallbackDone; else turn();
   // Whoever moves with the keyboard or a screen reader starts at the title of the place they asked for.
   const wide = matchMedia('(min-width: 60rem)').matches;
-  if (other || !wide || S.route.compose) $('content').querySelector(S.route.compose ? '#ask-text' : S.route.id ? '.talk h1' : 'h1')?.focus({ preventScroll: true });
+  if (other || !wide || S.route.compose) $('content').querySelector(S.route.compose ? '#ask-text, #new-title' : S.route.id ? '.talk h1, .paper h1' : 'h1')?.focus({ preventScroll: true });
   refresh();
 };
 addEventListener('popstate', moved); addEventListener('hashchange', moved); addEventListener('peer-route', moved);

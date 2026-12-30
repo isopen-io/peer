@@ -5,7 +5,7 @@ import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } f
 import { tmpdir } from 'node:os';
 import { dirname, join, normalize, relative, sep } from 'node:path';
 import { after, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url)); const src = join(root, 'src'); const word = (f) => f.split(sep).join('/');
 const files = readdirSync(src, { recursive: true }).filter((f) => f.endsWith('.mjs')).map(word); const inside = (f) => f.startsWith('interfaces/');
@@ -24,6 +24,10 @@ test('a node works with no interface at all: every file of the backend loads, an
   rmSync(join(app, 'src/interfaces'), { recursive: true }); symlinkSync(join(root, 'node_modules'), join(app, 'node_modules'), 'junction');
   const node = (...args) => spawnSync(process.execPath, args, { cwd: app, encoding: 'utf8', env: { ...process.env, PEER_HOME: join(folder, 'home') } });
   const all = node('--input-type=module', '-e', files.filter((f) => !inside(f) && f !== 'cli.mjs').map((f) => `await import('./src/${f}');`).join('\n')); assert.equal(all.status, 0, all.stderr);
-  const reaped = node('src/cli.mjs', 'reap'); assert.equal(reaped.status, 0, reaped.stderr);
-  assert.match(node('src/cli.mjs', 'turn', 'nobody').stderr, /STOPPED: unknown project "nobody"/); assert.match(node('src/cli.mjs', 'status').stderr, /interfaces/);
+  // Never "reap" here: it stops the programs that live in Peer's sandbox, and from a temporary folder others look like them.
+  for (const word of ['turn', 'serve-checks']) assert.match(node('src/cli.mjs', word, 'nobody').stderr, /STOPPED: unknown project "nobody"/); assert.match(node('src/cli.mjs', 'status').stderr, /interfaces/);
+});
+test('without settings nothing is looked for, so nothing of another program is ever stopped', () => {
+  const at = join(folder, 'empty'); const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import * as p from '${pathToFileURL(join(root, 'src/platform.mjs'))}'; p.platform().sandbox.strays = () => { throw new Error('looked'); }; (await import('${pathToFileURL(join(root, 'src/host.mjs'))}')).reapOrphans();`], { encoding: 'utf8', env: { ...process.env, PEER_HOME: at } });
+  assert.equal(r.status, 0, r.stderr);
 });

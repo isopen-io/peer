@@ -8,10 +8,12 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { bodyOf, Refused, refuse, same } from '../api.mjs';
-import { stop } from '../../config.mjs';
+import { Stop, stop } from '../../config.mjs';
 import { PEOPLE, ROLES } from './console-demo-fleet.mjs';
+import { demoPapers } from './console-demo-papers.mjs';
 import { world } from './console-demo-work.mjs';
 import { HEADERS, pageFile } from './console-page.mjs';
+import { papersRoute } from './console-papers.mjs';
 import { cameFrom, listen } from './dashboard.mjs';
 import { APP } from '../../host.mjs';
 import { addressProblem, invitationText, readInvitation } from '../links/link-rules.mjs';
@@ -25,11 +27,12 @@ const version = () => JSON.parse(readFileSync(join(APP, 'package.json'), 'utf8')
 export const INVITATION = invitationText({ name: 'nook', hub: 'desk', addresses: ['https://nook.example.net'], secret: 'ab'.repeat(32) });
 // Wrong codes with the owner's key through a tunnel: some came today before you, so that the last ones are quickly typed.
 const A_DAY = 20; const BEFORE_YOU = 17;
-const RIGHT = { open: 'talk', messages: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', back: 'control', hold: 'control', admin: 'admin' };
+const PAPERS = ['compose', 'save', 'rewind', 'remove', 'recover'];
+const RIGHT = { open: 'talk', messages: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', back: 'control', hold: 'control', admin: 'admin', ...Object.fromEntries(PAPERS.map((k) => [k, 'talk'])) };
 const DAY = 12 * 3_600_000;
 
 export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
-  const d = world({ clock, version: version() }); const { w, self } = d; const sessions = new Map(); const used = new Set(); let wrong = BEFORE_YOU;
+  const d = world({ clock, version: version() }); const { w, self } = d; const papers = demoPapers(clock); const sessions = new Map(); const used = new Set(); let wrong = BEFORE_YOU;
 
   // --- who is asking ------------------------------------------------------------------------------------
   const who = (url) => {
@@ -50,7 +53,7 @@ export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
     if (/^\d{6}$/.test(code) && code !== '000000' && !used.has(code)) return used.add(code);
     if (tunnel && (wrong += 1) >= A_DAY) closed(); return refuse(401, 'this code is wrong, or was already used: wait for the next one');
   };
-  const allow = (caller, action, request) => { if (!caller.may.includes(RIGHT[action])) refuse(403, `your rights do not allow this (${RIGHT[action]})`); if (caller.code && (caller.as.owner || !['open', 'messages'].includes(action))) codeFrom(request.headers['x-peer-code'], caller.as.owner); };
+  const allow = (caller, action, request) => { if (!caller.may.includes(RIGHT[action])) refuse(403, `your rights do not allow this (${RIGHT[action]})`); if (caller.code && (caller.as.owner || !['open', 'messages', ...PAPERS].includes(action))) codeFrom(request.headers['x-peer-code'], caller.as.owner); };
   const nameOf = (caller) => caller.as.person ?? 'owner'; const theirs = (caller, s) => caller.as.owner || (s.by?.person === caller.as.person && (s.by.hub ?? s.instance) === self.name);
 
   // --- the addresses --------------------------------------------------------------------------------------
@@ -167,13 +170,15 @@ export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
         if (head === 'who') return [200, who(url)];
         if (head === 'signin') return signin(request);
         const caller = callerOf(request);
+        const paper = await papersRoute(request, url, { ...caller, kind: caller.as.owner ? 'owner' : 'person', person: caller.as.person ?? null, hub: null, projects: null }, { papers, projects: () => Object.fromEntries(self.projects.map((p) => [p.name, p])), instance: self.name, write: true, permit: (_, what) => { allow(caller, what, request); return (instance, words) => d.note(nameOf(caller), words, instance); } });
+        if (paper) return paper;
         if (head === 'links' && request.method !== 'GET') return link(caller, request, rest);
         if (head === 'sessions' && request.method === 'POST') return openOne(caller, request);
         if (head === 'instances' && rest.length > 1) return one(caller, request, url, () => response.destroyed, rest);
         return request.method === 'GET' && rest.length === 0 && Object.hasOwn(reading, head) ? [200, reading[head](caller)] : refuse(404, 'no such address');
       };
       const [code, body] = await answer(); return send(code, 'application/json', `${JSON.stringify(body)}\n`);
-    } catch (e) { return send(e instanceof Refused ? e.code : 500, 'application/json', `${JSON.stringify({ error: e instanceof Refused ? e.message : 'the demo itself failed' })}\n`); }
+    } catch (e) { const known = e instanceof Refused || e instanceof Stop; return send(e instanceof Refused ? e.code : known ? 409 : 500, 'application/json', `${JSON.stringify({ error: known ? e.message : 'the demo itself failed' })}\n`); }
   });
 };
 

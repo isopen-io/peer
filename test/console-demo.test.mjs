@@ -22,7 +22,7 @@ const fit = (shape, value) => assert.deepEqual(fits(shape, value), []);
 const refused = (code) => (e) => e.code === code;
 
 test('every address answers what its shape says, in each role, or refuses what the role may not see', () => serving(async (as) => {
-  const PATHS = Object.keys(ANSWERS).filter((a) => a.startsWith('GET ') && a !== 'GET /who').map((a) => [a, a.slice(4).replace(':name', 'desk').replace(':project', 'handbook').replace(':number', 'r2')]);
+  const PATHS = Object.keys(ANSWERS).filter((a) => a.startsWith('GET ') && a !== 'GET /who').map((a) => [a, a.slice(4).replace(':name', 'desk').replace(':project', 'handbook').replace(':number', 'r2').replace(/^\/papers\/handbook\/:id(.*)$/, (_, end) => `/papers/shop/d1${end}${end === '/file' ? '?as=docx' : ''}`)]);
   for (const [role, sees] of [['owner', PATHS.length], ['tunnel', PATHS.length], ['admin', PATHS.length], ['user', 3]]) {
     let n = 0; for (const [address, path] of PATHS) { try { fit(ANSWERS[address], await as(`demo=${role}`)(path)); n += 1; } catch (e) { if (e.code !== 403) throw e; } }
     assert.equal(n, sees, role);
@@ -107,4 +107,11 @@ test('sessions opened at another hub are there, by its owner and by one of its p
 test('twenty wrong codes in a day close the changes made with the owner’s key through a tunnel, a right code included', () => serving(async (as) => {
   const call = as('demo=tunnel'); const pause = (code) => call('/instances/desk/pause', { body: {}, code }); await assert.rejects(call('/instances/desk/requests/shop/r8/messages', { body: { text: 'x' } }), refused(401), 'each change asks for one');
   await assert.rejects(pause('000000'), refused(401)); await assert.rejects(pause('000000'), refused(401)); const shut = (e) => e.code === 429 && /peer dashboard/.test(e.message); await assert.rejects(pause('000000'), shut); await assert.rejects(pause('123456'), shut); assert.equal((await call('/me')).from, 'tunnel', 'reading goes on'); await as('demo=owner')('/instances/desk/pause', { body: {} });
+}));
+test('the documents are read, written and kept by the rules of the real ones, and no longer than the demo', () => serving(async (as) => {
+  const owner = as('demo=owner'); const { papers } = await owner('/papers.json'); assert.deepEqual(papers.map((p) => [p.id, p.kind, p.by.person ?? 'owner']), [['d1', 'document', 'ana'], ['d2', 'slides', 'ana'], ['d3', 'sheet', 'owner']]);
+  for (const { id } of papers) assert.deepEqual((await owner(`/papers/shop/${id}`)).problems, [], id);
+  const made = await owner('/papers/shop', { body: { kind: 'document', title: 'Minutes' } }); fit('paper', made); assert.equal(made.id, 'd4'); const body = { settings: made.open.settings, body: '# Changed\n', revision: 1 };
+  const saved = await owner('/papers/shop/d4', { body }); fit('paper', saved); assert.equal(saved.text, '---\ntitle: Minutes\n---\n\n# Changed\n'); await assert.rejects(owner('/papers/shop/d4', { body }), refused(412)); await assert.rejects(owner('/papers/shop/d9'), refused(404)); await assert.rejects(owner('/papers/none', { body: {} }), refused(404));
+  await assert.rejects(as('demo=tunnel')('/papers/shop/d4', { body: { ...body, revision: 2 } }), refused(401)); fit('paper', await as('demo=admin')('/papers/shop/d4', { body: { text: '# Ana', revision: 2 } })); await assert.rejects(as('demo=user')('/papers.json'), refused(403));
 }));

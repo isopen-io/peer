@@ -267,6 +267,8 @@ const sandboxed = (cmd, { box = CODE_BOX, env = {}, read = [], direct = false, l
 // lives in this sandbox. What Peer is running right now is spared: the browser of an acceptance test is one of them.
 // It is looked for several times: a process that keeps starting others could slip between two readings.
 export const reapOrphans = () => {
+  // No settings: no model ever ran for this home. On macOS that file also tells Peer's sandbox from the one of another program.
+  if (!existsSync(MACHINE_FILE)) return;
   const marks = markBoxes();
   let quiet = 0;
   for (let turn = 0; turn < 30 && quiet < 3; turn += 1) {

@@ -45,6 +45,8 @@ run for real, on the machine it is meant for.
 | Film from an idea | yes | no | 15, 19 |
 | The three at the same time | yes, in turns | no | 17 |
 | A model for each kind and each part of a project | yes, and a task asks for its media with a list | text on one Mac | 16 |
+| A project followed phase by phase, and its next steps proposed (`peer project`, `peer lead`, the page) | yes, by reading the base branch, then a session; nothing starts without the person | 28; tested with scripted agents, no real model has led a project |
+| Word, PowerPoint, Excel, CSV, diagrams and designs, alone or in a task | yes, with the libraries of the trade fetched when a script asks for them | the files, opened by LibreOffice on Linux; no script written by a real model, no Mac | 27 |
 | Fully local, open models | yes; LTX-2.5 and Stable Audio have conditions | no | 15 |
 | Large models with colibri | yes, offered where it helps | no | 21 |
 | `peer update` and `peer upgrade` | yes | not on a Mac | 15 |

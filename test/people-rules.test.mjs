@@ -1,8 +1,8 @@
 // What a person's codes, rights and hours are worth, with a clock that is a number.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { hostOf, judged, oneMore, PER_HOUR, REST, rightsOf, twoOf, WRONG, WRONG_A_DAY } from '../src/people-rules.mjs';
-import { codeAt, stepAt } from '../src/totp.mjs';
+import { hostOf, judged, oneMore, PER_HOUR, REST, rightsOf, twoOf, WRONG, WRONG_A_DAY } from '../src/interfaces/console/people-rules.mjs';
+import { codeAt, stepAt } from '../src/interfaces/totp.mjs';
 
 const SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'; const T0 = 1_800_000_000_000; const MINUTE = 60_000;
 const NEW = { key: 'k', since: 0, last: -1, wrong: [], closed: 0 };

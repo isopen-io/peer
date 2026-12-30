@@ -50,7 +50,7 @@ const link = (f) => lstatSync(f, { throwIfNoEntry: false })?.isSymbolicLink();
 const ro = (f) => ['--ro-bind-try', f, f];
 // No private key of the machine, no token of a tool: only what a program needs to start, to find a name and to check a certificate.
 const ETC = ['ssl/certs', 'ssl/openssl.cnf', 'ssl/cert.pem', 'ca-certificates', 'pki/ca-trust', 'pki/tls/certs', 'pki/tls/cert.pem', 'pki/tls/openssl.cnf', 'crypto-policies', 'resolv.conf', 'host.conf', 'gai.conf',
-  'services', 'protocols', 'passwd', 'group', 'nsswitch.conf', 'alternatives', 'ld.so.cache', 'localtime', 'mime.types', 'fonts', 'perl'];
+  'services', 'protocols', 'passwd', 'group', 'nsswitch.conf', 'alternatives', 'ld.so.cache', 'localtime', 'mime.types', 'fonts', 'perl', 'libreoffice'];
 const languages = () => list('/etc').filter((f) => /^(java|python)[\w.-]*$/.test(f));
 const system = () => [
   ...['/bin', '/sbin', ...list('/').filter((f) => /^lib(x?\d+)?$/.test(f)).map((f) => `/${f}`)].flatMap((f) => (link(f) ? ['--symlink', readlinkSync(f), f] : ro(f))),
@@ -93,8 +93,8 @@ export const shown = (files, homes) => [...new Set(files)].filter((f) => !homes.
 // The order is the rule: the system, then an empty folder over every home, then the few places given back.
 // Git writes real paths: a home reached through a link (/home → /var/home) answers to both names.
 const otherName = (home) => { const real = existsSync(home) ? realpathSync(home) : home; return real === home ? [] : ['--symlink', home, real]; };
-export const argumentsFor = ({ cmd, box, mark, work, state, home, read: given = [], deny = [], closed = [], locked = false }, { user = homedir(), extra = [] } = {}) => [
-  ...APART, ...extra, ...system(), '--tmpfs', user, ...(under(home, user) ? [] : ['--tmpfs', home]), ...otherName(home),
+export const argumentsFor = ({ cmd, box, mark, work, state, home, read: given = [], deny = [], closed = [], locked = false, offline = false }, { user = homedir(), extra = [] } = {}) => [
+  ...APART, ...(offline ? ['--unshare-net'] : []), ...extra, ...system(), '--tmpfs', user, ...(under(home, user) ? [] : ['--tmpfs', home]), ...otherName(home),
   ...shown([...OWN.map((d) => join(user, d)), join(user, '.rustup'), ...nodeFiles(), ...[cmd.find((c, i) => i > 0 && !c.includes('=')) ?? cmd[0], 'opencode', 'claude', 'codex'].flatMap(homeOf)], [user, home]).flatMap(ro),
   ...given.flatMap(ro),
   '--bind', work, work, ...ro(join(work, '.git')), '--bind', box, box, '--ro-bind', mark, mark,

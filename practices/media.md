@@ -1,0 +1,6 @@
+- A brief before anything is made: who sees or hears it, where, for how long, what they must remember, the tone, what must not appear, the formats and sizes to deliver.
+- The cheap version first: a script, a board, a sketch, a mock-up of the sound. What is approved there is not made again.
+- One look for the whole: the same characters, colours, letters, voices and levels from one piece to the next.
+- Rights are known for each element: the licence of the model, of the font, of the music; no likeness of a real person without their agreement, no brand of others.
+- For everybody: subtitles, a text that describes the image, contrast, no flashes, a level that does not jump (about -16 LUFS online, -23 on television).
+- What a machine generated says so. The sources are kept, so that a change does not start from nothing.

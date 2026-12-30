@@ -7,13 +7,13 @@ import { createServer, request as call } from 'node:http';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 
-const { apiServer, token } = await import('../src/api.mjs');
+const { apiServer, token } = await import('../src/interfaces/api.mjs');
 const { clarify } = await import('../src/clarify.mjs');
 const { allProjects, retry, tasks, turn } = await import('../src/loop.mjs');
 const { runTask } = await import('../src/pipeline.mjs');
 const { approveProduction, nextProduction, productionFolder, productionOf } = await import('../src/productions.mjs');
 const { accept, answer, cancel, openRequest, requestOf } = await import('../src/requests.mjs');
-const { statusText } = await import('../src/status.mjs');
+const { statusText } = await import('../src/interfaces/cli/status.mjs');
 const { withinHours } = await import('../src/rules.mjs');
 const skip = ['ffmpeg', 'ffprobe'].every((p) => spawnSync(p, ['-version']).status === 0) ? false : 'ffmpeg is not installed here: brew install ffmpeg';
 
@@ -144,7 +144,7 @@ test('the API asks for a track, and approves only the file that was heard', { sk
   scene('api');
   const server = apiServer(); await new Promise((done) => server.listen(0, '127.0.0.1', done)); after(() => server.close());
   const send = (method, path, body) => new Promise((done, fail) => {
-    const r = call({ host: '127.0.0.1', port: server.address().port, method, path, headers: { authorization: `Bearer ${token()}`, 'content-type': 'application/json' } }, (a) => { let t = ''; a.on('data', (b) => { t += b; }); a.on('end', () => done({ code: a.statusCode, ...JSON.parse(t) })); });
+    const r = call({ host: '127.0.0.1', port: server.address().port, method, path, headers: { authorization: `Bearer ${token()}`, 'content-type': 'application/json', connection: 'close' } }, (a) => { let t = ''; a.on('data', (b) => { t += b; }); a.on('end', () => done({ code: a.statusCode, ...JSON.parse(t) })); });
     r.on('error', fail); r.end(body && JSON.stringify(body));
   });
   assert.equal((await send('POST', '/requests/demo', { text: 'rain', kind: 'opera' })).code, 409);

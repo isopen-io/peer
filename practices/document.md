@@ -1,0 +1,5 @@
+- One reader, one question, one decision. The answer in the first lines, the proof after it, the detail in an appendix.
+- Each figure has its source, its date and its unit. What is supposed is said to be.
+- Titles that say the message: reading them alone gives the whole.
+- A diagram has one level of detail, a direction, and a legend when a sign is not obvious.
+- In the repository, beside what it describes, in a form that shows its changes. A document that is no longer true is corrected or removed.

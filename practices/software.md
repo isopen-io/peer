@@ -1,0 +1,9 @@
+- One change, one reason. The simplest thing that meets the criteria; no option that nobody asked for.
+- Names of the domain, the same in the code, the screens and the documents. Follow the structure and the habits of the repository before your own.
+- Rules apart from input and output, so that they are tested without a network, a clock or a database.
+- Every input from outside is checked where it comes in. Errors say what happened and what to do; none is swallowed.
+- A public contract (API, file format, command, database) changes by adding. If it must break: a new version, a migration, and a way back.
+- No secret, no personal data in the code, the logs or the tests. The least right that works.
+- Tests say a behaviour, fail for one reason, and do not depend on each other. An end-to-end test for each path that must never break, few of them.
+- What is new and may fail in use leaves a trace that somebody can read: a log with its context, a number, a health answer.
+- A dependency is a cost: maintained, licensed for this use, pinned.

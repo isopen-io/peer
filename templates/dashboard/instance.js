@@ -5,6 +5,7 @@ import { arrows, h, out } from './dom.js';
 import { icon } from './icons.js';
 import { age, empty, exact, loading, note, pill, presser, steps, title, trouble } from './pieces.js';
 import { at, change, GIVEN_UP, got, redraw, S, troubleWith } from './store.js';
+import { openPhases } from './phases.js';
 import { drawGraph, openMap, openWay } from './way.js';
 import { answers, atStep, hashOf, LINK_HELP, machineLine, many, said, sentence, spent, stateOf } from './words.js';
 
@@ -34,6 +35,7 @@ const project = (name, may) => (p) => {
   const live = p.tasks.filter((t) => t.stage !== 'closed' || t.stopped); const done = p.tasks.filter((t) => !live.includes(t)).reverse();
   return h('li', { key: p.name, class: 'project' }, h('header', {}, h('h3', {}, p.name), h('p', { class: 'soft small' }, `${p.repo}@${p.base}${p.enabled ? '' : ', disabled'}`)),
     live.length > 0 ? h('ul', { class: 'tasks', role: 'list' }, live.map(line)) : h('p', { class: 'soft small' }, 'No task under way.'),
+    h('button', { type: 'button', class: 'quiet', key: 'phases', 'aria-label': `Phases of ${p.name}`, onclick: () => openPhases(name, p.name, may.includes('talk')) }, 'Phases, and what comes next'),
     p.issues > 0 && h('button', { type: 'button', class: 'quiet', key: 'map', onclick: () => openMap(name, p.name) }, `What holds what, among ${many(p.issues, 'open issue')}`),
     done.length > 0 && h('details', { key: 'done' }, h('summary', {}, `${done.length} delivered`), h('ul', { class: 'tasks', role: 'list' }, done.slice(0, 50).map(line))));
 };

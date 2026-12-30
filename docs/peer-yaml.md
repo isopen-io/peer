@@ -98,13 +98,31 @@ Which model serves each kind of work. It may be written for the machine, for a p
 use: { text: default, image: flux2-klein, video: ltx-2.5, music: ace-step, sound: stable-audio, voice: qwen3-tts, diagram: default }
 ```
 
-The choice closest to the work wins: machine, project, part, then the `model` of a step in the flow. `use.text` applies to every agent; an agent that names its own `model` at the same level keeps it. `diagram` accepts a text model, which then writes Mermaid. `stems` and `transcript` have no default: `peer config set use.transcript whisper`, `peer config set use.stems demucs`. `mark` has none either, and accepts a list, so that several programs each add their layer: `peer config set use.mark '[audioseal, c2patool]'`.
+The choice closest to the work wins: machine, project, part, then the `model` of a step in the flow. `use.text` applies to every agent; an agent that names its own `model` at the same level keeps it. `diagram` accepts a text model, which then writes Mermaid or UML. `document` is the text model that writes documents, presentations, workbooks and designs for `peer make`; without it, that of `text`. `stems` and `transcript` have no default: `peer config set use.transcript whisper`, `peer config set use.stems demucs`. `mark` has none either, and accepts a list, so that several programs each add their layer: `peer config set use.mark '[audioseal, c2patool]'`.
 
 ### peer make
 
 `peer make <kind> "<description>"` makes one file with the model chosen for that kind: `-p` and `--part` say for which project and part, `--model`, `--out`, `--seed`, `--lyrics <file>` and `--image <file>`, the picture to start from, do the rest. A 3D model that only reads a picture needs no description. The text model leaves the memory meanwhile. Peer checks that the file is what its kind says, never replaces an existing one, and writes a `.json` beside it with the model, its licence, the words and the seed. Pictures, sounds and videos say in their metadata that a model made them, and carry the layers of `use.mark`.
 
 The command is a program you installed and it runs with your rights, outside the sandbox. No agent can start it. A task may ask for files with a [list](project.md#media) that you approve.
+
+`document`, `slides`, `sheet`, `diagram` and `design` are written by a text model instead: `peer help documents`. `--from <file>` starts from an Office file, a script or a text that exists.
+
+## toolbox
+
+```yaml
+toolbox:
+  download: auto                 # auto, ask (peer toolbox add <name> first) or never
+  python: [reportlab==4.2.5]     # yours, beside the list below
+```
+
+What a script may ask for to make a file: `python-docx`, `python-pptx`, `openpyxl`, `matplotlib` and `pypdfium2`, which brings Pillow. The model names its need as [Python itself defines it](https://packaging.python.org/en/latest/specifications/inline-script-metadata/), Peer fetches it once from PyPI with `uv` or `pip`, and keeps it under `toolbox/` in its own folder. Nothing is installed in your system.
+
+- Each package of the list, and each one it depends on, has its exact version and its hash in [toolbox/](../toolbox). A package you add has its version only.
+- Only built packages are taken: one that must be compiled would run its code with your rights.
+- The script runs in the sandbox, in an empty folder. It reads the repository and writes one file. On Linux it has no network; the rule for macOS is written and was not run on a Mac yet.
+- A name that is not in the list is refused, and the model is told what there is. `peer toolbox` shows you what was asked for.
+- It needs Python 3.10 or later. macOS brings an older one: `brew install uv`, and Peer has uv fetch it.
 
 ## tools
 
@@ -225,6 +243,7 @@ Hooks belong to the machine only: a repository cannot grant itself one, and `hoo
 |---|---|
 | `pick` | `label`: only labelled issues · `auto`: any ready issue it can check by itself |
 | `questions` | `ask`: a product choice stops the task until you answer, for example with `peer talk <issue>` · `decide`: Peer takes the option that is easiest to undo, says so in the pull request, and leaves you the merge. It still stops for security, personal data, money, or what cannot be undone |
+| `lead` | `ask`: next steps when you say `peer lead` · `idle`: with nothing left to do, the loop reads the project and proposes its next step, one at a time. You accept, change or drop it: [following a project](hub.md) |
 | `merge` | `draft`: you merge · `auto`: it merges what is proven here and green on your CI, under [these conditions](#the-automatic-merge) |
 | `native` | `ask`: you approve each native build, once everything else passes · `auto`: they run outside the sandbox without asking |
 | `assets` | `ask`: you approve the [media](project.md#media) a task asks for, before anything is made · `auto`: Peer makes them; the pull request still waits for you |

@@ -10,4 +10,6 @@ Then write the issues, `.peer-task/issue-01.md`, `.peer-task/issue-02.md`, and s
 - the criteria: `- [ ]` boxes, one per behaviour, errors and edge cases included, each one checkable by a test or on screen;
 - if it cannot start before others are delivered, one line `Depends on: 01, 03`, naming only issues that come before it.
 
+The set follows the phases of the trade given below, with the weight that the stake calls for. What must be decided or shown before the code is an issue of its own, before those that need it: a design of the screens, a contract, a diagram, a decision. What makes the first version usable by others is one too: its guide, its delivery, what is watched. An issue may ask for a document, a presentation, a workbook, a diagram, a design or a picture: it then says its reader, what it holds, its format and its path.
+
 Each issue delivers something that works and can be checked alone, in a few files. Split what is larger. The first one is the smallest path that goes from one end to the other.

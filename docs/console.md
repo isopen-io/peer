@@ -1,6 +1,6 @@
 # The console: one instance or a fleet
 
-`peer dashboard` serves one page for one machine, or for all the ones it [follows](peer-yaml.md#dashboard). The page asks this machine and nothing else; this machine asks the others. This page says which addresses answer, who may do what, and where a new session goes. What each answer holds is written once, in `src/console-shapes.mjs`.
+`peer dashboard` serves one page for one machine, or for all the ones it [follows](peer-yaml.md#dashboard). The page asks this machine and nothing else; this machine asks the others. This page says which addresses answer, who may do what, and where a new session goes. What each answer holds is written once, in `src/interfaces/console/console-shapes.mjs`.
 
 A **session** is one [request](requests.md) of one instance, with who opened it and through which hub. A **hub** is the instance whose page is open.
 
@@ -53,6 +53,7 @@ POST /instances/<name>/requests/<project>/<id>/accept      {"revision":1}
 POST /instances/<name>/requests/<project>/<id>/cancel      {}
 POST /instances/<name>/pause | resume                      {"why":"…"} | {}
 GET  /instances/<name>/graphs/<project>                    its open issues, and what holds what
+GET  /instances/<name>/standing/<project>                  where it stands, phase by phase, and the next steps proposed
 GET  /instances/<name>/graphs/<project>/<number>           one task on the graph of its steps
 POST /instances/<name>/retry/<project>/<number>            {}
 POST /instances/<name>/hold/<project>/<number>             {"words":"…"}

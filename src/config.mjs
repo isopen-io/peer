@@ -19,6 +19,8 @@ import { commandProblem, HOLDS } from './grants.mjs';
 import { sized, TIERS } from './tiers.mjs';
 import { joinProblems } from './graph.mjs';
 import { LARGE, MADE, MOST, STEPS } from './shape.mjs';
+import { DOCUMENT_KINDS } from './documents.mjs';
+import { DELIVERABLE_NAMES } from './practices.mjs';
 import { chooseAgents, DEFAULT_MODEL, flowProblems, KINDS, MARK_PLACEHOLDERS, MODEL_KINDS, PLACEHOLDERS, placeholdersIn, SETTINGS, toRegExp } from './rules.mjs';
 
 export const HOME = process.env.PEER_HOME ?? join(homedir(), '.peer');
@@ -92,10 +94,10 @@ const remoteProblems = (raw) => {
   ];
 };
 // Several marks may go into one file, each surviving what removes another; the rest is one model for each kind.
-const use = shape(Object.fromEntries(MODEL_KINDS.map((k) => [k, k === 'mark' ? (v, at) => (typeof v === 'string' ? [] : words(v, at)) : text])));
+const use = shape({ ...Object.fromEntries(MODEL_KINDS.map((k) => [k, k === 'mark' ? (v, at) => (typeof v === 'string' ? [] : words(v, at)) : text])), document: text });
 const parts = list(shape({ part: text, titles: patterns, labels: patterns, agents, use }, ['part']));
 const loops = shape({ most: number, limits: mapOf(number), large: shape({ from: number, limits: mapOf(number) }) });
-const POLICY = { agents, use, flow, loops, pick: one('auto', 'label'), merge: one('draft', 'auto'), native: one('ask', 'auto'), assets: one('ask', 'auto'), questions: one('ask', 'decide') };
+const POLICY = { agents, use, flow, loops, pick: one('auto', 'label'), merge: one('draft', 'auto'), native: one('ask', 'auto'), assets: one('ask', 'auto'), questions: one('ask', 'decide'), lead: one('ask', 'idle') };
 // A command of the machine, run on the host around a flow step. A repository cannot grant itself one: it is not in POLICY.
 const hook = shape({ run: text, step: text, kind: text, agent: text, minutes: number }, ['run']);
 const hooks = shape({ before: list(hook), after: list(hook) });
@@ -106,6 +108,8 @@ const machineShape = shape({
   tools: mapOf(shape({ run: text, env: mapOf(text), read: words }, ['run'])),
   models: mapOf(shape({ kind: one(...MODEL_KINDS), model: text, url: text, context: number, vision: flag, memory: text, serve: text, run: text, with_image: text, options: words, voices: mapOf(text), config: text, file: text, install: text, license: text,
     layer: one('signature', 'watermark'), find: text, takes: words, answers: shape({ found: pattern, absent: pattern, other: pattern, broken: pattern }, ['found', 'absent']) }, ['kind'])),
+  // What a script may ask for, and whether Peer fetches it: toolbox.mjs. A repository has no say in it.
+  toolbox: shape({ download: one('auto', 'ask', 'never'), python: list((v, at) => (typeof v === 'string' && /^[A-Za-z0-9][\w.-]*==[\w.!+-]+$/.test(v) ? [] : [`${at}: expected a package and its exact version, such as reportlab==4.2.5`])) }),
   mcp: mapOf(server),
   engine: shape({ model: text, port: number, context: number, vision: flag, memory: text, serve: text }),
   api: shape({ port: number }),
@@ -143,6 +147,9 @@ const projectShape = shape({
   tools: grants,
   ci: shape({ workflow: text }),
   assets: shape({ paths: patterns, kinds: list(one(...ASSETS, '3d')), max_mb: number }, ['paths']),
+  documents: shape({ paths: patterns, kinds: list(one(...DOCUMENT_KINDS)), max_mb: number }),
+  // What the phases of a project deliver: where, when Peer does not see it, and what this project does without.
+  practices: shape({ elsewhere: (v, at) => (isMap(v) ? [...Object.keys(v).flatMap((k) => one(...DELIVERABLE_NAMES)(k, `${at}.${k}`)), ...mapOf(text)(v, at)] : [`${at}: expected a name and a place on each line`]), unneeded: list(one(...DELIVERABLE_NAMES)) }),
   acceptance: shape({
     servers: mapOf(shape({ url: text, health: text, read_only: flag }, ['url'])), server: text,
     account: shape({ username: text, keychain: text, register: shape({ url: text, body: mapOf(text) }, ['url', 'body']) }, ['username', 'keychain']),
@@ -165,7 +172,7 @@ export const machineTemplate = (text) => (OS === 'macos' ? text : text.replace(/
 
 // --- defaults ---------------------------------------------------------------------------------------
 export const MACHINE_DEFAULTS = {
-  pick: 'label', merge: 'draft', native: 'ask', assets: 'ask', questions: 'ask',
+  pick: 'label', merge: 'draft', native: 'ask', assets: 'ask', questions: 'ask', lead: 'ask',
   tools: {}, mcp: {},
   // How often each loop may be played, beyond what the flow says: src/shape.mjs.
   loops: { most: MOST, limits: {}, large: LARGE },
@@ -271,6 +278,7 @@ export const MACHINE_DEFAULTS = {
     model: 'unsloth/Muse-Glimmer-1.5-30B-GGUF:UD-IQ4_XS', port: 8010, context: 131072, memory: '28G',
     serve: SERVE,
   },
+  toolbox: { download: 'auto', python: [] },
   // 0: nothing listens.
   api: { port: 0 },
   dashboard: { port: 0, write: false, hosts: [] },
@@ -298,6 +306,9 @@ export const PROJECT_DEFAULTS = {
     native_titles: ['/\\b(iOS|iPhone|iPad|Android|Kotlin|Swift\\w*|Xcode|simulator)\\b/i'], native_labels: ['/^(ios|android)$/i'],
   },
   zones: {}, checks: [], regenerate: [], host_env: {}, ci: { workflow: 'ci.yml' },
+  // Written by the model and made by Peer, with no generator: any project may ask for one. "kinds: []" refuses them.
+  documents: { paths: ['docs/**', 'design/**'], kinds: DOCUMENT_KINDS, max_mb: 10 },
+  practices: { elsewhere: {}, unneeded: [] },
 };
 
 const merge = (base, over) => (isMap(base) && isMap(over)
@@ -341,7 +352,7 @@ const checkMachine = (raw, at) => {
   const named = (name, kinds, at) => (name === undefined || (name === DEFAULT_MODEL && kinds.includes('text')) || (Object.hasOwn(catalogue, name) && kinds.includes(catalogue[name]?.kind)) ? []
     : [`${at}: "${name}" is not a ${kinds[0]} model (known: ${[...(kinds.includes('text') ? [DEFAULT_MODEL] : []), ...Object.keys(catalogue).filter((n) => kinds.includes(catalogue[n]?.kind))].join(', ') || 'none'})`]);
   const chosen = (own, where) => [
-    ...Object.entries(isMap(own?.use) ? own.use : {}).flatMap(([kind, names]) => (kind === 'mark' ? [names].flat() : [names]).flatMap((name) => named(name, kind === 'diagram' ? ['diagram', 'text'] : [kind], `${where}use.${kind}`))),
+    ...Object.entries(isMap(own?.use) ? own.use : {}).flatMap(([kind, names]) => (kind === 'mark' ? [names].flat() : [names]).flatMap((name) => named(name, kind === 'diagram' ? ['diagram', 'text'] : [kind === 'document' ? 'text' : kind], `${where}use.${kind}`))),
     ...Object.entries(isMap(own?.agents) ? own.agents : {}).filter(([, a]) => typeof a?.model === 'string').flatMap(([n, a]) => {
       const listed = a.model === DEFAULT_MODEL || Object.hasOwn(catalogue, a.model);
       if (listed && a.url !== undefined) return [`${where}agents.${n}.url: "${a.model}" comes from the catalogue, give its url in models.${a.model}`];

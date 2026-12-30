@@ -1,0 +1,7 @@
+- Start from what the person wants to do, one main action for each screen, and the words they use themselves.
+- Every state is drawn: empty, loading, partial, error with its remedy, offline, too long, no right to.
+- WCAG 2.2 AA: contrast 4.5:1 for text and 3:1 for controls, everything by keyboard with a visible focus, names for screen readers, targets of 24 px at least and 44 px on touch, nothing said by colour alone, movement that can be reduced.
+- From 320 px wide to a large screen, with the text enlarged to 200 %, in the light and in the dark, in the longest language.
+- The components, colours, sizes and spaces of the project's own system. A new one only when none fits, and then for everywhere.
+- What destroys or sends can be undone or is confirmed; what waits more than a second says so.
+- Measured on an ordinary phone: the main content in 2.5 s, an answer to a gesture in 200 ms, a page that does not jump.

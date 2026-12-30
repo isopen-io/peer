@@ -13,8 +13,8 @@ const PATH = [join(homedir(), '.bun/bin'), dirname(process.execPath), join(homed
 // --- the sandbox ------------------------------------------------------------------------------------
 // Package managers list each parent folder. `literal` opens the listing of that folder, never what it holds.
 const parents = (d) => (dirname(d) === d ? [] : [dirname(d), ...parents(dirname(d))]);
-export const profileFor = ({ box, mark, work, state, closed = [], locked = false }) => {
-  const file = join(state, `sandbox-${basename(box)}${locked ? '-locked' : ''}.json`);
+export const profileFor = ({ box, mark, work, state, closed = [], locked = false, offline = false }) => {
+  const file = join(state, `sandbox-${basename(box)}${locked ? '-locked' : ''}${offline ? '-offline' : ''}.json`);
   writeFileSync(file, JSON.stringify({
     ...JSON.parse(readFileSync(join(APP, 'templates/sandbox.json'), 'utf8')),
     unsafe_macos_seatbelt_rules: [
@@ -43,6 +43,8 @@ export const profileFor = ({ box, mark, work, state, closed = [], locked = false
       // Chrome, during a web acceptance test: its processes find each other by this name, and only this one.
       '(allow mach-register (global-name-regex #"^com\\.google\\.Chrome\\.MachPortRendezvousServer\\.[0-9]+$"))',
       '(allow mach-lookup (global-name-regex #"^com\\.google\\.Chrome\\.MachPortRendezvousServer\\.[0-9]+$"))',
+      // The last rule wins: a script that makes a file talks to nobody.
+      ...(offline ? ['(deny network*)'] : []),
     ],
   }, null, 2));
   return file;

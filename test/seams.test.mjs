@@ -7,7 +7,7 @@ import test from 'node:test';
 
 const folder = mkdtempSync(join(tmpdir(), 'peer-seams-')); process.env.PEER_HOME = folder;
 const { allDoctorLines, DOCTORS, FOLLOWERS, keepAll } = await import('../src/seams.mjs');
-const { codeAt, newSecret, stepAt, verify } = await import('../src/totp.mjs');
+const { codeAt, newSecret, stepAt, verify } = await import('../src/interfaces/totp.mjs');
 const { platform, use } = await import('../src/platform.mjs');
 
 const part = (name, text) => { const f = join(folder, name); writeFileSync(f, text); return pathToFileURL(f).href; };

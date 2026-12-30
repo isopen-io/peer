@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 
 const home = mkdtempSync(join(tmpdir(), 'peer-channels-')); process.env.PEER_HOME = home;
-const { channelOf, secretFile, secretOf } = await import('../src/channels.mjs');
+const { channelOf, secretFile, secretOf } = await import('../src/interfaces/remote/channels.mjs');
 const account = `AC${'1'.repeat(32)}`; const number = '+15550000000'; const AT = Date.parse('2026-12-26T00:05:00Z');
 const sms = (sid, more = {}) => ({ sid, direction: 'inbound', from: '+33600000001', to: number, body: 'status', date_sent: 'Sat, 26 Dec 2026 00:04:00 +0000', ...more });
 const operator = (...answers) => { const calls = []; return { calls, fetch: async (url, options) => { calls.push({ url: new URL(url), ...options }); const a = answers[calls.length - 1] ?? { messages: [] }; return { ok: !a.status, status: a.status ?? 200, json: async () => a }; } }; };

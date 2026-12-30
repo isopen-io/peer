@@ -6,12 +6,12 @@ import { createServer, request as call } from 'node:http';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-const { Refused, refuse, token } = await import('../src/api.mjs');
+const { Refused, refuse, token } = await import('../src/interfaces/api.mjs');
 const { setValue, Stop } = await import('../src/config.mjs');
-const { consoleWith } = await import('../src/console.mjs');
-const { fits } = await import('../src/console-shapes.mjs');
-const { journal } = await import('../src/console-journal.mjs');
-const { dashboardServer, listen, stateNow, viewOf } = await import('../src/dashboard.mjs');
+const { consoleWith } = await import('../src/interfaces/console/console.mjs');
+const { fits } = await import('../src/interfaces/console/console-shapes.mjs');
+const { journal } = await import('../src/interfaces/console/console-journal.mjs');
+const { dashboardServer, listen, stateNow, viewOf } = await import('../src/interfaces/console/dashboard.mjs');
 const { note, openRequest, requestOf } = await import('../src/requests.mjs');
 
 const ON = { port: 0, write: true, hosts: ['desk.example.net'] };
@@ -25,7 +25,7 @@ const sent = (port, method, path, { body, headers = {} } = {}) => new Promise((d
 });
 const closing = async (server, work) => { const port = await listen(server, 0); try { return await work(port); } finally { server.close(); server.closeAllConnections(); } };
 
-// What src/dashboard.mjs does around the console, with a caller that the test names instead of proving it.
+// What src/interfaces/console/dashboard.mjs does around the console, with a caller that the test names instead of proving it.
 const CODE = '123456';
 const served = (route, { settings = () => ON, state = running, clock = Date.now, asks = () => {} } = {}) => createServer(async (request, response) => {
   const send = (code, body) => { if (response.destroyed) return; response.writeHead(code, { 'content-type': 'application/json' }); response.end(JSON.stringify(body)); };
@@ -127,7 +127,11 @@ test('through a hub: opened without naming a machine, answered and accepted ther
     assert.equal((await send('POST', '/instances/tower/pause', OWNER, { why: 'lunch' })).code, 200); assert.equal(readFileSync(host.PAUSE_FILE, 'utf8'), 'lunch'); assert.equal((await send('POST', '/instances/tower/resume', OWNER, {})).code, 200);
     put(host.P.state, '7/task.json', JSON.stringify({ stage: 'code', branch: 'x', stopped: { reason: 'no' }, retries: 2 })); assert.equal((await send('POST', '/instances/tower/retry/demo/7', OWNER, {})).code, 200); assert.equal(JSON.parse(readFileSync(join(host.P.state, '7/task.json'), 'utf8')).stopped, undefined);
     assert.equal((await send('POST', '/instances/tower/retry/demo/8', OWNER, {})).code, 409); assert.equal((await send('POST', '/instances/tower/retry/demo/..%2f7', OWNER, {})).code, 404);
-    const way = await send('GET', '/instances/tower/graphs/demo/7', OWNER); assert.deepEqual(fits('way', way.body), [], way.text); assert.deepEqual(fits('map', (await send('GET', '/instances/tower/graphs/demo', OWNER)).body), []);
+    const bare = (await send('GET', '/instances/tower/standing/demo', OWNER)).body; assert.deepEqual([fits('standing', bare), bare.at, bare.phases, bare.next], [[], null, [], []]);
+    // What a model wrote is one line, without a secret; a step that holds one cannot be asked for from here.
+    put(host.P.root, 'standing.json', JSON.stringify({ sha: 'a', at: 5, kinds: ['web'], phases: [{ phase: 'verify', items: [{ name: 'tests', what: 'x', ask: 'y', seen: 'test/a.mjs' }] }] })); put(host.P.root, 'lead.json', JSON.stringify({ sha: 'b', at: 6, state: 'It\nworks', taken: { 1: 'r1' }, next: [{ title: 'One', text: `x ghp_${'a'.repeat(36)}`, why: 'w', phase: 'build', kind: 'software' }] }));
+    const read = (await send('GET', '/instances/tower/standing/demo', OWNER)).body; assert.deepEqual(fits('standing', read), []); assert.deepEqual([read.moved, read.state, read.next[0].text, read.next[0].taken, read.phases[0].items[0].seen], [true, 'It works', '', 'r1', 'test/a.mjs']); ['standing.json', 'lead.json'].forEach((f) => rmSync(join(host.P.root, f)));
+    assert.equal((await send('GET', '/instances/tower/standing/none', OWNER)).code, 404); const way = await send('GET', '/instances/tower/graphs/demo/7', OWNER); assert.deepEqual(fits('way', way.body), [], way.text); assert.deepEqual(fits('map', (await send('GET', '/instances/tower/graphs/demo', OWNER)).body), []);
     const eve = person('eve', 'read', 'control'); const back = (who, body, code) => send('POST', '/instances/tower/back/demo/7', who, body, code); const good = { to: 'code', words: 'Use the local rate.', by: 'x' }; assert.equal((await back(eve, good)).code, 401, 'a fresh code'); assert.equal((await back(person('ana', 'read', 'talk'), good, CODE)).code, 403); assert.equal((await back(eve, { ...good, to: 'merge' }, CODE)).code, 409, 'never forward');
     assert.equal(existsSync(join(host.P.state, '7/sent-back.json')), false); assert.equal((await back(eve, good, CODE)).code, 200); assert.equal(JSON.parse(readFileSync(join(host.P.state, '7/sent-back.json'), 'utf8')).words, 'Use the local rate.');
     assert.equal((await send('GET', '/instances/tower/state.json', OWNER)).body.projects[0].name, 'demo'); assert.deepEqual(fits('doctor', (await send('GET', '/instances/tower/doctor.json', OWNER)).body), []);

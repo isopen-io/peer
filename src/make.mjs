@@ -1,20 +1,21 @@
-// THE GENERATORS: a picture, a film, a song, a sound, a voice, a 3D object or a diagram, made on this Mac.
+// THE GENERATORS: a picture, a film, a song, a sound, a voice or a 3D object, made on this computer.
 //
 // A generator is a program the user installed, described by its command in peer.yaml. No agent starts
-// one, because it runs outside the sandbox: a task asks for media with a list that Peer reads (assets.mjs). A diagram is text, so the text model may write it.
+// one, because it runs outside the sandbox: a task asks for media with a list that Peer reads (assets.mjs).
+// A document, a workbook or a diagram is text, so the text model writes it: write.mjs.
 
 import { createHash } from 'node:crypto';
 import { constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
-import { resolveAgent } from './agents.mjs';
-import { HOME, hostFailure, machine, stop } from './config.mjs';
+import { settings, textAgent } from './ask.mjs';
+import { HOME, stop } from './config.mjs';
+import { DOCUMENT_KINDS, documentNamed } from './documents.mjs';
 import { marksOf, needMarks, putMarks } from './marks.mjs';
 import { isMarked } from './media.mjs';
-import { now, onHost, P, run, policy, say, serve, withoutModel } from './host.mjs';
-import { DEFAULT_MODEL, fill, formatOf, FROM_FILE, glbProblem, isMedia, mermaidIn, MODEL_KINDS, placeholdersIn, takes, templateFor } from './rules.mjs';
+import { now, onHost, P, run, say, serve, withoutModel } from './host.mjs';
+import { DEFAULT_MODEL, fill, formatOf, FROM_FILE, glbProblem, isMedia, MODEL_KINDS, placeholdersIn, takes, templateFor } from './rules.mjs';
+import { planDocument, writeDocument } from './write.mjs';
 
-export const settings = () => (P ? policy() : machine());
-export const textAgent = (all, name) => resolveAgent('make', { ...all, agents: { make: { model: name } } });
 const numbered = (file, i) => (i === 0 ? file : join(dirname(file), `${basename(file, extname(file))}-${i + 1}${extname(file)}`));
 
 // The prompt goes to the shell quoted, and to a configuration file as a JSON string, which TOML and YAML read too.
@@ -29,21 +30,6 @@ export const commandFor = (model, values, folder, name = model.model ?? model.ki
   // Options go to the settings file when there is one, at the end of the command otherwise.
   const written = model.config && fill([model.config.trimEnd(), ...options, ''].join('\n'), Object.fromEntries(Object.entries({ ...known, seed: Number(known.seed) }).map(([k, v]) => [k, JSON.stringify(v)])), { quoted: false });
   return { shell: fill(model.config ? run : [run.trimEnd(), ...options].join(' '), known), config: written && { file: known.config, text: written } };
-};
-
-// One question to a text model of the catalogue, and its answer.
-export const ask = async (all, name, messages) => {
-  const agent = textAgent(all, name);
-  if (!(await serve(agent))) hostFailure('the model does not answer: "peer logs engine"');
-  const r = await fetch(`${agent.url}/v1/chat/completions`, {
-    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer local' }, signal: AbortSignal.timeout(all.limits.agent_minutes * 60_000),
-    body: JSON.stringify({ model: agent.model, messages }),
-  }).then(async (x) => (x.ok ? x.json() : stop(`the model answered ${x.status}: ${(await x.text()).slice(0, 300)}`)));
-  return r.choices?.[0]?.message?.content ?? '';
-};
-const diagram = async (all, name, prompt) => {
-  const answer = await ask(all, name, [{ role: 'system', content: 'Answer with one valid Mermaid diagram in a ```mermaid block, and nothing else.' }, { role: 'user', content: prompt }]);
-  return mermaidIn(answer) ?? stop('the model wrote no Mermaid diagram: ask again, or choose another model with --model');
 };
 
 export const generate = async (model, values, folder, minutes, name) => {
@@ -65,9 +51,12 @@ export const generate = async (model, values, folder, minutes, name) => {
 };
 
 // Everything that can be refused without the model, so that nobody waits an hour for the model to read it.
-export const planMake = (kind, prompt, { name, out, seed, lyrics, image } = {}) => {
-  const all = settings();
-  if (['text', ...FROM_FILE].includes(kind) || !MODEL_KINDS.includes(kind)) stop(`kind: ${MODEL_KINDS.filter((k) => !['text', ...FROM_FILE].includes(k)).join(', ')}`);
+export const planMake = (kind, prompt, choices = {}) => {
+  const { name, out, seed, lyrics, image, from: text } = choices; const all = settings();
+  // A program may draw the diagrams of this machine: it is then a generator like another.
+  if (documentNamed(kind) && !(kind === 'diagram' && all.models[name ?? all.use.diagram]?.kind === 'diagram')) return planDocument(kind, prompt, choices);
+  if (['text', ...FROM_FILE].includes(kind) || !MODEL_KINDS.includes(kind)) stop(`kind: ${[...new Set([...MODEL_KINDS.filter((k) => !['text', ...FROM_FILE].includes(k)), ...DOCUMENT_KINDS])].join(', ')}`);
+  if (text !== undefined) stop(`--from is for ${DOCUMENT_KINDS.join(', ')}`);
   if (!prompt && !image) stop('describe what you want between quotes');
   if (seed !== undefined && !/^\d{1,9}$/.test(seed)) stop('--seed: a number of at most nine digits');
   if (lyrics && !existsSync(lyrics)) stop(`no lyrics at ${lyrics}`);
@@ -76,23 +65,22 @@ export const planMake = (kind, prompt, { name, out, seed, lyrics, image } = {}) 
   const shown = picture && readFileSync(picture);
   if (picture && !isMedia('image', shown)) stop(`${image} is not a png, jpg or webp picture`);
   const chosen = name ?? all.use[kind] ?? stop(`no ${kind} model yet: describe one in "models", then peer config set use.${kind} <name>`);
-  const model = chosen === DEFAULT_MODEL ? { kind: 'text', model: all.engine.model } : all.models[chosen] ?? stop(`unknown model "${chosen}": "peer models"`);
-  const written = kind === 'diagram' && model.kind === 'text';
-  if (model.kind !== kind && !written) stop(`${chosen} makes ${model.kind}, not ${kind}`);
-  const from = !written && takes(model, 'image');
+  const model = chosen === DEFAULT_MODEL ? { kind: 'text' } : all.models[chosen] ?? stop(`unknown model "${chosen}": "peer models"`);
+  if (model.kind !== kind) stop(`${chosen} makes ${model.kind}, not ${kind}`);
+  const from = takes(model, 'image');
   if (picture && !from) stop(`${chosen} has no place for a picture`);
   if (!picture && from && !model.with_image && placeholdersIn(model.run).includes('image')) stop(`${chosen} starts from a picture: --image <file>`);
-  const worded = written || takes(model, 'prompt');
+  const worded = takes(model, 'prompt');
   if (!prompt && worded) stop('describe what you want between quotes');
-  const extension = written ? 'mmd' : model.file;
-  const target = resolve(out ?? `${kind}-${new Date().toISOString().slice(0, 19).replace(/\D/g, '')}.${extension}`);
-  if (extname(target) !== `.${extension}`) stop(`--out: ${chosen} writes .${extension} files`);
+  const target = resolve(out ?? `${kind}-${new Date().toISOString().slice(0, 19).replace(/\D/g, '')}.${model.file}`);
+  if (extname(target) !== `.${model.file}`) stop(`--out: ${chosen} writes .${model.file} files`);
   if (existsSync(target)) stop(`${target} already exists`);
-  return { all, chosen, model, written, extension, target, picture, shown, worded };
+  return { all, chosen, model, target, picture, shown, worded };
 };
 export const make = async (kind, prompt, choices = {}) => {
   const { seed, lyrics } = choices;
-  const { all, chosen, model, written, extension, target, picture, shown, worded } = planMake(kind, prompt, choices);
+  const plan = planMake(kind, prompt, choices); if (plan.document) return writeDocument(prompt, plan);
+  const { all, chosen, model, target, picture, shown, worded } = plan;
   if (prompt && !worded) say(`${chosen} takes no words: yours are only kept beside the file`);
   const values = { ...(prompt ? { prompt } : {}), seed: seed ?? String(Math.floor(Math.random() * 1e9)) };
   // Told where it comes from: which model, under which licence, from which words. It can be made again.
@@ -122,7 +110,6 @@ export const make = async (kind, prompt, choices = {}) => {
   if (existsSync(target)) stop(`${target} already exists`);
   if (!existsSync(dirname(target))) stop(`no folder ${dirname(target)}`);
   say(`${kind} with ${chosen}${model.license ? ` (${model.license})` : ''}`);
-  if (written) { const text = await diagram(all, chosen, prompt); await keep(target, (f) => writeFileSync(f, text)); return; }
   if (kind !== 'diagram' && kind !== '3d') await needMarks(all);
   mkdirSync(join(HOME, 'made'), { recursive: true });
   const folder = mkdtempSync(join(HOME, 'made', `${kind}-`));

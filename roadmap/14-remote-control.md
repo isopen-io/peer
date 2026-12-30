@@ -8,7 +8,7 @@ answer its questions — without moving the model or the code.
 ## Today (measured)
 
 - `config` has `api: { port: 0 }` — nothing listens by default.
-- `src/api.mjs` serves the agent API; `src/loop.mjs` `pause`/`resume`
+- `src/interfaces/api.mjs` serves the agent API; `src/loop.mjs` `pause`/`resume`
   are file-based (`paused` file in `HOME`); `src/clarify.mjs` handles
   questions; `src/requests.mjs` holds unanswered requests.
 - `peer sync` already moves commits between machines; state is local
@@ -53,12 +53,12 @@ The design above asked for a bridge to a relay. It was replaced: a relay is one
 more server to run and trust. Peer reads its messages at an operator instead,
 and still dials out only. The web page from outside belongs to `07-dashboard.md`.
 
-- `src/channels.mjs`: SMS and WhatsApp through Twilio's list of messages, SMS
+- `src/interfaces/remote/channels.mjs`: SMS and WhatsApp through Twilio's list of messages, SMS
   through a USB modem. The secret comes from a variable, the keychain,
   `secret-tool` or a file of mode 600, never from `peer.yaml`.
-- `src/remote-rules.mjs`: who speaks (known number, pairing, a code taken once),
+- `src/interfaces/remote/remote-rules.mjs`: who speaks (known number, pairing, a code taken once),
   the fixed words, the limits, what may leave. No input or output.
-- `src/remote.mjs`: beside the loop. Each word calls what the command line
+- `src/interfaces/remote/remote.mjs`: beside the loop. Each word calls what the command line
   calls: `pause`, `resume`, `openRequest`, `answer`, `accept`, `cancel`,
   `remind`. `peer remote` pairs, unpairs, tests and shows.
 - `remote.approve` is `never`. With `totp`, two codes approve one commit, and

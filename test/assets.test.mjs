@@ -12,7 +12,7 @@ const { runTask } = await import('../src/pipeline.mjs');
 const { clarify } = await import('../src/clarify.mjs');
 const { accept, openRequest } = await import('../src/requests.mjs');
 const { assetProblems } = await import('../src/studio-rules.mjs');
-const { statusText } = await import('../src/status.mjs');
+const { statusText } = await import('../src/interfaces/cli/status.mjs');
 const { git, readTask } = host;
 const skip = ['ffmpeg', 'ffprobe'].every((p) => spawnSync(p, ['-version']).status === 0) ? false : 'ffmpeg is not installed here: brew install ffmpeg';
 
@@ -85,7 +85,7 @@ test('a list that breaks the rules goes back to the model, and a project that ac
   const wrong = await world('wrong', { plan: `${PLAN}\n${file('.peer-task/assets.json', JSON.stringify([{ ...LIST[0], path: 'src/cart.png' }]))}` });
   assert.match((await stopOf(runTask(wrong))).message, /is refused:[\s\S]*src\/cart\.png/);
   assert.equal(seen('.prompt').filter((p) => p.includes('THE PLAN')).length, 3); assert.deepEqual(calls(), []);
-  const none = await world('none', { assets: '' });
+  const none = await world('none', { assets: 'documents: { kinds: [] }' });
   await runTask(none);
   assert.equal(readTask(none).stage, 'open'); assert.deepEqual(calls(), []);
   assert.deepEqual(readTask(none).merging, { holds: [], waits: 'its CI' }, 'without media, "merge: auto" applies, once the CI has answered');

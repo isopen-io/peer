@@ -8,8 +8,8 @@ import { createServer } from 'node:http';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { ANSWERS, fits } from '../src/console-shapes.mjs';
-import { codeAt, stepAt } from '../src/totp.mjs';
+import { ANSWERS, fits } from '../src/interfaces/console/console-shapes.mjs';
+import { codeAt, stepAt } from '../src/interfaces/totp.mjs';
 import { asking } from '../templates/dashboard/key.js';
 
 const url = (f) => JSON.stringify(new URL(`../src/${f}`, import.meta.url).href);
@@ -17,8 +17,8 @@ const url = (f) => JSON.stringify(new URL(`../src/${f}`, import.meta.url).href);
 // have answered.
 const PROGRAM = `
   const real = Date.now; let skew = Number(process.env.SKEW); Date.now = () => real() + skew;
-  const { dashboardServer, listen, stateNow } = await import(${url('dashboard.mjs')}); const { machine } = await import(${url('config.mjs')});
-  const { note, requestOf } = await import(${url('requests.mjs')}); const { inviteCommand } = await import(${url('people.mjs')}); const { codeAt, stepAt } = await import(${url('totp.mjs')}); const { token } = await import(${url('api.mjs')});
+  const { dashboardServer, listen, stateNow } = await import(${url('interfaces/console/dashboard.mjs')}); const { machine } = await import(${url('config.mjs')});
+  const { note, requestOf } = await import(${url('requests.mjs')}); const { inviteCommand } = await import(${url('interfaces/console/people.mjs')}); const { codeAt, stepAt } = await import(${url('interfaces/totp.mjs')}); const { token } = await import(${url('interfaces/api.mjs')});
   const does = {
     skew: (ms) => { skew = ms; },
     says: (project, id, event) => note(project, id, { read: requestOf(project, id).events.length, ...event }),
@@ -78,7 +78,7 @@ before(async () => {
 
 test('the desk sees its three instances, every answer has its shape, and what a link does not name is never told', async () => {
   for (const [address, shape] of Object.entries(ANSWERS)) if (address.startsWith('GET ') && !['GET /who', 'GET /instances/:name/graphs/:project/:number'].includes(address)) for (const [name, project] of [['desk', 'shop'], ['tower', 'storefront'], ['mini', null]]) if (project || !address.includes(':project')) fit(shape, await owner(address.slice(4).replace(':name', name).replace(':project', project)));
-  for (const path of ['/instances/tower/graphs/vault', '/instances/mini/graphs/api', '/instances/tower/graphs/vault/7']) await assert.rejects(owner(path), refused(403), path);
+  for (const path of ['/instances/tower/graphs/vault', '/instances/mini/graphs/api', '/instances/tower/graphs/vault/7', '/instances/tower/standing/vault', '/instances/mini/standing/api']) await assert.rejects(owner(path), refused(403), path);
   const { instances } = await owner('/fleet.json');
   assert.deepEqual(instances.map((i) => [i.name, i.self, i.link?.state ?? null, i.may]), [['desk', true, null, ['read', 'talk', 'control', 'admin']], ['tower', false, 'ok', ['read', 'talk', 'control']], ['mini', false, 'ok', ['read']]]);
   assert.doesNotMatch(JSON.stringify([await owner('/fleet.json'), await owner('/repos.json'), await owner('/instances/tower/state.json'), await owner('/instances/tower/doctor.json')]), /vault/);

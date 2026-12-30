@@ -82,6 +82,7 @@ loops:
 pick: label                   # label: only issues you labelled · auto: any ready issue it can check
 merge: draft                  # draft: you merge · auto: it merges what is proven, not sensitive and green on your CI
 questions: ask                # ask: a product choice waits for you · decide: Peer takes the safest one and leaves you the merge
+lead: ask                     # ask: next steps when you say "peer lead" · idle: with nothing left to do, Peer proposes one
 native: ask                   # ask: you approve each native build · auto: they run outside the sandbox without asking
 
 # The same as "peer status", in a page of this machine only: "peer dashboard" prints its address.

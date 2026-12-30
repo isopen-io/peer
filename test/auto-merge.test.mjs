@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 const { MACHINE_FILE } = await import('../src/config.mjs');
-const { statusText } = await import('../src/status.mjs');
+const { statusText } = await import('../src/interfaces/cli/status.mjs');
 const { closeTask } = await import('../src/pipeline.mjs');
 const { waitingFor } = await import('../src/notify.mjs');
 const { ciVerdict, leftToPeople, mergeHolds, pullHolds } = await import('../src/trust.mjs');

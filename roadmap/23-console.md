@@ -26,12 +26,12 @@ between two of them. A machine of `fleet.machines` that no link reaches is shown
 
 | Lot | Gives | Lives in |
 |---|---|---|
-| 23a links | invitation, key, signed requests and proven answers, `peer link`, the Fleet, Instance and Administration places with the owner's key | `src/links.mjs`, `src/link-rules.mjs` |
-| 23b sessions | sessions of every instance in one list, a request sent without naming a machine, `placeFor` | `src/console.mjs`, `src/console-rules.mjs` |
-| 23c people | an address of one's own, a session of 12 hours, a code for each change that starts or stops work, the right `admin` | `src/people.mjs` |
+| 23a links | invitation, key, signed requests and proven answers, `peer link`, the Fleet, Instance and Administration places with the owner's key | `src/interfaces/links/links.mjs`, `src/interfaces/links/link-rules.mjs` |
+| 23b sessions | sessions of every instance in one list, a request sent without naming a machine, `placeFor` | `src/interfaces/console/console.mjs`, `src/interfaces/console/console-rules.mjs` |
+| 23c people | an address of one's own, a session of 12 hours, a code for each change that starts or stops work, the right `admin` | `src/interfaces/console/people.mjs` |
 
-`src/dashboard.mjs` stays the server: it serves the files, finds who is calling, and hands the request over. The page is
-`templates/dashboard/`; `src/console-demo.mjs` is its invented fleet; `src/console-shapes.mjs` says what every answer holds,
+`src/interfaces/console/dashboard.mjs` stays the server: it serves the files, finds who is calling, and hands the request over. The page is
+`templates/dashboard/`; `src/interfaces/console/console-demo.mjs` is its invented fleet; `src/interfaces/console/console-shapes.mjs` says what every answer holds,
 and both the real server and the demo are tested against it.
 
 ## Design
@@ -164,7 +164,7 @@ link's.
 
 ### 4. What the server answers (JSON, the page's contract)
 
-`src/console-shapes.mjs` is the reference; this is its summary. `<name>` is an instance, this one included.
+`src/interfaces/console/console-shapes.mjs` is the reference; this is its summary. `<name>` is an instance, this one included.
 
 ```
 GET    /me                  { instance: { name, version, os }, as: { owner: true } | { person }, from: "here" | "tunnel",
@@ -274,7 +274,7 @@ sent by the hub; pictures in a session opened from the page; a hub of hubs; a pa
   without proof, a redirect, an invitation used twice.
 - A person: an address of their own, the proof before the key, one code for a session, a fresh code to accept, the same
   code refused twice, another person's code refused, five wrong codes, unpairing ends the session.
-- Every answer of the real server and of the demo fits `src/console-shapes.mjs`.
+- Every answer of the real server and of the demo fits `src/interfaces/console/console-shapes.mjs`.
 - The page: the demo opened in a browser at 390 and 1440 px, light and dark, each place looked at; what it computes
   (groups, ages, filters) tested without a browser.
 

@@ -8,7 +8,7 @@ import { test } from 'node:test';
 const { MACHINE_FILE, Stop } = await import('../src/config.mjs');
 const { machinesSay, useHandoff } = await import('../src/elsewhere.mjs');
 const { OS } = await import('../src/platform.mjs');
-const { statusText } = await import('../src/status.mjs');
+const { statusText } = await import('../src/interfaces/cli/status.mjs');
 const { closeTask } = await import('../src/pipeline.mjs');
 // GitHub gives the text the task was made from.
 const TEXT = { title: 'Double', body: '## Context\nx\n## Done when\ny' }; const asIssue = (n) => ({ ...issueOf(n), ...TEXT });

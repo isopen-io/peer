@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const { announced, clash, HANDS, mayStart, nameIn, portsIn, taken, WRITERS } = await import('../src/slots.mjs');
 const { footprint, lanes, records, reserve, runHere, Waits, writersNow } = await import('../src/lanes.mjs');
 const { platform, use } = await import('../src/platform.mjs');
-const { statusText } = await import('../src/status.mjs');
+const { statusText } = await import('../src/interfaces/cli/status.mjs');
 const { checkText, MACHINE_FILE } = await import('../src/config.mjs');
 const { PORTS } = host;
 const here = (f) => fileURLToPath(new URL(f, import.meta.url));

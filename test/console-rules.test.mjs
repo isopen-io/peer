@@ -1,8 +1,8 @@
 // The console's rules, alone: who may do what, what a link shows, whose turn it is, and where a session goes.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { asked, asksCode, both, byOf, hasHole, isTheirs, leaving, notNow, nowhere, openedBy, placeFor, received, refusal, reposOf, sessionOf, silent, summaryOf, turnOf, unlinked, viewFor, withAhead } from '../src/console-rules.mjs';
-import { fits } from '../src/console-shapes.mjs';
+import { asked, asksCode, both, byOf, hasHole, isTheirs, leaving, notNow, nowhere, openedBy, placeFor, received, refusal, reposOf, sessionOf, silent, summaryOf, turnOf, unlinked, viewFor, withAhead } from '../src/interfaces/console/console-rules.mjs';
+import { fits } from '../src/interfaces/console/console-shapes.mjs';
 
 const owner = { kind: 'owner', from: 'here', person: null, hub: null, may: ['read', 'talk', 'control', 'admin'], projects: null };
 const person = (...may) => ({ kind: 'person', from: 'tunnel', person: 'ana', hub: null, may, projects: null });

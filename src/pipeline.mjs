@@ -20,7 +20,8 @@ import { forgetSent, sentTo } from './steer.mjs';
 import { filesNamed } from './impact.mjs';
 import { Delivered, HostFailure, hostFailure, machine, NeedsApproval, Offline, Stop, stop, Taken } from './config.mjs';
 import { grantFacts } from './grants.mjs';
-import { badPointers, inLfs, listHash, makeAssets, mediaFor, offer, readList, refuseTakes, sayList, sendLarge, storeProblem } from './assets.mjs';
+import { isDocument } from './documents.mjs';
+import { badPointers, generated, guidesFor, inLfs, listHash, makeAssets, makeDocuments, mediaFor, offer, readList, refuseTakes, sayList, sendLarge, storeProblem, tryScripts } from './assets.mjs';
 import { measure, threePictures } from './media.mjs';
 import { approvedFiles, approvedText } from './productions.mjs';
 import {
@@ -33,6 +34,8 @@ import {
   assertsFailure, branchName, compactPlan, dependsOn, draftDependencies, draftProblems, exact, fill, formatOf, hooksFor, imagesIn, interrupted, isMedia, isRequest, journalEntry, journalProblems, journalSection, linkDependencies, placeholdersIn, readRequirements, kindOf, matches, mediaOnly, nameOf, networkLoss, nextStep, notReady, partOf, protectedPaths, readReview, reasonFor, resumeBrief, sequence, signatures, stageNotes, stripJournalSection, trailer, unannounced, readDelivered, writerOf,
 } from './rules.mjs';
 import { sayPlace } from './places.mjs';
+import { DISCIPLINES } from './practices.mjs';
+import { practicesHere, practicesText } from './standing.mjs';
 import { foldersOf, guardedPaths, readSecurity } from './trust.mjs';
 
 // A step's own prompt comes from this machine (absolute path) or from the project's base branch.
@@ -83,7 +86,12 @@ const handOver = (number) => {
   freshNotes();
   const plan = join(taskFolder(number), 'plan.md');
   if (existsSync(plan)) writeFileSync(join(P.work, NOTES, 'plan.md'), readFileSync(plan), { flag: 'wx' });
+  Object.entries(textsOf(number)).forEach(([name, text]) => giveAgent(name, text));
 };
+// The texts of the documents that the plan asks for, as the agent named them.
+const textsIn = (number) => join(taskFolder(number), 'texts');
+const textsOf = (number) => (existsSync(textsIn(number)) ? Object.fromEntries(readdirSync(textsIn(number)).map((n) => [n, readFileSync(join(textsIn(number), n), 'utf8')])) : {});
+const keepTexts = (number, texts) => { rmSync(textsIn(number), { recursive: true, force: true }); if (Object.keys(texts).length > 0) mkdirSync(textsIn(number)); Object.entries(texts).forEach(([n, text]) => writeFileSync(join(textsIn(number), n), text)); };
 const digest = (failures) => failures.map((f) => `## ${f.name}\n${f.details}`).join('\n\n').slice(0, 16_000);
 
 export const readIssue = (n) => {
@@ -127,6 +135,11 @@ const mediaOf = (task) => (task.assets ?? []).map((a) => a.path);
 const workOf = (task, paths) => paths.filter((p) => !mediaOf(task).includes(p));
 // A reading tool opens pictures, not films: of each one, its judge gets three moments. Of a sound, what was measured.
 const mediaFacts = (task, agent) => task.assets.flatMap((a, i) => {
+  // An office file cannot be read by a tool that reads: what it was made from can, and so can its pages.
+  if (a.source) {
+    const pages = agent.vision ? (a.pages ?? []).filter(existsSync).map((f, n) => { const name = `document-${i + 1}-${n + 1}.png`; giveAgent(name, readFileSync(f)); return `\`${NOTES}/${name}\``; }) : [];
+    return [`${a.path}: Peer made it from \`${a.source}\`. Read that file whole: its words, its facts and its figures${pages.length > 0 ? `. Open each of its first pages, and judge what a person sees: ${pages.join(', ')}` : '. Nobody here can see its pages: say what you could not verify as "minor"'}`];
+  }
   const at = join(P.work, a.path); if (!['video', 'sound', 'music', 'voice'].includes(a.kind) || !existsSync(at)) return [];
   const m = measure(at); const said = `${a.path}: ${m.seconds?.toFixed(1) ?? '?'} s${m.video ? `, ${m.video.width}x${m.video.height}` : ''}`;
   if (a.kind !== 'video' || !agent.vision) return [`${said}${a.kind === 'video' ? '' : '. Nobody here can hear it: say what you could not verify as "minor"'}`];
@@ -576,9 +589,9 @@ const planAgain = (task, why) => {
 const madeAgain = (task) => {
   const { number } = task.issue; const file = join(taskFolder(number), 'assets.json'); const media = mediaFor();
   const named = (task.assets ?? []).map((a) => a.path).filter((p) => task.feedback.includes(basename(p)));
-  if (media && existsSync(file)) { const { list } = readList(readFileSync(file, 'utf8'), media); if (list) refuseTakes(list, media, join(taskFolder(number), 'assets'), named.length > 0 ? named : list.map((a) => a.path)); }
+  if (media && existsSync(file)) { const { list } = readList(readFileSync(file, 'utf8'), media, (n) => textsOf(number)[n] ?? null); if (list) refuseTakes(list, media, join(taskFolder(number), 'assets'), named.length > 0 ? named : list.map((a) => a.path)); }
   const { rounds, refusals, acceptances } = task;
-  return { ...emptied(task, `media-${Date.now()}`), rounds, refusals, acceptances, assets: undefined, lesson: `The files made for this request were judged, and refused:\n${task.feedback.slice(0, 4000)}\nWrite the plan and the whole list again. Change the words of what is refused so that they say what was missed. Keep the words of the other files exactly as they are, so that they are not made again. The list was:\n${listOf(number) || 'none'}` };
+  return { ...emptied(task, `media-${Date.now()}`), rounds, refusals, acceptances, assets: undefined, lesson: `The files made for this request were judged, and refused:\n${task.feedback.slice(0, 4000)}\nWrite the plan and the whole list again. Change the words of what is refused so that they say what was missed. Keep the words of the other files exactly as they are, so that they are not made again. The text of each document is in \`.peer-task/\`, under its "source": correct it there. The list was:\n${listOf(number) || 'none'}` };
 };
 // A person sends the task back, with their words: the counts start again, since somebody has just answered.
 const wentBack = (task, { to, words, title }) => {
@@ -680,11 +693,12 @@ export const kinds = {
     // From here on, the plan says again what this task is made of.
     const again = task.work && task.feedback ? madeAgain(task) : {}; const lesson = again.lesson ?? task.lesson;
     // Its first version is there to be corrected, not written blind again.
-    if (task.reread) handOver(number);
+    if (task.reread || again.lesson) handOver(number);
     const whole = { ...again, work: undefined }; const mixed = { ...task, work: undefined }; const after = () => nextStep(flowFor(mixed), step.step);
     for (let attempt = 1; attempt <= tries; attempt += 1) {
       doubted = false; now({ attempt, tries });
-      await ask(task, step, [lesson, task.reread, policy().questions === 'decide' && DECIDE, media && offer(media), refused].filter(Boolean).join('\n\n'));
+      if (media) guidesFor(media).forEach(([name, text]) => giveAgent(name, text));
+      await ask(task, step, [lesson, task.reread, policy().questions === 'decide' && DECIDE, practicesHere({ documents: Boolean(media?.documents), media: Boolean(media?.made) }), media && offer(media), refused].filter(Boolean).join('\n\n'));
       restore(changes());
       const plan = readFromAgent('plan.md') ?? stop('the model wrote no plan');
       writeFileSync(join(taskFolder(number), 'plan.md'), plan);
@@ -702,10 +716,11 @@ export const kinds = {
       const alone = mediaOnly(plan);
       if (alone && !media) stop('the plan delivers media only, and this project accepts none: "assets" in project.yaml says where they may go');
       if (!asked && alone) { refused = '`MEDIA ONLY` needs the list of the files in `.peer-task/assets.json`. Write both, or plan the code that is missing.'; say(refused); continue; }
-      const read = asked ? readList(asked, media) : { list: [] };
+      const read = asked ? readList(asked, media, readFromAgent) : { list: [], texts: {} };
+      if (!read.problem) read.problem = await tryScripts(read.list, read.texts);
       if (!read.problem && alone && read.list.length === 0) read.problem = '`MEDIA ONLY` with an empty list delivers nothing.';
       if (!read.problem) {
-        rmSync(list, { force: true });
+        rmSync(list, { force: true }); keepTexts(number, read.texts);
         if (read.list.length === 0) return { ...whole, stage: after() };
         writeFileSync(list, `${JSON.stringify(read.list, null, 2)}\n`);
         if (alone) return { ...whole, work: 'media', stage: nextStep(flowFor({ ...task, work: 'media' }), step.step) };
@@ -721,14 +736,14 @@ export const kinds = {
   spec: async (task, step) => {
     const { number } = task.issue; const tries = step.tries ?? 3;
     handOver(number);
-    const verdict = readReview(await ask(task, step, listOf(number) && `The plan also asks Peer for these files, made after your reading:\n${listOf(number)}`));
+    const verdict = readReview(await ask(task, step, listOf(number) && `The plan also asks Peer for these files, made after your reading:\n${listOf(number)}\nThe text of a document is in \`.peer-task/\`, under its "source": read it whole, against the criteria.`));
     restore(changes());
     const rounds = { ...task.rounds, [step.step]: (task.rounds?.[step.step] ?? 0) + 1 };
     if (verdict.accepted) return { stage: withMedia(task, next(task)), rounds, reread: undefined };
     const refused = (task.refusals?.[step.step] ?? 0) + 1; const found = JSON.stringify(verdict.findings, null, 2);
     say(`${step.step} asks for ${verdict.findings.length} correction(s) of the plan`);
     if (refused >= tries) stop(`${step.step} still refuses the plan after ${refused} reading(s):\n${found.slice(0, 1500)}`);
-    return { stage: flowFor(task).find((s) => kindOf(s) === 'plan').step, rounds, refusals: { ...task.refusals, [step.step]: refused }, reread: `# What the reader of your plan refuses\nYour plan is in \`.peer-task/plan.md\`. Correct it there, and keep what is not questioned.${listOf(number) && ` Write its list of files again too, in \`.peer-task/assets.json\`. It was:\n${listOf(number)}`}\n${found}` };
+    return { stage: flowFor(task).find((s) => kindOf(s) === 'plan').step, rounds, refusals: { ...task.refusals, [step.step]: refused }, reread: `# What the reader of your plan refuses\nYour plan is in \`.peer-task/plan.md\`. Correct it there, and keep what is not questioned.${listOf(number) && ` Write its list of files again too, in \`.peer-task/assets.json\`; the text of each document is still under its "source". It was:\n${listOf(number)}`}\n${found}` };
   },
 
   // The media the plan asked for, made by Peer before the tests: the person has read the list, or lets it through.
@@ -740,14 +755,14 @@ export const kinds = {
     const after = () => (task.work ? next(task, since(task.base)) : plan ? nextStep(flow, plan.step) : codeStep(task));
     const media = mediaFor() ?? stop('this project no longer accepts media: "assets" in project.yaml');
     // The person may have corrected it by hand: it is read, and checked, again.
-    const { list, problem } = readList(readFileSync(file, 'utf8'), media);
+    const { list, texts, problem } = readList(readFileSync(file, 'utf8'), media, (n) => textsOf(number)[n] ?? null); const drawn = generated(list ?? []);
     if (problem) stop(`${problem}\nCorrect ${file}, then: peer retry ${number}`);
     if (list.length === 0) return task.work ? stop(`${file} is empty: nothing would be delivered`) : { stage: after(), assets: [] };
     const unkept = storeProblem(list.map((a) => a.path)); if (unkept) stop(unkept);
     const hash = listHash(list, media); const said = sayList(list, media);
-    if (policy().assets !== 'auto' && task.assetsFor !== hash) throw new NeedsApproval(`this task asks for ${list.length} file(s), made with your rights by the generators you installed:\n${said.map((l) => `  ${exact(l)}`).join('\n')}\nThen, if you accept:\n  peer run ${number} --assets ${hash}\nTo change the list: ${file}`, { assets: { hash, list: said, file } });
-    const made = await makeAssets(list, media, join(taskFolder(number), 'assets'));
-    return { assets: commitMedia(task, made, file), stage: after() };
+    if (drawn.length > 0 && policy().assets !== 'auto' && task.assetsFor !== hash) throw new NeedsApproval(`this task asks for ${drawn.length} file(s), made with your rights by the generators you installed:\n${said.map((l) => `  ${exact(l)}`).join('\n')}\nThen, if you accept:\n  peer run ${number} --assets ${hash}\nTo change the list: ${file}`, { assets: { hash, list: said, file } });
+    const made = drawn.length > 0 ? await makeAssets(drawn, media, join(taskFolder(number), 'assets')) : [];
+    return { assets: commitMedia(task, [...made, ...await makeDocuments(list, media, texts, made, join(taskFolder(number), 'assets'))], file), stage: after() };
   },
 
   test: async (task, step) => {
@@ -956,7 +971,7 @@ export const kinds = {
     // No test and no code judged it, so nothing but its files may be in it.
     const more = task.work ? workOf(task, paths) : []; if (more.length > 0 || (task.work && paths.length === 0)) stop(more.length > 0 ? `this task delivers media only, and its branch also changes ${more.join(', ')}` : 'the base already holds these very files: nothing is left to deliver');
     const surprises = unannounced(separate(workOf(task, paths)).sources, plan);
-    const media = task.assets ?? []; const reviewed = task.work === 'media' ? flow.filter((s) => kindOf(s) === 'review' && task.accepted?.[s.step]).map((s) => s.step) : [];
+    const media = (task.assets ?? []).filter((a) => !isDocument(a.kind) && !a.of); const documents = (task.assets ?? []).filter((a) => isDocument(a.kind)); const reviewed = task.work === 'media' ? flow.filter((s) => kindOf(s) === 'review' && task.accepted?.[s.step]).map((s) => s.step) : [];
     // Read again by the loop until it merges: the CI answers later, and people may change their mind.
     const holds = auto ? holdsOf(facts, task.issue) : [];
     if (auto && holds.length === 0) {
@@ -988,7 +1003,8 @@ export const kinds = {
       ...(isOwed(task) ? ['## Not played on this machine', 'Nobody has judged these yet: each one counts once it is green on this very commit.', '', ...notPlayedHere(task).map((l) => `- ${shown(l)}`), ''] : []),
       ...(media.length > 0 ? ['## Made by generators', `AI-generated. Peer checked that each file reads to its end and is neither empty nor silent; ${task.work === 'production' ? 'the person who asked for it approved this very file.' : reviewed.length > 0 ? `${reviewed.join(', ')} accepted ${media.length > 1 ? 'them' : 'it'}, which is a model\'s word: no person has judged it.` : 'nobody has judged it.'}${media.some((a) => a.kind === '3d') ? ' Of a 3D object it only read the structure, and that file does not say that a model made it.' : ''}`, '',
         ...media.map((a) => `- \`${a.path}\`: ${a.kind}, ${shown(`${a.model ?? a.name}${a.license ? ` (${a.license})` : ''}`)}${a.seed === undefined ? '' : `, seed ${a.seed}`}${a.marks ? `, marked with ${a.marks.join(', ')}` : ''}, from the words ${shown(a.words)}`), ''] : []),
-      '## Left for a human', '- Read the change, and look at the screen when it touches an interface.', ...(media.length > 0 ? ['- Look at, or listen to, each file above.'] : []),
+      ...(documents.length > 0 ? ['## Documents', `What ${documents.length > 1 ? 'each' : 'this'} document says was written by a model. Peer made the file from it, and read it before it entered this branch${documents.some((a) => a.source?.endsWith('.py')) ? ': no macro, no link to another file' : ''}.`, '', ...documents.map((a) => `- \`${a.path}\`: ${a.kind}, ${shown(a.words)}${a.source ? `. Made from \`${a.source}\`, to read or to change` : ''}`), ''] : []),
+      '## Left for a human', '- Read the change, and look at the screen when it touches an interface.', ...(media.length > 0 ? ['- Look at, or listen to, each file above.'] : []), ...(documents.length > 0 ? ['- Open each document above: check its facts, its figures and its names before you send it to anyone.'] : []),
       ...holds.map((h) => `- Peer does not merge it by itself: ${shown(h)}`),
       ...Object.entries(task.corrected ?? {}).map(([p, c]) => `- Test corrected while writing the code, then proven again: \`${p}\`. Reason given by the model: ${shown(reasonFor(p, c.why))}`),
       ...(decided ? [`- Choices made without you, to confirm: ${shown(decided)}`] : decided === null && questions === 'decide' ? ['- The plan does not say which choices it made without you: read it.'] : []),
@@ -1388,7 +1404,7 @@ export const designProject = async (text, { again } = {}) => {
   let feedback = '';
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     if (attempt > 1) await again?.();
-    await ask({ issue: { number: 0, title: 'idea', body: text } }, { step: 'design', kind: 'design', agent, model }, `Required sections of every issue, in this order: ${issues.required_sections.map(([n]) => `"## ${n}"`).join(', ')}.${feedback}`);
+    await ask({ issue: { number: 0, title: 'idea', body: text } }, { step: 'design', kind: 'design', agent, model }, `Required sections of every issue, in this order: ${issues.required_sections.map(([n]) => `"## ${n}"`).join(', ')}.\n\n## Practices of the trade\n\n${practicesText(['lead', ...DISCIPLINES])}${feedback}`);
     restore(changes());
     const product = readFromAgent('product.md');
     const read = Array.from({ length: MOST + 1 }, (_, i) => readFromAgent(draftFile(i)));

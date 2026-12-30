@@ -14,7 +14,6 @@ import {
   activity, adopt, agentNamed, alone, APP, cloneGit, doingIn, engineReady, fetchBase, LOGS, P, PAUSE_FILE, policy, project, readTask, replaceWorkTree, run, say, sleep, tryGit, useProject, wanted, writeTask, baseRef, ghBeside,
 } from './host.mjs';
 import { choosing, keepWaiting, lanes, leave, letGo, records, reserve, runHere, Waits, writersNow } from './lanes.mjs';
-import { keepApi } from './api.mjs';
 import { keepAll } from './seams.mjs';
 import { dropNote } from './change.mjs';
 import { answerAll } from './clarify.mjs';
@@ -26,10 +25,12 @@ import { requests, unanswered } from './requests.mjs';
 import { advanceProduction, nextProduction, productionOf, toDeliver } from './productions.mjs';
 import { latestEngine, refreshEngine, restart, serviceState } from './services.mjs';
 import { issueGraph } from './graph.mjs';
+import { leadsOn } from './lead.mjs';
+import { standingHere } from './standing.mjs';
 import { keepIssues } from './steer.mjs';
 import { isRequest, nameOf, taskOrder, taskToResume } from './rules.mjs';
 import { crowded, nameIn, SLOT, WRITERS } from './slots.mjs';
-import { plain, statusText } from './status.mjs';
+import { plain } from './status.mjs';
 
 const WORKED = 0; const IDLE = 10; const RETRY = 11; const NO_MODEL = 12;
 
@@ -71,6 +72,8 @@ export const syncClone = () => {
   fetchBase();
   const r = run('git', ['-c', 'core.hooksPath=/dev/null', '-C', P.clone, 'merge', '-q', '--ff-only', baseRef()]);
   if (r.code !== 0) { say(`${P.clone} was modified, it is set back to ${baseRef()}`); cloneGit('reset', '-q', '--hard', baseRef()); }
+  // The page shows where the project stands; a reading that fails stops nothing.
+  try { standingHere(); } catch (e) { if (e instanceof BadSettings) throw e; say(`${P.name}: its state was not read, ${e.message.slice(0, 200)}`); }
 };
 
 const noteStop = (number, reason, more = {}) => {
@@ -162,6 +165,11 @@ const followPulls = (known) => known.filter((t) => t.stage === 'open').forEach((
 const heardAll = () => tasks().forEach((t) => { try { reopened(t.number); } catch (e) { if (e instanceof BadSettings) throw e; say(`${nameOf(t.number)}: not sent back, ${e.message.slice(0, 200)}`); } });
 const stillOpen = (known) => known.filter((t) => t.stage === 'open' && readTask(t.number).stage === 'open').length;
 const askedFor = (known) => requests(P.name).filter((r) => r.status === 'accepted' && (!r.kind || toDeliver(P.name, r)) && !r.proposal.about && !known.some((t) => t.number === r.number));
+// The queue is empty: Peer looks at where the project stands, and proposes the next step when it may (`lead: idle`).
+const nothingLeft = async () => {
+  if (await leadsOn()) return WORKED;
+  say(`${P.name}: no issue is ready`); return IDLE;
+};
 // Follow the pull requests, then carry one task as far as it goes. Without the network, what is on this machine goes on.
 const softwareTurn = async () => {
   if (crowded()) return crowdTurn();
@@ -180,7 +188,7 @@ const softwareTurn = async () => {
   if (!current && !asked && waiting >= limits.open_prs) { say(`${P.name}: ${waiting} pull requests wait for you, I open no other`); return IDLE; }
   if (!connected && (current ? NEEDS_GITHUB.includes(current.stage) : !asked)) return RETRY;
   const { number } = current ?? asked ?? (await candidates())[0] ?? {};
-  if (!number) { say(`${P.name}: no issue is ready`); return IDLE; }
+  if (!number) return alone(nothingLeft, { wait: true });
   writeFileSync(LAST(), 'software');
   try {
     await alone(() => runHere(number, undefined, { between: answerAll }), { wait: true });
@@ -245,8 +253,7 @@ const pick = async (connected) => {
   // Each task that waits for its turn holds an issue that nobody else can take: no more of them than there are slots.
   if (SLOT > 0 && waits >= limits.writers) return { code: RETRY };
   for (const i of await candidates()) if (take(i.number, i)) return { number: i.number };
-  say(`${P.name}: no issue is ready`);
-  return { code: IDLE };
+  return { code: SLOT === 0 ? await nothingLeft() : IDLE };
 };
 
 // --- the supervisor ---------------------------------------------------------------------------------
@@ -294,7 +301,6 @@ const besideTheMain = () => {
 
 export const loop = async () => {
   const version = fingerprint();
-  keepApi(() => machine().api.port);
   await keepAll(machine);
   const endOthers = besideTheMain();
   let said = ''; let mark = ''; let followed = false;
@@ -381,16 +387,6 @@ export const remind = (number, hours = machine().notify.remind_after || 12) => {
   keepTold(reminderFile(name, number), Date.now() + Number(hours) * 3_600_000);
   say(`${nameOf(number)}: you will be told again in ${Number(hours)} h if it still waits for you`);
 };
-export const status = async ({ watch = false } = {}) => {
-  if (Object.keys(machine().projects).length === 0) stop('no project yet: "peer init owner/name"');
-  if (!watch || !process.stdout.isTTY) return console.log(statusText(picture()));
-  for (;;) {
-    let text; try { text = statusText(picture(), { width: process.stdout.columns }); } catch (e) { text = e.message; }
-    process.stdout.write(`\u001b[H\u001b[2J${text}\n\nCtrl-C to leave; Peer goes on.\n`);
-    await sleep(2000);
-  }
-};
-
 export const retry = (number) => {
   const { stopped, ...rest } = readTask(number);
   if (!stopped && rest.stage === 'ready' && !rest.branch) stop(isRequest(number) ? `${number} has not started: peer talk ${number}` : `Peer does not know #${number}: "peer add ${number}" puts it first`);

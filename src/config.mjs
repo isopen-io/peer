@@ -18,6 +18,7 @@ import { SYSTEMS } from './places.mjs';
 import { commandProblem, HOLDS } from './grants.mjs';
 import { sized, TIERS } from './tiers.mjs';
 import { joinProblems } from './graph.mjs';
+import { LARGE, MADE, MOST, STEPS } from './shape.mjs';
 import { chooseAgents, DEFAULT_MODEL, flowProblems, KINDS, MARK_PLACEHOLDERS, MODEL_KINDS, PLACEHOLDERS, placeholdersIn, SETTINGS, toRegExp } from './rules.mjs';
 
 export const HOME = process.env.PEER_HOME ?? join(homedir(), '.peer');
@@ -93,7 +94,8 @@ const remoteProblems = (raw) => {
 // Several marks may go into one file, each surviving what removes another; the rest is one model for each kind.
 const use = shape(Object.fromEntries(MODEL_KINDS.map((k) => [k, k === 'mark' ? (v, at) => (typeof v === 'string' ? [] : words(v, at)) : text])));
 const parts = list(shape({ part: text, titles: patterns, labels: patterns, agents, use }, ['part']));
-const POLICY = { agents, use, flow, pick: one('auto', 'label'), merge: one('draft', 'auto'), native: one('ask', 'auto'), assets: one('ask', 'auto'), questions: one('ask', 'decide') };
+const loops = shape({ most: number, limits: mapOf(number), large: shape({ from: number, limits: mapOf(number) }) });
+const POLICY = { agents, use, flow, loops, pick: one('auto', 'label'), merge: one('draft', 'auto'), native: one('ask', 'auto'), assets: one('ask', 'auto'), questions: one('ask', 'decide') };
 // A command of the machine, run on the host around a flow step. A repository cannot grant itself one: it is not in POLICY.
 const hook = shape({ run: text, step: text, kind: text, agent: text, minutes: number }, ['run']);
 const hooks = shape({ before: list(hook), after: list(hook) });
@@ -165,6 +167,8 @@ export const machineTemplate = (text) => (OS === 'macos' ? text : text.replace(/
 export const MACHINE_DEFAULTS = {
   pick: 'label', merge: 'draft', native: 'ask', assets: 'ask', questions: 'ask',
   tools: {}, mcp: {},
+  // How often each loop may be played, beyond what the flow says: src/shape.mjs.
+  loops: { most: MOST, limits: {}, large: LARGE },
   // By the memory of the machine: src/tiers.mjs.
   tier: 'auto',
   agents: {
@@ -320,6 +324,13 @@ const unheld = (raw, n) => {
   return [...new Set((Array.isArray(steps) ? steps : []).map((s) => s?.agent ?? 'builder'))].filter((a) => !HOLDS.includes(toolOf(a)))
     .map((a) => `projects.${n}.grants.shell: the agent "${a}" works with ${toolOf(a)}, which cannot be held to a list of commands (${HOLDS.join(', ')} can)`);
 };
+const LOOPS = [...new Set([...STEPS, ...Object.values(MADE).flat()])];
+const loopProblems = (loops, general, steps) => {
+  if (!isMap(loops)) return [];
+  const most = loops.most ?? general?.most ?? MOST; const known = [...LOOPS, ...(Array.isArray(steps) ? steps : []).map((s) => s?.step).filter((s) => typeof s === 'string')];
+  const each = (all, where) => Object.entries(isMap(all) ? all : {}).flatMap(([n, v]) => (!known.includes(n) ? [`${where}.${n}: no loop has this name (known: ${[...new Set(known)].join(', ')})`] : typeof v === 'number' && !(Number.isInteger(v) && v >= 1 && v <= most) ? [`${where}.${n}: expected a whole number from 1 to ${most}, "loops.most"`] : []));
+  return [...(loops.most !== undefined && !(Number.isInteger(loops.most) && loops.most >= 1 && loops.most <= 100) ? ['most: expected a whole number from 1 to 100'] : []), ...each(loops.limits, 'limits'), ...each(loops.large?.limits, 'large.limits')];
+};
 const checkMachine = (raw, at) => {
   const names = isMap(raw?.projects) ? Object.keys(raw.projects) : [];
   const tools = [...BUILT_IN, ...Object.keys(isMap(raw?.tools) ? raw.tools : {})];
@@ -343,7 +354,7 @@ const checkMachine = (raw, at) => {
     return [
       ...Object.entries(all).filter(([, a]) => a?.tool !== undefined && !tools.includes(a.tool)).map(([n, a]) => `${where}agents.${n}.tool: "${a.tool}" is not one of ${tools.join(', ')}`),
       ...Object.entries(all).flatMap(([n, a]) => Object.entries(isMap(a?.mcp) ? a.mcp : {}).filter(([, s]) => Boolean(s?.url) === Boolean(s?.command?.length)).map(([s]) => `${where}agents.${n}.mcp.${s}: give either "command" or "url"`)),
-      ...chosen(own, where),
+      ...chosen(own, where), ...loopProblems(own?.loops, raw?.loops, steps).map((p) => `${where}loops.${p}`),
       ...(Array.isArray(steps) ? steps.flatMap((s) => named(s?.model, ['text'], `${where}flow: step "${s?.step}"`)) : []),
       ...(Array.isArray(steps) ? [...flowProblems(steps, Object.keys(all)), ...joinProblems(steps)].map((p) => `${where}flow: ${p}`) : []),
     ];
@@ -453,7 +464,7 @@ export const policyFor = (name, part) => {
     if (asked.tool === undefined) team[name] = { ...builder, ...(asked.model === undefined ? { ...(url && { url }), ...(context && { context }) } : {}), ...asked };
   });
   return {
-    ...m, ...choices, parts: own.parts ?? [], part: piece.part, use: { ...m.use, ...own.use, ...piece.use },
+    ...m, ...choices, loops: merge(m.loops, own.loops ?? {}), parts: own.parts ?? [], part: piece.part, use: { ...m.use, ...own.use, ...piece.use },
     agents: withTools(team), grants: own.grants, repo: own.repo, base: own.base ?? 'main', enabled: own.enabled !== false,
   };
 };

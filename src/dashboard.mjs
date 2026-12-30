@@ -13,18 +13,19 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 import { bodyOf, Refused, refuse, route, same, token } from './api.mjs';
 import { HOME, machine, Stop, stop } from './config.mjs';
 import { consoleRoute, openable, openerOf } from './console.mjs';
-import { flowOf, link, oneLine } from './console-graph.mjs';
+import { flowOf, link, oneLine, productionWay, taskGraph } from './console-graph.mjs';
 import { note } from './console-journal.mjs';
 import { asked, codeRight } from './console-rules.mjs';
 import { waits } from './console-waits.mjs';
 import { HEADERS, pageFile } from './console-page.mjs';
 import { graphOf, moveWords } from './graph.mjs';
-import { say } from './host.mjs';
+import { P, readTask, say } from './host.mjs';
 import { doctorLines as linkLines, hello, linkCaller } from './links.mjs';
 import { waitingFor } from './notify.mjs';
 import { forgetCommand, inviteCommand, personCaller, proofFor, signin } from './people.mjs';
 import { platform } from './platform.mjs';
 import { nameOf, sequence, shown } from './rules.mjs';
+import { shapedFlow } from './shape.mjs';
 import { mergesLater, plain } from './status.mjs';
 import { issuesHere, walkHere } from './steer.mjs';
 import { memoryHere, tierOf } from './tiers.mjs';
@@ -36,7 +37,7 @@ const FACTS = {
   'step-stopped': (f) => `stopped at "${f.step}"`, 'sent-back': (f) => moveWords({ ...f, by: 'person' }), cut: (f) => `was cut at "${f.step}" and goes on from there`,
   'stage-notes': (f) => `noted ${f.notes?.length ?? 0} fact(s) at "${f.step}"`, 'auto-merge': () => 'merged by itself',
 };
-export const viewOf = (seen, { at = Date.now(), flows = {}, graphs = {}, issues = {}, walk = null, journal = [], ...more } = {}) => {
+export const viewOf = (seen, { at = Date.now(), flows = {}, graphs = {}, issues = {}, walk = null, made = null, journal = [], ...more } = {}) => {
   const { engine, loop, paused, hindrances, now, projects } = seen;
   // Peer will merge some by itself: those wait for the CI, not for a person.
   const waits = waitingFor({ projects: projects.filter((p) => p.enabled).map((p) => ({ ...p, tasks: p.tasks.filter((t) => !mergesLater(t)) })), hindrances: {}, paused: false }, at);
@@ -47,7 +48,7 @@ export const viewOf = (seen, { at = Date.now(), flows = {}, graphs = {}, issues 
     // A loop that is off has seen nothing lately: its old words would mislead.
     held: loop === 'off' ? [] : hindrances.map((h) => ({ text: oneLine(h.text), remedy: oneLine(h.remedy), since: h.since })),
     now: !now ? [] : [{
-      project: now.project ?? null, number: now.number ?? null, name: now.number ? nameOf(now.number) : null, title: oneLine(now.title), stage: now.stage ?? null, stages: flows[now.project] ?? [], graph: graphs[now.project] ?? null, walk, attempt: now.attempt ?? null, tries: now.tries ?? null,
+      project: now.project ?? null, number: now.number ?? null, name: now.number ? nameOf(now.number) : null, title: oneLine(now.title), stage: made?.stage ?? now.stage ?? null, stages: made?.graph.nodes.map((n) => n.name) ?? flows[now.project] ?? [], graph: made?.graph ?? graphs[now.project] ?? null, walk: made?.walk ?? walk, attempt: now.attempt ?? null, tries: now.tries ?? null,
       stageSince: now.stageSince ?? null, doing: oneLine(now.doing), since: now.since ?? null, usual: now.usual ?? null, last: oneLine(now.last),
     }],
     // The page has a button where the text names a command or an address.
@@ -75,11 +76,15 @@ const profile = () => { const { tier } = machine(); const memory = memoryHere();
 export const stateNow = async () => {
   const { picture } = await import('./loop.mjs');
   const seen = picture(); const flows = {}; const graphs = {}; const issues = {}; let walk = null;
+  // A film or a piece of music has a graph of its own.
+  const { now } = seen; const made = now?.stage === 'studio' && now.number ? productionWay(now.project, now.number) : null;
   for (const { name } of seen.projects) {
-    const flow = flowOf(name); flows[name] = sequence(flow); graphs[name] = graphOf(flow); issues[name] = issuesHere()?.issues.length ?? 0;
+    // The task under way is drawn with its own limits.
+    const here = seen.now?.project === name ? { ...(seen.now.number && existsSync(join(P.state, String(seen.now.number), 'task.json')) ? { shape: readTask(seen.now.number).shape } : {}), stage: seen.now.stage } : {};
+    const flow = shapedFlow(flowOf(name), here.shape); flows[name] = sequence(flow); graphs[name] = taskGraph(name, here); issues[name] = issuesHere()?.issues.length ?? 0;
     if (seen.now?.project === name && seen.now.number) walk = walkHere(seen.now.number);
   }
-  return viewOf(seen, { machine: profile(), flows, graphs, issues, walk, journal: recent(seen.projects) });
+  return viewOf(seen, { machine: profile(), flows, graphs, issues, walk, made, journal: recent(seen.projects) });
 };
 // Several pages open at once ask the machine once. What was just changed is asked again: `forget`.
 const kept = (work, ms = 1000) => { let last; const ask = () => { if (!last || Date.now() - last.at > ms) { const mine = { at: Date.now(), value: work() }; last = mine; mine.value.catch(() => { if (last === mine) last = undefined; }); } return last.value; }; return Object.assign(ask, { forget: () => { last = undefined; } }); };

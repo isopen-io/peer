@@ -20,7 +20,7 @@ export const COMMANDS = {
     remove: ['<issue>', 'Take that priority away'],
     check: ['<issue>', 'Say whether an issue is ready, and what it lacks'],
     run: ['<issue> [--native <commit>] [--assets <list>]', 'Carry one task now, or resume it. --native approves running that exact commit outside the sandbox, --assets making that exact list of media'],
-    graph: ['[<issue>]', 'The steps, their loops and how many times each may be taken, then the open issues and what holds what. With an issue: the way it went, and what its loops cost'],
+    graph: ['[<issue>|r3|<folder>]', 'The steps, their loops and how many times each may be taken, then the open issues and what holds what. With an issue, a request or the folder of a production: the way it went, and what its loops cost'],
     back: ['<issue> <plan|test|code> "<what is wrong>"', 'Send a task back to a step behind it, with your words: while it works, once it stopped, or when its pull request is open. No step ahead is ever skipped'],
     retry: ['<issue>', 'Forget why a task stopped: the loop will take it again at the same stage'],
     remind: ['<issue | request id> [hours]', 'Be told once more, later, if that task or request still waits for you'],
@@ -256,6 +256,9 @@ const TOPICS = {
                <issue> then posts the evidence
   (media)      if the plan asks for pictures or sounds, and the project accepts some (assets in project.yaml), you approve
                the list, then Peer makes them
+  spec         when words, a setting or 8 criteria ask for it: a fresh session reads the plan before the tests, and sends it
+               back. Say "at most 8 reviews of the spec or of the integration" in a request, or write "Loops: spec 8, merge 8"
+               in an issue; "loops" in peer.yaml sets it for all. peer graph <issue> shows the limits of a task
   test         it writes tests, and Peer checks that they FAIL without the code
   code         it writes the code; Peer plays the tests around the change, then your checks, and compares any
                failure with the base branch. A check marked "slow" waits for the merged tree

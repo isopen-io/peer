@@ -4,6 +4,7 @@
 
 import { createHash } from 'node:crypto';
 import { schema } from './config.mjs';
+import { MADE } from './shape.mjs';
 import { matches, MODEL_KINDS } from './rules.mjs';
 
 const { shape, list } = schema;
@@ -25,7 +26,9 @@ const language = like(/^[a-z]{2,3}$/, 'a language code, such as en or fr');
 const seed = whole(0, 999_999_999);
 const bpm = whole(30, 300);
 const key = like(/^[A-G][#b]? (major|minor)$/, 'a key, such as C major or F# minor');
-const limits = shape({ tries: whole(1, 10), word_errors: between(0, 1), loudness: between(-30, -8) });
+const TRIES = whole(1, 10);
+// One step made more or less often than the others: its name is the one of the graph.
+const limitsFor = (kind) => shape({ tries: TRIES, each: shape(Object.fromEntries(MADE[kind].map((n) => [n, TRIES]))), word_errors: between(0, 1), loudness: between(-30, -8) });
 const use = shape(Object.fromEntries(MODEL_KINDS.filter((k) => !['text', 'diagram', '3d', 'mark'].includes(k)).map((k) => [k, line(100)])));
 // Only a person may choose a model, open a file of theirs or move a limit: the text model that writes the plan cannot.
 const own = (person, keys) => (person ? keys : {});
@@ -38,11 +41,11 @@ const film = (person, pictures) => shape({
     dialogue: some(shape({ speaker: line(60), line: line(400) }, ['speaker', 'line']), 0, 6), sound: line(400), ...own(person, { seed }), ...own(person || pictures, { picture: line(300) }),
   }, ['seconds', 'image', 'motion']), 1, 40),
   music: shape({ brief: line(400), bpm, key, ...own(person, { seed }) }, ['brief']),
-  ...own(person, { kind: () => [], idea: line(4000), format: shape({ width: even, height: even, fps: whole(8, 60) }), seed, use, limits, storyboard: like(/^approve$/, '"approve"'), judge: (v, at) => (typeof v === 'boolean' ? [] : [`${at}: expected true or false`]) }),
+  ...own(person, { kind: () => [], idea: line(4000), format: shape({ width: even, height: even, fps: whole(8, 60) }), seed, use, limits: limitsFor('film'), storyboard: like(/^approve$/, '"approve"'), judge: (v, at) => (typeof v === 'boolean' ? [] : [`${at}: expected true or false`]) }),
 }, ['title', 'language', 'shots']);
 const music = (person) => shape({
   title: line(120), language, brief: line(400), structure: some(line(60), 1, 20), lyrics: line(4000), bpm, key, seconds: whole(10, 600),
-  ...own(person, { kind: () => [], idea: line(4000), seeds: some(seed, 1, 8), use, limits }),
+  ...own(person, { kind: () => [], idea: line(4000), seeds: some(seed, 1, 8), use, limits: limitsFor('music') }),
 }, ['title', 'language', 'brief', 'seconds']);
 
 // The media a task asks for: what the plan of an agent may say, and nothing that names a program or a model.

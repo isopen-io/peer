@@ -275,7 +275,7 @@ export const filesFor = (paths, { cwd = '', files = [] }) => {
 // --- the flow ---------------------------------------------------------------------------------------
 // The project owner orders the steps. Three things are not theirs to remove: the claim at the start, the checks
 // played again on the merged tree, and the pull request at the end.
-export const KINDS = ['plan', 'test', 'code', 'hidden', 'review', 'security', 'acceptance'];
+export const KINDS = ['plan', 'spec', 'test', 'code', 'hidden', 'review', 'security', 'acceptance'];
 // Whether the server of this address can be refused by its name: not a number, nor this machine itself, which never leaves
 // the sandbox. A last part made of digits is an address, however it is written.
 export const hasName = (url) => {
@@ -405,6 +405,8 @@ export const flowProblems = (flow, agents) => {
     at('hidden').length > 1 && 'it can have only one step of kind "hidden"',
     at('hidden').some((i) => i < code) && '"hidden" comes after "code"',
     ...['plan', 'test'].flatMap((k) => (at(k).length > 1 ? [`it can have only one step of kind "${k}"`] : at(k).some((i) => i > code) ? [`"${k}" comes before "code"`] : [])),
+    at('spec').length > 1 && 'it can have only one step of kind "spec"',
+    at('spec').some((i) => at('plan').length === 0 || i < at('plan')[0] || i > Math.min(code, ...at('test'))) && '"spec" reads the plan: it comes after "plan", before "test" and "code"',
     at('review').some((i) => i < code) && '"review" comes after "code"',
     at('security').some((i) => i < code) && '"security" comes after "code"',
     ...flow.filter((s) => kindOf(s) === 'security' && s.when !== undefined).map((s) => `step "${s.step}": the project says which zones need it ("security: true"), not "when"`),

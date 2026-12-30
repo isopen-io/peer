@@ -48,7 +48,7 @@ agents:
   examiner:                   # writes the hidden checks; without a tool, it works as the builder does
     edit: true
 
-# In what order. kind: plan, test, code, hidden, review, security or acceptance (the step's name says it when they are the same).
+# In what order. kind: plan, spec, test, code, hidden, review, security or acceptance (the step's name says it when they are the same).
 # A zone marked "security: true" in the project gets its security step even if you do not list one.
 flow:
   - { step: plan, agent: researcher }
@@ -57,6 +57,14 @@ flow:
   - { step: hidden, agent: examiner, tries: 3 }             # checks the builder never sees, written from the issue
   - { step: review, agent: reviewer, tries: 3 }
   - { step: acceptance, agent: reviewer, tries: 3 }
+
+# How often each loop may be played, by step. The words of a request speak over it: "at most 8 reviews of the integration".
+loops:
+  most: 20                    # no limit goes over it
+  limits: {}                  # such as { merge: 5, review: 4 }; without it, the "tries" of the flow
+  large:                      # from 8 criteria on, a fresh session reads the plan before the tests
+    from: 8                   # 0: never
+    limits: { spec: 3 }
 
 # Your own commands, run on this machine in the working tree around a flow step: before the step, after it.
 # A hook with no selector runs for every step; step, kind and agent narrow it. {issue} {branch} {step} {kind} {agent} are replaced.

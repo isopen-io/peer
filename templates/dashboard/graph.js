@@ -11,9 +11,36 @@ export const arcsOf = ({ nodes, edges }, walk) => {
   return [...arcs.values()].map((a) => ({ ...a, i: at.get(a.from), j: at.get(a.to) })).filter((a) => a.j <= a.i)
     .sort((a, b) => (a.i - a.j) - (b.i - b.j) || a.i - b.i).map((a, level) => ({ ...a, level, label: a.times > 0 ? `${a.person === a.times ? 'you, ' : ''}${a.times}${a.most ? ` of ${a.most}` : '×'}` : '' }));
 };
+// Steps that go on side by side, such as the voices and the pictures of a film. The longest chain is the first lane, each
+// other chain has its own until it joins: a lane never crosses a step. Lanes are rows, or columns where the page is narrow.
+const branches = (graph, walk, width) => {
+  const { nodes } = graph; const next = graph.edges.filter((e) => e.kind === 'next');
+  const before = (n) => next.filter((e) => e.to === n).map((e) => e.from); const after = (n) => next.filter((e) => e.from === n).map((e) => e.to);
+  const rank = {}; for (const { name } of nodes) rank[name] = Math.max(-1, ...before(name).map((b) => rank[b])) + 1;
+  const main = [nodes.at(-1).name]; while (before(main[0]).length > 0) main.unshift(before(main[0]).toSorted((a, b) => rank[b] - rank[a])[0]);
+  const lane = Object.fromEntries(main.map((n) => [n, 0])); const busy = [Infinity];
+  for (const { name } of nodes.toSorted((a, b) => rank[a.name] - rank[b.name])) {
+    if (lane[name] !== undefined) continue;
+    const from = before(name).find((b) => lane[b] > 0 && after(b).find((x) => lane[x] === undefined || lane[x] === lane[b]) === name); let l = from ? lane[from] : 1; if (!from) while (busy[l] >= rank[name]) l += 1;
+    lane[name] = l; busy[l] = Math.max(rank[name], ...after(name).map((x) => rank[x] - 1));
+  }
+  const ranks = Math.max(...Object.values(rank)) + 1; const lanes = Math.max(...Object.values(lane)) + 1; const h = 46; const gap = 22;
+  const widest = Math.max(...nodes.map((n) => n.name.length)) * LETTER + 10; const long = (width - 4 - gap * (ranks - 1)) / ranks; const row = long >= Math.max(62, widest); const across = (width - 4 - 18 * lanes) / lanes; const w = row ? Math.min(long, 150) : Math.min(across, 150);
+  const box = nodes.map((n) => (row ? { ...n, x: 2 + rank[n.name] * (w + gap), y: 4 + lane[n.name] * (h + 30), w, h } : { ...n, x: 2 + lane[n.name] * (w + 18), y: 4 + rank[n.name] * (h + gap), w, h }));
+  const at = (name) => box.find((b) => b.name === name);
+  // It turns as it leaves the lane it had, or as it joins another: never in front of a step.
+  const lines = next.map(({ from, to }) => { const [a, b] = [at(from), at(to)]; const down = lane[to] > lane[from];
+    if (row) { const [x1, y1, x2, y2] = [a.x + w, a.y + h / 2, b.x, b.y + h / 2]; const turn = down ? x1 + gap / 2 : x2 - gap / 2; return { d: y1 === y2 ? `M${x1} ${y1}H${x2}` : `M${x1} ${y1}H${turn}V${y2}H${x2}` }; }
+    const [x1, y1, x2, y2] = [a.x + w / 2, a.y + h, b.x + w / 2, b.y]; const turn = down ? y1 + gap / 2 : y2 - gap / 2; return { d: x1 === x2 ? `M${x1} ${y1}V${y2}` : `M${x1} ${y1}V${turn}H${x2}V${y2}` }; });
+  const arcs = graph.edges.filter((e) => e.kind === 'back').map(({ from, to, most }) => { const [a, b] = [at(from), at(to)]; const times = (walk?.moves ?? []).filter((m) => m.from === from && m.to === to).reduce((n, m) => n + m.times, 0);
+    const [x1, x2, y1, y2] = [a.x + w * 0.4, b.x + w * 0.6, a.y + h * 0.4, b.y + h * 0.6]; const [low, right] = [a.y + h, a.x + w];
+    return { from, to, most, times, person: 0, label: times > 0 ? `${times}×` : '', ...(row ? { d: `M${x1} ${low}V${low + 14}H${x2}V${low + 3}`, tip: [x2, low + 1, 'up'], lx: (x1 + x2) / 2, ly: low + 25 } : { d: `M${right} ${y1}H${right + 11}V${y2}H${right + 3}`, tip: [right + 1, y2, 'left'], lx: right + 6, ly: (y1 + y2) / 2 + 4 }) }; });
+  return { row, tight: w < 84, width, height: Math.max(...box.map((b) => b.y + h)) + (row ? 30 : 6), nodes: box, arcs, lines, groups: [] };
+};
 // In a row when every name fits, closer together (`tight`) when that is what it takes, in a column otherwise: a phone shows
 // the same graph, turned.
 export const layout = (graph, walk, width) => {
+  const branched = graph.nodes.some((n) => ['from', 'to'].some((end) => graph.edges.filter((e) => e.kind === 'next' && e[end] === n.name).length > 1)); if (branched) return branches(graph, walk, width);
   const shown = { ...graph, nodes: graph.nodes.filter((n) => n.name !== 'ready') };
   const { nodes } = shown; const arcs = arcsOf(shown, walk);
   const cells = (least, gap) => { const needs = nodes.map((n) => Math.max(least, n.name.length * LETTER + 6)); return { gap, needs, spare: width - 4 - gap * (nodes.length - 1) - needs.reduce((a, b) => a + b, 0) }; };
@@ -33,8 +60,12 @@ export const layout = (graph, walk, width) => {
   const groups = [...new Set(nodes.map((n) => n.join).filter(Boolean))].map((join) => { const all = box.filter((b) => b.join === join); const [first] = all; const last = all.at(-1); return { join, x: first.x - (row ? 5 : 1), y: first.y - 5, w: last.x + last.w - first.x + (row ? 10 : 2), h: last.y + h - first.y + 10 }; });
   return { row, tight: row && tight, width, height: row ? top + h + 16 + deep * step + 6 : box.at(-1).y + h + 8, nodes: box, arcs: placed, lines, groups };
 };
+// The limits that somebody or something asked for, beyond those of the flow.
+const WHY = { words: 'you asked', size: 'for its long list of criteria', settings: 'from the settings', plan: 'in its plan' };
+export const limitsOf = ({ nodes }) => nodes.filter((n) => n.asked).map((n) => `${n.name} ${n.tries} time${n.tries > 1 ? 's' : ''} at most, ${WHY[n.asked] ?? WHY.words}`);
+const limitsSaid = (graph) => { const all = limitsOf(graph); return all.length > 0 ? `Limits: ${all.join('; ')}. ` : ''; };
 // The same, for whoever does not see the drawing.
 export const saidOf = (graph, walk, stage) => {
-  const moves = arcsOf(graph, walk).filter((a) => a.times > 0).map((a) => `from ${a.from} back to ${a.to} ${a.times} time${a.times > 1 ? 's' : ''}`);
-  return `Steps: ${graph.nodes.map((n) => n.name).join(', ')}. Now at ${stage}. ${moves.length > 0 ? `Went ${moves.join('; ')}.` : 'It has not gone back.'}`;
+  const moves = arcsOf(graph, walk).filter((a) => a.times > 0).map((a) => `from ${a.from} back to ${a.to} ${a.times} time${a.times > 1 ? 's' : ''}`); const made = graph.nodes.filter((n) => n.count > 0 && walk?.steps[n.name]).map((n) => `${walk.steps[n.name].ready} of ${n.count} ${n.name}`);
+  return `Steps: ${graph.nodes.map((n) => n.name).join(', ')}. Now at ${stage}. ${made.length > 0 ? `Ready: ${made.join(', ')}. ` : ''}${limitsSaid(graph)}${moves.length > 0 ? `Went ${moves.join('; ')}.` : 'It has not gone back.'}`;
 };

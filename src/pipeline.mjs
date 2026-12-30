@@ -13,7 +13,8 @@ import { accept, testSimulator } from './acceptance.mjs';
 import { asCommitted, bringsDependencies, checkShape, judge, ownProducts, regenerate, separate, startFresh, testableHere, testChecks, testsReaching, withoutCode, zonesTouched } from './checks.mjs';
 import { isOwed, lookElsewhere, notPlayedHere } from './elsewhere.mjs';
 import { ifOnline } from './hindrance.mjs';
-import { gathered, JUDGES, LIMITS, moveOf } from './graph.mjs';
+import { gathered, graphOf, graphProblems, JUDGES, moveOf, returnsOf } from './graph.mjs';
+import { loopsLine, loopsOf, limitsIn, OURS, reshaped, shapeText, withoutLoops } from './shape.mjs';
 import { forgetSent, sentTo } from './steer.mjs';
 import { filesNamed } from './impact.mjs';
 import { Delivered, HostFailure, hostFailure, machine, NeedsApproval, Offline, Stop, stop, Taken } from './config.mjs';
@@ -23,7 +24,7 @@ import {
   agentNamed, APP, baseRef, callAgent, check, cloneGit, ensureWorkTree, fetchBase, freshNotes, gh, git, gitList, giveAgent, NOTES, now, onBase, onHost, P, policy,
   prepareSandbox, project, readFromAgent, reapOrphans, readTask, remoteFailure, run, say, serve, taskFolder, tryGit, usePart, writeTask,
 } from './host.mjs';
-import { baseMoved, changeOf, factsOf, flowNow, forgetSecrets, holdsOf, MOVES, owedReview, secretsOf, sentBack, settle } from './proven.mjs';
+import { baseMoved, changeOf, factsOf, flowFor, flowNow, forgetSecrets, holdsOf, owedReview, secretsOf, sentBack, settle } from './proven.mjs';
 import { requestIssue } from './requests.mjs';
 import {
   assertsFailure, branchName, compactPlan, dependsOn, draftDependencies, draftProblems, exact, fill, formatOf, hooksFor, imagesIn, interrupted, isMedia, isRequest, journalEntry, journalProblems, journalSection, linkDependencies, placeholdersIn, readRequirements, kindOf, matches, nameOf, networkLoss, nextStep, notReady, partOf, protectedPaths, readReview, reasonFor, resumeBrief, sequence, signatures, stageNotes, stripJournalSection, trailer, unannounced, readDelivered,
@@ -41,6 +42,7 @@ const promptOf = (step) => {
   return `${readFileSync(file, 'utf8')}${step.prompt && VERDICTS[kindOf(step)] ? `\n\n${VERDICTS[kindOf(step)]}` : ''}`;
 };
 const VERDICTS = {
+  spec: 'Change no file. Finish with ONE line, and nothing after it:\nVERDICT: {"accepted":true or false,"findings":[{"severity":"blocking|minor","where":"criterion or line of the plan","text":"…"}]}',
   review: 'Change no file. Finish with ONE line, and nothing after it:\nVERDICT: {"accepted":true or false,"findings":[{"severity":"blocking|minor","where":"path:line","text":"…"}]}',
   acceptance: 'Drive the screen with `__SCREEN__ read|tap|type|…` only. Finish with ONE line, and nothing after it:\nVERDICT: {"criteria":[{"criterion":"…","state":"proven|false|unverifiable","seen":"what the screen showed"}]}',
 };
@@ -332,7 +334,7 @@ const follow = async (task) => {
   return { base, ...(resolved ? { accepted: {} } : {}) };
 };
 
-const next = (task, paths) => nextStep(flowNow(), task.stage, paths);
+const next = (task, paths) => nextStep(flowFor(task), task.stage, paths);
 const codeStep = () => flowNow().find((s) => kindOf(s) === 'code').step;
 // Each kind of step, played by the agent that the flow gives it.
 // A proven test may itself be wrong. The agent that writes the code may then propose a correction, never impose it:
@@ -412,7 +414,7 @@ const hiddenStill = async (task) => {
   if (broken.length === 0) return null;
   const requirements = requirementsOf(number, broken);
   const mergeRounds = (task.mergeRounds ?? 0) + 1;
-  if (mergeRounds > LIMITS.merge) stop(`hidden checks still fail on the merged tree:\n${requirements.map((x) => `- ${x}`).join('\n')}\nThey are in ${hiddenFolder(number)}.`);
+  if (mergeRounds > returnsOf(task.shape).merge) stop(`hidden checks still fail on the merged tree:\n${requirements.map((x) => `- ${x}`).join('\n')}\nThey are in ${hiddenFolder(number)}.`);
   // The code is only blamed for what a check saw. One that no longer loads is for the examiner to write again.
   const step = flowNow().find((s) => kindOf(s) === 'hidden');
   if (step && broken.some((p) => state[p] !== 'fails')) return { stage: step.step, mergeRounds };
@@ -545,7 +547,7 @@ const planAgain = (task, why) => {
   const plan = flowNow().find((s) => kindOf(s) === 'plan'); const replans = (task.replans ?? 0) + 1;
   if (!plan || replans > (plan.restarts ?? 0)) return null;
   say(`planning again, another way (${replans} of ${plan.restarts})`);
-  return { ...emptied(task, `plan-${replans}`), stage: plan.step, assets: undefined, replans, lesson: `A first plan was followed to its end and abandoned. Do not write it again: look for what it misunderstood. What its code could not solve:\n${why.slice(0, 4000)}` };
+  return { ...emptied(task, `plan-${replans}`), stage: plan.step, assets: undefined, reread: undefined, replans, lesson: `A first plan was followed to its end and abandoned. Do not write it again: look for what it misunderstood. What its code could not solve:\n${why.slice(0, 4000)}` };
 };
 // A person sends the task back, with their words: the counts start again, since somebody has just answered.
 const wentBack = (task, { to, words }) => {
@@ -554,7 +556,7 @@ const wentBack = (task, { to, words }) => {
   const fresh = { stage: to, pending: undefined, accepted: {}, refusals: {}, hiddenRounds: 0, acceptances: 0, mergeRounds: 0, elsewhereRounds: 0, moves: 0, restarts: 0, replans: 0, passed: undefined, readied: undefined, elsewhere: undefined, merging: undefined, seen: undefined, screen: [] };
   if (kind === 'code') return { ...fresh, feedback: said, told: true };
   const media = mediaOf(task);
-  return { ...fresh, ...emptied(task, `${kind === 'plan' ? 'plan' : 'tests'}-${Date.now()}`, kind === 'plan' ? undefined : (p) => media.includes(p)), stage: to, ...(kind === 'plan' ? { assets: undefined } : {}), lesson: said };
+  return { ...fresh, ...emptied(task, `${kind === 'plan' ? 'plan' : 'tests'}-${Date.now()}`, kind === 'plan' ? undefined : (p) => media.includes(p)), stage: to, ...(kind === 'plan' ? { assets: undefined, reread: undefined } : {}), lesson: said };
 };
 
 // A fresh session judges the change, in a clean tree, and its word is kept with the text it has read.
@@ -599,16 +601,21 @@ const proveDelivered = async (task, { reason, commits, witnesses, left }) => {
   return { delivered: { reason: reason.slice(0, 500), commits: [...new Set(found)], named, witnesses: played, left: [...left, ...witnesses.filter((w) => !played.includes(w)).map((w) => `not played alone: ${w}`)].map((l) => l.slice(0, 300)) } };
 };
 
+// The list of media waits until the plan that asks for it has been read.
+const withMedia = (task, after) => (kindOf(flowFor(task).find((s) => s.step === after) ?? {}) !== 'spec' && existsSync(join(taskFolder(task.issue.number), 'assets.json')) ? 'assets' : after);
+
 export const kinds = {
   ready: async (task) => { await claim(task); return { stage: next(task), base: git('merge-base', 'HEAD', baseRef()) }; },
 
   plan: async (task, step) => {
     const { number } = task.issue;
     const media = task.issue.media === false ? null : mediaFor(); const list = join(taskFolder(number), 'assets.json');
-    let refused = ''; let doubted = false;
-    for (let attempt = 1; attempt <= 3; attempt += 1) {
-      doubted = false;
-      await ask(task, step, [task.lesson, policy().questions === 'decide' && DECIDE, media && offer(media), refused].filter(Boolean).join('\n\n'));
+    let refused = ''; let doubted = false; const tries = step.tries ?? 3;
+    // Its first version is there to be corrected, not written blind again.
+    if (task.reread) handOver(number);
+    for (let attempt = 1; attempt <= tries; attempt += 1) {
+      doubted = false; now({ attempt, tries });
+      await ask(task, step, [task.lesson, task.reread, policy().questions === 'decide' && DECIDE, media && offer(media), refused].filter(Boolean).join('\n\n'));
       restore(changes());
       const plan = readFromAgent('plan.md') ?? stop('the model wrote no plan');
       writeFileSync(join(taskFolder(number), 'plan.md'), plan);
@@ -626,17 +633,31 @@ export const kinds = {
       rmSync(list, { force: true });
       if (!asked) return { stage: next(task) };
       const read = readList(asked, media);
-      if (!read.problem) { if (read.list.length === 0) return { stage: next(task) }; writeFileSync(list, `${JSON.stringify(read.list, null, 2)}\n`); return { stage: 'assets' }; }
+      if (!read.problem) { if (read.list.length === 0) return { stage: next(task) }; writeFileSync(list, `${JSON.stringify(read.list, null, 2)}\n`); return { stage: withMedia(task, next(task)) }; }
       refused = `${read.problem}\nWrite the plan and the list again.`;
       say(read.problem.split('\n').slice(0, 2).join(' '));
     }
     return stop(doubted ? `the model says this is already delivered, and Peer could not verify it: ${refused}` : refused);
   },
 
+  // A fresh session reads the plan against the issue, before anything is written from it: here a mistake costs one more plan.
+  spec: async (task, step) => {
+    const { number } = task.issue; const tries = step.tries ?? 3;
+    handOver(number);
+    const verdict = readReview(await ask(task, step));
+    restore(changes());
+    const rounds = { ...task.rounds, [step.step]: (task.rounds?.[step.step] ?? 0) + 1 };
+    if (verdict.accepted) return { stage: withMedia(task, next(task)), rounds, reread: undefined };
+    const refused = (task.refusals?.[step.step] ?? 0) + 1; const found = JSON.stringify(verdict.findings, null, 2);
+    say(`${step.step} asks for ${verdict.findings.length} correction(s) of the plan`);
+    if (refused >= tries) stop(`${step.step} still refuses the plan after ${refused} reading(s):\n${found.slice(0, 1500)}`);
+    return { stage: flowFor(task).find((s) => kindOf(s) === 'plan').step, rounds, refusals: { ...task.refusals, [step.step]: refused }, reread: `# What the reader of your plan refuses\nYour plan is in \`.peer-task/plan.md\`. Correct it there, and keep what is not questioned.\n${found}` };
+  },
+
   // The media the plan asked for, made by Peer before the tests: the person has read the list, or lets it through.
   assets: async (task) => {
     const { number } = task.issue; const file = join(taskFolder(number), 'assets.json');
-    const flow = flowNow(); const plan = flow.findLast((s) => kindOf(s) === 'plan');
+    const flow = flowFor(task); const plan = flow.find((s) => kindOf(s) === 'spec') ?? flow.findLast((s) => kindOf(s) === 'plan');
     const after = plan ? nextStep(flow, plan.step) : codeStep();
     const media = mediaFor() ?? stop('this project no longer accepts media: "assets" in project.yaml');
     // The person may have corrected it by hand: it is read, and checked, again.
@@ -825,7 +846,7 @@ export const kinds = {
     const failed = await startFresh(log('prepare.log'));
     const { prepare } = project();
     // Counted like every way back: a check that only fails on a clean tree would otherwise send the task round for ever.
-    const back = (found) => { const mergeRounds = (task.mergeRounds ?? 0) + 1; return mergeRounds > LIMITS.merge ? stop(`the checks still fail on the merged tree, after ${LIMITS.merge} corrections:\n${found.slice(0, 1200)}`) : { stage: codeStep(), base, mergeRounds, feedback: found }; };
+    const back = (found) => { const mergeRounds = (task.mergeRounds ?? 0) + 1; const most = returnsOf(task.shape).merge; return mergeRounds > most ? stop(`the checks still fail on the merged tree, after ${most} corrections:\n${found.slice(0, 1200)}`) : { stage: codeStep(), base, mergeRounds, feedback: found }; };
     if (failed && since(base).some((p) => matches(p, prepare?.when))) return back(`## The preparation no longer works, base merged\n${failed}`);
     if (failed) hostFailure(`the preparation failed: ${failed.slice(-800)}`);
     say('checks played again on the merged tree, dependencies from scratch');
@@ -859,7 +880,7 @@ export const kinds = {
     const facts = factsOf(task, number, head);
     const { paths, owed, sensitive, seen, touched, decided, plan } = facts;
     if (owed) return { stage: owed };
-    const flow = flowNow().filter((s) => kindOf(s) !== 'security' || task.accepted?.[s.step]);
+    const flow = flowFor(task).filter((s) => kindOf(s) !== 'security' || task.accepted?.[s.step]);
     checkShape(task.base, paths);
     const surprises = unannounced(separate(workOf(task, paths)).sources, plan);
     const media = task.assets ?? [];
@@ -868,7 +889,7 @@ export const kinds = {
     if (auto && holds.length === 0) {
       fetchBase();
       const moves = (task.moves ?? 0) + 1;
-      if (moves <= MOVES && baseMoved(task, head, paths)) { say(`${branch} moved in the same zones: joining it and judging again`); return { stage: 'merge', moves }; }
+      if (moves <= returnsOf(task.shape).moves && baseMoved(task, head, paths)) { say(`${branch} moved in the same zones: joining it and judging again`); return { stage: 'merge', moves }; }
     }
     sendLarge(task.branch, since(task.base)); git('push', '-q', 'origin', `HEAD:refs/heads/${task.branch}`);
     const checks = flow.some((s) => kindOf(s) === 'hidden') ? readHidden(number) : null;
@@ -919,7 +940,7 @@ export const kinds = {
 
 // Words of the model in a pull request: on one line and as code, so that they mention nobody and close nothing. A cut is said.
 const shown = (text) => { const line = text.replace(/[`\s]+/g, ' ').trim(); return `\`${line.slice(0, 1500)}\`${line.length > 1500 ? ' (cut)' : ''}`; };
-const stepNow = (task) => flowNow().find((s) => s.step === task.stage);
+const stepNow = (task) => flowFor(task).find((s) => s.step === task.stage);
 const kindNow = (task) => { const s = stepNow(task); return s ? kindOf(s) : task.stage; };
 // A command of the machine, run on the host in the working tree around a flow step. A hook that fails is a failure
 // of this machine, not of the task: the step is not written down, and it is played again.
@@ -954,7 +975,7 @@ const bringBack = (number) => {
 
 // A task that nobody is working on takes the way back here, before anything reads where it stands. → whether it moves.
 export const reopened = (number) => {
-  const { stopped, ...task } = readTask(number); if (!sentTo(number, flowNow(), task.stage)) return false;
+  const { stopped, ...task } = readTask(number); if (!sentTo(number, flowFor(task), task.stage)) return false;
   if (stopped || task.stage === 'open') writeTask(number, { ...task, retries: 0, ...(task.stage === 'open' ? { stage: 'pr' } : {}) });
   return true;
 };
@@ -1007,28 +1028,45 @@ export const runTask = async (number, approved, { between, assets } = {}) => {
 const together = (task, step, result) => {
   if (!step || !JUDGES.includes(kindOf(step)) || (result.restarts ?? task.restarts) !== task.restarts || (result.replans ?? task.replans) !== task.replans) return { ...result, pending: undefined };
   const refused = result.stage === codeStep() ? result.feedback : null;
-  const held = gathered(flowNow(), { step: step.step, stage: result.stage, after: next(task, since(task.base)), refused, pending: task.pending });
+  const held = gathered(flowFor(task), { step: step.step, stage: result.stage, after: next(task, since(task.base)), refused, pending: task.pending });
   if (held === null) return result;
   if (held.feedback === undefined) say(`${step.step}: ${held.pending.length} answer(s) kept until ${held.stage} has read the same version`);
   const { feedback, ...rest } = result;
   return { ...rest, ...held, feedback: held.feedback ?? task.feedback };
 };
+// The limits of this task, from the settings of the day it started, its size and the words of a person: fixed until a person
+// says otherwise, each change a revision that the journal keeps (src/shape.mjs). The graph is proved again before it is followed.
+const shaped = (task, issue, words = {}) => {
+  const { number } = issue; const flow = flowNow();
+  // A task under way before Peer had shapes keeps the limits it had.
+  const loops = task.shape || task.stage === 'ready' ? policy().loops : { large: { from: 0 } };
+  // Only the loops that this flow has: a limit on a step that nobody plays would be a promise without effect.
+  const kinds = flow.map(kindOf); const known = [...OURS, ...kinds, ...(kinds.includes('plan') ? ['spec'] : []), ...flow.map((s) => s.step)];
+  const shape = reshaped(task.shape, { loops, body: issue.body, words, known });
+  if (shape === task.shape) return task;
+  const bad = graphProblems(graphOf(flowFor({ shape }), { shape })); if (bad.length > 0) stop(`these limits give a graph that cannot be proved:\n- ${bad.join('\n- ')}`);
+  if (Object.keys(shape.limits).length > 0) say(`${nameOf(number)} loops: ${shapeText(shape)}`);
+  const { unclear } = loopsOf(issue.body, { known }); if (unclear.length > 0) say(`its "Loops" line asks for what this flow does not have, or Peer cannot read: ${unclear.join(', ')}`);
+  appendJournal(number, 'shaped', { revision: shape.revision, limits: shape.limits, why: shape.why });
+  return writeTask(number, { ...task, shape });
+};
 // Between two steps, what a person asked for from the command line or the page.
-const heard = (task, number) => {
-  const asked = sentTo(number, flowNow(), task.stage); if (!asked) return task;
+const heard = (task, number, issue) => {
+  const asked = sentTo(number, flowFor(task), task.stage); if (!asked) return task;
   say(`${nameOf(number)}: sent back to "${asked.to}" by a person`);
   const from = task.stage;
   const moved = writeTask(number, { ...task, ...wentBack({ ...task, issue: { number } }, asked) });
   forgetSent(number); appendJournal(number, 'sent-back', { from, to: asked.to, words: asked.words.slice(0, 1000) });
-  return moved;
+  return shaped(moved, issue, limitsIn(asked.words).limits);
 };
 export const advance = async (task, issue, branch, approved, until, between) => {
   const { number } = issue;
+  task = shaped(task, issue);
   while (!until.includes(task.stage)) {
     await between?.();
-    task = heard(task, number);
+    task = heard(task, number, issue);
     // The flow may have changed since this task started: a step that no longer exists sends it back to its code, judged again.
-    if (task.stage !== 'assets' && !sequence(flowNow()).includes(task.stage)) { say(`"${task.stage}" is no longer in the flow: back to the code`); const { pending = [], ...kept } = task; task = { ...kept, stage: codeStep(), ...(pending.length > 0 ? { feedback: pending.map((p) => p.feedback).join('\n\n') } : {}) }; }
+    if (task.stage !== 'assets' && !sequence(flowFor(task)).includes(task.stage)) { say(`"${task.stage}" is no longer in the flow: back to the code`); const { pending = [], ...kept } = task; task = { ...kept, stage: codeStep(), ...(pending.length > 0 ? { feedback: pending.map((p) => p.feedback).join('\n\n') } : {}) }; }
     say(`${nameOf(number)} · ${task.stage}`);
     now({ project: P.name, number, title: issue.title, stage: task.stage, doing: 'getting ready' });
     if (['test', 'code'].includes(kindNow(task))) task = writeTask(number, { ...task, ...(await follow({ ...task, issue, branch, approved })) });
@@ -1038,14 +1076,14 @@ export const advance = async (task, issue, branch, approved, until, between) => 
     let result; let refused = false;
     try {
       const own = await kinds[kind]({ ...task, issue, branch, approved }, step);
-      refused = JUDGES.includes(kind) && own.stage === codeStep();
+      refused = (JUDGES.includes(kind) && own.stage === codeStep()) || (kind === 'spec' && Boolean(own.reread));
       result = together({ ...task, issue }, step, own);
     } catch (e) {
       if (e instanceof Stop && !(e instanceof HostFailure)) appendJournal(number, 'step-stopped', { step: from, kind, seconds: took() });
       throw e;
     }
     await runHooks('after', { number, branch, step: step?.step, kind, agent: step?.agent });
-    const by = moveOf(flowNow(), from, result.stage, { restarted: (result.restarts ?? 0) > (task.restarts ?? 0), replanned: (result.replans ?? 0) > (task.replans ?? 0) });
+    const by = moveOf(flowFor(task), from, result.stage, { restarted: (result.restarts ?? 0) > (task.restarts ?? 0), replanned: (result.replans ?? 0) > (task.replans ?? 0) });
     task = writeTask(number, { ...task, branch, approved, ...result });
     appendJournal(number, 'step-done', { step: from, kind, branch, to: result.stage, by: by ?? 'unknown', seconds: took(), ...(refused && { refused }) });
     compact(number, task, issue.title);
@@ -1221,7 +1259,8 @@ export const designProject = async (text, { again } = {}) => {
     const folder = join(P.state, `design-${Date.now()}`);
     mkdirSync(folder);
     writeFileSync(join(folder, 'product.md'), product);
-    drafts.forEach((d, i) => writeFileSync(join(folder, draftFile(i)), d.text));
+    // What the idea says of Peer's loops counts for each issue. Only these words, never those of the model.
+    const { limits } = limitsIn(text); drafts.forEach((d, i) => writeFileSync(join(folder, draftFile(i)), Object.keys(limits).length > 0 ? `${withoutLoops(d.text)}\n\n${loopsLine(limits)}\n` : d.text));
     console.log(`\n${product}\n\n${drafts.map((d, i) => { const on = draftDependencies(d.text); return `${String(i + 1).padStart(2, '0')}  ${d.text.trim().split('\n')[0].slice(2)}${on.length > 0 ? `  (after ${on.join(', ')})` : ''}`; }).join('\n')}\n`);
     return say(`read and correct the files, then: peer open ${folder}${issues.require_milestone ? ' "<milestone>"' : ''}`);
   }

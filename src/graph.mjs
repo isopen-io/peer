@@ -1,13 +1,17 @@
-// THE GRAPH: a development as steps and moves. Pure functions, no input or output.
+// THE GRAPH: any work as steps and moves. Pure functions, no input or output.
 //
-// A sequence is a move forward, a loop is a move back that somebody counts. `graphOf` draws what `pipeline.mjs` plays, from
-// the same flow: the checks below prove, before anything runs, that every loop ends and that nothing reaches the pull
-// request without its judges. docs/graph.md says why.
+// A step does one of five things, whatever the domain: start, make, judge, assemble, approve. It starts once every step that
+// leads to it by `next` is done: one after the other is a sequence, several at once are branches that meet later. A loop is a
+// move back that somebody counts. `graphOf` draws the software that `pipeline.mjs` plays, src/studio-graph.mjs the films and
+// the music: the same checks prove, before anything runs, that every loop ends and that nobody goes around a judge.
 
 import { dependsOn, kindOf, nextStep, sequence } from './rules.mjs';
 
-// How often a step that Peer plays itself may send a task back, over its whole life.
+// How often a step may be played when nobody says otherwise. For what Peer plays itself, `merge`, `ci` and `moves`, it is
+// how often it may send a task back, over its whole life.
 export const LIMITS = { merge: 3, elsewhere: 3, moves: 3, plan: 3, test: 4, code: 4, judge: 3 };
+// The same, for one task: "merge 8" is read eight times, so it sends back seven times at most (src/shape.mjs).
+export const returnsOf = ({ limits = {} } = {}) => ({ merge: limits.merge ? limits.merge - 1 : LIMITS.merge, elsewhere: limits.ci ? limits.ci - 1 : LIMITS.elsewhere, moves: limits.moves ? limits.moves - 1 : LIMITS.moves });
 export const JUDGES = ['hidden', 'review', 'security', 'acceptance'];
 export const JOINED = ['hidden', 'review', 'security'];
 const triesOf = (s) => s.tries ?? LIMITS[kindOf(s)] ?? LIMITS.judge;
@@ -34,12 +38,43 @@ export const gathered = (flow, { step, stage, after, refused, pending = [] }) =>
   return { stage: ofKind(flow, 'code').step, pending: undefined, feedback: held.map((h) => h.feedback).join('\n\n') };
 };
 
+// --- the graph of any work ---------------------------------------------------------------------------
+// From a list of works to its graph. A work: { name, does, by, needs, count, tries, checked, back }.
+//   needs     the works it reads: they come first
+//   count     how many things it makes, each with its own tries; at 0 it is not due, and who needed it needs what it needed
+//   checked   a program measures each thing it makes, or the whole
+//   back      for a judge: the work whose thing is made again when it refuses. Both share the tries of that work
+export const graphFrom = (works) => {
+  const by = new Map(works.map((w) => [w.name, w])); const due = works.filter((w) => w.count !== 0);
+  const needs = (w) => [...new Set((w.needs ?? []).flatMap((n) => (by.get(n)?.count === 0 ? needs(by.get(n)) : [n])))];
+  const direct = new Map(due.map((w) => [w.name, needs(w)]));
+  const behind = (n, seen = new Set()) => { for (const d of direct.get(n) ?? []) if (!seen.has(d)) { seen.add(d); behind(d, seen); } return seen; };
+  const triesFor = (w) => w.tries ?? 1;
+  return {
+    nodes: due.map(({ needs: _, back, ...w }) => ({ kind: w.name, ...w })),
+    edges: due.flatMap((w) => {
+      // What is already behind another need is not said twice.
+      const froms = direct.get(w.name).filter((n) => !direct.get(w.name).some((o) => o !== n && behind(o).has(n)));
+      return [
+        ...froms.map((from) => ({ from, to: w.name, kind: 'next' })),
+        ...(w.does === 'make' && triesFor(w) > 1 ? [{ from: w.name, to: w.name, kind: 'try', most: triesFor(w) - 1 }] : []),
+        ...(w.back ? [{ from: w.name, to: w.back, kind: 'back', most: triesFor(by.get(w.back)) - 1 }] : []),
+      ];
+    }),
+  };
+};
+// The most things that generators may be asked to make before Peer stops, one run after an approval.
+export const mostMade = ({ nodes }) => nodes.filter((n) => n.does === 'make').reduce((all, n) => all + (n.count ?? 1) * (n.tries ?? 1), 0);
+
 // --- the graph of a task ----------------------------------------------------------------------------
 // `most`: how many times a task may take this move. `outside`: only what others deliver, or a person, can cause it.
-export const graphOf = (flow) => {
-  const order = [...sequence(flow), 'open']; const code = ofKind(flow, 'code'); const plan = ofKind(flow, 'plan'); const at = (n) => flow.find((s) => s.step === n);
-  const nodes = order.map((name) => { const s = at(name); return { name, kind: s ? kindOf(s) : name, by: s ? 'model' : name === 'open' ? 'you' : 'peer', ...(s?.agent && { agent: s.agent }), ...(s && { tries: triesOf(s) }), ...(s?.join && { join: s.join }), ...(s?.when && { sometimes: true }) }; });
-  const skippable = (n) => Boolean(at(n)?.when) && JUDGES.includes(kindOf(at(n)));
+// `media`: the plan may ask for pictures or sounds, which generators make before the next step (docs/project.md#media).
+const DOES = { ready: 'start', merge: 'assemble', pr: 'assemble', open: 'approve' };
+export const graphOf = (flow, { media = false, shape } = {}) => {
+  const order = [...sequence(flow), 'open']; const last = flow.find((s) => kindOf(s) === 'spec') ?? flow.findLast((s) => kindOf(s) === 'plan'); const ours = returnsOf(shape); if (media && last) order.splice(order.indexOf(last.step) + 1, 0, 'assets');
+  const code = ofKind(flow, 'code'); const plan = ofKind(flow, 'plan'); const at = (n) => flow.find((s) => s.step === n);
+  const nodes = order.map((name) => { const s = at(name); const kind = s ? kindOf(s) : name; const does = DOES[kind] ?? (kind === 'spec' || JUDGES.includes(kind) ? 'judge' : 'make'); return { name, kind, does, by: s || name === 'assets' ? 'model' : name === 'open' ? 'you' : 'peer', ...(s?.agent && { agent: s.agent }), ...(s && { tries: triesOf(s) }), ...(s?.asked && { asked: s.asked }), ...(name === 'merge' && shape?.limits?.merge && { tries: shape.limits.merge, asked: shape.why?.merge }), ...(s?.join && { join: s.join }), ...(['merge', 'assets'].includes(name) && { checked: true }), ...((s?.when || name === 'assets') && { sometimes: true }) }; });
+  const skippable = (n) => n === 'assets' || Boolean(at(n)?.when) && JUDGES.includes(kindOf(at(n)));
   const forward = order.flatMap((from, i) => { const to = []; for (let j = i + 1; j < order.length; j += 1) { to.push({ from, to: order[j], kind: j === i + 1 ? 'next' : 'skip' }); if (!skippable(order[j])) break; } return to; });
   const back = (from, to, most, more) => ({ from, to, kind: 'back', most, ...more });
   const judges = flow.filter((s) => JUDGES.includes(kindOf(s))); const readers = judges.filter((s) => ['review', 'security'].includes(kindOf(s)));
@@ -50,12 +85,13 @@ export const graphOf = (flow) => {
       ...forward,
       ...flow.filter((s) => ['plan', 'test', 'code'].includes(kindOf(s))).map((s) => ({ from: s.step, to: s.step, kind: 'try', most: triesOf(s) - 1 })),
       ...judges.map((s) => back(s.step, code.step, triesOf(s) - 1)),
-      back('merge', code.step, LIMITS.merge), ...judges.filter((s) => kindOf(s) === 'hidden').map((s) => back('merge', s.step, LIMITS.merge)),
-      back('open', code.step, LIMITS.elsewhere),
+      ...flow.filter((s) => kindOf(s) === 'spec').map((s) => back(s.step, plan.step, triesOf(s) - 1)),
+      back('merge', code.step, ours.merge), ...judges.filter((s) => kindOf(s) === 'hidden').map((s) => back('merge', s.step, ours.merge)),
+      back('open', code.step, ours.elsewhere),
       ...((code.restarts ?? 0) > 0 ? sources.map((from) => ({ from, to: code.step, kind: 'restart', most: code.restarts })) : []),
       ...((plan?.restarts ?? 0) > 0 ? sources.map((from) => ({ from, to: plan.step, kind: 'replan', most: plan.restarts })) : []),
       // Others moved the same lines or the same zones: the text that was judged is no longer the one to deliver.
-      ...['pr', 'open'].map((from) => ({ from, to: 'merge', kind: 'again', most: LIMITS.moves, outside: true })),
+      ...['pr', 'open'].map((from) => ({ from, to: 'merge', kind: 'again', most: ours.moves, outside: true })),
       ...readers.flatMap((s) => ['merge', 'pr'].map((from) => ({ from, to: s.step, kind: 'again', outside: true }))),
     ],
   };
@@ -68,31 +104,34 @@ export const graphProblems = ({ nodes, edges }) => {
   const all = reach(edges, first);
   // A loop ends if at least one of its moves is counted: without those, no way leads back to where it left.
   const free = edges.filter((e) => e.most === undefined && !e.outside);
-  const forward = edges.filter((e) => ['next', 'skip'].includes(e.kind));
-  const around = (name) => reach(forward.filter((e) => e.from !== name && e.to !== name), first).has('pr');
+  // A step waits for all that leads to it, so only a move that skips can leave one out.
+  const next = edges.filter((e) => e.kind === 'next'); const at = new Map(nodes.map((n) => [n.name, n]));
+  const jumped = new Set(edges.filter((e) => e.kind === 'skip').flatMap((e) => { const ahead = reach(next, e.from); return names.filter((n) => n !== e.from && n !== e.to && ahead.has(n) && reach(next, n).has(e.to)); }));
+  const watched = (n) => n.checked || [...reach(next, n.name)].map((x) => at.get(x)).some((x) => x && x.name !== n.name && (x.does === 'judge' || x.checked));
   return [
     ...edges.filter((e) => !names.includes(e.from) || !names.includes(e.to)).map((e) => `"${e.from}" to "${e.to}" leads nowhere`),
     ...names.filter((n) => !all.has(n)).map((n) => `nothing leads to "${n}"`),
     ...names.filter((n) => !reach(edges, n).has(last)).map((n) => `"${n}" never reaches the end`),
     ...free.filter((e) => reach(free, e.to).has(e.from)).map((e) => `the loop through "${e.from}" and "${e.to}" may never end`),
-    ...nodes.filter((n) => (['code', 'merge'].includes(n.kind) || JUDGES.includes(n.kind)) && !n.sometimes && around(n.name)).map((n) => `the pull request can be reached around "${n.name}"`),
+    ...nodes.filter((n) => !n.sometimes && jumped.has(n.name)).map((n) => `the end can be reached around "${n.name}"`),
+    ...nodes.filter((n) => n.does === 'make' && !watched(n)).map((n) => `nothing judges what "${n.name}" makes`),
+    ...(at.get(last)?.does === 'approve' && at.get(last).by === 'you' ? [] : [`nobody approves the end: "${last}" is not yours`]),
   ];
 };
 // The most times the model may be asked for code, whatever happens. What others deliver, and what a person sends back, come on top.
-export const ceilingOf = (flow) => {
+export const ceilingOf = (flow, { shape } = {}) => {
+  const ours = returnsOf(shape);
   const code = ofKind(flow, 'code'); const plan = ofKind(flow, 'plan');
   const starts = (1 + (code.restarts ?? 0)) * (1 + (plan?.restarts ?? 0));
   const returns = flow.filter((s) => JUDGES.includes(kindOf(s))).reduce((n, s) => n + triesOf(s) - 1, 0);
-  const visits = starts * (1 + returns) + LIMITS.merge + LIMITS.elsewhere;
+  const visits = starts * (1 + returns) + ours.merge + ours.elsewhere;
   return { starts, returns, visits, attempts: visits * triesOf(code) };
 };
 
 // --- the way a task went ----------------------------------------------------------------------------
 // The name of a move that was made, or null when the graph has none: the tests refuse that.
 export const moveOf = (flow, from, to, { restarted = false, replanned = false } = {}) => {
-  // The media of a plan are made on the way from it to the next step.
-  if (from === 'assets' || to === 'assets') return 'next';
-  const { edges } = graphOf(flow); const found = edges.filter((e) => e.from === from && e.to === to && e.kind !== 'try');
+  const { edges } = graphOf(flow, { media: [from, to].includes('assets') }); const found = edges.filter((e) => e.from === from && e.to === to && e.kind !== 'try');
   const wanted = replanned ? ['replan'] : restarted ? ['restart'] : ['next', 'skip', 'back', 'again'];
   return wanted.find((k) => found.some((e) => e.kind === k)) ?? null;
 };
@@ -140,16 +179,24 @@ export const issueGraph = (issues) => {
 
 // --- what it says -----------------------------------------------------------------------------------
 const MOVES = { next: 'goes on to', skip: 'goes on to', back: 'sent back to', restart: 'started again from', replan: 'planned again from', again: 'judged again from', person: 'sent back by you to' };
-export const moveWords = ({ by, to }) => `${MOVES[by] ?? 'went to'} "${to}"`;
-export const flowText = (flow) => {
-  const { nodes, edges } = graphOf(flow); const { starts, visits, attempts } = ceilingOf(flow); const joins = [...new Set(flow.map((s) => s.join).filter(Boolean))];
+export const moveWords = ({ by, to }) => by === 'try' ? 'made again' : `${MOVES[by] ?? 'went to'} "${to}"`;
+export const flowText = (flow, more) => {
+  const { nodes, edges } = graphOf(flow, more); const { starts, visits, attempts } = ceilingOf(flow, more); const joins = [...new Set(flow.map((s) => s.join).filter(Boolean))];
   return [
     `sequence   ${nodes.map((n) => `${n.name}${n.sometimes ? '?' : ''}`).join(' → ')}`,
-    ...(nodes.some((n) => n.sometimes) ? ['           ? only when a changed file concerns it'] : []),
+    ...(nodes.some((n) => n.sometimes) ? ['           ? only when a changed file, or the plan, asks for it'] : []),
     ...joins.map((j) => `together   ${flow.filter((s) => s.join === j).map((s) => s.step).join(' + ')}: one version read, one list of corrections`),
     'loops', ...edges.filter((e) => e.kind === 'try').map((e) => `  ${e.from}: ${e.most + 1} tries at most`),
     ...edges.filter((e) => e.kind === 'back').map((e) => `  ${e.from} → ${e.to}: ${e.most} time(s) at most`),
     ...['restart', 'replan'].flatMap((k) => edges.filter((e) => e.kind === k).slice(0, 1).map((e) => `  ${k === 'restart' ? 'all tries failed → code again from its tests' : 'all starts failed → a new plan'}: ${e.most} time(s) at most`)),
     `ceiling    ${attempts} attempts at the code, in ${visits} visits and ${starts} start(s); far fewer in practice`,
   ].join('\n');
+};
+// Any other work, one line for each step: what it waits for, how many things it makes, how often each may be made again.
+export const workText = ({ nodes, edges }, { steps = {} } = {}) => {
+  const from = (n, kind) => edges.filter((e) => e.to === n && e.kind === kind).map((e) => e.from); const says = { start: () => 'you approve it before anything is made', assemble: () => 'Peer puts it together and measures it', approve: () => 'yours to approve' };
+  const does = (n) => (says[n.does]?.() ?? (n.does === 'make' ? `${n.count} to make, ${n.tries} tries each at most` : `a model checks each one, and sends it back to "${edges.find((e) => e.from === n.name && e.kind === 'back').to}"`));
+  const went = (n) => { const s = steps[n.name]; return !s ? '' : [n.count && `${s.ready} of ${n.count} ready`, n.does !== 'assemble' && `${s.times} ${n.does === 'judge' ? 'read' : 'made'}`, s.refused > 0 && `${s.refused} refused`].filter(Boolean).join(', '); };
+  return [...nodes.map((n) => `${n.done ? '✓' : ' '} ${n.name.padEnd(10)}${from(n.name, 'next').length > 0 ? `after ${from(n.name, 'next').join(' + ')}: ` : ''}${does(n)}${went(n) && ` · ${went(n)}`}`),
+    `  at most   ${mostMade({ nodes })} things made, then Peer stops and shows the last one of what failed`].join('\n');
 };

@@ -39,11 +39,18 @@ const told = (at) => { const events = []; const put = (ago, e) => { events.push(
   return api; };
 const plain = (title) => `## Done when\n- [ ] ${title.toLowerCase()}, shown by a test that failed before\n- [ ] nothing else changes`;
 
+// What was made of an invented film and of an invented track: enough for their graphs to be the real ones.
+const scene = (n) => ({ seconds: 5, image: `scene ${n}`, motion: 'slow', characters: n % 2 ? ['Maud'] : [], ...(n < 5 ? { dialogue: [{ speaker: 'Maud', line: 'It is addressed to me.' }] } : {}), ...(n % 2 ? { sound: 'waves' } : {}) });
+const step = (ready, times, seconds, more = {}) => ({ ready, times, refused: 0, seconds, again: 0, sent: {}, ...more });
+const FILM = { facts: { fromPicture: true, withImage: true, listens: true, separates: true }, plan: { kind: 'film', shots: [1, 2, 3, 4, 5, 6].map(scene), characters: [{ name: 'Maud', look: 'sixty, a yellow raincoat' }], music: { brief: 'a low cello' }, judge: true, limits: { tries: 3, each: { shots: 5 } } },
+  steps: { voices: step(4, 5, 96, { refused: 1, again: 19, sent: { listen: 1 }, over: true }), listen: { times: 5, refused: 1, seconds: 31, again: 6 }, sounds: step(3, 3, 74, { over: true }), music: step(1, 1, 118, { over: true }), cast: step(1, 1, 22, { over: true }), pictures: step(6, 8, 171, { refused: 2, again: 43, sent: { pictures: 2 }, over: true }), shots: step(3, 6, 4260, { refused: 3, again: 2130, sent: { look: 2 } }), look: { times: 5, refused: 2, seconds: 140, again: 56 } } };
+const TRACK = { facts: { listens: true, separates: true }, plan: { kind: 'music', lyrics: '', seeds: [1, 2, 3, 4], limits: { tries: 3 } }, steps: { takes: step(4, 5, 1310, { refused: 1, again: 262, sent: { takes: 1 }, over: true }), master: step(1, 1, 12, { over: true }), stems: step(1, 1, 64, { over: true }) } };
+
 export const beginning = (at) => {
   // Nobody's hub at the instance's own page; "ana@atlas" came through that hub, "@atlas" is its owner.
   const by = (who, instance) => { const [person, hub = instance === 'desk' ? null : 'desk'] = (who ?? '').split('@'); return person ? { person, hub } : { owner: true, hub }; };
   const session = (instance, project, id, who, ago, talk, more = {}) => { const events = [{ type: 'opened', key: 'demo', ...(more.kind ? { kind: more.kind } : {}), at: new Date(at - ago).toISOString() }]; const t = told(at); talk(t); return { instance, project, id, kind: 'software', by: who === null ? null : by(who, instance), opened: at - ago, issue: null, task: null, production: null, slow: true, ...more, events: [...events, ...t.events.map((e) => (e.read === undefined ? e : { ...e, read: e.read + 1 }))] }; };
-  const done = (title, who, ago) => (t) => t.said(ago, title, who).proposed(ago - 8 * M, 1, title, plain(title)).accepted(ago - 15 * M, 1);
+  const done = (title, who, ago, loops) => (t) => t.said(ago, `${title}${loops ? `. ${loops.said}` : ''}`, who).proposed(ago - 8 * M, 1, title, `${plain(title)}${loops ? `\n\n${loops.line}` : ''}`).accepted(ago - 15 * M, 1);
   const task = (stage, more = {}) => ({ stage, url: null, stopped: null, ...more });
   return {
     at,
@@ -65,12 +72,12 @@ export const beginning = (at) => {
       session('tower', 'storefront', 'r4', 'leo', 95 * M, (t) => t.said(95 * M, 'People want to keep their cart, or send it to someone. Can we have an export?', 'leo').asked(88 * M, ['Which file do they expect?', 'CSV', 'PDF']).said(71 * M, 'CSV', 'leo').proposed(60 * M, 1, 'The cart can be exported', '## Done when\n- [ ] a CSV of the cart can be downloaded').said(41 * M, 'No button when the cart is empty please', 'leo').proposed(9 * M, 2, 'People can export their cart as a file', EXPORT)),
       session('tower', 'api', 'r9', 'ana', 3 * M, (t) => t.said(3 * M, 'The search endpoint is slow when the words are long', 'ana')),
       session('desk', 'handbook', 'r3', undefined, 5 * H, (t) => t.said(5 * H, 'make the thing better').failed(4.8 * H, 'the model did not find what to change in this repository.')),
-      session('desk', 'shop', 'r5', 'leo', 3 * H, done('Prices show the currency of the reader', 'leo', 3 * H), { task: task('moving') }),
+      session('desk', 'shop', 'r5', 'leo', 3 * H, done('Prices show the currency of the reader', 'leo', 3 * H, { said: 'At most 8 reviews of the integration', line: 'Loops: merge 8' }), { task: task('moving'), shape: { limits: { merge: 8 }, why: { merge: 'words' } } }),
       session('desk', 'shop', 'r6', 'ana', 2 * H, done('The empty cart says what to do next', 'ana', 2 * H)),
       session('tower', 'storefront', 'r2', 'leo', 9 * H, done('The product page keeps its place when one goes back', 'leo', 9 * H), { task: task('open', { url: 'https://github.com/acme/shop/pull/214' }), issue: 198 }),
       session('desk', 'handbook', 'r2', 'ana', 26 * H, done('Broken links are found before each release', 'ana', 26 * H), { task: task('review', { stopped: 'the reviewer refused three times: the new check also reads the archive, which is out of its zone' }) }),
-      session('studio', 'lighthouse', 'r1', 'ana', 2 * D, done('A lighthouse keeper finds a letter', 'ana', 2 * D), { kind: 'film', production: { step: 'studio', stopped: null } }),
-      session('studio', 'lighthouse', 'r2', undefined, 3 * D, done('Slow piano and rain, two minutes', undefined, 3 * D), { kind: 'music', production: { step: 'finished', stopped: null } }),
+      session('studio', 'lighthouse', 'r1', 'ana', 2 * D, done('A lighthouse keeper finds a letter', 'ana', 2 * D), { kind: 'film', made: FILM, production: { step: 'studio', stopped: null } }),
+      session('studio', 'lighthouse', 'r2', undefined, 3 * D, done('Slow piano and rain, two minutes', undefined, 3 * D), { kind: 'music', made: TRACK, production: { step: 'finished', stopped: null } }),
       session('tower', 'api', 'r7', 'leo', 4 * D, done('Every error answers with the same shape', 'leo', 4 * D), { task: task('closed', { url: 'https://github.com/acme/api/pull/88' }) }),
       session('tower', 'api', 'r5', null, 6 * D, done('Old tokens stop working after a month', undefined, 6 * D), { task: task('closed', { url: 'https://github.com/acme/api/pull/81' }) }),
       session('desk', 'shop', 'r8', 'mia@atlas', 50 * M, (t) => t.said(50 * M, 'Gift cards should work at the payment too', 'mia').asked(44 * M, ['Can one order use several cards?', 'Yes', 'One at most']).said(12 * M, 'One at most', 'mia').proposed(6 * M, 1, 'A gift card pays for an order', plain('A gift card pays for an order'))),

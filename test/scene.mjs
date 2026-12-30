@@ -84,8 +84,9 @@ export const go = (number, task, until = ['review'], { issue = issueOf(number), 
 export const examiner = file('test/examiner.test.mjs', HIDDEN) + file('.peer-task/hidden.json', LIST);
 
 before(async () => { await new Promise((done) => engine.listen(0, '127.0.0.1', done)); ({ port } = engine.address()); agents({}); markBoxes(); });
-// A notice is written by a program of its own, which may end just after the test: the folder is asked for again.
-after(() => { engine.close(); rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+// A notice is written by a program of its own, which may end just after the test. The retries of rmSync ask for the same
+// folder again without a look at what came in it since, so all of it is asked for again here.
+after(async () => { engine.close(); for (let i = 0; ; i += 1) { try { rmSync(home, { recursive: true, force: true }); return; } catch (e) { if (i === 50) throw e; await new Promise((r) => { setTimeout(r, 100); }); } } });
 // Others' work reaches the base branch, on the server and here.
 export const deliver = (sha) => {
   sh(host.P.clone, 'push', '-q', 'origin', `${sha}:refs/heads/theirs`);

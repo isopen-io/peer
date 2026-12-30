@@ -10,6 +10,8 @@ node bin/sonde.mjs serve             # the same on a page, read-only
 node bin/sonde.mjs serve --demo      # a made-up laptop, on Linux or macOS
 ```
 
+![The overview of the Linux virtual machine where this picture was taken: its processor, its memory, its load, its disk, and nothing to look at](docs/images/this-machine.png)
+
 What it shows is what the machine says when it is asked, never a sample: only `--demo` shows a made-up machine, and the page then says so.
 
 | | Read from | May be changed |
@@ -37,6 +39,23 @@ macOS gives no temperature to a program that is not its own: Sonde then says whe
 | `sonde serve` | the dashboard, on `127.0.0.1:7333`. `--allow kernel,power` says what it may change |
 
 `<bus>` is `pci`, `usb`, `virtio` or `platform`. Reading needs no right; writing needs root, or an administrator on Windows. Names come from `pci.ids` and `usb.ids` (package `hwdata`) when they are installed, and from the numbers otherwise.
+
+![In a terminal: sonde scan lists the devices and their drivers, then sonde set says what it would write, and changes nothing](docs/images/terminal.png)
+
+## See it at work
+
+| | |
+|---|---|
+| ![The overview of the made-up laptop: thirteen things to look at, three of them now, and the gauges](docs/images/laptop.png) | ![Power and heat: each setting with the control it calls for, the file it writes and how long it lasts](docs/images/power.png) |
+| **What to look at first**, then the gauges that move | **A part of the machine**: its facts and its settings |
+| ![The sheet before a change: from balanced to performance, the file it writes, whether it is kept and that it can be undone](docs/images/change.png) | ![Services: two failed, eleven running, with what starts with the machine](docs/images/services.png) |
+| **Before any change**: what will be written, where, and the way back | **The services**, those that failed first |
+| ![Devices and drivers of the virtual machine, with those it leans on](docs/images/devices.png) | ![Network: the way out, the name servers, the switches of Wi-Fi and Bluetooth](docs/images/network.png) |
+| **The devices of the machine**, and those it leans on | **The network**: the way out, the radios, each interface |
+
+<img src="docs/images/phone.png" width="260" alt="The same page on a phone, in the dark">
+
+The first picture, the terminal and the devices are those of a real Linux virtual machine; the others are the made-up laptop of `--demo`, because a virtual machine has no battery, no Wi-Fi and no heat. `node docs/images/make.mjs`, at the root of the repository, takes them all again.
 
 ## How a change goes
 

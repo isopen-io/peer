@@ -6,6 +6,23 @@ You write an issue. Peer plans it, writes a test that fails, writes the code, ru
 
 Peer is developed on a real product, [Meeshy](https://github.com/isopen-io/meeshy): a web app, an iOS app, an Android app and several services in one repository.
 
+## See it
+
+| | |
+|---|---|
+| ![The console: the list of sessions, and one where Peer asked a question, then proposes what it will do](docs/images/front-end.png) | ![The administration: the instances this one follows, with what each link allows, and the journal](docs/images/administration.png) |
+| **The front end.** You ask in your own words, Peer asks what it must know, and nothing starts before you accept. [The console](docs/console-page.md) | **The administration.** Who follows whom, what each link and each person may do, and who did what. [Links](docs/links.md) |
+| ![The fleet: seven instances, what each does and what waits for you](docs/images/nodes.png) | ![One instance: the task under way as a graph, step by step, with the ways back](docs/images/graph.png) |
+| **The backend on several nodes.** Each machine does its part; git is all they share. [Architecture](docs/architecture.md) | **One node at work.** The way of a task is a graph whose loops are counted. [The graph](docs/graph.md) |
+| ![The log of the backend: the code passes the tests it knows, the hidden checks refuse it, it is corrected, reviewed and opened as a pull request](docs/images/backend.png) | ![The command line: peer status, then peer graph with the way the task went](docs/images/cli.png) |
+| **The backend, in its log.** The first code passes its own tests and cheats: the hidden checks catch it. | **The command line.** What waits for you, and the way a task went. `peer help` |
+
+The console shows its invented fleet: `peer dashboard --demo` opens the same on your machine. The two terminals show a real run on a small project, where scripts answer in place of a model.
+
+**[Sonde](examples/sonde/)** is the example product, in this repository: it reads how the machine it runs on is set, and changes it with a way back.
+
+![Sonde, on the Linux virtual machine where this picture was taken: its processor, memory, load and disk](examples/sonde/docs/images/this-machine.png)
+
 ## Install
 
 You need an Apple Silicon Mac with 48 GB of memory, 60 GB of free disk and [Homebrew](https://brew.sh). Testing an iOS app also needs Xcode. On Linux, or on Windows with WSL2: [what differs](docs/linux-and-windows.md).

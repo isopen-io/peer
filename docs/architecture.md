@@ -47,6 +47,8 @@ A node opens no port by itself, except to its own machine for its model. The pag
 
 The page of one machine can follow and command the others, by [links](links.md): that machine is then the interface, and the others are the nodes. The [console](console.md) says which addresses exist, and who may do what.
 
+The pictures of the README are taken from what runs, by `node docs/images/make.mjs`.
+
 ## Add one
 
 1. Put it in `src/interfaces/`, in its own folder.

@@ -14,6 +14,8 @@ A **session** is one [request](requests.md) of one instance, with who opened it 
 | … with `read` | the fleet, each instance, everybody's sessions | nothing |
 | … with `read` and `talk` | | writes the [documents](documents.md) of this instance, without a code |
 | … with `control` | | pauses, resumes, retries, each with a fresh code |
+| … with `machine` | [Sonde](sonde.md) of each machine that shows itself | with `control` too, the parts that `dashboard.change` names on that machine, each with a fresh code; the answer to "Keep it?" takes no other |
+| … with `terminal` | | opens terminals, each with a fresh code. A terminal belongs to who opened it and to the way they came in |
 | … with `admin` | links, people, the journal | follows an instance, removes a link, each with a fresh code. Invites no hub: only the owner does, on the machine |
 | a hub, through its link | what its link says, for the repositories it names | the same; the hub has asked for the code. Pause and resume: only through a link for every repository |
 
@@ -59,6 +61,19 @@ GET  /instances/<name>/graphs/<project>/<number>           one task on the graph
 POST /instances/<name>/retry/<project>/<number>            {}
 POST /instances/<name>/hold/<project>/<number>             {"words":"…"}
 POST /instances/<name>/back/<project>/<number>             { to, words }
+```
+
+Its machine, through [Sonde](sonde.md), and a terminal on it:
+
+```
+GET  /instances/<name>/machine/state           the whole machine, part by part
+GET  /instances/<name>/machine?key=memory      one object of the map, on a Mac
+POST /instances/<name>/machine/plan            {"verb":"set","setting":"…","value":"…"}: what it would do; writes nothing
+POST /instances/<name>/machine/change          the same, done
+POST /instances/<name>/terminal                {"columns":90,"rows":20,"at":"~","admin":false}
+GET  /instances/<name>/terminal/<id>           ?after=<count>&wait=30, what it has shown since
+POST /instances/<name>/terminal/<id>           {"text":"…"}, {"columns":…,"rows":…}
+POST /instances/<name>/terminal/<id>/end       {}
 ```
 
 The [documents](documents.md) of this instance, for whoever has `read`; a change takes `talk` too. No link carries them.

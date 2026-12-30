@@ -21,7 +21,7 @@ Peer is developed on a real product, [Meeshy](https://github.com/isopen-io/meesh
 
 The console shows its invented fleet: `peer dashboard --demo` opens the same on your machine. The two terminals show a real run on a small project, where scripts answer in place of a model.
 
-**[Sonde](examples/sonde/)** is the example product, in this repository: it reads how the machine it runs on is set, and changes it with a way back.
+**[Sonde](examples/sonde/)** is the example product, in this repository: it reads how the machine it runs on is set, and changes it with a way back. It is also in Peer's page, where it shows and steers [each machine of your fleet](#see-and-control-your-machines).
 
 ![Sonde, on the Linux virtual machine where this picture was taken: its processor, memory, load and disk](examples/sonde/docs/images/this-machine.png)
 
@@ -35,7 +35,27 @@ curl -fsSL https://raw.githubusercontent.com/isopen-io/peer/main/installer-peer.
 
 Or from a copy of this repository, with a project to work on: `./installer-peer.sh owner/name`.
 
-It installs the model server, the agent tools, the sandbox and Peer. Then it starts the model, about 21 GB to download the first time. Run it again whenever something is missing.
+It installs the model server, the agent tools, the sandbox and Peer. Then it asks one question, and starts the model, about 21 GB to download the first time. Run it again whenever something is missing.
+
+### Companion or backend
+
+The question is what Peer is on this machine:
+
+| | `companion` | `backend` |
+|---|---|---|
+| **Peer** | works by itself, day and night | waits for commands, yours or those of your scripts |
+| **You use** | its page: ask, answer, accept, watch the fleet, open Sonde | the terminal: `peer talk`, `peer run 42`, `peer make`, `peer new film` |
+| **After the setup** | it works, and its page is there: `peer dashboard` gives the address | nothing runs but the model server, and no page listens |
+
+```bash
+peer setup companion     # choose, or change your mind later
+peer setup backend
+curl -fsSL https://raw.githubusercontent.com/isopen-io/peer/main/installer-peer.sh | PEER_MODE=backend bash    # without the question
+```
+
+Either way every command stays available. The choice only writes ordinary [settings](docs/peer-yaml.md#mode).
+
+### Keep it up to date
 
 ```bash
 peer update      # the latest Peer, and the latest version of each tool it uses
@@ -98,6 +118,39 @@ With `lead: idle`, the loop proposes the next step by itself once it has nothing
 An issue that says `Depends on: #12` waits until #12 is closed.
 
 By default Peer only takes issues that carry the `peer` label, and only opens draft pull requests.
+
+## See and control your machines
+
+The page has two views of each machine, and they do not repeat each other: **Fleet** shows the work Peer does on it, **Sonde** the machine itself. Sonde shows its devices, memory, disks, heat, network and services, and on a Mac its processes and files. It says what to look at first, and changes a setting with a way back.
+
+![Sonde of a machine of the fleet, opened from Peer: the machines to choose from, the parts, what to look at first and the gauges](docs/images/sonde.png)
+
+On **one machine**, a companion shows it already: open the page, then **Fleet**, then **Sonde** on its card. On a backend, open it first:
+
+```bash
+peer config set dashboard.machine true                 # Sonde shows this machine
+peer dashboard                                         # the address of the page
+```
+
+For **several machines**, choose the one whose page you open: it is the hub. On each of the others, invite it, then add the invitation on the hub:
+
+```bash
+peer config set dashboard.machine true                                          # on the machine to follow
+peer link invite desk --may read,talk,control,machine,terminal --projects all   # there too; "desk" is the hub
+peer link add                                                                   # on the hub: paste the invitation
+```
+
+Each machine then has **Sonde** and **Terminal** on its card, and the list at the top of Sonde goes from one to the next. The path between two machines is a tunnel you bring: [links](docs/links.md).
+
+Looking changes nothing. What may be changed is opened on the machine itself, part by part:
+
+```bash
+peer config set dashboard.write true
+peer config set dashboard.change '[power, network]'    # devices, kernel, power, storage, network, services, identity
+peer config set dashboard.terminal true                # a real terminal, as the user who runs Peer
+```
+
+Sonde says what it will do before it does it, and a change of the network that nobody confirms within 60 seconds is taken back. What only an administrator may change opens in the terminal with the command typed: you press Enter, and `sudo` asks for the password there. [Sonde in Peer](docs/sonde.md) says the rest.
 
 ## Configure
 

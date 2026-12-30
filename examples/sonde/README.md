@@ -2,6 +2,11 @@
 
 See how the machine you are on is configured: its devices and drivers, its system, power, storage, network and services. Change a value knowing what will be done, and take it back. In a terminal, or on a page of your own machine. It reads Linux, macOS and Windows. Node 22 or later, and nothing to install.
 
+There are two ways to use it:
+
+- **In Peer**, for the machine Peer runs on and for every machine of its fleet: [Sonde in Peer](#in-peer-one-machine-or-a-fleet).
+- **Alone**, on one machine, with the commands below. Nothing else of Peer is needed.
+
 It is also an example of a product [Peer](../../README.md) can develop: a command, an API, a dashboard and a kernel module in one repository, with a [`.peer/project.yaml`](.peer/project.yaml) that says how each part is checked, and where.
 
 ```bash
@@ -43,6 +48,26 @@ macOS gives no temperature to a program that is not its own: Sonde then says whe
 
 ![In a terminal: sonde scan lists the devices and their drivers, then sonde set says what it would write, and changes nothing](docs/images/terminal.png)
 
+## In Peer: one machine or a fleet
+
+Peer's page has a **Sonde** on each machine it knows. It is this same dashboard, read and steered through Peer: its key, its rights, its codes, its links. Nothing more is to be installed or started.
+
+1. **[Install Peer](../../README.md#install)** on the machine and choose `companion`: it shows the machine and keeps the page. Already installed? `peer config set dashboard.machine true`.
+2. **Open the page**: `peer dashboard` prints its address. Go to **Fleet**, then press **Sonde** on the card of the machine. With a single machine, it is the only card.
+3. **For other machines**, on each of them: `peer link invite <hub> --may read,talk,control,machine,terminal --projects all`, then `peer link add` on the hub. The list at the top of Sonde then goes from one to the next.
+4. **To change something**, name the parts on the machine itself: `peer config set dashboard.write true`, then `peer config set dashboard.change '[power, network]'`. By default Sonde only looks.
+5. **For what only an administrator may change**, `peer config set dashboard.terminal true`: a button opens a terminal of that machine with the command typed. You press Enter, and `sudo` asks for the password there.
+
+| | Alone | In Peer |
+|---|---|---|
+| Machines | the one it runs on | that one, and those it follows |
+| What may change | `--allow power,network` | `dashboard.change: [power, network]` |
+| Who | whoever has the address | the owner, and each person or hub by its rights, with a code for each change |
+| Explore | `--explore` | with `dashboard.machine`, on a Mac |
+| Administrator | start it with `sudo` | a terminal with the command typed |
+
+`peer dashboard --demo` shows it on an invented fleet. [Sonde in Peer](../../docs/sonde.md) says the rights, the links and what leaves a machine.
+
 ## See it at work
 
 | | |
@@ -64,7 +89,7 @@ The first picture, the terminal and the devices are those of a real Linux virtua
 
 - **At its size.** An object is drawn by what it holds, each part as big as it is: the memory by use, a folder by the room it takes, a program by what it keeps in memory. A press goes in.
 - **With its doors.** Below are the objects it touches, whatever their kind: the processes that have a file open, the devices a process uses, the volume a folder lives on.
-- **With the way back.** The way walked stays at the top. The search takes a name, the number of a process or a path.
+- **With the way back.** The way walked stays at the top. When it is longer than the window, it folds: `…` at its start opens the parents, `…` at its end the children, and passing over either lists them. The search takes a name, the number of a process or a path.
 
 It reads `ps`, `top`, `lsof`, `ioreg`, `vm_stat`, `footprint` and a few others, and needs no right. It is off until asked for, and the page then has a key, because it names your files, your programs and your connections. Some things are never read nor shown: what a file holds, the words a program was started with, serial numbers and hardware addresses. The folders that macOS guards (Documents, Photos, the data of other applications) are not counted until you open them, and macOS may then ask you.
 
@@ -139,6 +164,8 @@ sudo node test/machines/prove.mjs --change   # and a harmless value changed, see
 ```
 
 The last one also changes the MTU of the way to the network, stops Sonde at once, and waits for what was there to come back by itself. The three of them run on Linux, macOS and Windows at each change of Sonde.
+
+`src/desk.mjs` answers for one machine, whoever asks: `src/serve.mjs` for this page, and Peer for its own. `web/wire.js` is how the page reaches it, and the only file Peer replaces.
 
 `src/systems.mjs` says which system a machine runs and holds its words. On Linux, `src/root.mjs` reads the machine under one root, `src/scan.mjs` says what is there, `src/critical.mjs` what must stay, `src/control.mjs` how a device is bound. `src/domains/` holds one file for each part of the machine: its facts, its settings and what it refuses; adding a file there adds a domain. `src/mac/` and `src/windows/` hold the same for theirs: `asks.mjs` every question and how its answer reads, `scan.mjs`, `system.mjs` and `domains/`. `src/asked.mjs` keeps the answers of programs that take seconds: the page gets the last one at once, and the next is asked beside. `src/settings.mjs` is the one way to plan, apply and undo, `src/keep.mjs` what lasts, `src/run.mjs` the only place that runs a command, `src/hold.mjs` how the 60 seconds are counted and `src/minute.mjs` the process that counts them.
 

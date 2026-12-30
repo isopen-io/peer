@@ -1,0 +1,66 @@
+// The documents that people write on the page: nothing that somebody wrote is lost, and the file is made from what is read.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const home = mkdtempSync(join(tmpdir(), 'peer-papers-')); process.env.PEER_HOME = home; after(() => rmSync(home, { recursive: true, force: true }));
+const { bringBack, Changed, EMPTY, exported, filesOf, historyOf, openPaper, paper, PAPERS, papersOf, removePaper, restorePaper, savePaper } = await import('../src/papers.mjs');
+const { documentProblems, DOCUMENTS } = await import('../src/documents.mjs'); const { inspect } = await import('../src/office/inspect.mjs');
+const { officeProgram } = await import('../src/scripts.mjs');
+const ada = { person: 'ada', hub: null }; const owner = { owner: true, hub: null }; const MINUTE = 60_000;
+
+test('a new one of each kind is right from the start, and becomes its file', async () => {
+  for (const kind of PAPERS) {
+    assert.deepEqual(documentProblems(kind, DOCUMENTS[kind].files[0], EMPTY[kind]('The "plan": 2027')), [], kind);
+    const p = openPaper('shop', kind, { title: 'The "plan": 2027', by: ada }); assert.equal(p.title, 'The "plan": 2027'); assert.deepEqual([p.revision, p.last, p.problems, p.by, p.ai], [1, 1, [], ada, false]);
+    for (const file of filesOf(kind).filter((f) => ['docx', 'pptx', 'xlsx'].includes(f))) { const made = await exported('shop', p.id, file); assert.equal(made.name, `The plan 2027.${file}`); assert.deepEqual(inspect(made.bytes, file).problems, []); }
+    assert.equal(String((await exported('shop', p.id, DOCUMENTS[kind].source)).bytes), p.text);
+  }
+  assert.deepEqual(papersOf('shop').map((p) => p.id).sort(), ['d1', 'd2', 'd3']); assert.deepEqual(papersOf('nobody'), []);
+  assert.throws(() => openPaper('shop', 'film'), /kind: document, slides, sheet/); assert.throws(() => openPaper('shop', 'toString'), /kind/);
+  for (const id of ['d9', '../shop', 'constructor', undefined]) assert.throws(() => paper('shop', id), /no document/);
+});
+test('somebody who goes on writing makes one version of it, and another person a new one', () => {
+  const { id } = openPaper('site', 'document', { title: 'Offer', by: ada }); let now = Date.now(); const clock = () => now; let { revision } = paper('site', id);
+  const say = (text, by, more) => { ({ revision } = savePaper('site', id, { text, revision, by }, { clock })); return more; };
+  for (const w of ['# A', '# Ab', '# Abc']) { say(w, ada); now += MINUTE; }
+  assert.deepEqual(historyOf('site', id).map((v) => v.why), ['written', 'made']);
+  say('# Abcd', owner); say('# Abcde', ada); now += 11 * MINUTE; say('# Abcdef', ada);
+  assert.deepEqual(historyOf('site', id).map((v) => paper('site', id, { revision: v.revision }).text.trim().slice(0, 9)), ['# Abcdef', '# Abcde', '# Abcd', '# Abc', '---\ntitle']);
+  // The same words again are not a new version.
+  const was = revision; say('# Abcdef', owner); assert.equal(revision, was);
+  const old = historyOf('site', id).at(-1).revision; const back = bringBack('site', id, { to: old, revision, by: owner }, { clock });
+  assert.match(back.text, /title: "Offer"/); assert.equal(back.title, 'Offer'); assert.equal(historyOf('site', id)[0].why, `version ${old} again`); assert.equal(historyOf('site', id).length, 6);
+  assert.throws(() => paper('site', id, { revision: 999 }), /no version 999/);
+});
+test('who saves from an old version is told so, and overwrites nothing', () => {
+  const { id, revision } = openPaper('site', 'document', { title: 'Two', by: ada }); savePaper('site', id, { text: '# Hers', revision, by: ada });
+  assert.throws(() => savePaper('site', id, { text: '# Mine', revision, by: owner }), Changed); assert.equal(paper('site', id).text, '# Hers'); assert.throws(() => savePaper('site', id, { text: '# Mine', by: owner }), /revision/);
+});
+test('programs that save at the same time: one succeeds, the others are told', async () => {
+  const { id } = openPaper('race', 'document', { title: 'Race', by: ada }); const at = fileURLToPath(new URL('../src/papers.mjs', import.meta.url));
+  const one = (who) => new Promise((done) => { const p = spawn(process.execPath, ['--input-type=module', '-e', `import { pathToFileURL } from 'node:url'; const { savePaper, Changed } = await import(pathToFileURL(${JSON.stringify(at)})); let won = 0; for (let n = 1; n <= 40; n += 1) { try { savePaper('race', '${id}', { text: '# ' + n + ' ${who}', revision: n, by: { person: '${who}', hub: null } }); won += 1; } catch (e) { if (!(e instanceof Changed)) throw e; await new Promise((r) => setTimeout(r, 1)); } } console.log(won);`], { env: process.env, stdio: ['ignore', 'pipe', 'inherit'] }); let out = ''; p.stdout.on('data', (d) => { out += d; }); p.on('close', () => done(Number(out))); });
+  const won = await Promise.all(['a', 'b', 'c'].map(one)); const last = paper('race', id).revision;
+  // Each number was taken once: as many versions as successes.
+  assert.equal(won.reduce((a, b) => a + b, 0), last - 1); assert.ok(readdirSync(join(home, 'projects/race/papers', id)).every((f) => !f.endsWith('.new')));
+});
+test('what is not right yet is kept and said, and no file is made of it', async () => {
+  const { id, revision } = openPaper('site', 'document', { title: 'Draft', by: ada }); const p = savePaper('site', id, { text: '# One\n\n### Three\n', revision, by: ada });
+  assert.match(p.problems.join(), /skips a level/); await assert.rejects(exported('site', id, 'docx'), /no \.docx file yet: .*skips/); assert.equal(String((await exported('site', id, 'md')).bytes), '# One\n\n### Three\n'); await assert.rejects(exported('site', id, 'exe'), /had as \.docx/);
+  assert.throws(() => savePaper('site', id, { text: 'x'.repeat(400_001), revision: p.revision, by: ada }), /400000 at most/); assert.throws(() => savePaper('site', id, { text: 7, revision: p.revision, by: ada }), /give the "text"/);
+});
+test('a character that nobody sees is not kept; the ones that make an emoji or a Persian word are', () => {
+  const { id, revision } = openPaper('site', 'document', { by: ada }); assert.equal(paper('site', id).title, 'Without a title');
+  assert.equal(savePaper('site', id, { text: '# a\u202eb\u0007\r\n👩\u200d💻 می\u200cخواهم\ufeff', revision, by: ada }).text, '# ab\n👩\u200d💻 می\u200cخواهم');
+});
+test('a removed document leaves the list and comes back with all it had', () => {
+  const { id, revision } = openPaper('bin', 'sheet', { title: 'Costs', by: ada }); removePaper('bin', id, { by: ada }); assert.equal(papersOf('bin')[0].gone, true);
+  assert.throws(() => savePaper('bin', id, { text: 'x', revision, by: ada }), /was removed/); restorePaper('bin', id); assert.deepEqual([papersOf('bin')[0].gone, paper('bin', id).title], [false, 'Costs']);
+});
+test('a .pdf is what LibreOffice makes of the file', { skip: officeProgram() ? false : 'LibreOffice is not here' }, async () => {
+  const { id } = openPaper('pdf', 'slides', { title: 'Talk', by: ada }); assert.equal((await exported('pdf', id, 'pdf')).bytes.subarray(0, 5).toString(), '%PDF-');
+});

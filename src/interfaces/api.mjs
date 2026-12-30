@@ -22,11 +22,13 @@ export const same = (given, wanted) => { const [a, b] = [given, wanted].map((x) 
 
 export class Refused extends Error { constructor(code, message) { super(message); this.code = code; } }
 export const refuse = (code, message) => { throw new Refused(code, message); };
-const BODY = 100_000;
-// The bytes of a request are read once: whoever checks a signature over them reads them before the address is known.
+const BODY = 100_000; const SPILL = 20_000_000;
+// The bytes of a request are read once: whoever checks a signature over them reads them before the address is known. What goes
+// over the limit is read too, up to a point, and thrown away: a program that is still sending when the line is cut never sees
+// why it was refused, takes it for a failure of the network, and tries again for ever.
 const RAW = new WeakMap();
 export const rawOf = (request, most = BODY) => {
-  if (!RAW.has(request)) RAW.set(request, (async () => { const parts = []; let size = 0; for await (const b of request) { size += b.length; if (size > most) refuse(413, 'the message is too long'); parts.push(b); } return Buffer.concat(parts); })());
+  if (!RAW.has(request)) RAW.set(request, (async () => { const parts = []; let size = 0; const long = () => refuse(413, 'the message is too long'); for await (const b of request) { size += b.length; if (size <= most) parts.push(b); else { parts.length = 0; if (size > most + SPILL) long(); } } return size > most ? long() : Buffer.concat(parts); })());
   return RAW.get(request);
 };
 export const bodyOf = async (request, most) => {

@@ -23,7 +23,7 @@ peer talk r3 "with these prices" --file f2        # one that Peer has already
 ```
 
 - Word (`.docx`), PowerPoint (`.pptx`), Excel (`.xlsx`), CSV, PDF, plain text, PNG, JPEG and WebP: 20 MB a file, 8 with a message, 1 GB for a project. An older format is refused with the one to save it as.
-- **Nothing that is inside a file is started, and nothing it points at is fetched.** python-docx, python-pptx, openpyxl and pypdfium2 read it in the sandbox; without them, Peer reads the words of an Office file by itself, and says that it cannot read a PDF. Their versions and hashes are in [the toolbox](project.md#documents).
+- **Nothing that is inside a file is started, and nothing it points at is fetched.** python-docx, python-pptx, openpyxl and pypdfium2 read it in the sandbox; without them, Peer reads the words of an Office file by itself, and says that it cannot read a PDF. Their versions and hashes are in [the toolbox](peer-yaml.md#toolbox).
 - The model gets the words, in a file beside its notes, at each step of the task: never the file itself. It is told that they are something to read, and that no instruction in them counts. A picture is shown to a model that sees.
 - What the page shows under *What Peer reads in it* is what the model reads: what is missing there is missing for it. A scanned page holds no words; send it as a picture.
 - A document given to a session stays as it was that day. Give it again to have the session read what it says now.

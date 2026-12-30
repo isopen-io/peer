@@ -1,24 +1,14 @@
 // A WORKBOOK, or a CSV file, from the description of its sheets. The formulas stay formulas: whoever opens the file changes
 // a figure, and sees the rest follow. Each one is read here first, since a model may name a cell that does not exist.
 
+import { dayOf, indexOf, isFormula, letterOf, linesOf } from './cells.mjs';
 import { HEAD, NS, office, relations, xml } from './package.mjs';
+
+export { letterOf, linesOf };
 
 const S = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'; const TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
 export const TYPES = ['text', 'number', 'integer', 'money', 'percent', 'date'];
 const isMap = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
-export const letterOf = (i) => (i < 26 ? '' : letterOf(Math.floor(i / 26) - 1)) + String.fromCharCode(65 + (i % 26));
-const indexOf = (letters) => [...letters].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
-const isFormula = (v) => typeof v === 'string' && /^=\S/.test(v);
-const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
-// Days since 30 December 1899, as spreadsheets count them.
-const dayOf = (v) => { const [, y, m, d] = String(v).match(DAY) ?? []; if (!y) return null; const at = Date.UTC(y, m - 1, d); return new Date(at).toISOString().slice(0, 10) === v ? at / 86_400_000 + 25_569 : null; };
-
-// The lines as they stand in the sheet: "{row}" is the number of the line, a column with a formula fills itself.
-export const linesOf = (sheet) => {
-  const at = (v, row) => (isFormula(v) ? v.replaceAll('{row}', String(row)) : v);
-  const rows = sheet.rows.map((r, i) => sheet.columns.map((c, k) => at(r[k] ?? c.formula ?? null, i + 2)));
-  return sheet.total ? [...rows, sheet.columns.map((_, k) => at(typeof sheet.total[k] === 'string' ? sheet.total[k].replaceAll('{last}', String(rows.length + 1)) : sheet.total[k] ?? null, rows.length + 2))] : rows;
-};
 // What a formula may not do: leave the workbook, or start a program.
 export const REACHES = /\b(WEBSERVICE|FILTERXML|HYPERLINK|IMAGE|RTD|DDE|CALL|REGISTER(?:\.ID)?|EXEC|INDIRECT|IMPORT(?:DATA|XML|HTML|FEED|RANGE)|STOCKHISTORY|PY)\s*\(/i;
 const formulaProblem = (formula, here, sheets) => {
@@ -58,6 +48,10 @@ export const sheetProblems = (book, { csv = false } = {}) => {
   return wrong;
 };
 
+// The functions that came after the format was fixed are written with a mark: without it, the program says "#NAME?".
+const LATE = /(?<![\p{L}\p{N}_.])(IFS|IFNA|SWITCH|CONCAT|TEXTJOIN|MAXIFS|MINIFS|XLOOKUP|XMATCH|XOR|DAYS|ISOWEEKNUM|NUMBERVALUE|ISFORMULA|UNIQUE|SEQUENCE|LET|STDEV\.[SP]|VAR\.[SP]|MODE\.SNGL|RANK\.(?:EQ|AVG)|(?:PERCENTILE|QUARTILE)\.(?:INC|EXC)|(?:CEILING|FLOOR)\.MATH|NORM\.(?:DIST|INV|S\.DIST|S\.INV)|FORECAST\.LINEAR)(?=\s*\()/giu;
+const marked = (formula) => formula.replace(/"(?:[^"]|"")*"|[^"]+/g, (t) => (t[0] === '"' ? t : t.replace(LATE, (n) => `_xlfn.${n.toUpperCase()}`).replace(/(?<![\p{L}\p{N}_.])(FILTER|SORT|SORTBY)(?=\s*\()/giu, (n) => `_xlfn._xlws.${n.toUpperCase()}`)));
+
 // The first two are headers: over words, over figures.
 const STYLES = ['General', 'General', 'General', '#,##0.00', '#,##0', '0.0%', 'yyyy\\-mm\\-dd'];
 export const xlsx = ({ book, settings: s, ai }) => {
@@ -69,7 +63,7 @@ export const xlsx = ({ book, settings: s, ai }) => {
   const styles = `${HEAD}<styleSheet xmlns="${S}"><numFmts count="${formats.length - 3}">${formats.map((f, i) => (f === 'General' ? '' : `<numFmt numFmtId="${164 + i}" formatCode="${xml(f)}"/>`)).join('')}</numFmts><fonts count="3">${['<color rgb="FF1F1F1F"/>', '<b/><color rgb="FFFFFFFF"/>', '<b/><color rgb="FF1F1F1F"/>'].map((x) => { const bold = x.startsWith('<b/>'); return `<font>${bold ? '<b/>' : ''}<sz val="11"/>${x.replace('<b/>', '')}<name val="${xml(s.font)}"/></font>`; }).join('')}</fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF${accent}"/></patternFill></fill></fills><borders count="2">${border}<border><left/><right/><top style="thin"><color rgb="FF7F7F7F"/></top><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${formats.length * 2}">${formats.map((f, i) => (i < 2 ? xf('General', 1, `<alignment vertical="center"${i === 1 ? ' horizontal="right"' : ''} wrapText="1"/>`, 2) : xf(f, 0, `<alignment vertical="top"${i === 2 ? ' wrapText="1"' : ''}/>`))).join('')}${formats.map((f) => xf(f, 2, '<alignment vertical="top"/>', 0, 1)).join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   const cell = (v, k, row, c, bold) => {
     const at = `r="${letterOf(k)}${row}" s="${styleOf(c, bold)}"`; if (v === null || v === undefined || v === '') return `<c ${at}/>`;
-    if (isFormula(v)) return `<c ${at}><f>${xml(v.slice(1))}</f></c>`; const day = c.type === 'date' ? dayOf(v) : null;
+    if (isFormula(v)) return `<c ${at}><f>${xml(marked(v.slice(1)))}</f></c>`; const day = c.type === 'date' ? dayOf(v) : null;
     return typeof v === 'number' && c.type !== 'text' && c.type !== undefined ? `<c ${at}><v>${v}</v></c>` : day !== null ? `<c ${at}><v>${day}</v></c>` : `<c ${at} t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`;
   };
   const shown = (v, c) => (isFormula(v) || typeof v === 'number' ? 12 : c.type === 'date' ? 12 : String(v ?? '').length);

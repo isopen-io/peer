@@ -3,6 +3,7 @@
 
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
+import { settings } from './ask.mjs';
 import { HOME } from './config.mjs';
 import { APP, inFolder, now, run } from './host.mjs';
 import { errorsIn, inspect, seal } from './office/inspect.mjs';
@@ -21,15 +22,16 @@ export const OFFICE = ['soffice', 'libreoffice', '/Applications/LibreOffice.app/
 let office; export const officeProgram = () => { office ??= OFFICE.find((n) => run(n, ['--version'], { timeout: 60_000 }).code === 0) ?? ''; return office || null; };
 
 // Runs one of Peer's own readings on a file, there too: a library that opens a hostile file is not trusted either.
-const reading = (names, files, args) => inside(async (at) => {
-  const libs = await libraries(names); if (libs.problem) return { problem: libs.problem };
+// `fetch`: whether the library may be fetched now, which takes the whole program for as long as it lasts.
+const reading = (names, files, args, { fetch = true } = {}) => inside(async (at) => {
+  const all = settings(); const libs = await libraries(names, fetch ? all : { ...all, toolbox: { ...all.toolbox, download: all.toolbox.download === 'never' ? 'never' : 'ask' } }); if (libs.problem) return { problem: libs.problem };
   Object.entries(files).forEach(([n, b]) => writeFileSync(join(at, n), b));
   const r = await inFolder([libs.program, '-s', join(APP, 'tools/office.py'), ...args], { work: at, read: libs.read, env: environment(libs), minutes: MINUTES });
   return r.code === 0 ? { text: r.output.trim(), pages: readdirSync(at).filter((f) => /^page-\d+\.png$/.test(f)).sort((a, b) => parseInt(a.slice(5), 10) - parseInt(b.slice(5), 10)).map((f) => taken(at, f)).filter(Boolean) } : { problem: r.output.trim().slice(-600) };
 });
-const LIBRARY = { docx: 'python-docx', pptx: 'python-pptx', xlsx: 'openpyxl' };
-// What an existing file holds, in words, for the model that will change it.
-export const outlineOf = (bytes, file) => reading([LIBRARY[file]], { [`file.${file}`]: bytes }, ['outline', `file.${file}`]);
+const LIBRARY = { docx: 'python-docx', pptx: 'python-pptx', xlsx: 'openpyxl', pdf: 'pypdfium2' };
+// What an existing file holds, in words, for the model that will change it or start from it. `rows`: of each table, at most.
+export const outlineOf = (bytes, file, { rows = 60, fetch } = {}) => reading([LIBRARY[file]], { [`file.${file}`]: bytes }, ['outline', `file.${file}`, String(rows)], { fetch });
 // Its pages as pictures, and what its formulas give, as LibreOffice shows them. → { pages, count, errors } or { problem }
 export const seen = async (bytes, file, most = 8) => {
   const program = officeProgram(); if (!program) return { problem: 'LibreOffice is not here, so nobody saw its pages: brew install --cask libreoffice, or your system\'s package' };

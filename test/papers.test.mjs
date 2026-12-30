@@ -8,7 +8,8 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const home = mkdtempSync(join(tmpdir(), 'peer-papers-')); process.env.PEER_HOME = home; after(() => rmSync(home, { recursive: true, force: true }));
-const { bringBack, Changed, composed, inMemory, opened, papersWith, EMPTY, exported, filesOf, historyOf, openPaper, paper, PAPERS, papersOf, removePaper, restorePaper, savePaper } = await import('../src/papers.mjs');
+const { bringBack, Changed, composed, opened, papersWith, EMPTY, exported, filesOf, historyOf, openPaper, paper, PAPERS, papersOf, removePaper, restorePaper, savePaper } = await import('../src/papers.mjs');
+const { inMemory } = await import('../src/kept.mjs');
 const { documentProblems, DOCUMENTS } = await import('../src/documents.mjs'); const { inspect } = await import('../src/office/inspect.mjs');
 const { sheetProblems } = await import('../src/office/xlsx.mjs'); const { officeProgram } = await import('../src/scripts.mjs');
 const ada = { person: 'ada', hub: null }; const owner = { owner: true, hub: null }; const MINUTE = 60_000;

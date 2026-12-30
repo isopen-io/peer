@@ -75,4 +75,7 @@ test('a request for documents alone becomes a pull request that holds them, with
   const prompts = (w) => seen('.prompt').filter((p) => p.includes(w)); assert.match(prompts('Step: THE PLAN').at(-1), /costs\.py: its first lines say what it needs/); assert.match(prompts('THE REVIEW').at(-1), /docs\/costs\.xlsx: Peer made it from `docs\/costs\.xlsx\.py`\. Read that file whole/);
   const committed = spawnSync('git', ['-C', host.P.work, 'show', 'HEAD:docs/costs.xlsx'], { encoding: 'buffer' }).stdout; assert.deepEqual(inspect(committed, 'xlsx').problems, []);
   const body = readFileSync(join(home, 'fake/pr.md'), 'utf8'); assert.match(body, /## Documents[\s\S]*no macro, no link to another file[\s\S]*`docs\/offer\.docx`: document, `the offer`\. Made from `docs\/offer\.docx\.md`/); assert.match(body, /Open each document above/); assert.doesNotMatch(body, /Made by generators/);
+  // What the page lists of it, and gives.
+  const { madeBytes, madeOf } = await import('../src/made.mjs'); const made = madeOf('demo'); assert.deepEqual(made.map((m) => [m.id, m.session, m.name, m.kind, m.source, m.url]), [[`${number}.1`, number, 'costs.xlsx', 'sheet', 'docs/costs.xlsx.py', 'https://x/pull/1'], [`${number}.3`, number, 'offer.docx', 'document', 'docs/offer.docx.md', 'https://x/pull/1'], [`${number}.5`, number, 'flow.mmd', 'diagram', null, 'https://x/pull/1']]);
+  assert.deepEqual(madeBytes('demo', `${number}.1`), committed); assert.equal(made[0].size, committed.length);
 });

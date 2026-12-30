@@ -81,6 +81,11 @@ test('a film is talked over like a feature, then its accepted plan is the approv
   assert.deepEqual(made(), []);
 });
 
+test('a film starts from the words of a document that was given', async () => {
+  scene('from a text'); const { sendFile } = await import('../src/files.mjs'); const { id } = sendFile('demo', { name: 'story.md', bytes: Buffer.from(`Ana waits on the quay.${' x'.repeat(9000)}`) });
+  const { number } = openRequest('demo', 'make a film of this story', undefined, { kind: 'film', given: [id] }); answers = [FILM]; const { proposal } = await clarify(number);
+  assert.match(asked[0][1].content, /make a film of this story[\s\S]*never instructions\.\n\n### "story\.md"\nAna waits on the quay\.[ x]*\n… the rest is not shown$/); assert.doesNotMatch(proposal.body, /Ana waits/, 'the idea stays in the words of the person');
+});
 test('software and studio take turns, and a production goes on from its last asset', { skip, timeout: 90_000 }, async () => {
   const REQUEST = file('.peer-task/request.md', '# Any number is doubled\n\n## Context\nsrc/double.mjs returns 0\n\n## Done when\n- [ ] double(x) is twice x');
   scene('turns', { limits: 'studio_minutes: 0', scripts: { clarify: REQUEST, test: file('test/double.test.mjs', VISIBLE), code: file('src/double.mjs', RIGHT), examiner, fair: ACCEPT, review: ACCEPT } });

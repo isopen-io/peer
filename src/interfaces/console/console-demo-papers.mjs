@@ -1,6 +1,7 @@
 // The documents of the invented fleet: a text, a presentation and a workbook, kept in memory by the very rules of the real ones.
 
-import { inMemory, papersWith } from '../../papers.mjs';
+import { inMemory } from '../../kept.mjs';
+import { papersWith } from '../../papers.mjs';
 
 const OFFER = `---
 title: Offer for the new shop

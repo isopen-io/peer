@@ -6,6 +6,7 @@ import { MACHINE_DEFAULTS } from '../../config.mjs';
 import { graphOf, issueGraph, returnsFor, walkOf } from '../../graph.mjs';
 import { aboutLine } from '../../change.mjs';
 import { viewOf } from './dashboard.mjs';
+import { standingOf as phasesOf } from '../../practices.mjs';
 import { conversationOf, nameOf } from '../../rules.mjs';
 import { productionGraph, productionWalk, standing } from '../../studio-graph.mjs';
 
@@ -129,5 +130,6 @@ export const world = ({ clock = Date.now, version = '0.1.0' } = {}) => {
     return { ...a, why: instance ? 'you chose it' : !b ? 'it is the only one that can take it now' : b.i.paused ? `its loop runs, and that of ${b.i.name} is paused` : `it has less waiting than ${b.i.name} (${queue(a.i)} against ${queue(b.i)})` };
   };
 
-  return { w, self, version, named, well, find, note, settle, sessionOf, toldOf, stateOf, wayOf, mapOf, summaryOf, reposOf, placeFor, iso, clock };
+  const standingOf = (i, project) => { const { repo } = i.projects.find((p) => p.name === project); const { files, kinds, lead } = w.standing[project] ?? w.standing.other; return { project, repo, at: clock() - 11 * 60_000, kinds, phases: phasesOf({ files: Object.keys(files), read: (f) => files[f], kinds }).map(({ phase, items }) => ({ phase, items: items.map(({ name, what, seen, ask }) => ({ name, what, seen, ask })) })), state: lead?.state ?? null, moved: false, next: lead?.next ?? [] }; };
+  return { w, self, version, named, well, standingOf, find, note, settle, sessionOf, toldOf, stateOf, wayOf, mapOf, summaryOf, reposOf, placeFor, iso, clock };
 };

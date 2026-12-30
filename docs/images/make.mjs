@@ -73,6 +73,7 @@ test('the pictures', { timeout: 240_000 }, async () => {
     const demo = /(http\S+)#demo=owner/.exec(await serve(root, ['src/cli.mjs', 'dashboard', '--demo', '--port', '8791'], { PEER_HOME: join(home, 'pictures') }))[1];
     const at = (hash) => async (p) => { await p.goto(`${demo}#/${hash}`); }; const owner = `${demo}#demo=owner`;
     await shoot(here, 'front-end', owner, at('sessions/desk/shop/r8')); await shoot(here, 'nodes', owner, at('fleet')); await shoot(here, 'graph', owner, at('fleet/desk')); await shoot(here, 'administration', owner, at('admin'));
+    await shoot(here, 'phases', owner, async (p) => { await at('fleet/desk')(p); await p.getByRole('button', { name: 'Phases of shop' }).click(); }, { height: 1000 });
     const real = /(http\S+)/.exec(await serve(sonde, ['bin/sonde.mjs', 'serve', '--port', '7341']))[1]; const laptop = /(http\S+)/.exec(await serve(sonde, ['bin/sonde.mjs', 'serve', '--demo', '--allow', 'power,kernel', '--port', '7342']))[1];
     const place = (hash) => async (p) => { await p.evaluate((h) => { location.hash = h; }, `#/${hash}`); };
     await shoot(there, 'this-machine', real); await shoot(there, 'devices', real, place('devices')); await shoot(there, 'laptop', laptop);

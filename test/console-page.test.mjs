@@ -183,6 +183,7 @@ test('every place that shows where a session stands gives the instances it knows
   for (const name of ['/sessions.js', '/talk.js', '/palette.js']) { const calls = read(name).match(/standing\([^)]*\)?/g).filter((c) => !c.startsWith('standing()')); assert.ok(calls.length > 0, name); for (const c of calls) assert.match(c, /^standing\(s, /, name); }
   assert.match(read('/sessions.js'), /groups\(shown, /); assert.match(read('/talk.js'), /waits \? h\('p', \{ class: 'mark-line'[^\n]*: h\('p', \{ class: 'thinking'/);
 });
+test('words brought to the composer keep their repository and their machine until the list is read', () => { const at = read('/compose.js'); assert.match(at, /export const prefill/); for (const of of ['repos', 'places', 'kinds', 'parts']) assert.match(at, new RegExp(`if \\(read && !${of}\\.(some|includes)`), of); });
 test('"Nothing known yet" is only under the name of an instance that never answered', () => {
   const lost = (seen, state = 'unreachable') => instance('loft', { os: null, version: null, machine: null, loop: null, link: { state, seen, ms: null, error: 'x', may: [] } });
   assert.equal(underName(lost(null)), 'Nothing known yet'); assert.equal(underName(lost(11)), '', 'it says below when it was seen'); assert.equal(underName({ ...lost(11), os: 'linux' }), 'Linux'); assert.equal(underName(lost(null, 'none')), 'Named in "fleet"'); assert.match(read('/fleet.js'), /underName\(s\)/);

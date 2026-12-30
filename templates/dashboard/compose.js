@@ -10,6 +10,9 @@ export const placed = { key: null }; // where the last one went, said at the top
 const KINDS = { software: ['code', 'Software', 'A change in a repository, up to a pull request'], film: ['film', 'A film', 'A plan first, then pictures and shots'], music: ['music', 'Music', 'A plan first, then takes to listen to'] };
 const set = (k, v) => { ask[k] = v; press.error = ''; redraw(); };
 
+// Words that come from elsewhere on the page: the person reads them, changes them, and sends them.
+export const prefill = (from) => { Object.assign(ask, { part: '', kind: 'software', instance: '' }, from); go(hashOf('sessions', 'new')); const box = document.getElementById('ask-text'); if (box) box.value = ask.text; };
+
 const send = (e) => {
   e.preventDefault();
   press.run('send', async () => {
@@ -25,9 +28,10 @@ const radio = (name, value, now, label, hint, picture) => h('label', { class: 'p
 
 export const drawCompose = (asked) => {
   const read = got('/repos.json'); const error = troubleWith('/repos.json'); const repos = read?.repos ?? [];
-  if (!repos.some((r) => r.repo === ask.repo)) { ask.repo = repos[0]?.repo ?? ''; ask.instance = ''; }
-  const repo = repos.find((r) => r.repo === ask.repo); const { places } = choices(repo); if (!places.some((p) => p.name === ask.instance)) ask.instance = '';
-  const { kinds, parts } = choices(repo, ask.instance); if (!kinds.includes(ask.kind)) ask.kind = kinds[0] ?? 'software'; if (!parts.includes(ask.part)) ask.part = '';
+  // What was chosen is only corrected once the list is here.
+  if (read && !repos.some((r) => r.repo === ask.repo)) { ask.repo = repos[0]?.repo ?? ''; ask.instance = ''; }
+  const repo = repos.find((r) => r.repo === ask.repo); const { places } = choices(repo); if (read && !places.some((p) => p.name === ask.instance)) ask.instance = '';
+  const { kinds, parts } = choices(repo, ask.instance); if (read && !kinds.includes(ask.kind)) ask.kind = kinds[0] ?? 'software'; if (read && !parts.includes(ask.part)) ask.part = '';
   const alone = places.length < 2 && S.me.links === 0;
   return h('form', { class: 'compose', onsubmit: send, key: 'compose' },
     h('a', { class: 'back quiet button', href: hashOf('sessions') }, icon('back'), 'Sessions'),

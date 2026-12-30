@@ -70,6 +70,11 @@ test('a task is seen on its graph and sent back to a step behind it, and the iss
   const now = await call(at); assert.deepEqual([now.stage, now.stopped], ['code', null]); await assert.rejects(as('demo=user')(at), refused(403));
   const map = await call('/instances/desk/graphs/shop'); fit('map', map); assert.deepEqual([map.longest, map.circles], [[220, 221, 224], [230, 231]]); const state = await call('/instances/desk/state.json'); assert.equal(state.projects[0].issues, 7); assert.ok(state.now[0].graph.nodes.length > 5);
 }));
+test('a project shows its phases and what comes next, and an address that names nothing is refused', () => serving(async (as) => {
+  const call = as('demo=owner'); const s = await call('/instances/desk/standing/shop'); fit('standing', s); assert.deepEqual(s.phases.map((p) => p.phase), ['frame', 'design', 'build', 'verify', 'release', 'operate']); assert.equal(s.phases[1].items.find((i) => i.name === 'screens').seen, 'design/cart.html');
+  assert.deepEqual(s.phases[5].items.filter((i) => !i.seen).map((i) => i.name), ['runbook', 'monitoring', 'support']); assert.equal(s.next.length, 3); fit('standing', await call('/instances/desk/standing/handbook'));
+  await assert.rejects(call('/instances/desk/standing/nothing'), refused(404)); await assert.rejects(call('/instances/desk/standing'), refused(404)); await assert.rejects(as('demo=user')('/instances/desk/standing/shop'), refused(403));
+}));
 test('a message about a task under way is a proposal like another, until it is accepted; a button stops one task', () => serving(async (as, later) => {
   const call = as('demo=owner'); const running = (await call('/sessions.json')).sessions.find((s) => s.instance === 'desk' && s.kind === 'software' && s.task && !s.task.stopped && !['open', 'closed'].includes(s.task.stage)); assert.ok(running);
   const { repo, project, id } = running; const at = (r) => `/instances/desk/requests/${project}/${r}`; const stage = async () => (await call(`/instances/desk/graphs/${project}/${id}`));

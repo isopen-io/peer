@@ -22,6 +22,7 @@ export const asked = (method, [head, project, id, action, ...more]) => {
   if (['pause', 'resume'].includes(head)) return project === undefined ? by('POST', { what: head }) : null;
   if (['retry', 'back', 'hold'].includes(head)) return id !== undefined && action === undefined ? by('POST', { what: head, project, number: id }) : null;
   if (head === 'graphs') return !project || action !== undefined ? null : by('GET', id === undefined ? { what: 'map', project } : { what: 'way', project, number: id });
+  if (head === 'standing') return !project || id !== undefined ? null : by('GET', { what: 'standing', project });
   if (head !== 'requests' || !project) return null;
   if (id === undefined) return method === 'POST' ? { what: 'open', project } : by('GET', { what: 'list', project });
   if (action === undefined) return by('GET', { what: 'conversation', project, id });

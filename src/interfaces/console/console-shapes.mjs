@@ -65,6 +65,12 @@ export const SHAPES = {
   map: { at: 'number?', issues: '[issue]', longest: '[number]', circles: '[number]' },
   issue: { number: 'number', title: 'string', needs: '[number]', wave: 'number?', chain: 'number', behind: 'number' },
 
+  // Where a project stands, phase by phase, as its machine last read it, and the next steps that were proposed there.
+  standing: { project: 'string', repo: 'string', at: 'number?', kinds: '[string]', phases: '[phase]', state: 'string?', moved: 'boolean', next: '[next]' },
+  phase: { phase: 'string', items: '[deliverable]' },
+  deliverable: { name: 'string', what: 'string', seen: 'string?', ask: 'string' },
+  next: { title: 'string', text: 'string', why: 'string', phase: 'string', kind: 'software|film|music', taken: 'string?' },
+
   doctor: { at: 'number', lines: '[line]' },
   line: { ok: 'boolean', text: 'string' },
 
@@ -83,7 +89,7 @@ export const SHAPES = {
 // `viewOf` of src/interfaces/console/dashboard.mjs builds, a conversation is what `told` of src/interfaces/api.mjs builds, with `by`.
 export const ANSWERS = {
   'GET /me': 'me', 'GET /who': 'proof', 'POST /signin': 'signin', 'GET /fleet.json': 'fleet', 'GET /sessions.json': 'sessions', 'POST /sessions': 'placed', 'GET /repos.json': 'repos',
-  'GET /instances/:name/doctor.json': 'doctor', 'GET /instances/:name/graphs/:project': 'map', 'GET /instances/:name/graphs/:project/:number': 'way', 'GET /links.json': 'links', 'POST /links/in': 'invited', 'GET /people.json': 'people', 'GET /journal.json': 'journal',
+  'GET /instances/:name/doctor.json': 'doctor', 'GET /instances/:name/graphs/:project': 'map', 'GET /instances/:name/standing/:project': 'standing', 'GET /instances/:name/graphs/:project/:number': 'way', 'GET /links.json': 'links', 'POST /links/in': 'invited', 'GET /people.json': 'people', 'GET /journal.json': 'journal',
 };
 
 // → what is wrong with this value, one line for each fault; an empty list when it fits.

@@ -85,6 +85,22 @@ export const beginning = (at) => {
       session('desk', 'handbook', 'r4', '@atlas', 7 * H, (t) => t.said(7 * H, 'Say how a hub is invited').asked(6.9 * H, ['Who reads it?', 'Administrators', 'Everybody'])),
       session('desk', 'shop', 'r1', 'leo', 8 * D, (t) => t.said(8 * D, 'A dark theme for the shop', 'leo').cancelled(8 * D - H)),
     ],
+    // What each repository would show of its phases, and what a session proposed for one of them.
+    standing: {
+      shop: {
+        kinds: ['web', 'node-server'],
+        files: { 'docs/product.md': '', 'docs/roadmap.md': '', 'docs/architecture.md': '', 'design/cart.html': '', 'README.md': '```sh\nnpm install && npm start\n```', 'package-lock.json': '', 'eslint.config.js': '', 'test/cart.test.mjs': '', 'playwright.config.mjs': '', '.github/workflows/ci.yml': 'run: npm test', 'CHANGELOG.md': '', LICENSE: '', Dockerfile: '', 'docs/guide.md': '' },
+        lead: {
+          state: 'People buy, and the main path is tested on screen. What holds the shop back is what happens after a delivery: nobody is told when a payment fails, and going back to the version before was never tried.',
+          next: [
+            { title: 'A payment that fails is known within a minute', text: 'Count the payments that fail, and tell the person on duty when three fail in five minutes. For the team that looks after the shop. src/pay.mjs:40 swallows the answer of the bank today. Done when a test makes three fail and the alert is seen. Leaves out a page of figures.', why: 'Two customers wrote before anybody noticed, last week.', phase: 'operate', kind: 'software', taken: null },
+            { title: 'Anyone on duty can go back to the version before', text: 'Write docs/runbook.md with the commands that deploy, go back and restore the database, each one played once. For whoever is on duty, at night, without having written the code. Done when somebody else has followed it.', why: 'The only person who knows how is on leave in January.', phase: 'operate', kind: 'software', taken: null },
+            { title: 'A thirty-second film shows how to pay in several times', text: 'A film of thirty seconds for the page of the cart: choose, pay a third, see the next dates. In the colours of the shop, without a voice, with subtitles.', why: 'It is the first question that customers ask.', phase: 'release', kind: 'film', taken: 'r9' },
+          ],
+        },
+      },
+      other: { kinds: ['node-cli'], files: { 'README.md': '```sh\nnpm install\n```', 'package-lock.json': '', 'test/a.test.mjs': '', '.github/workflows/ci.yml': 'run: npm test' } },
+    },
     // The open issues, and what holds what among them.
     map: { desk: { shop: [
       { number: 220, title: 'Prices are kept in one place', body: '' }, { number: 221, title: 'A price can have an end date', body: 'Depends on: #220' }, { number: 224, title: 'A sale starts by itself at midnight', body: 'Depends on: #221' },

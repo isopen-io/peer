@@ -11,6 +11,8 @@ import { productionOf } from '../../productions.mjs';
 import { flowNow } from '../../proven.mjs';
 import { requestOf } from '../../requests.mjs';
 import { shapedFlow } from '../../shape.mjs';
+import { lastLead } from '../../lead.mjs';
+import { lastStanding } from '../../standing.mjs';
 import { isRequest, nameOf, partFor } from '../../rules.mjs';
 import { plain } from '../../status.mjs';
 import { wayOfProduction } from '../../studio.mjs';
@@ -61,4 +63,14 @@ export const wayOf = (project, number) => {
 export const mapOf = (project) => {
   useProject(project); const g = issuesHere();
   return g ? { ...g, issues: g.issues.map((i) => ({ ...i, title: oneLine(i.title, 200) })) } : { at: null, issues: [], longest: [], circles: [] };
+};
+
+// Where the project stands. Only what its loop, or "peer project", last read: a page does not read a repository.
+export const standingOf = (project, repo) => {
+  useProject(project); const s = lastStanding(); const lead = lastLead();
+  return {
+    project, repo, at: s?.at ?? null, kinds: s?.kinds ?? [], state: lead?.state ? oneLine(lead.state, 1200) : null, moved: Boolean(s && lead && lead.sha !== s.sha),
+    phases: (s?.phases ?? []).map(({ phase, items }) => ({ phase, items: items.map((i) => ({ name: i.name, what: i.what, seen: i.seen ? oneLine(i.seen) : null, ask: i.ask })) })),
+    next: (lead?.next ?? []).map((n, i) => ({ title: oneLine(n.title), text: secretIn(n.text) ? '' : n.text, why: oneLine(n.why), phase: n.phase, kind: n.kind, taken: lead.taken[i + 1] ?? null })),
+  };
 };

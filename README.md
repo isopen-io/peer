@@ -81,6 +81,16 @@ peer design "let customers save a cart"   # a product description and ordered is
 peer open <folder>                        # once you have read and corrected them
 ```
 
+Then follow the whole project, from the idea to its life in production:
+
+```bash
+peer project              # what the repository shows of each phase: frame, design, build, verify, release, operate
+peer lead                 # the next steps that bring the most: code, a document, a design, a film
+peer lead take 1          # that one becomes a request; nothing starts before you accept it
+```
+
+With `lead: idle`, the loop proposes the next step by itself once it has nothing left to do: [following a project](docs/hub.md).
+
 `peer review <branch>` has a fresh session look for what is wrong in a branch that anybody pushed. `design`, `draft` and `review` only read: on a machine of 48 GB and more, they go on beside the task under way.
 
 An issue that says `Depends on: #12` waits until #12 is closed.

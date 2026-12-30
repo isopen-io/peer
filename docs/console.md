@@ -53,6 +53,7 @@ POST /instances/<name>/requests/<project>/<id>/accept      {"revision":1}
 POST /instances/<name>/requests/<project>/<id>/cancel      {}
 POST /instances/<name>/pause | resume                      {"why":"…"} | {}
 GET  /instances/<name>/graphs/<project>                    its open issues, and what holds what
+GET  /instances/<name>/standing/<project>                  where it stands, phase by phase, and the next steps proposed
 GET  /instances/<name>/graphs/<project>/<number>           one task on the graph of its steps
 POST /instances/<name>/retry/<project>/<number>            {}
 POST /instances/<name>/hold/<project>/<number>             {"words":"…"}

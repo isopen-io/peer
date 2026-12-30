@@ -135,6 +135,7 @@ export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
       needs(caller, 'read'); if (i.link && !i.link.may.includes('read')) refuse(403, `the link to ${name} does not allow this (read)`); if (head === 'state.json') return [200, { ...d.stateOf(i), write: i.write, code: caller.code }];
       if (head === 'doctor.json') return [200, { at: clock(), lines: [{ ok: true, text: 'git and gh answer, and gh is signed in' }, { ok: true, text: `the sandbox works (${i.machine.sandbox})` }, { ok: true, text: `the model fits in ${i.machine.memory} GB` }, { ok: true, text: 'the page listens on this machine only' }, ...(i.held.length > 0 ? [{ ok: false, text: '9 GB free on the disk, 20 are needed' }] : []), ...(name === 'desk' ? [{ ok: false, text: 'noor is not paired: "peer dashboard invite noor"' }] : [])] }];
       if (head === 'graphs' && rest.length === 1) return [200, i.projects.some((p) => p.name === rest[0]) ? d.mapOf(i, rest[0]) : refuse(404, `no project "${rest[0]}" here for you`)];
+      if (head === 'standing' && rest.length === 1) return [200, i.projects.some((p) => p.name === rest[0]) ? d.standingOf(i, rest[0]) : refuse(404, `no project "${rest[0]}" here for you`)];
       if (head === 'graphs' && rest.length === 2) return [200, d.wayOf(i, ...rest) ?? refuse(404, `no task "${rest[1]}"`)];
     }
     if (request.method !== 'POST' || !['pause', 'resume', 'retry', 'back', 'hold'].includes(head)) refuse(404, 'no such address');

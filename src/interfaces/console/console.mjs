@@ -8,7 +8,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { bodyOf, Refused, refuse, route, told } from '../api.mjs';
 import { HOME, machine, policyFor, Stop } from '../../config.mjs';
-import { mapOf, wayOf } from './console-graph.mjs';
+import { mapOf, standingOf, wayOf } from './console-graph.mjs';
 import { journal, note } from './console-journal.mjs';
 import { asked, asksCode, bareSummary, both, byOf, codeRight, hasHole, isChange, isKind, isTheirs, leaving, nameOfCaller, names, notNow, nowhere, openedBy, placeFor, received, refusal, reposOf, rightFor, RIGHTS, sessionOf, silent, speaksOf, steers, summaryOf, unlinked, unsteered, viewFor, WHOLE, withAhead } from './console-rules.mjs';
 import { notePause, pauseProblem } from './console-pause.mjs';
@@ -202,6 +202,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     const all = machine().projects; no(refusal(caller, what));
     if (!Object.hasOwn(all, project)) refuse(caller.kind === 'link' && caller.projects !== null ? 403 : 404, `no project "${project}" here for you`);
     no(refusal(caller, what, { repo: all[project].repo }));
+    if (what === 'standing') return standingOf(project, all[project].repo);
     return what === 'map' ? mapOf(project) : (NUMBER.test(number) && wayOf(project, number)) || refuse(404, `no task "${number}"`);
   };
   const readHere = async (url, caller, ground, what) => {
@@ -224,7 +225,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     try {
       const [status, body] = act.what in DONE || ['list', 'conversation'].includes(act.what)
         ? await (['pause', 'resume', 'retry', 'back', 'hold'].includes(act.what) ? changeHere(request, caller, ground, act) : conversationHere(request, url, caller, ground, act))
-        : [200, ['map', 'way'].includes(act.what) ? graphHere(caller, act) : await readHere(url, caller, ground, act.what)];
+        : [200, ['map', 'way', 'standing'].includes(act.what) ? graphHere(caller, act) : await readHere(url, caller, ground, act.what)];
       return [status, caller.kind === 'link' ? leaving(body, places) : shown(body)];
     } catch (e) {
       // The words of a refusal may name a folder too.
@@ -283,15 +284,15 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     const { what, project, id, number } = act; const mine = caller.kind === 'person' && (isChange(what) || !caller.may.includes('read'));
     if (['list', 'conversation'].includes(what) && !link.may.includes('talk')) refuse(403, `the link to ${link.name} does not allow its sessions (talk)`);
     if (isChange(what) && !link.may.includes(rightFor(what))) refuse(403, `the link to ${link.name} does not allow this (${rightFor(what)})`);
-    if (!isChange(what) && ['state', 'doctor', 'map', 'way'].includes(what) && !link.may.includes('read')) refuse(403, `the link to ${link.name} does not allow this (read)`);
+    if (!isChange(what) && ['state', 'doctor', 'map', 'way', 'standing'].includes(what) && !link.may.includes('read')) refuse(403, `the link to ${link.name} does not allow this (read)`);
     no(refusal({ ...caller, projects: null }, what, { write: writes(ground) }));
-    const path = `/own/${{ state: 'state.json', doctor: 'doctor.json', pause: 'pause', resume: 'resume', map: `graphs/${enc(project ?? '')}`, way: `graphs/${enc(project ?? '')}/${enc(number ?? '')}`, ...Object.fromEntries(['retry', 'back', 'hold'].map((k) => [k, `${k}/${enc(project ?? '')}/${enc(number ?? '')}`])) }[what] ?? `requests/${enc(project)}${id === undefined ? '' : `/${enc(id)}`}${{ answer: '/messages', accept: '/accept', cancel: '/cancel' }[what] ?? ''}`}`;
+    const path = `/own/${{ state: 'state.json', doctor: 'doctor.json', pause: 'pause', resume: 'resume', map: `graphs/${enc(project ?? '')}`, standing: `standing/${enc(project ?? '')}`, way: `graphs/${enc(project ?? '')}/${enc(number ?? '')}`, ...Object.fromEntries(['retry', 'back', 'hold'].map((k) => [k, `${k}/${enc(project ?? '')}/${enc(number ?? '')}`])) }[what] ?? `requests/${enc(project)}${id === undefined ? '' : `/${enc(id)}`}${{ answer: '/messages', accept: '/accept', cancel: '/cancel' }[what] ?? ''}`}`;
     const { person } = caller;
     if (what === 'conversation') { const { after, wait } = waitOf(url); return waits(caller, wait, () => conversationThere(link, caller, { path, mine, after, wait }, ground)); }
     if (!isChange(what)) {
       const [status, body] = answered(link.name, await question(link.name, { path: `${path}${mine && what === 'list' ? '?mine=1' : ''}`, person }));
       if (what === 'state') return [status, { ...body, write: body.write === true && writes(ground), code: codes(caller, ground) }];
-      if (['doctor', 'map', 'way'].includes(what)) return fits(what, body).length === 0 ? [status, body] : refuse(502, `${link.name} answered something that is not ${what === 'doctor' ? 'a check-up' : 'a graph'}`);
+      if (['doctor', 'map', 'way', 'standing'].includes(what)) return fits(what, body).length === 0 ? [status, body] : refuse(502, `${link.name} answered something that is not ${{ doctor: 'a check-up', standing: 'the state of a project' }[what] ?? 'a graph'}`);
       return [status, { requests: (Array.isArray(body.requests) ? body.requests : []).filter((r) => !mine || r?.by?.person === person).map((r) => ours(link, r)) }];
     }
     const given = await bodyOf(request); const body = Object.fromEntries(FIELDS[what].filter((k) => given[k] !== undefined).map((k) => [k, given[k]]));

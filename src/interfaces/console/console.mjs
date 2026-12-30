@@ -17,9 +17,12 @@ import { waiting, waitOf, waits as ofServer } from './console-waits.mjs';
 import { me } from '../../fleet.mjs';
 import { APP, P, readTask, say, sleep, useProject } from '../../host.mjs';
 import { ask, followed, linksRoute, selfName } from '../links/links.mjs';
-import { papersRoute } from './console-papers.mjs';
+import { mayGive, papersRoute } from './console-papers.mjs';
 import { peopleRoute } from './people.mjs';
 import * as papers from '../../papers.mjs';
+import * as files from '../../files.mjs';
+import { giving } from '../../given.mjs';
+import * as made from '../../made.mjs';
 import { OS } from '../../platform.mjs';
 import { which } from '../../platform/common.mjs';
 import { KIND_WORDS, partFor, sequence, shown } from '../../rules.mjs';
@@ -153,6 +156,10 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
   const summarised = (caller, ground, { view, sessions, projects }) => summaryOf({ name: self(), view, sessions, projects, os: OS, version: VERSION, role: me(machine())?.role ?? null, write: writes(ground), may: RIGHTS.filter((r) => caller.may.includes(r)) });
   const summaryHere = async (caller, ground) => { const view = await ground.look(); const projects = projectsHere(); return summarised(caller, ground, { view, projects, sessions: sessionsHere(self(), view, projects) }); };
 
+  // Every document of this instance, and the sessions it was given to.
+  const library = () => ({ papers, files, made, projects: () => machine().projects, instance: self(), sessions: (project) => requests(project).map((r) => ({ id: r.number, by: openedBy(r.events.find((e) => e.type === 'opened'), self()), given: r.given.map((g) => g.id) })) });
+  const givable = (caller, project, given) => { mayGive(caller, project, given, library()); giving(project, given); };
+
   // --- this instance, for whoever asks: → [status, body] ---
   const conversationHere = async (request, url, caller, ground, act) => {
     const { project, id, what } = act; const all = machine().projects;
@@ -175,9 +182,9 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
       if (what === 'accept' && caller.kind === 'link' && r.proposal && hasHole(r.proposal, { places: [HOME] })) refuse(409, 'part of this proposal was held back and did not leave its machine: accept it there');
     }
     if (what === 'conversation') { const { after, wait } = waitOf(url); return waits(caller, wait, () => answer(`?after=${after}&wait=${wait}`)); }
-    const { text, part, kind, revision } = await bodyOf(request);
+    const { text, part, kind, revision, given } = await bodyOf(request);
     if (open) { no(notNow(what, id, open, { revision, issue: open.issue })); no(unsteered(what, caller, open.proposal)); }
-    if (['open', 'answer'].includes(what)) worded(text);
+    if (['open', 'answer'].includes(what)) { worded(text); givable(caller, project, given); }
     if (what === 'open') openable(project, part, kind);
     const noted = permit(caller, what, open?.by); const [status, body] = await answer(); ground.look.forget?.();
     noted(known, inWords({ what, id: body.id }, repo));
@@ -344,12 +351,14 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
 
   const place = async (request, caller, ground) => {
     no(refusal(caller, 'open', { write: writes(ground) }));
-    const { repo, text, kind = 'software', part, instance } = await bodyOf(request);
+    const { repo, text, kind = 'software', part, instance: wanted, given } = await bodyOf(request);
     if (typeof repo !== 'string' || repo === '') refuse(400, 'give the "repo" this is about, such as "acme/shop"');
     if (typeof text !== 'string' || text.trim() === '') refuse(400, 'the message is empty');
     if (!isKind(kind)) refuse(400, `kind: software, ${Object.keys(KIND_WORDS).join(' or ')}`);
-    if (![part, instance].every((v) => v === undefined || typeof v === 'string')) refuse(400, 'part and instance are names');
+    if (![part, wanted].every((v) => v === undefined || typeof v === 'string')) refuse(400, 'part and instance are names');
     const name = self(); const links = following();
+    // What is given with it is here, and stays here: so does the session.
+    const gives = given !== undefined && !(Array.isArray(given) && given.length === 0); if (gives && ![undefined, name].includes(wanted)) refuse(409, `what you give is on ${name}, and stays there: open the session on ${name}, or without it`); const instance = gives ? name : wanted;
     // The state of the machines is what "read" gives: without it, whether one can take this, and which one did.
     const reads = caller.may.includes('read'); const none = 'no instance can take it';
     if (instance !== undefined && instance !== name && !links.some((l) => l.name === instance)) refuse(reads ? 404 : 409, reads ? unfollowed(instance) : none);
@@ -360,10 +369,10 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     ]);
     const found = placeFor(all, { repo, kind, part, only: instance });
     if (found.missing) refuse(409, reads ? nowhere(repo, found.missing) : none);
-    worded(text);
+    worded(text); if (gives) givable(caller, found.project, given);
     const noted = permit(caller, 'open'); let said; let status = 201; let others; const { project } = found;
     if (found.name === name) {
-      said = shown(told(openRequest(project, text, part, { kind: kind === 'software' ? undefined : kind, by: byOf(caller), apart: !steers(caller) })));
+      said = shown(told(openRequest(project, text, part, { kind: kind === 'software' ? undefined : kind, by: byOf(caller), apart: !steers(caller), given: gives ? given : undefined })));
       ground.look.forget?.(); others = sessionsHere(name, await ground.look(), projectsHere());
     } else {
       const link = linkTo(found.name);
@@ -399,7 +408,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     if (head === 'sessions') return request.method === 'POST' ? place(request, caller, ground) : refuse(405, 'POST');
     return null;
   };
-  return async (request, url, caller, ground) => await links(request, url, caller, ground) ?? await people(request, url, caller, ground) ?? await papersRoute(request, url, caller, { papers, projects: () => machine().projects, instance: self(), write: writes(ground), permit }) ?? await mine(request, url, caller, ground) ?? null;
+  return async (request, url, caller, ground) => await links(request, url, caller, ground) ?? await people(request, url, caller, ground) ?? await papersRoute(request, url, caller, { ...library(), write: writes(ground), permit }) ?? await mine(request, url, caller, ground) ?? null;
 };
 
 // → [status, body] for an address of the console, null for any other: the dashboard then answers as it did before.

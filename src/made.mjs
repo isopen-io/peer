@@ -4,6 +4,9 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { HOME, stop } from './config.mjs';
+import { readable, textOf } from './files.mjs';
+import { inspect } from './office/inspect.mjs';
+import { wordsIn } from './office/read.mjs';
 import { isRequest } from './rules.mjs';
 
 const folder = (project) => join(HOME, 'projects', project, 'state');
@@ -25,4 +28,9 @@ export const madeOf = (project) => (existsSync(folder(project)) ? readdirSync(fo
 export const madeBytes = (project, id) => {
   const it = madeOf(project).find((m) => m.id === id) ?? stop(`no file "${id}" in ${project}`); const copy = copyOf(project, it.number, taskAt(project, it.number).assets[Number(id.split('.').at(-1)) - 1]);
   return copy ? readFileSync(copy.at) : stop(`${it.name} is not on this machine any more, or is too large for a page: take it from its pull request`);
+};
+// What is written in it, to be looked at: → { text } or { problem }
+export const madeWords = (project, id) => {
+  const { name } = madeOf(project).find((m) => m.id === id) ?? {}; const bytes = madeBytes(project, id);
+  try { const { format, kind } = readable(name, bytes); const text = ['docx', 'pptx', 'xlsx'].includes(format) ? wordsIn(inspect(bytes, format).parts, format) : kind === 'image' || format === 'pdf' ? null : textOf(bytes); return text ? { text: text.slice(0, 200_000) } : { problem: 'it holds no words to show here' }; } catch { return { problem: 'it holds no words to show here' }; }
 };

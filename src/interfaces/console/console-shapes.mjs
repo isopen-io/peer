@@ -72,12 +72,19 @@ export const SHAPES = {
   deliverable: { name: 'string', what: 'string', seen: 'string?', ask: 'string' },
   next: { title: 'string', text: 'string', why: 'string', phase: 'string', kind: 'software|film|music', taken: 'string?' },
 
-  // The documents that people write here. `open`: { settings, body } for words, { book } for a workbook, { problem } when only
+  // The documents: those that people write here, the files they send, what the sessions made. `open`: { settings, body } for words, { book } for a workbook, { problem } when only
   // its text can be changed.
-  papers: { papers: '[brief]' },
-  brief: { instance: 'string', repo: 'string', id: 'string', project: 'string', kind: PAPER, title: 'string', at: 'number', by: 'by?', revision: 'number', ai: 'boolean', gone: 'boolean' },
+  // `by`: who wrote last; `owner`: whose it is; `sessions`: the ones it was given to.
+  papers: { papers: '[brief]', files: '[sent]', made: '[made]' },
+  brief: { instance: 'string', repo: 'string', id: 'string', project: 'string', kind: PAPER, title: 'string', at: 'number', by: 'by?', owner: 'by?', revision: 'number', ai: 'boolean', gone: 'boolean', sessions: '[string]' },
+  // A file that somebody sent. `notes`: what to know before opening it.
+  sent: { instance: 'string', repo: 'string', id: 'string', project: 'string', kind: 'document|slides|sheet|text|image', format: 'string', name: 'string', size: 'number', at: 'number', owner: 'by?', gone: 'boolean', notes: '[string]', sessions: '[string]' },
+  // A file that a task made. `session` is null for the task of an issue; `size`, when only its pull request has the file.
+  made: { instance: 'string', repo: 'string', id: 'string', project: 'string', number: 'string', session: 'string?', kind: 'string', name: 'string', path: 'string', words: 'string', source: 'string?', at: 'number', url: 'string?', size: 'number?', owner: 'by?' },
+  // One of either, by its address; and what is written in it.
+  either: (v) => (KINDS.object(v) && Object.hasOwn(v, 'format') ? fits('sent', v) : fits('made', v)), words: { text: 'string?', problem: 'string?' },
   paper: {
-    instance: 'string', repo: 'string', id: 'string', project: 'string', kind: PAPER, title: 'string', at: 'number', by: 'by?', revision: 'number', ai: 'boolean', gone: 'boolean',
+    instance: 'string', repo: 'string', id: 'string', project: 'string', kind: PAPER, title: 'string', at: 'number', by: 'by?', owner: 'by?', revision: 'number', ai: 'boolean', gone: 'boolean', sessions: '[string]',
     last: 'number', text: 'string', open: 'opened', problems: '[string]', files: '[string]',
   },
   opened: (v) => (KINDS.object(v) && (typeof v.problem === 'string' || KINDS.object(v.book) || (KINDS.object(v.settings) && typeof v.body === 'string')) ? [] : ['expected { settings, body }, { book } or { problem }']),
@@ -103,7 +110,7 @@ export const SHAPES = {
 // `viewOf` of src/interfaces/console/dashboard.mjs builds, a conversation is what `told` of src/interfaces/api.mjs builds, with `by`.
 export const ANSWERS = {
   'GET /me': 'me', 'GET /who': 'proof', 'POST /signin': 'signin', 'GET /fleet.json': 'fleet', 'GET /sessions.json': 'sessions', 'POST /sessions': 'placed', 'GET /repos.json': 'repos',
-  'GET /instances/:name/doctor.json': 'doctor', 'GET /instances/:name/graphs/:project': 'map', 'GET /instances/:name/standing/:project': 'standing', 'GET /instances/:name/graphs/:project/:number': 'way', 'GET /links.json': 'links', 'GET /papers.json': 'papers', 'POST /papers/:project': 'paper', 'GET /papers/:project/:id': 'paper', 'POST /papers/:project/:id': 'paper', 'GET /papers/:project/:id/versions': 'versions', 'GET /papers/:project/:id/file': 'file', 'POST /links/in': 'invited', 'GET /people.json': 'people', 'GET /journal.json': 'journal',
+  'GET /instances/:name/doctor.json': 'doctor', 'GET /instances/:name/graphs/:project': 'map', 'GET /instances/:name/standing/:project': 'standing', 'GET /instances/:name/graphs/:project/:number': 'way', 'GET /links.json': 'links', 'GET /papers.json': 'papers', 'POST /papers/:project': 'paper', 'GET /papers/:project/:id': 'paper', 'POST /papers/:project/:id': 'paper', 'GET /papers/:project/:id/versions': 'versions', 'GET /papers/:project/:id/file': 'file', 'POST /files/:project': 'sent', 'GET /files/:project/:id': 'either', 'GET /files/:project/:id/file': 'file', 'GET /files/:project/:id/words': 'words', 'POST /links/in': 'invited', 'GET /people.json': 'people', 'GET /journal.json': 'journal',
 };
 
 // → what is wrong with this value, one line for each fault; an empty list when it fits.

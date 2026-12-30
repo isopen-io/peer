@@ -8,13 +8,14 @@ import { paper } from './papers.mjs';
 export const GIVEN = 8;
 const isPaper = (id) => /^d\d/.test(id);
 // → [{ id, name, format }], with the "revision" of a document: what is given is what it says now, whatever it becomes.
-export const giving = (project, ids = []) => {
+export const givingWith = ({ paper, file }) => (project, ids = []) => {
   if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string')) stop('"given" is a list of names such as "f3" or "d1"'); const once = [...new Set(ids)]; if (once.length > GIVEN) stop(`${GIVEN} documents at most with a message`);
   return once.map((id) => {
     const it = isPaper(id) ? paper(project, id) : file(project, id); if (it.gone) stop(`${id} was removed: bring it back first`);
     return isPaper(id) ? { id, name: it.title, format: it.kind, revision: it.revision } : { id, name: it.name, format: it.format };
   });
 };
+export const giving = givingWith({ paper, file });
 const PICTURES = ['png', 'jpg', 'webp'];
 export const isPicture = ({ format }) => PICTURES.includes(format);
 export const picturesIn = (project, given) => given.filter(isPicture).map((g) => pathOf(project, g.id));

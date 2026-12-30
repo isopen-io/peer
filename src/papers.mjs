@@ -129,6 +129,6 @@ export const papersWith = (kept, { office = () => OFFICE.some((n) => which(n) !=
     const bytes = makeDocument(kind, base, text, { ai }); if (file !== 'pdf') return done(bytes);
     const r = await seen(bytes, base, 1); return r.pdf ? done(r.pdf) : stop(r.problem);
   };
-  return { papersOf, paper, historyOf, filesOf, openPaper, savePaper, bringBack, removePaper, restorePaper, exported };
+  return { papersOf, briefOf: brief, paper, historyOf, filesOf, openPaper, savePaper, bringBack, removePaper, restorePaper, exported };
 };
-export const { papersOf, paper, historyOf, filesOf, openPaper, savePaper, bringBack, removePaper, restorePaper, exported } = papersWith(onDisk('papers'));
+export const { papersOf, briefOf, paper, historyOf, filesOf, openPaper, savePaper, bringBack, removePaper, restorePaper, exported } = papersWith(onDisk('papers'));

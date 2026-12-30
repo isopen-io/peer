@@ -50,7 +50,7 @@ test('after a change, what its program says is asked anew, and an answer from be
 });
 
 test('everything is asked at once before the first look', async () => {
-  const { run, asked, waits } = counting(); const tell = keeping(run, [{ words: ['a'], every: 1 }, { words: ['b'], every: 1 }]); const all = tell.warm(); assert.deepEqual(asked, ['later a', 'later b']); for (const w of waits) w(); await all; assert.equal(tell(['a']).out.startsWith('a'), true); assert.equal(asked.length, 2);
+  const { run, asked, waits } = counting(); const tell = keeping(run, [{ words: ['a'], every: 1 }, { words: ['b'], every: 1 }], { now: () => 0 }); const all = tell.warm(); assert.deepEqual(asked, ['later a', 'later b']); for (const w of waits) w(); await all; assert.equal(tell(['a']).out.startsWith('a'), true); assert.equal(asked.length, 2);
 });
 
 test('after a long while nobody is shown the hour before, and what a change is judged on is asked again', async () => {

@@ -2,6 +2,7 @@
 import { agents, home, origin } from './scene.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, rmSync } from 'node:fs';
+import { connect } from 'node:net';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
@@ -12,7 +13,7 @@ const serving = async (work, settings = { port: 0, write: true, hosts: ['desk.ex
   agents({}); origin(`papers-${Math.random()}`); rmSync(join(home, 'console'), { recursive: true, force: true }); rmSync(join(home, 'projects/demo/papers'), { recursive: true, force: true });
   const server = dashboardServer({ settings: () => settings, state: async () => ({ ...await stateNow(), loop: 'off' }), people: () => [] }); const port = await listen(server, 0);
   const ask = async (path, body, more = {}) => { const r = await fetch(`http://127.0.0.1:${port}${path}`, { method: body ? 'POST' : 'GET', headers: { authorization: `Bearer ${token()}`, ...(body ? { 'content-type': 'application/json' } : {}), ...more }, body: body && JSON.stringify(body) }); return { code: r.status, body: await r.json() }; };
-  try { return await work(ask); } finally { server.close(); server.closeAllConnections(); }
+  try { return await work(ask, port); } finally { server.close(); server.closeAllConnections(); }
 };
 const good = (shape, a, code = 200) => { assert.equal(a.code, code, JSON.stringify(a.body)); assert.deepEqual(fits(shape, a.body), []); return a.body; };
 
@@ -37,6 +38,14 @@ test('what was chosen over the other stays beside it, for the same person too', 
 test('a workbook goes and comes as its sheets, and a large one passes', () => serving(async (ask) => {
   const made = good('paper', await ask('/papers/demo', { kind: 'sheet', title: 'Costs' }), 201); const { book } = made.open; book.sheets[0].rows = Array.from({ length: 6000 }, (_, i) => [`Item number ${i}`, i, 1.5]);
   const saved = good('paper', await ask(`/papers/demo/${made.id}`, { revision: 1, book })); assert.deepEqual(saved.open.book, book); assert.deepEqual(saved.problems, []); assert.equal((await ask(`/papers/demo/${made.id}`, { revision: 2, text: 'x'.repeat(3_000_000) })).code, 413);
+}));
+test('a page that sends too much reads why, even when it listens only once everything is sent', () => serving(async (ask, port) => {
+  const { id } = good('paper', await ask('/papers/demo', { kind: 'document', title: 'Long' }), 201); const body = JSON.stringify({ revision: 1, text: 'x'.repeat(12_000_000) });
+  const said = await new Promise((done, fail) => {
+    let t = ''; const c = connect({ port, host: '127.0.0.1' }); c.pause(); c.on('error', fail); c.on('data', (b) => { t += b; }); c.on('end', () => done(t)); c.write(`POST /papers/demo/${id} HTTP/1.1\r\nhost: 127.0.0.1:${port}\r\nauthorization: Bearer ${token()}\r\ncontent-type: application/json\r\ncontent-length: ${body.length}\r\nconnection: close\r\n\r\n`);
+    (async () => { for (let at = 0; at < body.length; at += 600_000) { c.write(body.slice(at, at + 600_000)); await new Promise((r) => { setTimeout(r, 10); }); } c.resume(); })();
+  });
+  assert.match(said, /^HTTP\/1\.1 413 /); assert.match(said, /the message is too long/); assert.equal(good('paper', await ask(`/papers/demo/${id}`)).revision, 1);
 }));
 test('what is wrong, or not there, is said with its status', () => serving(async (ask) => {
   for (const [path, body, code] of [['/papers/none', { kind: 'document' }, 404], ['/papers/demo/d1', null, 404], ['/papers/demo/..%2f..', null, 404], ['/papers/demo/constructor/versions', null, 404], ['/papers/demo', { kind: 'film' }, 409], ['/papers/demo', null, 405], ['/papers/demo/d1/print', null, 404], ['/papers/demo/d1/file/x', null, 404]]) assert.equal((await ask(path, body)).code, code, path);

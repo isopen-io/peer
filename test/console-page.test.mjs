@@ -7,7 +7,8 @@ import { test } from 'node:test';
 import { FILES, HEADERS, pageFile } from '../src/interfaces/console/console-page.mjs';
 import { APP } from '../src/host.mjs';
 import { NAMES } from '../templates/dashboard/icons.js';
-import { addressOf, answers, answerText, blocksOf, choices, counted, figuresOf, fleetLine, groups, hashFor, hashOf, inOrder, inviteSays, isMine, knowsState, mayGoOn, mayInvite, mayRead, mayWrite, nameLine, needsCode, news, ownerHere, papersFound, PAPER_KINDS, placeHint, placesFor, rank, reposLine, restLine, routeOf, savedLine, sieve, spent, standing, stateOf, track, underName, upTo, waitLine, when, whoOpened, whoSaid, whyLine, writtenBy } from '../templates/dashboard/words.js';
+import { addressOf, answers, answerText, blocksOf, choices, counted, figuresOf, fleetLine, groups, hashFor, hashOf, inOrder, inviteSays, isMine, knowsState, mayGoOn, mayInvite, mayRead, nameLine, needsCode, news, ownerHere, placeHint, placesFor, rank, reposLine, restLine, routeOf, sieve, spent, standing, stateOf, track, underName, upTo, waitLine, when, whoOpened, whoSaid, whyLine } from '../templates/dashboard/words.js';
+import { GIVEN, isOwn, kindByName, kindOfGiven, LARGEST, lineOf, lookOf, mayChange, mayWrite, PAPER_KINDS, savedLine, shelfFound, shelfOf, sizeLine, tooMuch, wheres, writtenBy } from '../templates/dashboard/shelf.js';
 
 const read = (name) => pageFile(name).bytes.toString('utf8');
 const me = (more = {}) => ({ instance: { name: 'desk', version: '1', os: 'linux' }, as: { owner: true }, from: 'here', may: ['read', 'talk', 'control', 'admin'], write: true, code: false, links: 2, ...more });
@@ -39,24 +40,50 @@ test('nothing comes from elsewhere, no script or style is inside the page, and n
 test('each caller sees the places of their rights, and an address they do not have leads to their first', () => {
   const ids = (m) => placesFor(m).map((p) => p.id); const talker = me({ as: { person: 'leo' }, may: ['talk'] });
   assert.deepEqual(ids(me()), ['sessions', 'fleet', 'papers', 'admin']); assert.deepEqual(ids(me({ links: 0 })), ['sessions', 'instance', 'papers', 'admin'], 'alone, there is no fleet');
-  assert.deepEqual(ids(talker), ['sessions']); assert.deepEqual(ids(me({ may: ['read'] })), ['sessions', 'fleet', 'papers']); assert.deepEqual(ids(me({ may: [] })), []);
+  assert.deepEqual(ids(talker), ['sessions', 'papers']); assert.deepEqual(ids(me({ may: ['read'] })), ['sessions', 'fleet', 'papers']); assert.deepEqual(ids(me({ may: [] })), []);
   assert.deepEqual(routeOf('', me()), { place: 'fleet' }); assert.deepEqual(routeOf('', me({ links: 0 })), { place: 'instance', instance: 'desk' }); assert.deepEqual(routeOf('#/admin', talker), { place: 'sessions' }); assert.deepEqual(routeOf('#/fleet/tower', talker), { place: 'sessions' });
   assert.deepEqual(routeOf(hashOf('sessions', 'my desk', 'a/b', 'r1'), me()), { place: 'sessions', instance: 'my desk', project: 'a/b', id: 'r1' }); assert.deepEqual(routeOf('#/sessions/new', me()), { place: 'sessions', compose: true });
   assert.deepEqual(routeOf('#/%E0%A4%A', me()), { place: 'fleet' }); assert.deepEqual(routeOf('#/x', me({ may: [] })), { place: 'none' });
 });
 test('the documents have their place and their addresses; what is said of one is what is known of it', () => {
-  assert.deepEqual(routeOf(hashOf('papers', 'my shop', 'd3'), me()), { place: 'papers', project: 'my shop', id: 'd3' }); assert.deepEqual(routeOf('#/papers/new', me()), { place: 'papers', compose: true }); assert.deepEqual(routeOf('#/papers/x', me()), { place: 'papers' }); assert.deepEqual(routeOf('#/papers', me({ as: { person: 'leo' }, may: ['talk'] })), { place: 'sessions' });
-  for (const r of ['#/papers', '#/papers/new', '#/papers/my%20shop/d3']) assert.equal(hashFor(routeOf(r, me())), r);
-  assert.ok(mayWrite(me())); for (const m of [{ write: false }, { may: ['read'] }, { may: ['talk'] }]) assert.ok(!mayWrite(me(m)));
+  assert.deepEqual(routeOf(hashOf('papers', 'my shop', 'd3'), me()), { place: 'papers', project: 'my shop', id: 'd3' }); assert.deepEqual(routeOf('#/papers/new', me()), { place: 'papers', compose: true }); assert.deepEqual(routeOf('#/papers/x', me()), { place: 'papers', project: 'x' }, 'one project'); assert.deepEqual(routeOf('#/papers/x/r7', me()), { place: 'papers', project: 'x', session: 'r7' }, 'one of its sessions');
+  for (const id of ['f1', 'r7.1', '12.3']) assert.equal(routeOf(`#/papers/new/${id}`, me()).id, id, 'a project may be called "new"'); assert.deepEqual(routeOf('#/papers', me({ as: { person: 'leo' }, may: ['talk'] })), { place: 'papers' }); assert.deepEqual(routeOf('#/papers', me({ may: [] })), { place: 'none' });
+  for (const r of ['#/papers', '#/papers/new', '#/papers/my%20shop/d3', '#/papers/my%20shop', '#/papers/my%20shop/r7', '#/papers/my%20shop/r7.1']) assert.equal(hashFor(routeOf(r, me())), r);
+  assert.ok(mayWrite(me())); assert.ok(mayWrite(me({ may: ['talk'] }))); for (const m of [{ write: false }, { may: ['read'] }]) assert.ok(!mayWrite(me(m)));
+  const leo = me({ as: { person: 'leo' }, may: ['talk'] }); const of = (owner) => ({ owner }); assert.deepEqual([mayChange(leo, of({ person: 'leo', hub: null })), mayChange(leo, of({ person: 'ana', hub: null })), mayChange(leo, of(null)), mayChange(me(), of({ person: 'ana', hub: null })), mayChange(me({ write: false }), of({ owner: true, hub: null }))], [true, false, false, true, false], 'one’s own, or any of them for who reads everything');
   const ana = me({ as: { person: 'ana' } }); const p = (by, ai = false) => ({ by, ai }); assert.deepEqual([writtenBy(p({ person: 'ana', hub: null }), ana), writtenBy(p({ person: 'ana', hub: null }, true), me()), writtenBy(p({ owner: true, hub: null }), me()), writtenBy(p({ owner: true, hub: null }), ana), writtenBy(p(null), ana)], ['you', 'ana, with the model', 'you', 'the owner', 'Peer']);
-  const all = [['d1', 'document', 'Offer', false], ['d2', 'sheet', 'Costs', false], ['d3', 'slides', 'Old talk', true]].map(([id, kind, t, gone]) => ({ id, kind, title: t, gone, repo: 'acme/shop', project: 'shop', by: { person: 'ana', hub: null } })); const ids = (v) => papersFound(all, v).map((x) => x.id);
-  assert.deepEqual([ids({}), ids({ gone: true }), ids({ kind: 'sheet' }), ids({ text: 'ANA off' }), ids({ text: 'workbook' }), ids({ text: 'zzz' })], [['d1', 'd2'], ['d1', 'd2', 'd3'], ['d2'], ['d1'], ['d2'], []]);
   for (const state of ['saved', 'waits', 'saving', 'away', 'conflict', 'refused']) { const l = savedLine({ state, why: 'it was removed' }); assert.ok(NAMES.includes(l.icon) && l.text && l.tone, state); } assert.match(savedLine({ state: 'refused', why: 'it was removed' }).text, /it was removed/); assert.notEqual(savedLine({ state: 'waits' }).text, savedLine({ state: 'waits' }, { auto: false }).text);
   for (const k of Object.values(PAPER_KINDS)) assert.ok(NAMES.includes(k.icon));
 });
+test('what is written, sent and made is one list, with where each one leads', () => {
+  const by = (person) => ({ person, hub: null }); const both = { instance: 'desk', repo: 'acme/shop', project: 'shop' }; const ana = me({ as: { person: 'ana' } });
+  const all = shelfOf({
+    papers: [{ ...both, id: 'd1', kind: 'document', title: 'Offer', at: 3, by: by('leo'), owner: by('ana'), ai: false, gone: false, sessions: ['r2', 'r10'] }, { ...both, id: 'd2', kind: 'slides', title: 'Old talk', at: 1, by: by('leo'), owner: by('leo'), ai: false, gone: true, sessions: [] }],
+    files: [{ ...both, id: 'f1', kind: 'image', name: 'cart.png', at: 5, owner: by('leo'), gone: false, sessions: ['r2'] }, { ...both, project: 'book', repo: 'acme/book', id: 'f1', kind: 'sheet', name: 'prices.csv', at: 2, owner: by('ana'), gone: false, sessions: [] }],
+    made: [{ ...both, id: 'r2.1', number: 'r2', session: 'r2', kind: 'diagram', name: 'flow.mmd', words: 'who asks whom', at: 4, url: null, owner: by('leo') }, { ...both, id: '12.1', number: '12', session: null, kind: 'toString', name: 'x.bin', words: '', at: 0, url: null, owner: null }],
+  });
+  assert.deepEqual(all.map((it) => it.key), ['shop/f1', 'shop/r2.1', 'shop/d1', 'book/f1', 'shop/d2', 'shop/12.1'], 'the last one first'); assert.deepEqual(shelfOf(null), []); assert.equal(new Set(all.map((it) => it.to)).size, 6); assert.deepEqual(routeOf(all[1].to, me()), { place: 'papers', project: 'shop', id: 'r2.1' });
+  const found = (v) => shelfFound(all, v, ana).map((it) => it.key); assert.equal(found({}).length, 5); assert.equal(found({ gone: true }).length, 6);
+  assert.deepEqual([found({ what: 'sent' }), found({ what: 'made' }), found({ what: 'image' }), found({ whose: 'mine' }), found({ project: 'book' }), found({ project: 'shop', session: 'r2' }), found({ session: 'r1' })], [['shop/f1', 'book/f1'], ['shop/r2.1', 'shop/12.1'], ['shop/f1'], ['shop/d1', 'book/f1'], ['book/f1'], ['shop/f1', 'shop/r2.1', 'shop/d1'], []]);
+  assert.deepEqual([found({ text: 'WHOM' }), found({ text: 'r10' }), found({ text: 'acme picture' }), found({ text: 'made by peer flow' }), found({ text: 'zzz' })], [['shop/r2.1'], ['shop/d1'], ['shop/f1'], ['shop/r2.1'], []]);
+  assert.deepEqual(all.map((it) => lineOf(it, ana)), ['Picture · acme/shop · sent by leo', 'Diagram · acme/shop · made in r2', 'Document · acme/shop · leo', 'Workbook · acme/book · sent by you', 'Presentation · acme/shop · leo · removed', 'File · acme/shop · made in #12']); for (const it of all) assert.ok(NAMES.includes(lookOf(it.kind).icon), it.kind);
+  const places = wheres(all, {}, (project, id) => (id === 'r2' ? 'A cart' : null)); assert.deepEqual(places, [{ project: 'book', repo: 'acme/book', sessions: [] }, { project: 'shop', repo: 'acme/shop', sessions: [{ id: 'r10', title: '' }, { id: 'r2', title: 'A cart' }] }]);
+  assert.deepEqual(wheres([], { project: 'shop', session: 'r4' }), [{ project: 'shop', repo: 'shop', sessions: [{ id: 'r4', title: '' }] }], 'the address names one with nothing in it: the list says which');
+  assert.ok(isOwn(by('ana'), ana)); assert.ok(!isOwn(null, me())); assert.deepEqual([sizeLine(1), sizeLine(8), sizeLine(4096), sizeLine(3 * 1024 ** 2), sizeLine(null)], ['1 byte', '8 bytes', '4 KB', '3.0 MB', '']);
+});
+test('what is given is looked at by its name and its size before it is sent, and by nothing else', async () => {
+  assert.deepEqual(['a.DOCX', 'a.pdf', 'a.pptx', 'a.csv', 'a.JPG', 'a.md', 'a'].map(kindByName), ['document', 'document', 'slides', 'sheet', 'image', 'text', 'text']); assert.deepEqual([kindOfGiven({ id: 'd1', name: 'a.png', format: 'sheet' }), kindOfGiven({ id: 'f1', name: 'a.png', format: 'png' })], ['sheet', 'image']);
+  assert.equal(tooMuch({ name: 'a.txt', size: LARGEST }), null); assert.match(tooMuch({ name: 'a.txt', size: 0 }), /is empty/); assert.match(tooMuch({ name: 'a.txt', size: LARGEST + 1 }), /20 MB at most/);
+  // The page says the limits of the server.
+  const { FILE_MAX } = await import('../src/files.mjs'); const given = await import('../src/given.mjs'); assert.deepEqual([LARGEST, GIVEN], [FILE_MAX, given.GIVEN]);
+  // A file goes as it is, with its name; anything else stays JSON.
+  const { asking } = await import('../templates/dashboard/key.js'); const { createHmac } = await import('node:crypto'); const seen = []; const key = 'an invented key';
+  const call = asking({ key: () => key, at: 'here', ask: async (path, o) => { if (path.startsWith('/who')) { const q = new URL(path, 'http://127.0.0.1').searchParams; return { ok: true, json: async () => ({ proof: createHmac('sha256', key).update(`peer dashboard ${JSON.stringify([q.get('at'), q.get('n')])}`).digest('hex') }) }; } seen.push([path, o]); return { ok: true, json: async () => ({}) }; } });
+  const bytes = new Uint8Array([1, 2]); await call('/files/shop', { bytes, name: 'été 👩‍💻.csv', body: {} }); await call('/x', { body: { a: 1 } }); assert.equal(seen[0][1].body, bytes); assert.deepEqual([seen[0][1].method, seen[0][1].headers['content-type'], decodeURIComponent(seen[0][1].headers['x-peer-name'])], ['POST', 'application/octet-stream', 'été 👩‍💻.csv']); assert.deepEqual([seen[1][1].body, seen[1][1].headers['content-type'], seen[1][1].headers['x-peer-name']], ['{"a":1}', 'application/json', undefined]);
+});
 test('a code is asked for what starts or ends work; the machine’s key through a tunnel asks for each change', () => {
   const person = me({ as: { person: 'ana' }, code: true }); const owner = me({ code: true });
-  assert.deepEqual(['open', 'answer', 'accept', 'cancel', 'pause', 'retry', 'admin'].filter((a) => needsCode(person, a)), ['accept', 'cancel', 'pause', 'retry', 'admin']);
+  assert.deepEqual(['open', 'answer', 'send', 'accept', 'cancel', 'pause', 'retry', 'admin'].filter((a) => needsCode(person, a)), ['accept', 'cancel', 'pause', 'retry', 'admin']);
   assert.ok(needsCode(owner, 'answer')); assert.ok(!needsCode(me(), 'accept'));
 });
 test('sessions are grouped by whose turn it is, the last opened first, and found by words or by person', () => {

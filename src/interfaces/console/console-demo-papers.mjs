@@ -1,7 +1,13 @@
-// The documents of the invented fleet: a text, a presentation and a workbook, kept in memory by the very rules of the real ones.
+// The documents of the invented fleet: a text, a presentation and a workbook, the files that people sent, and what a session
+// made, kept in memory by the very rules of the real ones.
 
+import { stop } from '../../config.mjs';
+import { makeDocument } from '../../documents.mjs';
+import { filesWith } from '../../files.mjs';
+import { givingWith } from '../../given.mjs';
 import { inMemory } from '../../kept.mjs';
 import { papersWith } from '../../papers.mjs';
+import { blank, writePicture } from '../../visual.mjs';
 
 const OFFER = `---
 title: Offer for the new shop
@@ -111,10 +117,59 @@ sheets:
     total: [Sum, "=SUM(B2:B{last})", "=AVERAGE(C2:C{last})", "=SUM(D2:D{last})", null]
 `;
 
+const STOCK = `# What we say about stock
+
+A person who reads this is about to pay. Say what is left, and nothing that worries them.
+
+| What is left | What we write |
+|---|---|
+| 5 or more | nothing |
+| 1 to 4 | "Only 3 left" |
+| none | "Sold out, back on Tuesday" |
+
+Never "hurry", and never a red text.
+`;
+const PRICES = 'item,price,tax\nTeapot,24.50,20\nCup,8.90,20\nTin of tea,12.00,5.5\nInfuser,6.40,20\n';
+const AVOID = '# Words we never use\n\n- simply, just, easily\n- please note that\n- leverage\n';
+const LIST = `---
+title: Prices, spring
+---
+
+# Prices, spring
+
+| Item | Price |
+|---|--:|
+| Teapot | 24.50 EUR |
+| Cup | 8.90 EUR |
+| Tin of tea | 12.00 EUR |
+`;
+const PATH = 'sequenceDiagram\n  Person->>Shop: puts a cup in the cart\n  Shop->>Stock: how many are left?\n  Stock-->>Shop: 3\n  Shop-->>Person: Only 3 left\n';
+// A cart that is drawn with rectangles: an empty screen, its message and its button.
+const screen = () => {
+  const p = blank(480, 320, [250, 249, 246]); const box = (x, y, w, h, colour) => { for (let j = y; j < y + h; j += 1) for (let i = x; i < x + w; i += 1) p.data.set(colour, (j * p.width + i) * 4); };
+  box(0, 0, 480, 40, [31, 92, 87]); box(20, 14, 90, 12, [250, 249, 246]); box(400, 10, 60, 20, [235, 160, 70]); box(150, 90, 180, 90, [226, 222, 212]); box(165, 105, 150, 60, [250, 249, 246]); box(130, 200, 220, 12, [90, 90, 90]); box(170, 220, 140, 8, [170, 168, 160]); box(170, 250, 140, 34, [31, 92, 87]); return writePicture(p);
+};
+
 const MINUTE = 60_000; const DAY = 1440 * MINUTE;
-export const demoPapers = (clock) => {
-  let late = 0; const papers = papersWith(inMemory(), { office: () => null, clock: () => clock() - late }); const ana = { person: 'ana', hub: null }; const owner = { owner: true, hub: null };
-  const made = (project, kind, text, by, ago, ai = false) => { late = ago; const p = papers.openPaper(project, kind, { text, by, ai, why: ai ? 'written by the model' : 'made' }); late = 0; return p; };
-  const first = made('shop', 'document', OFFER.replace('twelve baskets', 'twenty baskets'), ana, 2 * DAY, true); late = 40 * MINUTE; papers.savePaper('shop', first.id, { text: OFFER, revision: 1, by: ana });
-  made('shop', 'slides', TALK, ana, 3 * 60 * MINUTE); made('shop', 'sheet', COSTS, owner, 26 * 60 * MINUTE); late = 0; return papers;
+// What a session of the shop made, a week ago.
+const MADE = { shop: [['r4', 1, 'docs/prices.docx', 'document', 'the prices, for the people who sell', 'docs/prices.docx.md', () => makeDocument('document', 'docx', LIST)], ['r4', 3, 'docs/stock.mmd', 'diagram', 'who asks whom how many are left', null, () => Buffer.from(PATH)]] };
+const WORDS = { 'r4.1': 'Prices, spring\n\n| Item | Price |\n| Teapot | 24.50 EUR |\n| Cup | 8.90 EUR |\n| Tin of tea | 12.00 EUR |\n', 'r4.3': PATH };
+const madeHere = (clock) => {
+  const start = clock(); const of = (project) => MADE[project] ?? []; const size = new Map(of('shop').map((m) => [m[2], m[6]().length]));
+  const find = (project, id) => of(project).find(([n, i]) => `${n}.${i}` === id) ?? stop(`no file "${id}" in ${project}`);
+  return {
+    madeOf: (project) => of(project).map(([number, i, path, kind, words, source]) => ({ id: `${number}.${i}`, number, session: number, path, name: path.split('/').at(-1), kind, words, source, at: start - 5 * DAY, url: 'https://github.com/acme/shop/pull/207', size: size.get(path) })),
+    madeBytes: (project, id) => find(project, id)[6](), madeWords: (project, id) => { find(project, id); return { text: WORDS[id] }; },
+  };
+};
+// → { papers, files, made, giving }, as the real ones answer.
+export const demoLibrary = (clock) => {
+  let late = 0; const then = () => clock() - late; const papers = papersWith(inMemory(), { office: () => null, clock: then }); const ana = { person: 'ana', hub: null }; const leo = { person: 'leo', hub: null }; const owner = { owner: true, hub: null };
+  const wrote = (project, kind, text, by, ago, ai = false) => { late = ago; const p = papers.openPaper(project, kind, { text, by, ai, why: ai ? 'written by the model' : 'made' }); late = 0; return p; };
+  const first = wrote('shop', 'document', OFFER.replace('twelve baskets', 'twenty baskets'), ana, 2 * DAY, true); late = 40 * MINUTE; papers.savePaper('shop', first.id, { text: OFFER, revision: 1, by: ana });
+  wrote('shop', 'slides', TALK, ana, 3 * 60 * MINUTE); wrote('shop', 'sheet', COSTS, owner, 26 * 60 * MINUTE); late = 0;
+  // The libraries that read an Office file stay out of a demo: Peer's own reading is enough here.
+  const files = filesWith(inMemory(), { clock: then, outline: async () => ({ problem: 'nothing is started in a demo' }) }); const sent = (project, name, bytes, by, ago) => { late = ago; files.sendFile(project, { name, bytes: Buffer.from(bytes), by }); late = 0; };
+  sent('shop', 'What we say about stock.docx', makeDocument('document', 'docx', STOCK), leo, 28 * MINUTE); sent('shop', 'empty-cart.png', screen(), ana, 130 * MINUTE); sent('shop', 'prices-spring.csv', PRICES, ana, 5 * DAY + 60 * MINUTE); sent('handbook', 'words-to-avoid.md', AVOID, owner, 8 * 60 * MINUTE);
+  return { papers, files, made: madeHere(clock), giving: givingWith({ paper: papers.paper, file: files.file }) };
 };

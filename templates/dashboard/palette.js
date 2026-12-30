@@ -4,7 +4,8 @@ import { h } from './dom.js';
 import { icon } from './icons.js';
 import { pill } from './pieces.js';
 import { got, go, S } from './store.js';
-import { hashOf, mayWrite, PAPER_KINDS, papersFound, placesFor, rank, standing, stateOf } from './words.js';
+import { lineOf, lookOf, mayWrite, shelfFound, shelfOf } from './shelf.js';
+import { hashOf, placesFor, rank, standing, stateOf } from './words.js';
 
 const entries = () => {
   const { me } = S; const fleet = got('/fleet.json')?.instances ?? [];
@@ -14,7 +15,7 @@ const entries = () => {
     ...placesFor(me).map((p) => ({ group: 'Places', label: p.label, icon: p.icon, to: hashOf(p.id) })),
     ...(me.links > 0 ? fleet : []).map((s) => ({ group: 'Instances', label: s.name, hint: s.projects.map((p) => p.repo).join(' '), icon: 'machine', state: stateOf(s), to: hashOf('fleet', s.name) })),
     ...(got('/sessions.json')?.sessions ?? []).map((s) => ({ group: 'Sessions', label: s.title, hint: `${s.repo} ${s.id} ${s.instance}`, icon: 'chat', state: standing(s, fleet), hidden: s.turn !== 'yours', to: hashOf('sessions', s.instance, s.project, s.id) })),
-    ...papersFound(got('/papers.json')?.papers ?? [], {}).map((p) => ({ group: 'Documents', label: p.title, hint: `${p.repo} ${PAPER_KINDS[p.kind].label}`, icon: PAPER_KINDS[p.kind].icon, to: hashOf('papers', p.project, p.id) })),
+    ...shelfFound(shelfOf(got('/papers.json')), {}, me).map((it) => ({ group: 'Documents', label: it.title, hint: lineOf(it, me), icon: lookOf(it.kind).icon, to: it.to })),
   ];
 };
 let up = false;

@@ -9,8 +9,8 @@ import { APP } from '../../host.mjs';
 
 const PAGE = join(APP, 'templates/dashboard');
 const NAMES = {
-  'text/css': ['app.css', 'parts.css', 'places.css', 'papers.css'],
-  'text/javascript': ['app.js', 'key.js', 'store.js', 'words.js', 'dom.js', 'icons.js', 'pieces.js', 'boxes.js', 'gate.js', 'palette.js', 'sessions.js', 'compose.js', 'talk.js', 'fleet.js', 'instance.js', 'graph.js', 'way.js', 'phases.js', 'admin.js', 'papers.js', 'paper.js', 'rich.js', 'saving.js', 'bar.js', 'write-text.js', 'write-slides.js', 'write-sheet.js'],
+  'text/css': ['app.css', 'parts.css', 'places.css', 'papers.css', 'files.css'],
+  'text/javascript': ['app.js', 'key.js', 'store.js', 'words.js', 'shelf.js', 'dom.js', 'icons.js', 'pieces.js', 'boxes.js', 'gate.js', 'palette.js', 'sessions.js', 'compose.js', 'talk.js', 'fleet.js', 'instance.js', 'graph.js', 'way.js', 'phases.js', 'admin.js', 'papers.js', 'paper.js', 'file.js', 'leads.js', 'attach.js', 'rich.js', 'saving.js', 'bar.js', 'write-text.js', 'write-slides.js', 'write-sheet.js'],
   'image/svg+xml': ['icon.svg'],
 };
 // What the page shares with the backend: it reads a text, moves in it, draws a slide and counts a workbook with the same files.

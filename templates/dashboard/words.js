@@ -38,8 +38,9 @@ export const hashFor = (r) => ({
 }[r.place]?.() ?? '#/');
 export const sameRoute = (a, b) => ['place', 'instance', 'project', 'id', 'compose'].every((k) => a?.[k] === b?.[k]);
 
-// A session reads, opens and answers. The machine's key through a tunnel asks for a code at each change.
-export const needsCode = (me, action) => me.code && (Boolean(me.as.owner) || !['open', 'answer'].includes(action));
+// A session reads, opens, answers and writes documents. The machine's key through a tunnel asks for a code at each change.
+const FREELY = ['open', 'answer', 'compose', 'save', 'rewind', 'remove', 'recover'];
+export const needsCode = (me, action) => me.code && (Boolean(me.as.owner) || !FREELY.includes(action));
 
 // --- sessions ---------------------------------------------------------------------------------------
 export const TURNS = [

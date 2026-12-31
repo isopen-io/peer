@@ -9,7 +9,7 @@ import { COUNT, countOf, door, known, masked, nothing, object, part, thing } fro
 import { ownOf, weigher } from '../../atlas/tree.mjs';
 import { clean } from '../../root.mjs';
 import { devicesOf } from '../../scan.mjs';
-import { thingOf } from './processes.mjs';
+import { thingOf } from '../../atlas/processes.mjs';
 
 const ROAD = [{ key: 'machine', name: 'This machine' }, { key: 'devices', name: 'Devices' }]; const TOP = '/';
 const HIDDEN = /(?:[0-9a-f]{2}[:_-]){5}[0-9a-f]{2}|[0-9a-f]{12,}/gi;

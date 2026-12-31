@@ -10,7 +10,7 @@ import { basename, dirname, join, normalize } from 'node:path';
 import { factsOf, KIND, quietly, WORD } from '../../atlas/folder.mjs';
 import { COUNT, countOf, door, known, nothing, object, part, SPACE, sum, thing } from '../../atlas/object.mjs';
 import { gone, isPath } from './proc.mjs';
-import { thingOf } from './processes.mjs';
+import { thingOf } from '../../atlas/processes.mjs';
 
 const plain = (path) => normalize(path).replace(/(.)\/+$/, '$1'); const under = (path, folder) => path === folder || path.startsWith(folder === '/' ? '/' : `${folder}/`);
 const MADE_UP = ['/proc', '/sys', '/dev'];

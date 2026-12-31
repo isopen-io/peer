@@ -30,7 +30,7 @@ export const LINUX = {
   },
 };
 export const MACOS = { ...mac.system, domains: inOrder([...await domainsIn('./mac/domains/'), ...same('overview', 'explore', 'history')]) };
-export const WINDOWS = { ...windows.system, domains: inOrder([...await domainsIn('./windows/domains/'), ...same('overview', 'history')]) };
+export const WINDOWS = { ...windows.system, domains: inOrder([...await domainsIn('./windows/domains/'), ...same('overview', 'explore', 'history')]) };
 // A Linux that shows no bus, as in some small devices, is still read for the rest.
 const BY = { linux: LINUX, darwin: MACOS, win32: WINDOWS };
 // What a page is told of a system. One that was saved before Sonde read others is of Linux.

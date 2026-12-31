@@ -2,7 +2,7 @@
 
 import { BYTES, CPU, door, known, nothing, object, part, sum, thing } from '../../atlas/object.mjs';
 import { figures } from './proc.mjs';
-import { familiesOf, thingOf } from './processes.mjs';
+import { familiesOf, thingOf } from '../../atlas/processes.mjs';
 
 const HERE = [{ key: 'machine', name: 'This machine' }]; const ROAD = [...HERE, { key: 'memory', name: 'Memory' }];
 const ZONES = {

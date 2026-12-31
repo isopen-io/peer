@@ -11,6 +11,7 @@ import { spoken } from './facts.mjs';
 import { actionsOf, fateOf, lastAction } from './journal.mjs';
 import { actionsText, attentionText, backText, driversText, fateText, scanText, servicesText, settingsText, settingText, settledText } from './print.mjs';
 import { objectText } from './print-object.mjs';
+import { exploredBy, reportText } from './report.mjs';
 import { HOLD } from './hold.mjs';
 import { machineAt } from './root.mjs';
 import { apply, contextOf, heldId, plan, settle, settleAll, told } from './settings.mjs';
@@ -22,6 +23,7 @@ const PAGE = `
 const help = (system, page) => `sonde: how this machine is configured, its devices and their drivers, and a way back from every change
 
   sonde scan [--json]                       the machine, what to look at, its devices, temperatures, disks and networks
+  sonde report [--json]                     all of it: every part with its facts, then what runs, the memory, the volumes and the network
   sonde drivers [--json]                    each driver: its module, what it holds, what it could take
   sonde settings [domain] [--json]          every setting, its value and what it may take
   sonde get <setting> [--json]              one of them
@@ -41,7 +43,7 @@ const help = (system, page) => `sonde: how this machine is configured, its devic
   --keep              keep the value after a restart, in a file Sonde owns
   --i-know <name>     go on although the machine leans on it, or the value protects less: repeat its name
   --explore           with serve: go from object to object, through processes, memory, files, devices and the network.
-                      Linux and macOS. The page then needs its key, because it names your files
+                      The page then needs its key, because it names your files
   --allow <domains>   what the page may change: ${changedOf(system).join(', ')}, with commas
   --allow-bind        the same as --allow devices
   --state <file>      with serve: show what "sonde scan --json" saved, on this machine or another
@@ -53,7 +55,7 @@ const help = (system, page) => `sonde: how this machine is configured, its devic
 
 const options = { json: { type: 'boolean' }, apply: { type: 'boolean' }, keep: { type: 'boolean' }, 'i-know': { type: 'string' }, root: { type: 'string' }, demo: { type: 'boolean' }, port: { type: 'string' }, allow: { type: 'string' }, 'allow-bind': { type: 'boolean' }, state: { type: 'string' }, explore: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } };
 // How many words each command takes, at least and at most.
-const TAKES = { scan: [0, 0], drivers: [0, 0], settings: [0, 1], get: [1, 1], set: [2, 2], services: [0, 0], service: [2, 2], bind: [2, 3], unbind: [2, 3], undo: [0, 1], keep: [0, 1], actions: [0, 0], look: [0, 1], collect: [0, 0], serve: [0, 0] };
+const TAKES = { scan: [0, 0], report: [0, 0], drivers: [0, 0], settings: [0, 1], get: [1, 1], set: [2, 2], services: [0, 0], service: [2, 2], bind: [2, 3], unbind: [2, 3], undo: [0, 1], keep: [0, 1], actions: [0, 0], look: [0, 1], collect: [0, 0], serve: [0, 0] };
 // The options that only mean something to some commands: elsewhere they would be a promise not kept.
 const ONLY = { keep: ['set'], allow: ['serve'], 'allow-bind': ['serve'], state: ['serve'], explore: ['serve'], apply: ['set', 'service', 'bind', 'unbind', 'undo'] };
 
@@ -138,8 +140,9 @@ export const main = async (argv, { print = console.log, env = process.env, width
   const allow = allowed(v, changedOf(system)); if (allow.why) { print(allow.why); return 2; }
   if (command === 'settings' && rest[0] && !system.domains.some((d) => d.id === rest[0])) { print(`"${rest[0]}" is not one of ${system.domains.map((d) => d.id).join(', ')}`); return 2; }
 
-  if ((command === 'look' || v.explore) && (v.demo || !system.atlas)) { print(`Sonde explores Linux and macOS, and not ${v.demo ? 'the demo' : `${system.name} yet`}`); return 1; }
-  if (command === 'look') { const o = await system.atlas({ m: machineAt(root) })(rest[0] ?? 'machine'); print(v.json ? JSON.stringify(o, null, 2) : objectText(o, width)); return o.kind === 'none' ? 1 : 0; }
+  if (v.demo && (command === 'look' || v.explore)) { print('Sonde explores a real machine, and not the demo'); return 1; }
+  const atlasOf = ({ m, run }) => system.atlas({ m, run });
+  if (command === 'look') { const f = here(root); if (!f) { print(`Sonde does not know how to read ${root}`); return 1; } const o = await atlasOf(f)(rest[0] ?? 'machine'); print(v.json ? JSON.stringify(o, null, 2) : objectText(o, width)); return o.kind === 'none' ? 1 : 0; }
   if (v.state !== undefined) {
     if (allow.list.length > 0 || v.explore || v.demo || v.root) { print('--state shows what was saved, and changes nothing: leave out --allow, --explore, --demo and --root'); return 2; }
     let saved; try { saved = savedState(readFileSync(v.state, 'utf8')); } catch (e) { print(`${v.state} cannot be shown: ${e.message}`); return 1; }
@@ -157,11 +160,12 @@ export const main = async (argv, { print = console.log, env = process.env, width
   if (!v.json) over.forEach((r) => print(`${settledText(r)}.`));
   if (command === 'serve') {
     const beat = demo ? setInterval(alive(m.base), 2000) : null;
-    return page(m, { port: Number(port), allow: allow.list, atlas: v.explore ? system.atlas({ m }) : null, ...more, print, close: () => { clearInterval(beat); close(); } });
+    return page(m, { port: Number(port), allow: allow.list, atlas: v.explore ? atlasOf({ m, run: own.run }) : null, ...more, print, close: () => { clearInterval(beat); close(); } });
   }
   const json = (x) => { print(JSON.stringify(x, null, 2)); return 0; };
   try {
     if (command === 'scan') { const s = stateOf(ctx); return v.json ? json(s) : (print([scanText(s, width), ...attentionText(s.domains, width)].join('\n')), 0); }
+    if (command === 'report') { const s = stateOf(ctx); const explored = demo ? null : await exploredBy(atlasOf({ m, run: own.run })); return v.json ? json({ ...s, explored }) : (print(reportText(s, explored, width)), 0); }
     if (command === 'drivers') { const s = stateOf(ctx); return v.json ? json(s.drivers) : (print(driversText(s, width)), 0); }
     if (command === 'actions') { const list = actionsOf(m); return v.json ? json(list) : (print(actionsText(list, width)), 0); }
     if (command === 'settings') { const s = survey(ctx, { only: rest[0] }); return v.json ? json(s.settings) : (print(settingsText(s, width)), 0); }

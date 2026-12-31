@@ -10,7 +10,7 @@ import { atlas } from '../src/linux/atlas/atlas.mjs';
 import { veil } from '../src/linux/atlas/devices.mjs';
 import { guards } from '../src/linux/atlas/files.mjs';
 import { zonesOf } from '../src/linux/atlas/memory.mjs';
-import { told } from '../src/linux/atlas/network.mjs';
+import { told } from '../src/atlas/network.mjs';
 import { callOf, familyIn, figures, layoutIn, mountsIn, socketsIn, statIn } from '../src/linux/atlas/proc.mjs';
 import { atlas as ofMac } from '../src/mac/atlas/atlas.mjs';
 import { machineAt } from '../src/root.mjs';

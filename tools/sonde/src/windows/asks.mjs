@@ -17,8 +17,8 @@ function Read-Key($k,$p){try{Get-ItemProperty -LiteralPath $k|Select-Object $p}c
 $v='root/cimv2';$n='root/StandardCimv2';$s='root/Microsoft/Windows/Storage';
 `;
 // A list of words, never a shell: the script is one word of it, in the form PowerShell takes.
-const script = (parts) => ['powershell', '-EncodedCommand', Buffer.from(`${BEGIN}ConvertTo-Json -Compress -Depth 4 @{${Object.entries(parts).map(([k, v]) => `${k}=(${v})`).join(';')}}`, 'utf16le').toString('base64')];
-const from = (space, name, properties) => `Read-Class ${space} '${name}' ${properties.split(' ').map((p) => `'${p}'`).join(',')}`;
+export const script = (parts) => ['powershell', '-EncodedCommand', Buffer.from(`${BEGIN}ConvertTo-Json -Compress -Depth 4 @{${Object.entries(parts).map(([k, v]) => `${k}=(${v})`).join(';')}}`, 'utf16le').toString('base64')];
+export const from = (space, name, properties) => `Read-Class ${space} '${name}' ${properties.split(' ').map((p) => `'${p}'`).join(',')}`;
 const kept = (key, properties) => `Read-Key 'HKLM:\\${key}' ${properties.split(' ').map((p) => `'${p}'`).join(',')}`;
 
 export const SYSTEM = script({

@@ -6,6 +6,7 @@ export { alive, kernel, laptop, madeUp, makeDemo, tree } from './src/demo.mjs';
 export { deskOf } from './src/desk.mjs';
 export { actionsOf } from './src/journal.mjs';
 export { settledText } from './src/print.mjs';
+export { exploredBy } from './src/report.mjs';
 export { machineAt } from './src/root.mjs';
 export { apply, contextOf, heldOf, plan, settle, told } from './src/settings.mjs';
 export { savedState, stateOf } from './src/state.mjs';

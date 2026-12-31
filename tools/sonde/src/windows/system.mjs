@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { keeping } from '../asked.mjs';
 import { runner } from '../run.mjs';
 import { telling } from '../telling.mjs';
+import { atlas } from './atlas/atlas.mjs';
 import { ASKS, BOOT, bootIn, LINKS, linksIn, PLANS, plansIn, powerValues } from './asks.mjs';
 import { planName, settingOf } from './power.mjs';
 import { outside } from './outside.mjs';
@@ -24,7 +25,7 @@ const values = {
 };
 
 export const system = {
-  id: 'windows', name: 'Windows', programs: PROGRAMS, scan,
+  id: 'windows', name: 'Windows', programs: PROGRAMS, scan, atlas: (more = {}) => atlas({ ask: runner({ programs: PROGRAMS }).later, ...more }),
   words: {
     system: 'Windows', buses: { pci: 'PCI', usb: 'USB', bluetooth: 'Bluetooth', input: 'Keyboards, mice and the like', inside: 'Disks, screens and sound', board: 'Parts of the board', made: 'Made by programs' }, short: { input: 'Input', inside: 'Inside', board: 'Board', made: 'Made', windows: 'Windows' },
     manager: 'Windows', taker: 'Windows', root: ['Only an administrator may change this: open the terminal with "Run as administrator", then ', 'node bin/sonde.mjs serve'], modules: 'What runs in Windows for its devices', parameters: 'Everything', driverless: 'No driver of its own', failed: 'sc.exe query {unit}', starts: { static: 'Windows starts it when it is needed', masked: 'Never runs: it is switched off' }, binds: false,

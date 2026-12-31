@@ -4,10 +4,12 @@
 //
 //   projects/<project>/papers/d1/paper.json   what it is, who made it
 //                               /shared.json  it is open to everybody of this instance; without it, it is private
-//                               /3.json       a version: { revision, since, at, by, why, ai, text }
+//                               /3.json       a version: { key, revision, since, at, by, why, ai, text }
+//                               /2.joined     whose version 2 was, before it was joined to version 3
 //
 // A version is never rewritten. Its number is taken by creating its file, so two people who save at once cannot both succeed.
 
+import { randomBytes } from 'node:crypto';
 import { Document, parse, stringify, visit } from 'yaml';
 import { Stop, stop } from './config.mjs';
 import { documentProblems, DOCUMENTS, makeDocument, titleOf } from './documents.mjs';
@@ -103,8 +105,12 @@ export const papersWith = (kept, { office = () => OFFICE.some((n) => which(n) !=
     const beaten = () => { throw new Changed(`${id} was changed by somebody else since version ${revision}`); };
     if (before.revision !== revision) beaten(); if (before.text === words) return paper(project, id);
     const now = clock(); const goes = !apart && why === 'written' && before.why === 'written' && byName(before.by) === byName(by) && now - before.since < RUN && now >= before.since;
-    if (!kept.take(project, id, `${revision + 1}.json`, { revision: revision + 1, since: goes ? before.since : now, at: now, by, why, ai: ai ?? before.ai, text: words })) beaten();
-    if (goes) kept.drop(project, id, `${revision}.json`);
+    const next = revision + 1; const key = randomBytes(6).toString('hex');
+    if (!kept.take(project, id, `${next}.json`, { key, revision: next, since: goes ? before.since : now, at: now, by, why, ai: ai ?? before.ai, text: words })) beaten();
+    // The number of a version that was joined is free again: a slower program may take it, and believe that it saved. What was
+    // joined says whose it was, before it goes; fifty versions later nobody is that slow.
+    if (kept.names(project, id).includes(`${next}.joined`) && kept.read(project, id, `${next}.joined`).key !== key) { kept.drop(project, id, `${next}.json`); beaten(); }
+    if (goes) { kept.take(project, id, `${revision}.joined`, { key: before.key ?? null }); kept.drop(project, id, `${revision}.json`); kept.drop(project, id, `${revision - 50}.joined`); }
     return paper(project, id);
   };
   // An old version is written again on top: what came since stays too.

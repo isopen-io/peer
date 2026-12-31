@@ -10,7 +10,7 @@ import { age, exact, loading, note, pill, presser, steps, title, trouble } from 
 import { at, call, change, GIVEN_UP, got, redraw, S, wrong } from './store.js';
 import { kindOfGiven, lookOf, shelfFound, shelfOf } from './shelf.js';
 import { openWay } from './way.js';
-import { answerText, blocksOf, hashOf, keyOf, kindWord, many, mayGoOn, nameLine, sentence, standing, upTo, waitLine, whoOpened, whoSaid, whyLine } from './words.js';
+import { answerText, blocksOf, hashOf, keyOf, kindWord, many, mayGoOn, nameLine, placeName, sentence, standing, upTo, waitLine, whoOpened, whoSaid, whyLine } from './words.js';
 
 let T = null; const drafts = {}; const bags = {}; const press = presser(() => redraw());
 
@@ -79,7 +79,7 @@ const work = (s) => {
     h('header', {}, h('h3', {}, stopped ? 'The work stopped' : t?.stage === 'closed' ? 'Delivered' : url ? 'The pull request is ready' : t?.stage || p ? 'Under way' : 'Accepted, waiting for its turn'), url && h('span', { class: 'button main' }, icon('pull'), out(url, 'Pull request'))),
     t?.stage && steps(t, { named: true }),
     stopped && [h('p', { class: 'lines' }, sentence(stopped)), S.me.write && S.me.may.includes('control') && t && h('button', { type: 'button', disabled: press.busy !== null, onclick: () => retry(s) }, icon('retry'), 'Try again from this step')],
-    !t?.stage && !p && h('p', { class: 'soft' }, s.ahead > 0 ? `${many(s.ahead, 'accepted session')} on ${s.instance} ${s.ahead === 1 ? 'goes' : 'go'} first.` : `${s.instance} takes it as soon as it is free.`),
+    !t?.stage && !p && h('p', { class: 'soft' }, s.ahead > 0 ? `${many(s.ahead, 'accepted session')} on ${placeName(s.instance, S.me)} ${s.ahead === 1 ? 'goes' : 'go'} first.` : `${placeName(s.instance, S.me)} takes it as soon as it is free.`),
     (p || t?.stage) && S.me.may.includes('read') && h('button', { type: 'button', key: 'way', onclick: () => openWay({ instance: s.instance, project: s.project, number: s.id, name: s.id, may: Boolean(t) && S.me.write && S.me.may.includes('control') }) }, 'See its steps and loops'),
     madeIt(s),
     p?.step === 'finished' && h('p', {}, 'It is ready. Watch or listen to it on the machine, then approve it there: ', h('code', {}, `peer approve ${s.id} -p ${s.project}`)),
@@ -111,12 +111,12 @@ export const drawTalk = (listed) => {
   const fleet = got('/fleet.json')?.instances; const waits = read && waitLine({ ...read, instance: T.instance, project: T.project }, fleet);
   return h('div', { class: 'talk', key: keyOf(T) },
     h('header', { class: 'talk-head' }, h('a', { class: 'back quiet round button', href: hashOf('sessions'), 'aria-label': 'Back to the sessions' }, icon('back')),
-      h('div', { class: 'talk-title' }, title(s?.title || `${T.project} ${T.id}`), h('p', { class: 'soft small' }, [s?.repo, S.me.links > 0 && `on ${T.instance}`, T.id, read && whoOpened({ ...read, instance: T.instance }, S.me) !== 'you' && `opened by ${whoOpened({ ...read, instance: T.instance }, S.me)}`].filter(Boolean).join(' · '))), s && pill(standing(s, fleet), { id: 'standing', tabindex: -1 }),
+      h('div', { class: 'talk-title' }, title(s?.title || `${T.project} ${T.id}`), h('p', { class: 'soft small' }, [s?.repo, S.me.links > 0 && S.me.may.includes('read') && `on ${T.instance}`, T.id, read && whoOpened({ ...read, instance: T.instance }, S.me) !== 'you' && `opened by ${whoOpened({ ...read, instance: T.instance }, S.me)}`].filter(Boolean).join(' · '))), s && pill(standing(s, fleet), { id: 'standing', tabindex: -1 }),
       going && mayAnswer && h('button', { type: 'button', class: 'quiet round', 'aria-label': 'Give this session up', title: 'Give this session up', disabled: press.busy !== null, onclick: drop }, icon('trash'))),
     h('div', { class: 'log', id: 'log', key: 'log', tabindex: 0, role: 'log', 'aria-label': 'Conversation' }, h('div', { class: 'log-in' },
-      went && h('div', { class: 'note went', 'data-tone': 'work', key: 'went' }, icon('choose'), h('div', {}, h('p', {}, h('strong', {}, `${went.chosen ? 'The fleet chose' : 'Sent to'} ${went.instance}`)), whyLine(went) && h('p', { class: 'soft' }, whyLine(went)))),
+      went && S.me.may.includes('read') && h('div', { class: 'note went', 'data-tone': 'work', key: 'went' }, icon('choose'), h('div', {}, h('p', {}, h('strong', {}, `${went.chosen ? 'The fleet chose' : 'Sent to'} ${went.instance}`)), whyLine(went) && h('p', { class: 'soft' }, whyLine(went)))),
       read ? h('ol', { class: 'events', role: 'list', key: 'events' }, read.events.map((e, i) => event(e, i, read)).filter(Boolean)) : error ? trouble(wrong(error), error.code === 404 ? 'It may have been removed on that machine.' : 'This page tries again by itself.') : loading(3),
       read?.status === 'thinking' && (waits ? h('p', { class: 'mark-line', key: 'waits' }, icon('clock'), h('span', {}, waits)) : h('p', { class: 'thinking', key: 'thinking' }, h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), 'Peer reads the repository. Under a task, it answers between two steps.')),
-      read && error && h('p', { class: 'soft small', key: 'late' }, `${about.instance} does not answer right now. This is what it said last.`), work(s))),
+      read && error && h('p', { class: 'soft small', key: 'late' }, `${placeName(about.instance, S.me)} does not answer right now. This is what it said last.`), work(s))),
     going && (mayAnswer ? reply(read) : h('p', { class: 'reply soft' }, icon('lock'), S.me.write ? ' You may read this session. Only who opened it, or the owner, goes on with it.' : ' This page is read-only: answer it on the machine, with "peer talk".')), !going && press.error && h('p', { class: 'reply wrong', role: 'alert' }, press.error));
 };

@@ -28,7 +28,7 @@ import { readable, typeOf } from '../../files.mjs';
 import { cleaned, Changed, composed } from '../../papers.mjs';
 import { worded } from '../../requests.mjs';
 import { bodyOf, rawOf, refuse } from '../api.mjs';
-import { byOf, isTheirs, refusal } from './console-rules.mjs';
+import { byOf, isTheirs, refusal, runsIt } from './console-rules.mjs';
 
 const MOST = 2_500_000; const LARGEST = 20 * 1024 ** 2;
 // Nothing in what is kept is invisible, and an emoji made of several stays one: `shown` would write it in pieces.
@@ -39,14 +39,14 @@ const no = (r) => (r ? refuse(r.code, r.words) : undefined);
 
 // What this caller sees of the documents. `papers`, `files` and `made` give what src/papers.mjs, src/files.mjs and src/made.mjs
 // export; `sessions(project)` → [{ id, by, given: [<id>] }]; `projects()` → { <name>: { repo } }.
-// It is private to its owner and to who administers, until it is opened. `owner`: whose it is. `sessions`: the ones it was given to, of those that this caller sees.
+// It is private to its owner and to who runs the platform, until it is opened. `owner`: whose it is. `sessions`: the ones it was given to, of those that this caller sees.
 export const seenBy = (caller, { papers, files, made, sessions, projects, instance }) => {
-  const all = projects(); const reads = caller.may.includes('read'); const runs = caller.may.includes('admin') && caller.kind !== 'link'; const own = (by) => isTheirs(caller, by); const read = new Map();
+  const all = projects(); const reads = caller.may.includes('read'); const runs = runsIt(caller); const own = (by) => isTheirs(caller, by); const read = new Map();
   const sessionsOf = (project) => { if (!read.has(project)) read.set(project, sessions(project)); return read.get(project); };
   const known = (it) => ({ instance, repo: all[it.project].repo, ...it, sessions: sessionsOf(it.project).filter((s) => (reads || own(s.by)) && s.given.includes(it.id)).map((s) => s.id) });
   const sent = ({ sha256, by, ...f }) => known({ ...f, owner: by }); const done = (project) => (m) => { const { sessions: _, ...it } = known({ ...m, project, owner: sessionsOf(project).find((s) => s.id === m.session)?.by ?? null }); return it; };
   // What was given to one of their sessions is theirs to read: the session speaks of it.
-  const sees = (it) => runs || own(it.owner) || sessionsOf(it.project).some((s) => own(s.by) && s.given.includes(it.id)) || (it.shared && (it.session !== null || reads));
+  const sees = (it) => runs || own(it.owner) || sessionsOf(it.project).some((s) => own(s.by) && s.given.includes(it.id)) || (it.shared && it.session !== null);
   const list = (project) => ({ papers: papers.papersOf(project).map(known).filter(sees), files: files.filesOf(project).map(sent).filter(sees), made: made.madeOf(project).map(done(project)).filter(sees) });
   const there = (work) => { try { return work(); } catch (e) { if (e instanceof Stop) return null; throw e; } };
   const one = (project, id) => { if (/^d\d/.test(id)) { const p = there(() => papers.briefOf(project, id)); return p && known(p); } if (/^f\d/.test(id)) { const f = there(() => files.file(project, id)); return f && sent(f); } const m = made.madeOf(project).find((x) => x.id === id); return m ? done(project)(m) : null; };
@@ -55,7 +55,7 @@ export const seenBy = (caller, { papers, files, made, sessions, projects, instan
 // Before anything is given to a session: whoever gives it may read it. Who sees only their own is not told whether there is another.
 export const mayGive = (caller, project, ids, ground) => {
   if (ids === undefined || (Array.isArray(ids) && ids.length === 0)) return; if (caller.kind === 'link') refuse(403, 'documents stay on their machine: give them at its own page');
-  if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string')) refuse(400, '"given" is a list of names such as "f3" or "d1"'); if (caller.may.includes('admin')) return;
+  if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string')) refuse(400, '"given" is a list of names such as "f3" or "d1"'); if (runsIt(caller)) return;
   const view = seenBy(caller, ground); for (const id of ids) { const it = view.one(project, id); if (!it || !view.sees(it)) refuse(403, `${id} is not one of your documents`); }
 };
 

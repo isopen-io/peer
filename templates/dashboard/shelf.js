@@ -1,6 +1,6 @@
 // What the page works out of the documents: those written here, the files that were sent and what the sessions made, as one
 // list. No screen here and no request, so each rule is tested without a browser.
-import { hashOf, many } from './words.js';
+import { hashOf, many, runsIt } from './words.js';
 
 // What is written here.
 export const PAPER_KINDS = {
@@ -17,9 +17,9 @@ export const lookOf = (kind) => (Object.hasOwn(LOOKS, kind) ? LOOKS[kind] : { la
 
 // --- who may do what ---------------------------------------------------------------------------------
 export const isOwn = (by, me) => Boolean(by) && (by.person ? by.person === me.as.person : Boolean(by.owner) && Boolean(me.as.owner));
-// Writing, sending and giving take "talk", as a session does. A document is private: its owner and who administers change it.
+// Writing, sending and giving take "talk", as a session does. A document is private: its owner and who runs the platform change it.
 export const mayWrite = (me) => me.write && me.may.includes('talk');
-export const ownsIt = (me, it) => me.may.includes('admin') || isOwn(it.owner, me);
+export const ownsIt = (me, it) => runsIt(me) || isOwn(it.owner, me);
 export const mayChange = (me, it) => mayWrite(me) && ownsIt(me, it);
 const nameOf = (by, me) => (isOwn(by, me) ? 'you' : by?.person ?? (by?.owner ? 'the owner' : 'Peer'));
 // Who wrote a version of it, last.
@@ -64,7 +64,7 @@ export const kindOfGiven = ({ id, name, format }) => (/^d\d/.test(id) ? format :
 // --- asking for a change in words ----------------------------------------------------------------------
 const FIXED = ['image', 'sound', 'voice', 'music', 'video', '3d'];
 export const changesInWords = (it) => !FIXED.includes(it.kind) && it.size !== null;
-export const WAITS = { running: 'The model writes it as soon as it is free, between two steps of the work.', paused: 'Peer is paused: it is written once somebody resumes it.', off: 'The loop of Peer is off: it is written after "peer start", on the machine.' };
+export const WAITS = { running: 'The model writes it as soon as it is free, between two steps of the work.', paused: 'Peer is paused: it is written once somebody resumes it.', off: 'Peer is stopped: it is written once somebody starts it again.' };
 // → [{ was: same, gone or new, text }]: what goes and what comes, line by line, with the fewest of both where it is not too long.
 export const changesIn = (before, after) => {
   const [a, b] = [before, after].map((t) => t.replace(/\n$/, '').split('\n')); let head = 0; while (head < a.length && head < b.length && a[head] === b[head]) head += 1;

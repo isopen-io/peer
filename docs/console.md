@@ -6,13 +6,20 @@ A **session** is one [request](requests.md) of one instance, with who opened it 
 
 ## Who may do what
 
+There are two kinds of people:
+
+- **Who uses Peer to create** has `talk` alone. They see their own sessions and documents, and the documents that are open to everyone. They see no machine, no fleet, no repository's progress and no administration: the page says *Peer* where it would name a machine, and the addresses of all that refuse them.
+- **Who runs the platform** has `read`, and as much of `control`, `talk` and `admin` as the owner gives. They see everything on the instance and its fleet, sessions and private documents included.
+
+**Without `may`, a person has `read`, so runs the platform.** For somebody who only creates, write `may: [talk]`.
+
 | Who | Sees | Changes |
 |---|---|---|
 | the owner, on the machine | everything | everything below |
 | the owner's key, through a tunnel | everything | the same, each change with the code of a paired person who has the right; what somebody else opened, tried again or sent back included, with the code of a person who has `admin`. No invitation: that is made on the machine |
 | a person with `talk` | which repositories can be asked about, their own sessions, their own [documents](documents.md), those of their sessions and those that are open to everyone | opens and answers their own sessions, writes and sends documents, without a code; accepts or gives them up with a fresh code |
-| … with `read` | the fleet, each instance, everybody's sessions; not their private documents | nothing |
-| … with `read` and `talk` | | the same as `talk` alone |
+| … with `read` | the fleet, each instance, everybody's sessions and documents | nothing |
+| … with `read` and `talk` | | changes any document of this instance, without a code |
 | … with `control` | | pauses, resumes, retries, each with a fresh code |
 | … with `machine` | [Sonde](sonde.md) of each machine that shows itself; its page also takes `read` | with `control` too, the parts that `dashboard.change` names on that machine, each with a fresh code; the answer to "Keep it?" takes no other |
 | … with `terminal` | | opens terminals, each with a fresh code. A terminal belongs to who opened it and to the way they came in |
@@ -76,7 +83,7 @@ POST /instances/<name>/terminal/<id>           {"text":"…"}, {"columns":…,"r
 POST /instances/<name>/terminal/<id>/end       {}
 ```
 
-The [documents](documents.md) of this instance: private to their owner and to who has `admin`, until they are opened to everyone, to be read. No link carries them.
+The [documents](documents.md) of this instance: private to their owner and to who runs the platform, until they are opened to everyone, to be read. No link carries them.
 
 ```
 GET  /papers.json                               "papers", written here; "files", sent; "made", by the sessions; the removed ones included

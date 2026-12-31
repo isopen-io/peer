@@ -178,7 +178,7 @@ const pairNow = async (name, { terminal, clock }) => {
 export const inviteCommand = async ([name, ...rest], { terminal = inTerminal, clock = Date.now, screen = Boolean(process.stdout.isTTY) } = {}) => {
   const { dashboard, remote: { people } } = machine();
   if (name === undefined || rest.length > 0) stop('usage: peer dashboard invite <person>');
-  if (!Object.hasOwn(people, name)) stop(`person: ${Object.keys(people).join(' or ') || 'none is described yet'}. To describe one: peer config set remote.people.<name> '{ may: [read, talk] }'`);
+  if (!Object.hasOwn(people, name)) stop(`person: ${Object.keys(people).join(' or ') || 'none is described yet'}. To describe one: peer config set remote.people.<name> '{ may: [talk] }' for who creates with Peer, or '{ may: [read, talk] }' for who also runs it`);
   // It is shown here and nowhere else: never into a file, a log or another program.
   if (!screen) stop('peer dashboard invite shows a secret: run it in a terminal');
   if (!dashboard.port) stop('the page needs a port of its own first: peer config set dashboard.port 8012');

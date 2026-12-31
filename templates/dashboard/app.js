@@ -12,7 +12,7 @@ import { drawSessions, routeChanged } from './sessions.js';
 import { closeTalk } from './talk.js';
 import { drawPapers, papersChanged } from './papers.js';
 import { drawnBy, got, refresh, S, signOut, steer, take } from './store.js';
-import { hashOf, placesFor, sameRoute, spent } from './words.js';
+import { hashOf, placeName, placesFor, sameRoute, spent } from './words.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -27,7 +27,7 @@ const rail = () => {
   ];
 };
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform ?? '');
-const RIGHTS = { read: 'see every instance and session', talk: 'ask and answer', control: 'pause, resume and retry', admin: 'administer links' };
+const RIGHTS = { read: 'see every instance, session and document', talk: 'ask and answer', control: 'pause, resume and retry', admin: 'administer links' };
 const whoMenu = () => { const { me } = S; return [
   h('button', { type: 'button', class: 'quiet who', popovertarget: 'who-menu', 'aria-label': `You are ${me.as.person ?? 'the owner'}` }, h('span', { class: 'face', 'aria-hidden': 'true' }, me.as.person?.[0].toUpperCase() ?? icon('person')), h('span', { class: 'who-name' }, me.as.person ?? 'Owner')),
   h('div', { id: 'who-menu', popover: 'auto', class: 'menu' },
@@ -39,7 +39,7 @@ const whoMenu = () => { const { me } = S; return [
 const top = () => {
   const read = S.got['/sessions.json']?.read ?? S.got['/me']?.read;
   return [
-    h('p', { class: 'where' }, h('span', { class: 'live', 'data-lost': S.lost ? '' : undefined, 'aria-hidden': 'true' }), h('strong', {}, S.me.instance.name), h('span', { class: 'fresh' }, S.lost ? 'not connected' : read ? ['read ', spent(Date.now() - read), ' ago'] : 'reading')),
+    h('p', { class: 'where' }, h('span', { class: 'live', 'data-lost': S.lost ? '' : undefined, 'aria-hidden': 'true' }), h('strong', {}, placeName(S.me.instance.name, S.me)), h('span', { class: 'fresh' }, S.lost ? 'not connected' : read ? ['read ', spent(Date.now() - read), ' ago'] : 'reading')),
     h('button', { type: 'button', class: 'find', onclick: openPalette, 'aria-keyshortcuts': MAC ? 'Meta+K' : 'Control+K' }, icon('search'), h('span', {}, 'Search or jump to'), h('kbd', { 'aria-hidden': 'true' }, MAC ? '⌘ K' : 'Ctrl K')),
     whoMenu(),
   ];

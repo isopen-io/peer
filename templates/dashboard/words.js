@@ -12,6 +12,11 @@ const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 export { many };
 
 // --- where the page is -------------------------------------------------------------------------------
+// Who runs the platform sees all of it. Who uses Peer to create sees neither its machines nor its administration: what they ask
+// goes to Peer, whichever machine takes it.
+export const runsIt = (me) => me.may.includes('read') || me.may.includes('admin');
+export const placeName = (name, me) => (me.may.includes('read') ? name : 'Peer');
+export const missingLine = (names, me) => (me.may.includes('read') ? `${names.join(', ')} ${names.length === 1 ? 'does not answer: its' : 'do not answer: their'} sessions are not in this list.` : 'A part of Peer does not answer: some of your sessions may not be in this list.');
 // What a caller sees. An instance that follows nobody has no fleet: it opens on itself.
 export const placesFor = (me) => {
   const may = (r) => me.may.includes(r);

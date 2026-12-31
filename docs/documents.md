@@ -101,12 +101,11 @@ A slide has a title, and points, two columns or a table. What does not fit is ma
 
 ## Who, and where
 
-**Everything is private when it is made.** Its owner sees and changes it, and so do the administrators: the owner of the machine, and people with `admin` ([who may do what](console.md#who-may-do-what)).
+**Everything is private when it is made.** Its owner sees and changes it, and so do the people who run the platform ([two kinds of people](console.md#who-may-do-what)): with `read` or `admin` they see every document, and with `talk` too they change them.
 
 - *Open to everyone*, on the document, lets everybody who can open this page read it. The same switch makes it private again. Nobody else changes it: they ask for a version of their own.
 - What is given to a session is read by whoever opened that session.
-- Who has `read` sees the sessions, as before: a private document is named there *a private document*. What people write in a session, and what Peer answers, is not hidden from them.
-- What a task made for an issue is nobody's own: `read` shows it. A file in a pull request is seen by whoever sees the repository.
+- What a task made for an issue is nobody's own: only the people who run the platform see it. A file in a pull request is seen by whoever sees the repository.
 - Writing takes `talk`, and any change takes `dashboard.write`.
 - Documents made before this rule are private too.
 

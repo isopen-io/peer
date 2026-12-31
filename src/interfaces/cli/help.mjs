@@ -170,8 +170,8 @@ const TOPICS = {
 
     peer talk "an offer like this one, for the bookshop" --file last-offer.docx --file prices.xlsx
 
-  On the page, one line under a document changes it in words. Each document is private to whoever made it and to the
-  administrators, until its switch opens it to everyone.
+  On the page, one line under a document changes it in words. Each document is private to whoever made it and to who
+  runs the platform, until its switch opens it to everyone.
 
   Peer reads the words in what you give, in the sandbox, and starts nothing that is inside. A model gets the words, not the file.
 
@@ -250,6 +250,8 @@ const TOPICS = {
 
   channels   kind: twilio or modem · whatsapp: true for a WhatsApp number · secret_env: the variable that holds the secret
   people     sms, whatsapp: their numbers · may: read (the default), control, talk, approve
+             talk alone: somebody who uses Peer to create, and sees only what is theirs or open to everyone
+             read: somebody who runs the platform, and sees every session and document
   notify     the people who also receive the notices of this screen
   approve    never: a native build is approved at the machine · totp: also from a phone, with two codes
   poll_seconds  20, 10 at least

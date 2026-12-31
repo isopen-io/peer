@@ -14,7 +14,7 @@ const entries = () => {
     ...(mayWrite(me) ? [{ group: 'Do', label: 'Write a document', hint: 'a text, slides or a workbook', icon: 'plus', to: hashOf('papers', 'new') }] : []),
     ...placesFor(me).map((p) => ({ group: 'Places', label: p.label, icon: p.icon, to: hashOf(p.id) })),
     ...(me.links > 0 ? fleet : []).map((s) => ({ group: 'Instances', label: s.name, hint: s.projects.map((p) => p.repo).join(' '), icon: 'machine', state: stateOf(s), to: hashOf('fleet', s.name) })),
-    ...(got('/sessions.json')?.sessions ?? []).map((s) => ({ group: 'Sessions', label: s.title, hint: `${s.repo} ${s.id} ${s.instance}`, icon: 'chat', state: standing(s, fleet), hidden: s.turn !== 'yours', to: hashOf('sessions', s.instance, s.project, s.id) })),
+    ...(got('/sessions.json')?.sessions ?? []).map((s) => ({ group: 'Sessions', label: s.title, hint: `${s.repo} ${s.id}${me.may.includes('read') ? ` ${s.instance}` : ''}`, icon: 'chat', state: standing(s, fleet), hidden: s.turn !== 'yours', to: hashOf('sessions', s.instance, s.project, s.id) })),
     ...shelfFound(shelfOf(got('/papers.json')), {}, me).map((it) => ({ group: 'Documents', label: it.title, hint: lineOf(it, me), icon: lookOf(it.kind).icon, to: it.to })),
   ];
 };

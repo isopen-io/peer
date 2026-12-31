@@ -80,7 +80,7 @@ remote:
   channels:
     sms: { kind: twilio, number: "+15550000000", account: AC… }
   people:
-    ana: { sms: "+33600000000", may: [read, control, talk] }   # without "may": read only; "admin" serves the console alone
+    ana: { sms: "+33600000000", may: [read, control, talk] }   # without "may": read, which shows everything; "admin" serves the console alone
   notify: [ana]                 # also receives the notices of this machine's screen
 ```
 

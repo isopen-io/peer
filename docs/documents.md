@@ -30,6 +30,23 @@ peer talk r3 "with these prices" --file f2        # one that Peer has already
 - Macros, links to other files and what else an Office file may hide are listed above it, before you open it in another program.
 - *Remove* takes a file out of the list. Nothing is deleted: a session that was given it still reads it.
 
+## Change a document in words
+
+![What the model wrote, beside what was there](images/asked.png)
+
+Under each document, one line takes what you want: *shorter*, *add the delivery*, *ten baskets instead of twelve*. A new document may start the same way: say what it should hold, and the model writes its first text.
+
+| you ask it of | what comes |
+|---|---|
+| your own document | the new text, as a difference. *Keep it* makes it the next version, *Leave it* changes nothing |
+| a document that somebody opened to everyone | a new document, yours and private. Theirs stays as it is |
+| a file that was sent, or that a session made | a changed copy among your documents, beside the first one |
+
+- An Office file is changed by a script in the sandbox, so its look stays. Where that cannot be, and for a PDF, its words become a document of the page, and Peer says so.
+- The model writes between two steps of the work, never beside another call. The page says whether it is about to, or why it waits: a pause, or a loop that is off. What you write meanwhile is not lost.
+- A picture, a sound or a film is not changed this way: give it to a session. Above 120,000 characters, ask for a part.
+- Only you see what you asked. Four changes may wait at once.
+
 ## Writing on the page
 
 ![A text on its page, with the versions it had](images/document.png)
@@ -84,14 +101,17 @@ A slide has a title, and points, two columns or a table. What does not fit is ma
 
 ## Who, and where
 
-The rights are those of the sessions ([who may do what](console.md#who-may-do-what)):
+**Everything is private when it is made.** Its owner sees and changes it, and so do the administrators: the owner of the machine, and people with `admin` ([who may do what](console.md#who-may-do-what)).
 
-- with `talk`, you see and change what you wrote and sent, and you see what was given to your sessions and what they made;
-- with `read`, you see those of everybody; with both, you change them too;
-- any change takes `dashboard.write`.
+- *Open to everyone*, on the document, lets everybody who can open this page read it. The same switch makes it private again. Nobody else changes it: they ask for a version of their own.
+- What is given to a session is read by whoever opened that session.
+- Who has `read` sees the sessions, as before: a private document is named there *a private document*. What people write in a session, and what Peer answers, is not hidden from them.
+- What a task made for an issue is nobody's own: `read` shows it. A file in a pull request is seen by whoever sees the repository.
+- Writing takes `talk`, and any change takes `dashboard.write`.
+- Documents made before this rule are private too.
 
 They stay on the machine where they were written or sent, under `~/.peer/projects/<project>/papers/` and `files/`: a link carries none of them to another instance, so a session that is given one runs there. A hub reads their names in the conversations that it may read. Nothing puts what you write or send in the repository by itself ([#29](https://github.com/isopen-io/peer/issues/29)); what a session makes is in its pull request.
 
 ## Not there yet
 
-The films and tracks of [the studio](studio.md) are not in the list. A file that a session made in an earlier version of Peer, or one above 40 MB, is had from its pull request only. Changing an existing Word, PowerPoint or Excel file on the page ([#28](https://github.com/isopen-io/peer/issues/28)), asking the model for a change from the page ([#27](https://github.com/isopen-io/peer/issues/27)), pictures and charts added from the page, comments. The files are read by LibreOffice in the tests; nobody has checked them in Microsoft Office yet ([#34](https://github.com/isopen-io/peer/issues/34)).
+The films and tracks of [the studio](studio.md) are not in the list. A file that a session made in an earlier version of Peer, or one above 40 MB, is had from its pull request only. Changing an existing Word, PowerPoint or Excel file on the page ([#28](https://github.com/isopen-io/peer/issues/28)), pictures and charts added from the page, comments. The files are read by LibreOffice in the tests; nobody has checked them in Microsoft Office yet ([#34](https://github.com/isopen-io/peer/issues/34)).

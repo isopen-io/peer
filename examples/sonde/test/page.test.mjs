@@ -3,11 +3,11 @@ import { writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { main } from '../src/cli.mjs';
-import { kernel, madeUp } from '../src/demo.mjs';
+import { main } from '../src/tool.mjs';
+import { kernel, madeUp } from '../src/tool.mjs';
 import { handler, serve } from '../src/serve.mjs';
-import { savedState } from '../src/state.mjs';
-import { world } from './help.mjs';
+import { savedState } from '../src/tool.mjs';
+import { world } from '../../../tools/sonde/test/help.mjs';
 
 const TOKEN = 'a-token-of-the-right-size'; const SWAP = 'proc/sys/vm/swappiness'; const CABLE = 'sys/class/net/enp0s31f6/mtu';
 const open = async (t, given = {}, more) => {

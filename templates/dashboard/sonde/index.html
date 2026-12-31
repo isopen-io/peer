@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Sonde</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="parts.css">
+  <link rel="stylesheet" href="places.css">
+  <link rel="stylesheet" href="explore.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <a id="skip" class="skip" href="#place">Skip to the content</a>
+  <div class="shell">
+    <nav id="rail" class="rail" aria-label="Parts of the machine"></nav>
+    <main id="place" tabindex="-1"></main>
+    <nav id="bar" class="tabs" aria-label="Main"></nav>
+  </div>
+  <div class="floor">
+    <div id="notices" role="region" aria-label="Notices"></div>
+    <div id="held"></div>
+  </div>
+  <p id="say" class="unseen" role="status" aria-live="polite"></p>
+  <dialog id="sheet" class="sheet" closedby="any" aria-labelledby="sheet-title"></dialog>
+  <dialog id="find" class="find" closedby="any" aria-label="Search"></dialog>
+  <dialog id="browse" class="sheet" closedby="any" aria-labelledby="browse-title"></dialog>
+  <noscript><p class="no-script">This page needs JavaScript. The same is in the terminal: sonde scan, sonde settings, sonde services</p></noscript>
+</body>
+</html>

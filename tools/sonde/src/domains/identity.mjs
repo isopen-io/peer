@@ -1,5 +1,6 @@
 // IDENTITY AND STARTUP: who this machine is and how it starts. It only reads.
 
+import { boardOf, partsOf } from '../board.mjs';
 import { fact, group, look } from '../facts.mjs';
 
 const BOOT = 'sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c';
@@ -17,6 +18,7 @@ export default {
           fact('zone', 'Time zone', m.points('etc/localtime')?.match(/zoneinfo\/(.+)$/)?.[1] ?? m.shown('etc/timezone')),
           fact('maker', 'Maker', id('sys_vendor')), fact('model', 'Model', id('product_name') ?? m.shown('proc/device-tree/model'), { detail: id('product_version') }),
         ]),
+        boardOf(m), partsOf(m),
         group('startup', 'Startup', [
           fact('firmware', 'Firmware', [efi ? 'UEFI' : m.there('sys/firmware') ? 'not UEFI' : null, id('bios_vendor'), id('bios_version')].filter(Boolean).join(' '), { detail: id('bios_date') }),
           secure !== null && fact('secure_boot', 'Secure Boot', secure ? 'on' : 'off', { kind: 'state', state: secure ? 'good' : 'warn', detail: secure ? null : 'The firmware starts any system, signed or not.' }),

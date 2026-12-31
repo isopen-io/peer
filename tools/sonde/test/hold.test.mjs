@@ -1,4 +1,4 @@
-// The 60 seconds of "Keep it?": who counts them, how, and what happens when the server, the terminal or the disk goes away.
+// The 60 seconds of "Keep it?": who counts them, how, and what happens when the terminal or the disk goes away.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { renameSync, rmSync, symlinkSync } from 'node:fs';
@@ -6,11 +6,10 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { main } from '../src/cli.mjs';
-import { kernel, madeUp } from '../src/demo.mjs';
+import { deskOf } from '../src/desk.mjs';
 import { HOLD, leftOf, starter } from '../src/hold.mjs';
 import { actionsOf, JOURNAL } from '../src/journal.mjs';
 import { minute } from '../src/minute.mjs';
-import { handler, serve } from '../src/serve.mjs';
 import { apply, contextOf, heldOf, plan, settle } from '../src/settings.mjs';
 import { world } from './help.mjs';
 
@@ -49,13 +48,6 @@ test('the program itself starts, reads the tree it is given, and ends when nothi
   old(w); const p = go(); assert.deepEqual([p.status, p.stderr, w.file(CABLE)], [0, '', '1500']); assert.equal(go().status, 0);
 });
 
-test('a terminal that is closed ends the server as a person does', async (t) => {
-  const w = world(t); const said = []; let port; const ended = serve(w.m, { port: 0, allow: ['network'], played: kernel(w.base), ...madeUp(), guard: () => {}, close: () => {}, print: (x) => { said.push(x); port ??= x.match(/^http:\/\/127\.0\.0\.1:(\d+)\/#(.+)$/)?.slice(1); } });
-  while (!port) await new Promise((r) => setTimeout(r, 5));
-  await fetch(`http://127.0.0.1:${port[0]}/api/action`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${port[1]}` }, body: JSON.stringify(set(9000, { apply: true })) }); assert.equal(w.file(CABLE), '9000');
-  process.emit('SIGHUP'); assert.equal(await ended, 0); assert.equal(w.file(CABLE), '1500'); assert.match(said.join('\n'), /was put back/); assert.equal(process.listenerCount('SIGHUP'), 0);
-});
-
 test('every command first settles what is overdue, and says so, but not in the middle of what a program reads', async (t) => {
   for (const argv of [['scan'], ['actions'], ['get', 'kernel.swappiness'], ['settings', '--json'], ['keep']]) {
     const w = world(t); apply(w.ctx, set(9000)); old(w); const { code, text } = await run(w, argv); assert.equal(w.file(CABLE), '1500', argv[0]); assert.equal(code, argv[0] === 'keep' ? 1 : 0);
@@ -92,15 +84,6 @@ test('a real terminal that asks learns within seconds that the answer was given 
   assert.match(said, /answered elsewhere: it stays/); assert.equal(w.file(CABLE), '9000');
 });
 
-test('a server that ends puts back what its page asked, and leaves to its own time what a terminal asked', async (t) => {
-  const w = world(t); const ctx = contextOf(w.m, { guard: () => {} }); const page = contextOf(w.m, { guard: () => {}, by: 'page' });
-  const served = () => { const said = []; let up; const ready = new Promise((r) => { up = r; }); return { said, ready, ended: serve(w.m, { port: 0, allow: ['network'], played: kernel(w.base), ...madeUp(), guard: () => {}, close: () => {}, print: (x) => { said.push(x); if (/Ctrl/.test(x)) up(); } }) }; };
-  const first = served(); await first.ready; apply(ctx, set(9000)); process.emit('SIGTERM'); assert.equal(await first.ended, 0);
-  assert.equal(w.file(CABLE), '9000'); assert.notEqual(heldOf(ctx), null); assert.doesNotMatch(first.said.join('\n'), /was put back/);
-  apply(ctx, { verb: 'keep', action: heldOf(ctx).action }); const second = served(); await second.ready; apply(page, set(1400)); process.emit('SIGTERM'); assert.equal(await second.ended, 0);
-  assert.equal(w.file(CABLE), '9000', 'what the page asked is back with its server'); assert.equal(heldOf(ctx), null); assert.match(second.said.join('\n'), /was put back/);
-});
-
 test('the time that passes is what counts, wherever the clock on the wall jumps', (t) => {
   const { ctx, clock, file } = world(t); apply(ctx, set(9000)); clock.wrong = -3_600_000; clock.at += 59_000; assert.equal(settle(ctx), null); assert.equal(Date.parse(heldOf(ctx).until) - ctx.now(), 1000, 'the page counts down the time that is left');
   clock.at += 1000; assert.equal(settle(ctx).now, 1500); apply(ctx, set(9000)); clock.wrong = 3_600_000; assert.equal(settle(ctx), null); assert.equal(file(CABLE), '9000');
@@ -120,12 +103,12 @@ test('when the way back cannot be noted, it is taken all the same, once, and sai
   apply(ctx, set(9000)); shut(w); assert.match(why(apply(ctx, { verb: 'undo' })), /cannot be noted, so nothing is done/); assert.equal(file(CABLE), '9000');
 });
 
-test('a line that waits and does not say what was there is refused, and a look that throws does not end the server', (t) => {
+test('a line that waits and does not say what was there is refused, and a look that throws does not end who looks', (t) => {
   for (const texts of [undefined, null, [], 'x', { [CABLE]: null }]) {
     const { ctx, put, file } = world(t); put(JOURNAL, `${JSON.stringify({ at: 'x', id: 'q', verb: 'set', domain: 'network', setting: MTU, texts, until: '2020-01-01T00:00:00Z' })}\n`);
     assert.match(why(plan(ctx, { verb: 'undo', action: 'q' })), /does not say what was there|someone changed it since/); assert.ok(settle(ctx).refused); assert.equal(heldOf(ctx), null); assert.equal(file(CABLE), '1500');
   }
-  const w = world(t); apply(w.ctx, set(9000)); const { tick } = handler(w.m, { token: 'x', allow: ['network'], ...w.clocks, up: () => { throw new Error('x'); } }); assert.equal(tick(), null);
+  const w = world(t); apply(w.ctx, set(9000)); const { tick } = deskOf(w.m, { ...w.clocks, up: () => { throw new Error('x'); } }); assert.equal(tick(), null);
 });
 
 test('the change says who asked it', (t) => { const { ctx } = world(t); apply({ ...ctx, by: 'page' }, set(9000)); assert.equal(heldOf(ctx).by, 'page'); });

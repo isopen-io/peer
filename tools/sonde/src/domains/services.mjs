@@ -3,6 +3,7 @@
 // A unit is one systemd has just listed, by its exact name. What starts the machine, lets a person in or guards it is
 // never touched; what the machine leans on needs its name said again.
 
+import { scriptsOf } from '../board.mjs';
 import { fact, group, look, words } from '../facts.mjs';
 import { wordsOf } from '../run.mjs';
 
@@ -147,7 +148,7 @@ export default {
       groups: [group('count', 'In this machine', why ? [fact('systemd', 'systemd', 'no answer', { kind: 'state', detail: why })] : [
         fact('running', 'Running', units.filter((u) => u.runs === 'active').length), fact('starting', 'Start with the machine', units.filter((u) => u.starts === 'enabled').length),
         fact('failed', 'Failed', failed.length, { kind: 'state', state: failed.length > 0 ? 'bad' : 'good' }),
-      ])],
+      ]), ...(why ? [scriptsOf(ctx.m)].filter(Boolean) : [])],
       attention: failed.map((u) => look(`${u.description || u.unit} failed: journalctl -u ${u.unit} says why`, `service.${u.unit}.runs`)),
     };
   },

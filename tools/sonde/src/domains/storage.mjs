@@ -1,5 +1,6 @@
 // STORAGE: disks, partitions, what is mounted and how full. Never a mount, a format or a partition.
 
+import { flashOf } from '../board.mjs';
 import { choices, fact, group, look, placeOf, plain, size, words } from '../facts.mjs';
 import { disksOf } from '../scan.mjs';
 
@@ -32,6 +33,7 @@ export default {
           fact(`disk.${d.id}.size`, 'Size', size(d.bytes), { detail: [d.name, d.turns && 'spinning disk', d.driver && `driver ${d.driver}`].filter(Boolean).join(', ') || null }),
           fact(`disk.${d.id}.parts`, 'Partitions', m.list(`sys/block/${d.id}`).filter((p) => m.list(`sys/block/${d.id}/${p}`).includes('partition')).map((p) => `${p} (${size((m.number(`sys/block/${d.id}/${p}/size`) ?? 0) * 512)})`), { kind: 'list' }),
         ], plain(d.id) ? [scheduler(d.id, m), ahead(d.id, m)] : [])),
+        flashOf(m),
       ],
       attention: mounts.filter((x) => full(x) >= 90).map((x) => look(`${x.place} is ${full(x)} % full: ${size(x.room.free)} left`)),
     };

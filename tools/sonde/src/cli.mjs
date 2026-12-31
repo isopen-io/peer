@@ -1,10 +1,11 @@
-// THE COMMAND LINE. 0: done, or shown. 1: refused. 2: the command itself is wrong.
+// THE COMMAND LINE. `page`: what "serve" does, given by the application that has one. 0: done, or shown. 1: refused. 2: the command itself is wrong.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
 import { alive, kernel, makeDemo, madeUp } from './demo.mjs';
+import { COLLECT } from './collect.mjs';
 import { survey } from './domains.mjs';
 import { spoken } from './facts.mjs';
 import { actionsOf, fateOf, lastAction } from './journal.mjs';
@@ -12,12 +13,13 @@ import { actionsText, attentionText, backText, driversText, fateText, scanText, 
 import { objectText } from './print-object.mjs';
 import { HOLD } from './hold.mjs';
 import { machineAt } from './root.mjs';
-import { serve } from './serve.mjs';
 import { apply, contextOf, heldId, plan, settle, settleAll, told } from './settings.mjs';
 import { savedState, stateOf } from './state.mjs';
 import { changedOf, here, LINUX, systemAt } from './systems.mjs';
 
-const help = (system) => `sonde: how this machine is configured, its devices and their drivers, and a way back from every change
+const PAGE = `
+  sonde serve [--port 7333]                 the same in a browser, on this machine only, and read-only`;
+const help = (system, page) => `sonde: how this machine is configured, its devices and their drivers, and a way back from every change
 
   sonde scan [--json]                       the machine, what to look at, its devices, temperatures, disks and networks
   sonde drivers [--json]                    each driver: its module, what it holds, what it could take
@@ -31,8 +33,8 @@ const help = (system) => `sonde: how this machine is configured, its devices and
   sonde undo [action]                       the last action backwards, or the one named; --apply does it
   sonde keep [action]                       yes to "Keep it?", from any terminal: the change that waits stays
   sonde actions [--json]                    what was done here
-  sonde look [object] [--json]              one object and those next to it, such as memory, process:1 or path:/usr
-  sonde serve [--port 7333]                 the same in a browser, on this machine only, and read-only
+  sonde look [object] [--json]              one object and those next to it, such as memory, process:1 or path:/usr${page ? PAGE : ''}
+  sonde collect                             a script for a device where this cannot run: it prints a copy to read with --root
 
   --apply             do it. A change of the network, a radio or a service then asks "Keep it?" for ${HOLD / 1000} seconds,
                       and what was there comes back without an answer, even if this terminal is gone
@@ -51,7 +53,7 @@ const help = (system) => `sonde: how this machine is configured, its devices and
 
 const options = { json: { type: 'boolean' }, apply: { type: 'boolean' }, keep: { type: 'boolean' }, 'i-know': { type: 'string' }, root: { type: 'string' }, demo: { type: 'boolean' }, port: { type: 'string' }, allow: { type: 'string' }, 'allow-bind': { type: 'boolean' }, state: { type: 'string' }, explore: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } };
 // How many words each command takes, at least and at most.
-const TAKES = { scan: [0, 0], drivers: [0, 0], settings: [0, 1], get: [1, 1], set: [2, 2], services: [0, 0], service: [2, 2], bind: [2, 3], unbind: [2, 3], undo: [0, 1], keep: [0, 1], actions: [0, 0], look: [0, 1], serve: [0, 0] };
+const TAKES = { scan: [0, 0], drivers: [0, 0], settings: [0, 1], get: [1, 1], set: [2, 2], services: [0, 0], service: [2, 2], bind: [2, 3], unbind: [2, 3], undo: [0, 1], keep: [0, 1], actions: [0, 0], look: [0, 1], collect: [0, 0], serve: [0, 0] };
 // The options that only mean something to some commands: elsewhere they would be a promise not kept.
 const ONLY = { keep: ['set'], allow: ['serve'], 'allow-bind': ['serve'], state: ['serve'], explore: ['serve'], apply: ['set', 'service', 'bind', 'unbind', 'undo'] };
 
@@ -118,15 +120,17 @@ const allowed = (v, can) => {
   return wrong ? { why: `--allow: "${wrong}" is not one of ${can.join(', ')}` } : v.allow !== undefined && list.length === 0 ? { why: `--allow: name one or more of ${can.join(', ')}` } : { list: [...new Set(list)] };
 };
 
-export const main = async (argv, { print = console.log, env = process.env, width = process.stdout.columns ?? 120, ask = inTerminal, guard } = {}) => {
+export const main = async (argv, { print = console.log, env = process.env, width = process.stdout.columns ?? 120, ask = inTerminal, guard, page = null } = {}) => {
   // "-1" is a value here, not an option.
   const at = argv.indexOf('set'); const words = at === 0 && /^-\d+$/.test(argv[2] ?? '') ? [...argv.slice(0, 2), ...argv.slice(3), '--', argv[2]] : argv;
   let given; try { given = parseArgs({ args: words, options, allowPositionals: true }); } catch (e) { print(e.message); return 2; }
   const { values: v, positionals: [command, ...rest] } = given;
   const root = v.demo ? null : v.root ?? env.SONDE_ROOT ?? '/'; const system = v.demo ? LINUX : systemAt(root) ?? LINUX;
-  if (v.help || !command || command === 'help') { print(help(system)); return command || v.help ? 0 : 2; }
+  if (v.help || !command || command === 'help') { print(help(system, page)); return command || v.help ? 0 : 2; }
   const takes = Object.hasOwn(TAKES, command) ? TAKES[command] : null;
-  if (!takes || rest.length < takes[0] || rest.length > takes[1]) { print(`I do not know "${[command, ...rest].join(' ')}".\n\n${help(system)}`); return 2; }
+  if (!takes || rest.length < takes[0] || rest.length > takes[1]) { print(`I do not know "${[command, ...rest].join(' ')}".\n\n${help(system, page)}`); return 2; }
+  if (command === 'collect') { print(COLLECT); return 0; }
+  if (command === 'serve' && !page) { print('This is the command line of Sonde. Its page is an application of its own (examples/sonde), and a part of the page of Peer.'); return 2; }
   const lost = Object.keys(ONLY).find((o) => v[o] !== undefined && !ONLY[o].includes(command)); if (lost) { print(`--${lost} goes with ${ONLY[lost].join(', ')}`); return 2; }
   if (v.demo && v.root) { print('--demo makes its own tree: leave out --root'); return 2; }
   const port = v.port ?? '7333';
@@ -139,7 +143,7 @@ export const main = async (argv, { print = console.log, env = process.env, width
   if (v.state !== undefined) {
     if (allow.list.length > 0 || v.explore || v.demo || v.root) { print('--state shows what was saved, and changes nothing: leave out --allow, --explore, --demo and --root'); return 2; }
     let saved; try { saved = savedState(readFileSync(v.state, 'utf8')); } catch (e) { print(`${v.state} cannot be shown: ${e.message}`); return 1; }
-    return serve(null, { port: Number(port), saved, print, close: () => {} });
+    return page(null, { port: Number(port), saved, print, close: () => {} });
   }
   const demo = v.demo ? makeDemo() : null; const found = demo ? { system, m: machineAt(demo.root) } : here(root);
   if (!found) { print(`Sonde does not know how to read ${root === '/' ? 'this system' : root}: it reads the Linux, macOS or Windows machine it runs on, and the copy of a Linux one (${join(root, 'sys/bus')} is missing).\nA made-up machine, to see it at work: sonde ${command} --demo`); return 1; }
@@ -153,7 +157,7 @@ export const main = async (argv, { print = console.log, env = process.env, width
   if (!v.json) over.forEach((r) => print(`${settledText(r)}.`));
   if (command === 'serve') {
     const beat = demo ? setInterval(alive(m.base), 2000) : null;
-    return serve(m, { port: Number(port), allow: allow.list, atlas: v.explore ? system.atlas({ m }) : null, ...more, print, close: () => { clearInterval(beat); close(); } });
+    return page(m, { port: Number(port), allow: allow.list, atlas: v.explore ? system.atlas({ m }) : null, ...more, print, close: () => { clearInterval(beat); close(); } });
   }
   const json = (x) => { print(JSON.stringify(x, null, 2)); return 0; };
   try {

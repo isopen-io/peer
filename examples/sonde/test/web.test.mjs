@@ -1,13 +1,13 @@
 // What the page computes, without a browser, on the answers of the real server over the made-up laptop.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { apply, plan, told } from '../src/settings.mjs';
-import { stateOf } from '../src/state.mjs';
+import { apply, plan, told } from '../src/tool.mjs';
+import { stateOf } from '../src/tool.mjs';
 import { entriesOf, holds, search } from '../web/find.js';
 import { closedOf, doneOf, isClosed, sheetOf, together, typed } from '../web/plan.js';
 import { aheadOf, allowing, changed, heldEnded, heldNow, levelOf, pace, pressing, targetOf, wants } from '../web/watch.js';
 import { actionOf, canUndo, commandOf, controlOf, dayName, nameIn, rangeOf, spoken, upper, valueOf, wrongWith } from '../web/words.js';
-import { world } from './help.mjs';
+import { world } from '../../../tools/sonde/test/help.mjs';
 
 const SOME = ['kernel', 'power', 'network', 'services', 'devices'];
 const page = (t, { allow = SOME, ...more } = {}) => { const w = world(t, more); return { ...w, state: () => JSON.parse(JSON.stringify(stateOf(w.ctx, { allow }))), sheet: (asked, s) => sheetOf(asked, JSON.parse(JSON.stringify(told(plan(w.ctx, asked)))), s) }; };

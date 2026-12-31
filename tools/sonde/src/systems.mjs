@@ -19,6 +19,8 @@ const domainsIn = async (folder) => {
 };
 const inOrder = (all) => all.sort((a, b) => a.order - b.order);
 const own = await domainsIn('./domains/'); const same = (...ids) => own.filter((d) => ids.includes(d.id));
+// What a page says of the way into the atlas.
+export const [EXPLORE] = same('explore');
 
 export const LINUX = {
   id: 'linux', name: 'Linux', domains: inOrder(own), scan: ({ m }) => scan(m), atlas,
@@ -29,7 +31,8 @@ export const LINUX = {
 };
 export const MACOS = { ...mac.system, domains: inOrder([...await domainsIn('./mac/domains/'), ...same('overview', 'explore', 'history')]) };
 export const WINDOWS = { ...windows.system, domains: inOrder([...await domainsIn('./windows/domains/'), ...same('overview', 'history')]) };
-const BY = { darwin: MACOS, win32: WINDOWS };
+// A Linux that shows no bus, as in some small devices, is still read for the rest.
+const BY = { linux: LINUX, darwin: MACOS, win32: WINDOWS };
 // What a page is told of a system. One that was saved before Sonde read others is of Linux.
 export const tongueOf = (id) => { const s = [MACOS, WINDOWS].find((x) => x.id === id) ?? LINUX; return { id: s.id, ...s.words }; };
 

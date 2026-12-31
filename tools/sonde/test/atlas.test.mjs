@@ -1,7 +1,6 @@
 // The atlas of a Mac, on made-up answers: what each program says, what an object is tied to, and what is never shown.
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -12,8 +11,6 @@ import { counter, guards } from '../src/mac/atlas/files.mjs';
 import { zonesOf } from '../src/mac/atlas/memory.mjs';
 import { familyOf } from '../src/mac/atlas/processes.mjs';
 import { objectText } from '../src/print-object.mjs';
-import { handler } from '../src/serve.mjs';
-import { world } from './help.mjs';
 
 const TREE = '+-o Root  <class IORegistryEntry, id 0x1, retain 9>\n  +-o J1AP  <class IOPlatformExpertDevice, id 0x2, registered>\n    +-o gpu  <class AGXAcceleratorG15X, id 0x3, registered>\n    | +-o AGXDeviceUserClient  <class AGXDeviceUserClient, id 0x4, !registered>\n    +-o Disk  <class IOBlockStorageDevice, id 0x5, registered>\n      +-o Data@5  <class AppleAPFSVolume, id 0x6, registered>\n';
 const said = (file) => ({
@@ -85,11 +82,3 @@ test('what is not there, or not told, is said to be so', async (t) => {
 test('the same question asked twice at once runs one program', async (t) => { const { look, asked } = made(t); await Promise.all([look('processes'), look('processes'), look('memory')]); assert.equal(asked.filter((w) => w[0] === 'ps').length, 1); });
 
 test('in a terminal, a name cannot move the cursor, and each thing says how to go to it', async (t) => { const { look } = made(t); const text = objectText(await look('processes'), 100); assert.match(text, /204\.7 MiB|204\.6 MiB|20[45]\.\d MiB/); assert.match(text, /→ family:Notes Plus/); assert.doesNotMatch(objectText({ ...await look('processes'), name: 'a\u001b[2Jb' }), /\u001b/); });
-
-test('the page gets an object only with the key, and with the key alone changes nothing', async (t) => {
-  const { m } = world(t); const token = 'a-token-of-the-right-size'; const start = async (more) => { const s = createServer(handler(m, more)); await new Promise((done) => { s.listen(0, '127.0.0.1', done); }); t.after(() => { s.close(); s.closeAllConnections(); }); return (path, options = {}) => fetch(`http://127.0.0.1:${s.address().port}${path}`, options); };
-  const { look } = made(t); const own = { authorization: `Bearer ${token}` }; const get = await start({ token, allow: [], atlas: look });
-  assert.equal((await get('/api/object?key=processes')).status, 401); const r = await get('/api/object?key=processes', { headers: own }); assert.deepEqual([r.status, (await r.json()).kind], [200, 'world']); const s = await (await get('/api/state', { headers: own })).json(); assert.deepEqual([s.explore, s.may], [true, false]);
-  assert.equal((await get('/api/action', { method: 'POST', headers: { ...own, 'content-type': 'application/json' }, body: '{"verb":"undo"}' })).status, 403);
-  const open = await start({ token: null }); assert.equal((await open('/api/object?key=processes')).status, 403); assert.equal((await (await open('/api/state')).json()).explore, false); const bare = await start({ token: null, atlas: look }); assert.equal((await bare('/api/object')).status, 403);
-});

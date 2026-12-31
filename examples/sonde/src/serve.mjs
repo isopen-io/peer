@@ -6,8 +6,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { deskOf } from './desk.mjs';
-import { settledText } from './print.mjs';
+import { deskOf, settledText } from './tool.mjs';
 
 const WEB = new URL('../web/', import.meta.url);
 // The page's own files, and nothing else of the folder.

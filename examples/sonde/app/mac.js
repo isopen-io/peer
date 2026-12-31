@@ -1,9 +1,10 @@
 // THE ICON OF SONDE ON A MAC: in the menu bar, with a small widget. src/app.mjs starts it with osascript, says what to show
 // (one JSON object a line) and hears one word at a time: open, explore, quit. It asks nothing of the machine itself.
-ObjC.import('Cocoa');
+ObjC.import('Cocoa'); ObjC.import('stdlib');
 
 function run() {
   const say = (word) => $.NSFileHandle.fileHandleWithStandardOutput.writeData($(`${word}\n`).dataUsingEncoding($.NSUTF8StringEncoding));
+  // (A 64-bit number of the Mac may reach this script as text: Number() before comparing it.)
   // What goes wrong is said to who started it, and what comes next is still heard.
   const wrong = (e) => $.NSFileHandle.fileHandleWithStandardError.writeData($(`${e}\n`).dataUsingEncoding($.NSUTF8StringEncoding));
   const app = $.NSApplication.sharedApplication; app.setActivationPolicy($.NSApplicationActivationPolicyAccessory);
@@ -14,7 +15,7 @@ function run() {
   const WIDE = 240; const panel = $.NSPanel.alloc.initWithContentRectStyleMaskBackingDefer($.NSMakeRect(0, 0, WIDE, 80), $.NSWindowStyleMaskTitled | $.NSWindowStyleMaskClosable | $.NSWindowStyleMaskUtilityWindow | $.NSWindowStyleMaskNonactivatingPanel, $.NSBackingStoreBuffered, false);
   panel.title = $('Sonde'); panel.level = $.NSFloatingWindowLevel; panel.hidesOnDeactivate = false; panel.releasedWhenClosed = false; panel.movableByWindowBackground = true; panel.collectionBehavior = $.NSWindowCollectionBehaviorCanJoinAllSpaces; panel.setFrameAutosaveName($('SondeWidget'));
   const TONES = { good: $.NSColor.systemGreenColor, warn: $.NSColor.systemOrangeColor, bad: $.NSColor.systemRedColor };
-  const words = (text, x, y, wide, right) => { const t = $.NSTextField.labelWithString($(text)); t.frame = $.NSMakeRect(x, y, wide, 17); if (right) t.alignment = $.NSTextAlignmentRight; return t; };
+  const words = (text, x, y, wide, right) => { const t = $.NSTextField.labelWithString($(text)); t.frame = $.NSMakeRect(x, y, wide, 17); if (right) { t.sizeToFit; t.setFrameOrigin($.NSMakePoint(x + wide - t.frame.size.width, y)); } return t; };
   const drawWidget = (s) => {
     const high = 14 + s.gauges.reduce((n, g) => n + (g.part === null ? 24 : 36), 0); const view = $.NSView.alloc.initWithFrame($.NSMakeRect(0, 0, WIDE, high)); let y = high - 24;
     for (const g of s.gauges) {
@@ -41,7 +42,7 @@ function run() {
     name: 'SondeHands', methods: {
       'open:': { types: ['void', ['id']], implementation: () => say('open') }, 'explore:': { types: ['void', ['id']], implementation: () => say('explore') }, 'quit:': { types: ['void', ['id']], implementation: () => say('quit') },
       'widget:': { types: ['void', ['id']], implementation: () => { if (panel.isVisible) panel.orderOut(null); else panel.orderFrontRegardless; } },
-      'heard:': { types: ['void', ['id']], implementation: () => { const data = input.availableData; if (data.length === 0) { app.terminate(null); return; } input.waitForDataInBackgroundAndNotify; try { heard($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js ?? ''); } catch (e) { wrong(e); } } },
+      'heard:': { types: ['void', ['id']], implementation: () => { const data = input.availableData; if (Number(data.length) === 0) $.exit(0); input.waitForDataInBackgroundAndNotify; try { heard($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js ?? ''); } catch (e) { wrong(e); } } },
     },
   });
   const hands = $.SondeHands.alloc.init; fill({ gauges: [], looks: [], more: 0 }); panel.center;

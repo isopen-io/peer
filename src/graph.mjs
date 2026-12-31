@@ -8,10 +8,10 @@
 import { dependsOn, kindOf, nextStep, partFor, sequence, writerOf } from './rules.mjs';
 
 // How often a step may be played when nobody says otherwise. For what Peer plays itself, `merge`, `ci` and `moves`, it is
-// how often it may send a task back, over its whole life.
-export const LIMITS = { merge: 3, elsewhere: 3, moves: 3, plan: 3, test: 4, code: 4, judge: 3 };
+// how often it may send a task back, over its whole life. `specialist`: at most, since its effort says how far it goes.
+export const LIMITS = { merge: 3, elsewhere: 3, moves: 3, specialist: 4, plan: 3, test: 4, code: 4, judge: 3 };
 // The same, for one task: "merge 8" is read eight times, so it sends back seven times at most (src/shape.mjs).
-export const returnsOf = ({ limits = {} } = {}) => ({ merge: limits.merge ? limits.merge - 1 : LIMITS.merge, elsewhere: limits.ci ? limits.ci - 1 : LIMITS.elsewhere, moves: limits.moves ? limits.moves - 1 : LIMITS.moves });
+export const returnsOf = ({ limits = {} } = {}) => ({ merge: limits.merge ? limits.merge - 1 : LIMITS.merge, elsewhere: limits.ci ? limits.ci - 1 : LIMITS.elsewhere, moves: limits.moves ? limits.moves - 1 : LIMITS.moves, specialist: limits.specialist ? limits.specialist - 1 : LIMITS.specialist });
 export const JUDGES = ['hidden', 'review', 'security', 'acceptance'];
 export const JOINED = ['hidden', 'review', 'security'];
 const triesOf = (s) => s.tries ?? LIMITS[kindOf(s)] ?? LIMITS.judge;
@@ -87,7 +87,7 @@ export const graphOf = (flow, { media = false, shape } = {}) => {
       ...flow.filter((s) => ['plan', 'test', 'code'].includes(kindOf(s))).map((s) => ({ from: s.step, to: s.step, kind: 'try', most: triesOf(s) - 1 })),
       ...flow.filter((s) => kindOf(s) === 'spec').map((s) => back(s.step, plan.step, triesOf(s) - 1)),
       // Without a writer, a refusal stops the task: nobody here may change what a person approved.
-      ...(writer ? [...judges.map((s) => back(s.step, writer.step, triesOf(s) - 1)), back('merge', writer.step, ours.merge), back('open', writer.step, ours.elsewhere)] : []),
+      ...(writer ? [...judges.map((s) => back(s.step, writer.step, triesOf(s) - 1)), back('merge', writer.step, ours.merge), back('open', writer.step, ours.elsewhere + ours.specialist)] : []),
       ...judges.filter((s) => kindOf(s) === 'hidden').map((s) => back('merge', s.step, ours.merge)),
       ...((code?.restarts ?? 0) > 0 ? sources.map((from) => ({ from, to: code.step, kind: 'restart', most: code.restarts })) : []),
       ...(code && (plan?.restarts ?? 0) > 0 ? sources.map((from) => ({ from, to: plan.step, kind: 'replan', most: plan.restarts })) : []),
@@ -125,7 +125,7 @@ export const ceilingOf = (flow, { shape } = {}) => {
   const code = ofKind(flow, 'code'); const plan = ofKind(flow, 'plan'); if (!code) return null;
   const starts = (1 + (code.restarts ?? 0)) * (1 + (plan?.restarts ?? 0));
   const returns = flow.filter((s) => JUDGES.includes(kindOf(s))).reduce((n, s) => n + triesOf(s) - 1, 0);
-  const visits = starts * (1 + returns) + ours.merge + ours.elsewhere;
+  const visits = starts * (1 + returns) + ours.merge + ours.elsewhere + ours.specialist;
   return { starts, returns, visits, attempts: visits * triesOf(code) };
 };
 
@@ -149,6 +149,8 @@ export const walkOf = (entries) => {
     // A person moved it: with a word to the task, or by writing its issue again.
     const person = { 'sent-back': 'person', amended: 'amend' }[type];
     if (person) { const m = moves.find((x) => x.from === f.from && x.to === f.to && x.by === person); if (m) m.times += 1; else moves.push({ from: f.from, to: f.to, by: person, times: 1 }); continue; }
+    // Its specialist read the pull request: the task stands at "open", and goes back from there when it refuses.
+    if (type === 'specialist') { const s = steps.open ??= { times: 0, seconds: 0, refused: 0 }; if (s.times > 0) again += f.seconds ?? 0; total += f.seconds ?? 0; s.times += 1; s.seconds += f.seconds ?? 0; if (!f.accepted) s.refused += 1; if (f.to) { const m = moves.find((x) => x.from === 'open' && x.to === f.to && x.by === 'back'); if (m) m.times += 1; else moves.push({ from: 'open', to: f.to, by: 'back', times: 1 }); } continue; }
     if (!['step-done', 'step-stopped'].includes(type) || !f.step) continue;
     const s = steps[f.step] ??= { times: 0, seconds: 0, refused: 0 }; const seconds = f.seconds ?? 0;
     if (s.times > 0) again += seconds;

@@ -86,33 +86,39 @@ export const leftToPeople = (issue, selection) => {
   return [matches(issue.title, selection.skip_titles) && 'its title is one this project leaves to people (selection.skip_titles)', labels.length > 0 && `its label ${some(labels)} leaves it to people (selection.skip_labels)`].filter(Boolean);
 };
 // Everything that keeps a pull request from merging by itself, whatever GitHub says. An empty list, and only that,
-// lets it go on to the CI.
-export const mergeHolds = (f) => [
-  !(f.head && f.head === f.judged) && 'the checks judged another commit',
-  ...(f.people ?? ['the issue could not be read']),
-  !(f.proofs?.length > 0) && 'no check judged it',
-  // What a CI job judges is asked of that very job, by `ciVerdict`: it is not green yet, and nobody pretends it is.
-  ...(f.proofs ?? []).filter((p) => !/^passes/.test(p.state ?? '') && !(p.state === 'elsewhere' && p.place?.ci)).map((p) => `"${p.name}" is not green: ${p.state ?? 'no result'}`),
-  // Without code, no test can fail before it: what is left is that somebody looks.
-  !f.work && f.red !== 'proven' && 'its tests were not all proven to fail before the code',
-  f.hidden?.wanted && !f.hidden.played && 'no hidden check judged it',
-  f.hidden?.wanted && f.hidden.doubt && 'nobody could say whether a hidden check was fair',
-  f.owed && `the review "${f.owed}" has not accepted this version`,
-  f.work !== 'production' && !f.reviews && 'no review has accepted it',
-  f.work === 'production' && 'a film or a track is merged by a person',
-  f.work && !(f.media?.length > 0) && 'it brings nothing',
-  f.security?.length > 0 && `the security review left ${f.security.length} finding(s)`,
-  f.secrets?.length > 0 && `it adds what looks like a secret: ${some(f.secrets)}`,
-  f.sensitive?.length !== 0 && `it is sensitive: ${some(f.sensitive ?? ['unknown'])}`,
-  !['yes', 'none'].includes(f.seen) && 'its screen was not verified',
-  (f.screen ?? []).some((c) => c.state !== 'proven') && `not proven on screen: ${f.screen.filter((c) => c.state !== 'proven').length} criterion(s)`,
-  f.native && 'it needed your approval to run outside the sandbox',
-  f.touched?.length !== 0 && `it changes existing tests: ${some(f.touched ?? ['unknown'])}`,
-  f.corrected?.length > 0 && `it corrects a proven test: ${some(f.corrected)}`,
-  f.work !== 'production' && f.media?.length > 0 && `nobody has looked at the media it brings: ${some(f.media)}`,
-  f.decided && 'its plan made choices in your place',
-  f.decided === null && f.questions === 'decide' && 'its plan does not say which choices it made',
-].filter(Boolean);
+// lets it go on to the CI. `without`: what a person who may merge said it can do without (src/orders.mjs), and nothing else.
+export const mergeHolds = ({ without = [], ...f }) => {
+  const but = (waiver, holds) => (without.includes(waiver) ? [] : holds);
+  return [
+    !(f.head && f.head === f.judged) && 'the checks judged another commit',
+    ...(f.people ?? ['the issue could not be read']),
+    !(f.proofs?.length > 0) && 'no check judged it',
+    // What a CI job judges is asked of that very job, by `ciVerdict`: it is not green yet, and nobody pretends it is.
+    ...(f.proofs ?? []).filter((p) => !/^passes/.test(p.state ?? '') && !(p.state === 'elsewhere' && p.place?.ci)).map((p) => `"${p.name}" is not green: ${p.state ?? 'no result'}`),
+    ...but('tests', [
+      // Without code, no test can fail before it: what is left is that somebody looks.
+      !f.work && f.red !== 'proven' && 'its tests were not all proven to fail before the code',
+      f.hidden?.wanted && !f.hidden.played && 'no hidden check judged it',
+      f.hidden?.wanted && f.hidden.doubt && 'nobody could say whether a hidden check was fair',
+      f.touched?.length !== 0 && `it changes existing tests: ${some(f.touched ?? ['unknown'])}`,
+      f.corrected?.length > 0 && `it corrects a proven test: ${some(f.corrected)}`,
+    ]),
+    f.owed && `the review "${f.owed}" has not accepted this version`,
+    f.work !== 'production' && !f.reviews && 'no review has accepted it',
+    f.work === 'production' && 'a film or a track is merged by a person',
+    f.work && !(f.media?.length > 0) && 'it brings nothing',
+    f.security?.length > 0 && `the security review left ${f.security.length} finding(s)`,
+    f.secrets?.length > 0 && `it adds what looks like a secret: ${some(f.secrets)}`,
+    f.sensitive?.length !== 0 && `it is sensitive: ${some(f.sensitive ?? ['unknown'])}`,
+    ...but('screen', [
+      !['yes', 'none'].includes(f.seen) && 'its screen was not verified',
+      (f.screen ?? []).some((c) => c.state !== 'proven') && `not proven on screen: ${f.screen.filter((c) => c.state !== 'proven').length} criterion(s)`,
+    ]),
+    f.native && 'it needed your approval to run outside the sandbox',
+    ...but('media', [f.work !== 'production' && f.media?.length > 0 && `nobody has looked at the media it brings: ${some(f.media)}`]),
+    ...but('choices', [f.decided && 'its plan made choices in your place', f.decided === null && f.questions === 'decide' && 'its plan does not say which choices it made']),
+  ].filter(Boolean);
+};
 
 // GitHub's word on one commit. `red` holds, `waits` may still change by itself, neither merges.
 const OVER = new Set(['completed', 'COMPLETED']);
@@ -131,15 +137,16 @@ export const jobVerdict = (jobs, job, { head, over }) => {
   if (done.length < mine.length) return { waits: `the job "${job}" is running on ${at}` };
   if (done.some((j) => word(j) === 'success')) return { green: true };
   if (!over) return { waits: `the job "${job}" has not judged ${at} yet` };
-  return { red: `the job "${job}" did not judge ${at}: ${mine.length > 0 ? 'it was skipped' : 'no run of the CI holds it'}` };
+  return { red: `the job "${job}" did not judge ${at}: ${mine.length > 0 ? 'it was skipped' : 'no run of the CI holds it'}`, silent: true };
 };
+// `silent`: red because nobody answered, not because somebody refused.
 export const ciVerdict = ({ runs, checks, jobs = [] }, { head, workflow, waited = 0, required = [] }) => {
   const mine = runsOf(runs, head);
   const none = `no CI run of ${workflow} for ${head.slice(0, 10)}`;
-  if (mine.length === 0) return waited < NEVER ? { waits: `${none} yet` } : { red: `${none}: it never started` };
+  if (mine.length === 0) return waited < NEVER ? { waits: `${none} yet` } : { red: `${none}: it never started`, silent: true };
   const last = lastOf(mine); const over = last.every((r) => OVER.has(r.status));
   const asked = required.map((job) => jobVerdict(jobs, job, { head, over }));
-  const refused = asked.find((v) => v.failed) ?? asked.find((v) => v.red);
+  const refused = asked.find((v) => v.failed) ?? asked.find((v) => v.red && !v.silent); const absent = asked.find((v) => v.silent);
   if (refused) return { red: refused.red, ...(refused.failed ? { failed: refused.failed } : {}) };
   const bad = last.find((r) => OVER.has(r.status) && r.conclusion !== 'success');
   if (bad) return { red: `CI is not green: ${workflow} ended with "${bad.conclusion}", ${bad.url}` };
@@ -153,6 +160,8 @@ export const ciVerdict = ({ runs, checks, jobs = [] }, { head, workflow, waited 
   const results = [...latest].map(([name, c]) => ({ name, over: ended(c), result: String(c.context !== undefined ? c.state : c.conclusion).toLowerCase() }));
   const failed = results.filter((c) => c.over && !['success', 'neutral', 'skipped'].includes(c.result));
   if (failed.length > 0) return { red: `CI is not green: ${some(failed.map((c) => `${c.name} (${c.result})`))}` };
+  // Last of the reds: whoever goes on without waiting (src/orders.mjs) must have heard every refusal first.
+  if (absent) return { red: absent.red, silent: true };
   const running = [...last.filter((r) => !OVER.has(r.status)).map(() => workflow), ...results.filter((c) => !c.over).map((c) => c.name)];
   if (running.length > 0) return { waits: `CI is running on ${head.slice(0, 10)}: ${some([...new Set(running)])}` };
   const pending = asked.find((v) => !v.green);

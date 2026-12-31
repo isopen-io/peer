@@ -27,6 +27,7 @@ import { advanceProduction, nextProduction, productionOf, toDeliver } from './pr
 import { latestEngine, refreshEngine, restart, serviceState } from './services.mjs';
 import { issueGraph } from './graph.mjs';
 import { leadsOn } from './lead.mjs';
+import { readNext, toRead } from './pulls.mjs';
 import { standingHere } from './standing.mjs';
 import { keepIssues } from './steer.mjs';
 import { isRequest, nameOf, taskOrder, taskToResume } from './rules.mjs';
@@ -171,7 +172,7 @@ const nothingLeft = async () => {
   if (await leadsOn()) return WORKED;
   say(`${P.name}: no issue is ready`); return IDLE;
 };
-// Follow the pull requests, then carry one task as far as it goes. Without the network, what is on this machine goes on.
+// Follow the pull requests, have the next one read, or carry one task as far as it goes. Without the network, what is on this machine goes on.
 const softwareTurn = async () => {
   if (crowded()) return crowdTurn();
   const connected = online();
@@ -182,6 +183,9 @@ const softwareTurn = async () => {
   heardAll();
   const known = tasks();
   if (connected) followPulls(known);
+  // What is almost delivered goes before anything new: its specialist reads it, in a tree of its own.
+  const due = connected ? toRead(tasks()) : undefined;
+  if (due !== undefined) { await alone(() => readNext(due), { wait: true }); finished(due); return WORKED; }
   const current = taskToResume(known, existsSync(P.work) ? tryGit('symbolic-ref', '-q', '--short', 'HEAD').text : '');
   const waiting = stillOpen(known);
   // What you asked for yourself, and accepted, goes before the issues and does not wait for your other pull requests.
@@ -221,6 +225,8 @@ const takeOne = async () => {
     if (SLOT === 0) await answerAll();
     if (SLOT === 0) heardAll();
     if (SLOT === 0 && connected) followPulls(tasks());
+    const due = SLOT === 0 && connected ? toRead(tasks()) : undefined;
+    if (due !== undefined) { await readNext(due); finished(due); return WORKED; }
     const picked = await pick(connected);
     if (picked.code !== undefined) return picked.code;
     const { number } = picked;

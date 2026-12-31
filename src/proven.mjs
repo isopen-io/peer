@@ -51,7 +51,7 @@ export const factsOf = (task, number, head) => {
     native: task.approved === head || (native === 'ask' && (task.proofs ?? []).some((x) => x.host)),
   };
 };
-export const holdsOf = (facts, issue, waiting = []) => mergeHolds({ ...facts, people: [...waiting.map((r) => `the issue changed: ${r}`), ...leftToPeople(issue, project().selection)] });
+export const holdsOf = (facts, issue, waiting = [], without = []) => mergeHolds({ ...facts, without, people: [...waiting.map((r) => `the issue changed: ${r}`), ...leftToPeople(issue, project().selection)] });
 
 // Others keep delivering while this task is judged. What they changed elsewhere does not question its proofs:
 // only a change in the same zones, in what they feed, or in the dependencies has the checks played again.
@@ -72,8 +72,9 @@ export const sentBack = (task, { name, details }) => {
 };
 
 // One look at a pull request that may merge by itself: `holds` says why it does not, `waits` what it waits for.
-// `check` is the last word of the caller before the merge, such as its journal.
-export const settle = (task, number, { issue, waiting, pr, check = () => {} }) => {
+// `check` is the last word of the caller before the merge, such as its journal. `without`: what a person said this merge can do
+// without (src/orders.mjs). Not waiting for the CI is not going against it: what it has already refused still holds.
+export const settle = (task, number, { issue, waiting, pr, without = [], check = () => {} }) => {
   const { base } = policy(); const { head, url } = task;
   const hold = (...holds) => ({ holds });
   const waited = Date.now() - (task.publishedAt ?? 0); const there = machinesSay(task);
@@ -81,7 +82,7 @@ export const settle = (task, number, { issue, waiting, pr, check = () => {} }) =
   if (there?.proofs) { task = { ...task, proofs: there.proofs }; writeTask(number, { ...readTask(number), proofs: there.proofs }); }
   if (there?.holds || there?.waits) return { holds: there.holds, waits: there.waits };
   const facts = factsOf(task, number, head);
-  const holds = [...holdsOf(facts, issue, waiting), ...pullHolds(pr, { head, base, ready: task.readied })];
+  const holds = [...holdsOf(facts, issue, waiting, without), ...pullHolds(pr, { head, base, ready: task.readied })];
   if (holds.length > 0) return { holds };
   // Some projects only play their CI on a pull request that is ready.
   let { readied } = task;
@@ -92,10 +93,11 @@ export const settle = (task, number, { issue, waiting, pr, check = () => {} }) =
   try { read = readRuns(head, required); } catch (e) { return hold(`the CI cannot be read (${workflow}): ${e.message.split('\n').at(-1).slice(0, 200)}`); }
   const ci = ciVerdict({ ...read, checks: pr.statusCheckRollup ?? [] }, { head, workflow, waited, required });
   if (ci.failed) { const r = jobFailed(ci.failed); return r.back ? sentBack(task, r.back) : r; }
-  if (ci.red) return hold(ci.red);
-  if (!ci.green) return { waits: ci.waits };
+  const alone = without.includes('ci') && !ci.green && (!ci.red || ci.silent);
+  if (ci.red && !alone) return hold(ci.red);
+  if (!ci.green && !alone) return { waits: ci.waits };
   // What is green may be the short run of a draft: the one that being ready starts is not listed at once.
-  if (Date.now() - (readied ?? 0) < STARTS) return { waits: 'the CI runs that start once a pull request is ready' };
+  if (!without.includes('ci') && Date.now() - (readied ?? 0) < STARTS) return { waits: 'the CI runs that start once a pull request is ready' };
   fetchBase();
   if (baseMoved(task, head, facts.paths)) {
     const moves = (task.moves ?? 0) + 1;
@@ -107,7 +109,7 @@ export const settle = (task, number, { issue, waiting, pr, check = () => {} }) =
   // GitHub refuses if the branch has moved since: what was proven is what is merged.
   try { gh('pr', 'merge', url, '--merge', '--match-head-commit', head); } catch (e) { return hold(`GitHub refused the merge: ${e.message.split('\n').filter(Boolean).at(-1).slice(0, 200)}`); }
   say(`${url}: merged into ${base}`);
-  return { merged: { head, base, ci: ci.green } };
+  return { merged: { head, base, ci: ci.green ?? `not waited for, as a person asked: ${ci.waits ?? ci.red}`, ...(without.length > 0 && { without }) } };
 };
 
 // A secret that was committed, then removed, would still be published with the branch. The commits that nobody has

@@ -104,6 +104,7 @@ export const main = async () => {
   const given = []; while (argv[0] === 'talk' && argv.includes('--file')) given.push(flag('--file') ?? '');
   const isKind = (k) => { const i = argv.indexOf(`--${k}`); if (argv[0] !== 'talk' || i < 0) return false; argv.splice(i, 1); return true; };
   const kinds = ['film', 'music'].filter(isKind); const apart = isKind('apart');
+  const effort = ['talk', 'review'].includes(argv[0]) ? flag('--effort') : undefined;
   const about = argv[0] === 'talk' ? taskNamed(flag('--about')) : undefined;
   if (kinds.length > 1) stop('--film or --music, not both');
   // A runner has neither settings nor projects.
@@ -156,11 +157,12 @@ export const main = async () => {
     design: inProject(() => investigate((again) => designProject(args.join(' '), { again }))),
     project: inProject(() => projectState(args[0])),
     lead: inProject(() => (args[0] === 'take' ? takeSteps(args.slice(1)) : args.length === 0 && lastLead()?.next.length > 0 && lastLead().sha === baseSha() ? showLead() : investigate(async (again) => { await lead(args.join(' '), { again }); showLead(); }))),
-    review: inProject(() => investigate(() => reviewBranch(args[0]), { kind: 'review' })),
+    // A number is a task whose pull request is open; anything else is a branch.
+    review: inProject(() => (/^#?[1-9]\d*$/.test(args[0] ?? '') || isRequest(args[0]) ? reviewTask(taskNamed(args[0]), { words: args.slice(1).join(' '), effort }) : effort === undefined ? investigate(() => reviewBranch(args[0]), { kind: 'review' }) : stop('--effort goes with an issue or a request: a branch gets one opinion'))),
     // The benches of music and of faces need no project.
     bench: () => { if (args[0] === 'faces') return benchFaces(args.slice(1)); if (args[0] !== 'music') return inProject(() => bench(args, passes))(); chooseModels(); return benchMusic(args.slice(1), { model: musicModel }); },
     // without an issue
-    talk: inProject(() => talk(args, part, pictures, kinds[0], { about, apart, given })), go: inProject(() => agree(args[0])), drop: inProject(() => drop(args[0])), api: () => console.log(apiHelp()),
+    talk: inProject(() => talk(args, part, pictures, kinds[0], { about, apart, given, effort })), go: inProject(() => agree(args[0])), drop: inProject(() => drop(args[0])), api: () => console.log(apiHelp()),
     // from a phone
     remote: async () => (await import('../remote/remote.mjs')).remoteCommand(args),
     dashboard: async () => (await import('../console/dashboard.mjs')).dashboard(args),

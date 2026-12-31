@@ -92,15 +92,17 @@ export const reserve = (number, issue) => {
   if (JSON.stringify(readTask(number)) !== state) { letGo(); return 'has just moved on in another slot'; }
   return true;
 };
-const gate = async (number) => {
+const gate = async (number, mine = () => footprint(number, P.part)) => {
   for (let said = ''; ;) {
-    const why = enter(footprint(number, P.part));
+    const why = enter(mine());
     if (why === true) return;
     if (SLOT > 0) throw new Waits(`${nameOf(number)} ${why}`);
     if (why !== said) { say(`${nameOf(number)} ${why}`); now({ project: P.name, number, stage: readTask(number).stage, doing: why }); said = why; }
     await sleep(5000);
   }
 };
+// Work that only reads has no files to take: what it needs is its model, and nobody testing an application beside it.
+export const readsHere = async (number, { agent, model }) => { if (crowded()) await gate(number, () => ({ project: P.name, number, stage: 'specialist', models: [localEntry(agentNamed(agent, model))].filter(Boolean), screen: Object.keys(project().acceptance?.targets ?? {}).length > 0 })); };
 
 // --- the trees --------------------------------------------------------------------------------------
 const treeOf = (branch) => (branch ? cloneGit('for-each-ref', '--format=%(worktreepath)', `refs/heads/${branch}`) : '');

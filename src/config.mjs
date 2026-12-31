@@ -18,6 +18,7 @@ import { SYSTEMS } from './places.mjs';
 import { commandProblem, HOLDS } from './grants.mjs';
 import { sized, TIERS } from './tiers.mjs';
 import { joinProblems } from './graph.mjs';
+import { EFFORTS } from './orders.mjs';
 import { LARGE, MADE, MOST, STEPS } from './shape.mjs';
 import { DOCUMENT_KINDS } from './documents.mjs';
 import { DELIVERABLE_NAMES } from './practices.mjs';
@@ -97,7 +98,7 @@ const remoteProblems = (raw) => {
 const use = shape({ ...Object.fromEntries(MODEL_KINDS.map((k) => [k, k === 'mark' ? (v, at) => (typeof v === 'string' ? [] : words(v, at)) : text])), document: text });
 const parts = list(shape({ part: text, titles: patterns, labels: patterns, agents, use }, ['part']));
 const loops = shape({ most: number, limits: mapOf(number), large: shape({ from: number, limits: mapOf(number) }) });
-const POLICY = { agents, use, flow, loops, pick: one('auto', 'label'), merge: one('draft', 'auto'), native: one('ask', 'auto'), assets: one('ask', 'auto'), questions: one('ask', 'decide'), lead: one('ask', 'idle') };
+const POLICY = { agents, use, flow, loops, pick: one('auto', 'label'), merge: one('draft', 'auto'), native: one('ask', 'auto'), assets: one('ask', 'auto'), questions: one('ask', 'decide'), lead: one('ask', 'idle'), specialist: one('auto', 'ask'), effort: one(...EFFORTS) };
 // A command of the machine, run on the host around a flow step. A repository cannot grant itself one: it is not in POLICY.
 const hook = shape({ run: text, step: text, kind: text, agent: text, minutes: number }, ['run']);
 const hooks = shape({ before: list(hook), after: list(hook) });
@@ -174,6 +175,8 @@ export const machineTemplate = (text) => (OS === 'macos' ? text : text.replace(/
 // --- defaults ---------------------------------------------------------------------------------------
 export const MACHINE_DEFAULTS = {
   pick: 'label', merge: 'draft', native: 'ask', assets: 'ask', questions: 'ask', lead: 'ask',
+  // Who reads a pull request once it is open, and how far they go: src/specialist.mjs.
+  specialist: 'auto', effort: 'medium',
   tools: {}, mcp: {},
   // How often each loop may be played, beyond what the flow says: src/shape.mjs.
   loops: { most: MOST, limits: {}, large: LARGE },

@@ -74,7 +74,7 @@ const handed = (names) => names.map((name) => {
   if (statSync(at).size > FILE_MAX) stop(`${basename(at)} weighs more than ${FILE_MAX / 1024 ** 2} MB`); return sendFile(P.name, { name: basename(at), bytes: readFileSync(at), by: { owner: true, hub: null } }).id;
 });
 
-export const talk = async (args, part, files = [], kind, { about, apart = false, given: names = [] } = {}) => {
+export const talk = async (args, part, files = [], kind, { about, apart = false, given: names = [], effort } = {}) => {
   const known = isRequest(args[0]); const words = args.slice(known ? 1 : 0).join(' ');
   if (kind && (known || words === '')) stop(`usage: peer talk --${kind} "<your idea>"`);
   if (about !== undefined && (known || kind || words === '')) stop('usage: peer talk --about <issue | request id> "<what changes>"');
@@ -86,7 +86,7 @@ export const talk = async (args, part, files = [], kind, { about, apart = false,
     return console.log(all.map((r) => `${r.number}  ${r.status.padEnd(8)}  ${r.kind ? `${KIND_WORDS[r.kind]}: ` : ''}${exact(r.proposal?.title ?? r.events.find((e) => e.type === 'said')?.text ?? '').replace(/\s+/g, ' ').slice(0, 100)}`).join('\n') || 'no request yet: peer talk "<what you want>"');
   }
   const issue = !known && !kind && about === undefined && args.length === 1 && /^[1-9]\d*$/.test(args[0]) ? Number(args[0]) : undefined;
-  const given = handed(names); let r = known ? (words === '' ? requestOf(P.name, args[0]) : answer(P.name, args[0], words, { files, given, apart })) : openRequest(P.name, issue === undefined ? words : fromIssue(issue), part, { files, given, issue, kind, about });
+  const given = handed(names); let r = known ? (words === '' ? requestOf(P.name, args[0]) : answer(P.name, args[0], words, { files, given, apart })) : openRequest(P.name, issue === undefined ? words : fromIssue(issue), part, { files, given, issue, kind, about, effort });
   const { number } = r;
   if (!known) say(`${number}: received`);
   for (;;) {

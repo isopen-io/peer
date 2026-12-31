@@ -16,6 +16,10 @@ export const spent = (ms) => {
 export const redSince = (t) => `merged by itself, and the CI of ${t.merged.base} is red since: ${t.merged.red}`;
 export const mergesLater = (t) => t.stage === 'open' && !t.stopped && Boolean((t.merged && !t.merged.red) || (t.merging?.waits && !(t.merging.holds?.length > 0)));
 
+// Its specialist (src/specialist.mjs): whether it reads next, and what its last word was.
+export const readNextLine = (t) => (t.merging?.reading ? `its specialist reads it next: ${t.url}` : null);
+export const specialistLine = ({ specialist: s, merging }) => (s?.accepted && !merging?.reading ? `accepted by its specialist (${plain(s.who)}, effort ${s.effort})` : null);
+
 // Approved, and asked for in the repository.
 export const going = (deliver, p) => Boolean(deliver) && deliver.sha256 === p.sha256;
 // A film or a track, from its folder: who has the next move, and how.

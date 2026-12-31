@@ -98,6 +98,8 @@ export const ordersIn = (text, { pull = false } = {}) => {
   // "Do not wait for the unit tests. Merge if the logic holds": what is judged is the logic, in two sentences as in one.
   return logic ? found.map((o) => (o.without?.includes('ci') && !o.without.includes('tests') ? { ...o, without: [...o.without, 'tests'] } : o)) : found;
 };
+// A text that only orders asks for nothing else: there is nothing in it to answer.
+export const onlyOrders = (text) => { const all = sentences(text); const found = new Set(ordersIn(text, { pull: true }).map((o) => o.words)); return all.length > 0 && all.every((s) => found.has(s.slice(0, 200)) || orderLine(s)); };
 // Each one speaks over those before it. → { effort, merge: 'no' | undefined, without, words, by }. `words`: the ones that hold it.
 export const ordersFrom = (orders) => orders.reduce((all, o) => {
   const next = { ...all };

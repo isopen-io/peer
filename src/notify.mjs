@@ -9,6 +9,7 @@ import { HOME } from './config.mjs';
 import { MISSES } from './hindrance.mjs';
 import { platform } from './platform.mjs';
 import { nameOf } from './rules.mjs';
+import { specialistHolds } from './specialist.mjs';
 import { plain, productionText, redSince, yours } from './status.mjs';
 
 const HOUR = 3_600_000;
@@ -31,7 +32,8 @@ export const waitingFor = ({ projects, hindrances, paused }, at = Date.now()) =>
     };
     return [
       ...tasks.filter((t) => t.stopped).map((t) => said(t.number, t.stopped.when ?? t.stopped.reason, t.stopped.delivered ? `is already delivered, to close: peer close ${t.number}` : t.stopped.native || t.stopped.assets ? 'needs your approval: peer status' : `stopped: ${first(t.stopped.reason)}`)),
-      ...tasks.filter((t) => !t.stopped && t.stage === 'open').map((t) => (t.merged?.red ? said(t.number, t.url, `was ${redSince(t)}`) : said(t.number, t.url, `has a pull request to read: ${t.url}`, { silent: true }))),
+      ...tasks.filter((t) => !t.stopped && t.stage === 'open').map((t) => (t.merged?.red ? said(t.number, t.url, `was ${redSince(t)}`) : t.specialist && !t.specialist.accepted && !t.merging?.reading ? said(t.number, `${t.url} ${t.specialist.at}`, `needs you, ${first(specialistHolds(t)[0])}: ${t.url}`)
+        : said(t.number, t.url, `has a pull request to read: ${t.url}`, { silent: true }))),
       ...requests.filter((r) => !r.production && asks[r.status]).map((r) => said(r.number, r.events.length, asks[r.status](r))),
       ...requests.filter((r) => r.production && yours(r.production)).map((r) => said(r.number, r.production.stopped ?? r.production.sha256 ?? r.production.why, productionText(r, r.production, project))),
     ];

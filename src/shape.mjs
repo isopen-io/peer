@@ -10,8 +10,9 @@ import { kindOf } from './rules.mjs';
 export const MOST = 20;
 // A person sees a long list of criteria coming: so does Peer, and has its plan read before any code.
 export const LARGE = { from: 8, limits: { spec: 3 } };
-// The loops that no step of the flow holds: the checks on the merged tree, the jobs of a CI, a base that moves.
-export const OURS = ['merge', 'ci', 'moves'];
+// The loops that no step of the flow holds: the checks on the merged tree, the jobs of a CI, a base that moves, and the
+// specialist who reads the pull request (src/specialist.mjs).
+export const OURS = ['merge', 'ci', 'moves', 'specialist'];
 export const STEPS = ['plan', 'spec', 'test', 'code', 'hidden', 'review', 'security', 'acceptance', ...OURS];
 export const MADE = { film: ['voices', 'sounds', 'music', 'cast', 'pictures', 'shots'], music: ['takes', 'stems'] };
 
@@ -22,7 +23,7 @@ const CAP = "(?:au (?:plus|trop|maximum|max)|maximum(?: de| of)?|max\\.?|pas plu
 const READ = '(?:re)?views?|relectures?|revues?|verifications?|controles?|validations?';
 const TRY = 'essais?|tentatives?|tries|try|attempts?|fois|times?|corrections?|boucles?|loops?|iterations?|passes?|rounds?|retakes?';
 const FORMS = [new RegExp(`${CAP}\\s+${N}\\s+(?:(${READ})|(?:${TRY}))\\b`, 'g'), new RegExp(`\\b${N}\\s+(?:(${READ})|(?:${TRY}))\\s+(?:${CAP})(?![\\w'])`, 'g')];
-const SOFTWARE = [['spec', /\bspecs?\b|specification|cahier des charges|requirements?\b/], ['plan', /\bplans?\b|planification|\bplanning\b|conception/], ['merge', /integration|\bfusion|\bmerges?\b/], ['hidden', /\bcache[es]*\b|\bhidden\b/], ['security', /securite|\bsecurity\b/],
+const SOFTWARE = [['specialist', /\bspecialist(?:e?s?)\b/], ['spec', /\bspecs?\b|specification|cahier des charges|requirements?\b/], ['plan', /\bplans?\b|planification|\bplanning\b|conception/], ['merge', /integration|\bfusion|\bmerges?\b/], ['hidden', /\bcache[es]*\b|\bhidden\b/], ['security', /securite|\bsecurity\b/],
   ['acceptance', /\brecette\b|acceptation|\bacceptance\b|\becrans?\b|\bscreens?\b/], ['ci', /\bci\b/], ['test', /\btests?\b/], ['code', /\bcode\b|implementation|developpement|\bdevelopment\b/]];
 const TARGETS = {
   software: SOFTWARE,

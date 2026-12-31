@@ -118,7 +118,7 @@ For any flow that `peer.yaml` accepts, `test/graph.test.mjs` builds more than a 
 
 A person can send a task back, never forward: no one skips a judge, from any screen.
 
-With the default flow, the model is asked for code **80 times at most**: 2 starts, each visited once and 6 times back, then 6 returns from the merge and from the CI, makes 20 visits of 4 tries. It is a ceiling, not a forecast. Your returns, and what others deliver, come on top.
+With the default flow, the model is asked for code **96 times at most**: 2 starts, each visited once and 6 times back, then 10 returns from the merge, from the CI and from the specialist who reads the pull request, makes 24 visits of 4 tries. It is a ceiling, not a forecast. Your returns, and what others deliver, come on top.
 
 ## Which issue first
 

@@ -123,11 +123,12 @@ export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
     if (request.method !== 'POST' || !Object.hasOwn(RIGHT, action ?? '')) refuse(405, 'GET or POST');
     if (!theirs(caller, s)) refuse(403, 'this session is not one of yours: only who opened it, or the owner, goes on with it');
     const body = await bodyOf(request); const { status, proposal } = conversationOf(s.events); const at = d.iso(clock());
-    if (['accepted', 'cancelled'].includes(status)) refuse(409, `${id} is ${status}: open another session`);
+    const whole = action === 'cancel' && status === 'accepted' && proposal.goal && s.task?.stage === 'goal'; if (['accepted', 'cancelled'].includes(status) && !whole) refuse(409, `${id} is ${status}: open another session`);
     if (action === 'messages') { if (typeof body.text !== 'string' || body.text.trim() === '') refuse(409, 'write your answer first'); }
     if (action === 'accept' && (status !== 'proposed' || proposal.revision !== body.revision)) refuse(409, `${id} has changed: read its last proposal first`);
     const docs = action === 'messages' && body.given ? (instance === self.name ? handed(caller, project, body.given) : refuse(403, 'documents stay on their machine: give them at its own page')) : {}; allow(caller, action, request); s.slow = false;
     s.events.push(action === 'messages' ? { type: 'said', text: body.text.trim(), ...docs, ...(body.apart === true && { apart: true }), ...caller.as.person && { person: caller.as.person }, at } : action === 'accept' ? { type: 'accepted', revision: body.revision, at } : { type: 'cancelled', at });
+    if (whole) w.sessions.filter((o) => o.instance === instance && o.project === project && o.of?.goal === id && !o.task).forEach((o) => o.events.push({ type: 'cancelled', at }));
     if (action === 'accept' && proposal.about) {
       const o = d.find(instance, project, proposal.about.number); const stops = proposal.about.do === 'stop'; o.task = stops ? { stage: d.wayOf(d.named(instance), project, o.id).stage, url: null, stopped: 'you stopped it' } : { stage: 'plan', url: null, stopped: null }; if (!stops) o.started = clock() - 6000;
       s.events.push({ type: 'cancelled', text: `${o.id} ${stops ? 'stops' : 'takes this text'}`, at });

@@ -37,9 +37,9 @@ import { answerAll } from '../../clarify.mjs';
 import { OS, platform } from '../../platform.mjs';
 import { isRequest, KIND_WORDS, nameOf, notReady } from '../../rules.mjs';
 import { approveProduction, advanceProduction, productionOf } from '../../productions.mjs';
-import { requestOf, requests } from '../../requests.mjs';
+import { requestOf, requests, standIn } from '../../requests.mjs';
 import { removeServices, SERVICES, startService, stopService } from '../../services.mjs';
-import { agree, drop, talk } from './talk.mjs';
+import { agree, drop, showGoal, talk } from './talk.mjs';
 import { approve, newProduction, produce, wayOfProduction } from '../../studio.mjs';
 import { mediaFor } from '../../assets.mjs';
 import { toolboxCommand } from '../../toolbox.mjs';
@@ -81,6 +81,7 @@ const walkLine = (w) => `${spent(w.seconds * 1000)} of work, ${w.returns} time(s
 // A film or a piece of music, by its folder or its request.
 const graphOfProduction = (name, folder) => { const { graph, walk, stage, title } = wayOfProduction(folder); console.log([`${name}, "${title}", at ${stage}: ${walkLine(walk)}`, workText(graph, walk), ...walk.moves.map((m) => `  ${m.from}: ${moveWords(m)}, ${m.times} time(s)`)].join('\n')); };
 const graphOfTask = (n) => {
+  const whole = isRequest(n) && requests(P.name).find((r) => r.number === n && r.proposal?.goal && r.status === 'accepted'); if (whole) return console.log(showGoal(whole));
   const made = isRequest(n) && readTask(n).work !== 'production' && requests(P.name).find((r) => r.number === n && r.kind && r.status === 'accepted'); if (made) { usePart(made.part); return graphOfProduction(n, productionOf(P.name, made).folder); }
   const t = readTask(n); const { stage, shape } = t; const w = walkHere(n); const ways = waysBack(n); const own = shapeText(shape);
   console.log([flowText(flowFor(t), { media: stage === 'assets', shape }), ...(own ? [`limits     ${own}${shape.revision > 1 ? `, revision ${shape.revision}` : ''}`] : []), '', `${nameOf(n)} at ${stage}: ${walkLine(w)}`,
@@ -146,7 +147,7 @@ export const main = async () => {
     },
     stop: async () => { ['loop', 'engine'].forEach(stopService); await new Promise((r) => setTimeout(r, 2000)); reapOrphans(); reapOthers(); say('stopped; "peer start" goes on'); },
     // tasks
-    next: inProject(async () => { requests(P.name).filter((r) => r.status === 'accepted' && (r.kind ? productionOf(P.name, r).step === 'studio' : !readTask(r.number).branch)).forEach((r) => console.log(`${r.number}  ${r.proposal.title.slice(0, 110)}`)); const list = await candidates(); console.log(list.slice(0, 15).map((i) => `#${i.number}  ${i.title.slice(0, 110)}`).join('\n') || 'no issue is ready'); if (list.length > 15) console.log(`… and ${list.length - 15} more`); }),
+    next: inProject(async () => { const asked = requests(P.name); const stand = standIn(P.name, asked); asked.filter((r) => r.status === 'accepted' && !r.proposal.goal && (r.kind ? productionOf(P.name, r).step === 'studio' : !readTask(r.number).branch)).map((r) => ({ ...r, ...stand(r) })).filter((r) => r.piece?.state !== 'blocked').sort((a, b) => Number(a.piece?.waits.length > 0) - Number(b.piece?.waits.length > 0)).forEach((r) => console.log(`${r.number}  ${r.piece?.waits.length > 0 ? `(after ${r.piece.waits.join(', ')}) ` : ''}${r.proposal.title.slice(0, 110)}`)); const list = await candidates(); console.log(list.slice(0, 15).map((i) => `#${i.number}  ${i.title.slice(0, 110)}`).join('\n') || 'no issue is ready'); if (list.length > 15) console.log(`… and ${list.length - 15} more`); }),
     add: inProject(() => label('add', 'goes first')), remove: inProject(() => label('remove', 'is no longer first')),
     check: inProject(() => { const n = software(); const reasons = notReady(readIssue(n), project().issues); if (reasons.length > 0) stop(`${nameOf(n)} is not ready:\n- ${reasons.join('\n- ')}`); say(`${nameOf(n)} is ready`); }),
     run: inProject(() => alone(() => runHere(software(), approved, { between: answerAll, assets: listed }))),

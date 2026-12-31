@@ -182,7 +182,7 @@ export const conversationPage = (r, page, say) => {
     const all = pages(say(start(r.asked).text).text, roomFor(project));
     return page > all.length ? { text: `${project} ${id} has ${all.length} page(s).` } : { text: `${project} ${id} asks${all.length > 1 ? `, page ${page} of ${all.length}` : ''}\n${all[page - 1]}\n--\n${page < all.length ? `read ${project} ${id} ${page + 1}` : `answer ${project} ${id} <text> <code>`}` };
   }
-  return { text: say(`${project} ${id}: ${{ failed: `no answer: ${r.why}`, thinking: 'Peer has not answered yet', accepted: `accepted: ${proposal?.title}`, cancelled: 'given up' }[status]}`).text };
+  return { text: say(`${project} ${id}: ${{ failed: `no answer: ${r.why}`, thinking: 'Peer has not answered yet', accepted: `accepted: ${proposal?.title}${r.stand ? `, ${r.stand}` : ''}`, cancelled: 'given up' }[status]}`).text };
 };
 // Kept once it is sent. `go` asks for every page of this very revision.
 export const hasRead = (state, name, key, { revision, page, of, held }) => {

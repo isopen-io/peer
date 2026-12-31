@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { HOME, machine, Stop, stop } from '../config.mjs';
 import { PAUSE_FILE, say, sleep } from '../host.mjs';
 import { approveProduction, productionOf } from '../productions.mjs';
-import { accept, answer, cancel, openRequest, requestOf, requests } from '../requests.mjs';
+import { accept, answer, cancel, openRequest, requestOf, requests, standIn } from '../requests.mjs';
 
 const TOKEN = join(HOME, 'api-token');
 // The sandbox can reach this Mac's ports, and cannot read this file: what the model writes never speaks for you.
@@ -38,11 +38,14 @@ export const bodyOf = async (request, most) => {
   return read !== null && typeof read === 'object' && !Array.isArray(read) ? read : refuse(400, 'expected a JSON object');
 };
 const taskOf = (project, id) => { const f = join(HOME, 'projects', project, 'state', id, 'task.json'); if (!existsSync(f)) return null; const { stage, url, stopped } = JSON.parse(readFileSync(f, 'utf8')); return { stage, url: url ?? null, stopped: stopped?.reason ?? null }; };
-// `by` is null for a request opened in a terminal or by this API.
-export const told = ({ number, project, status, questions, proposal, why, events, kind, pictures, deliver }) => ({
-  id: number, project, repo: machine().projects[project]?.repo ?? null, by: events.find((e) => e.type === 'opened')?.by ?? null, kind: kind ?? 'software', status, questions, proposal, why: status === 'failed' ? why : null, ...(kind ? { production: productionOf(project, { number, kind, status, proposal, pictures }), ...(deliver ? { deliver, task: taskOf(project, number) } : {}) } : { task: taskOf(project, number) }), count: events.length,
-  events: events.map(({ key, read, link, ...e }) => e),
-});
+// The text of a proposal says every piece of it: what a program reads of them stays here.
+export const light = ({ goal, ...proposal }) => proposal;
+export const lookOf = ({ answers, pieces, ...e }) => ({ ...e, reached: answers.filter((a) => a.reached).length, criteria: answers.length, pieces: pieces.length });
+// `by` is null for a request opened in a terminal or by this API. `stand`: from `standIn`, once for a whole list.
+export const told = (r, stand = standIn(r.project)) => { const { number, project, status, questions, proposal, why, events, kind, pictures, deliver } = r; return {
+  id: number, project, repo: machine().projects[project]?.repo ?? null, by: events.find((e) => e.type === 'opened')?.by ?? null, kind: kind ?? 'software', status, questions, proposal: proposal && light(proposal), why: status === 'failed' ? why : null, ...(kind ? { production: productionOf(project, { number, kind, status, proposal, pictures }), ...(deliver ? { deliver, task: taskOf(project, number) } : {}) } : { task: taskOf(project, number) }), ...stand(r), count: events.length,
+  events: events.map(({ key, read, link, ...e }) => (e.type === 'looked' ? lookOf(e) : light(e))),
+}; };
 const brief = ({ events, ...rest }) => rest;
 
 const known = (project) => (Object.hasOwn(machine().projects, project) ? project : refuse(404, `unknown project "${project}"`));
@@ -54,7 +57,7 @@ export const route = async (request, url, gone, by, tell = told, { apart = false
   if (head === 'projects' && project === undefined && method === 'GET') return [200, { paused: existsSync(PAUSE_FILE), projects: Object.entries(machine().projects).map(([name, p]) => ({ name, repo: p.repo, parts: (p.parts ?? []).map((x) => x.part), enabled: p.enabled !== false })) }];
   if (head !== 'requests' || project === undefined || rest.length > 0) return refuse(404, 'no such address: "peer api" lists them');
   known(project);
-  if (id === undefined && method === 'GET') return [200, { requests: requests(project).map((r) => brief(tell(r))) }];
+  if (id === undefined && method === 'GET') { const all = requests(project); const stand = standIn(project, all); return [200, { requests: all.map((r) => brief(tell(r, stand))) }]; }
   if (id === undefined && method === 'POST') { const { text, part, kind, about, given, effort } = await bodyOf(request); if (about !== undefined && apart) refuse(403, 'your rights do not allow a change to a task under way (control)'); return [201, tell(openRequest(project, text, part, { kind: kind === 'software' ? undefined : kind, by, about, apart, given, effort }))]; }
   if (id === undefined) return refuse(405, 'GET or POST');
   if (!requests(project).some((r) => r.number === id)) refuse(404, `no request "${id}"`);

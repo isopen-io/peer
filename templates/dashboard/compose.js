@@ -10,7 +10,7 @@ const ask = { text: '', repo: '', instance: '', kind: 'software', part: '', effo
 export const placed = { key: null }; // where the last one went, said at the top of its conversation
 const KINDS = { software: ['code', 'Software', 'A change in a repository, up to a pull request'], film: ['film', 'A film', 'A plan first, then pictures and shots'], music: ['music', 'Music', 'A plan first, then takes to listen to'] };
 // How far the specialist of its pull request goes, as src/orders.mjs names it. Left alone, the machine decides.
-const EFFORTS = { low: 'Low: one quick reading', medium: 'Medium: one full reading', high: 'High: one reading per trade', max: 'Max: until nothing new is found' };
+const EFFORTS = { low: 'Low: one quick reading', medium: 'Medium: one full reading', high: 'High: one reading per trade', max: 'Max: until nothing new is found', sama: 'Sama: cut into pieces, several ways, until your goal is reached' };
 // Documents are given on the machine that has them, to one of its own projects: → that project, or undefined.
 const projectHere = (repo) => repo?.instances.find((p) => p.name === S.me.instance.name)?.project;
 const set = (k, v) => { ask[k] = v; press.error = ''; redraw(); };
@@ -52,7 +52,7 @@ export const drawCompose = (asked) => {
       parts.length > 0 && h('div', { class: 'field' }, h('label', { for: 'ask-part' }, 'Part'), h('select', { id: 'ask-part', onchange: (e) => set('part', e.target.value) }, h('option', { value: '', selected: ask.part === '' }, 'Let Peer find it'), parts.map((p) => h('option', { key: p, value: p, selected: p === ask.part }, p)))),
       !alone && S.me.may.includes('read') && (gives ? h('div', { class: 'field', key: 'where here' }, h('p', {}, h('strong', {}, 'Where')), h('p', { class: 'soft at-home' }, icon('machine'), `On ${S.me.instance.name}, where the documents you give are.`)) : h('fieldset', { class: 'field', key: 'where' }, h('legend', {}, 'Where'), h('div', { class: 'picks' }, radio('instance', '', ask.instance, 'Let the fleet choose', 'The first that is free and may do it', 'choose'), places.map((p) => radio('instance', p.name, ask.instance, p.name, placeHint(p, got('/fleet.json')?.instances.find((s) => s.name === p.name), S.me), 'machine'))))),
       kinds.length > 1 && h('fieldset', { class: 'field' }, h('legend', {}, 'What'), h('div', { class: 'picks' }, kinds.map((k) => radio('kind', k, ask.kind, KINDS[k]?.[1] ?? k, KINDS[k]?.[2], KINDS[k]?.[0] ?? 'bolt')))),
-      ask.kind === 'software' && h('div', { class: 'field', key: 'effort' }, h('label', { for: 'ask-effort' }, 'Effort of the final review'), h('select', { id: 'ask-effort', onchange: (e) => set('effort', e.target.value) }, h('option', { value: '', selected: ask.effort === '' }, 'As set on the machine'), Object.entries(EFFORTS).map(([k, label]) => h('option', { key: k, value: k, selected: k === ask.effort }, label)))),
+      ask.kind === 'software' && h('div', { class: 'field', key: 'effort' }, h('label', { for: 'ask-effort' }, 'Effort'), h('select', { id: 'ask-effort', onchange: (e) => set('effort', e.target.value) }, h('option', { value: '', selected: ask.effort === '' }, 'As set on the machine'), Object.entries(EFFORTS).map(([k, label]) => h('option', { key: k, value: k, selected: k === ask.effort }, label)))),
       h('div', { class: 'row send-row' }, press.error && h('p', { class: 'wrong', role: 'alert' }, icon('alert'), h('span', {}, press.error)), h('button', { class: 'main big', disabled: press.busy !== null }, icon('send'), press.busy ? 'Sending' : 'Send')),
     ]);
 };

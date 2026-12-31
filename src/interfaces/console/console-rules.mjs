@@ -107,10 +107,10 @@ export const refusal = (caller, what, { repo, theirs = true, write = true } = {}
 };
 // Why a conversation cannot take this change as it stands, null when it can: said before a code is asked, which serves once.
 // `told`: the conversation, of this instance or of another one.
-export const notNow = (what, id, { status, kind, proposal, task }, { revision, issue = null } = {}) => {
+export const notNow = (what, id, { status, kind, proposal, task, goal }, { revision, issue = null } = {}) => {
   const no = (words) => ({ code: 409, words });
   if (what === 'answer') return ['accepted', 'cancelled'].includes(status) ? no(`${id} is ${status}: make another request`) : null;
-  if (what === 'cancel') return kind === 'software' && task ? no(`${id} has started: close its pull request instead`) : null;
+  if (what === 'cancel') return kind === 'software' && task && !(goal && status === 'accepted' && !goal.over) ? no(`${id} has started: close its pull request instead`) : null;
   if (what !== 'accept') return null;
   if (!Number.isInteger(revision)) return { code: 400, words: 'give the "revision" of the proposal you have read' };
   if (issue !== null) return no(`${id} makes issue #${issue} clear: accept it with "peer go ${id}"`);
@@ -189,14 +189,15 @@ export const sessionOf = (said, { instance, repo, stages = [], later = false, is
     turn: turnOf(said, { later }),
     task: task ? { stage: task.stage ?? null, stages, url: webOnly(task.url), stopped: task.stopped ? oneLine(String(task.stopped).split('\n')[0]) || 'stopped' : null } : null,
     issue, production: production ? { step: production.step, stopped: production.stopped ? oneLine(String(production.stopped).split('\n')[0]) || 'stopped' : null } : null,
-    ahead: 0, count: events.length,
+    ahead: said.piece?.waits.length ?? 0, count: events.length,
   };
 };
 // The accepted ones, opened earlier, that nobody has started yet. What has started, or is over, waits behind nobody.
 const unstarted = (s) => s.kind === 'software' && s.status === 'accepted' && s.task === null;
-export const withAhead = (sessions) => {
-  const waiting = sessions.filter(unstarted);
-  return sessions.map((s) => (s.turn === 'over' || s.task || s.production ? s : { ...s, ahead: waiting.filter((w) => w !== s && w.at < s.at).length }));
+// A piece of a goal waits for those it needs at least, and behind what was asked for in one piece, which it never holds back.
+export const withAhead = (sessions, isPiece = () => false) => {
+  const waiting = sessions.filter(unstarted); const before = (w, s) => w !== s && (isPiece(w) === isPiece(s) ? w.at < s.at : isPiece(s));
+  return sessions.map((s) => (s.turn === 'over' || s.task || s.production ? s : { ...s, ahead: Math.max(s.ahead, waiting.filter((w) => before(w, s)).length) }));
 };
 
 // --- an instance ------------------------------------------------------------------------------------

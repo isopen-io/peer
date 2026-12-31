@@ -9,14 +9,21 @@ import { activity, alone, aside, gh, isAside, P, readTask, say, sleep } from '..
 import { FILE_MAX, sendFile } from '../../files.mjs';
 import { retry } from '../../loop.mjs';
 import { readIssue } from '../../pipeline.mjs';
-import { accept, answer, cancel, openRequest, requestOf, requests, settled } from '../../requests.mjs';
+import { answersText, standWords } from '../../pieces.mjs';
+import { accept, answer, cancel, openRequest, requestOf, requests, settled, standIn } from '../../requests.mjs';
 import { exact, fromTeam, isRequest, KIND_WORDS, listed, nameOf } from '../../rules.mjs';
 import { productionOf } from '../../productions.mjs';
 import { productionText } from '../../status.mjs';
 
+// A goal, once accepted: its pieces in order, then what the last look found of each criterion.
+const goalLines = ({ pieces, criteria, looks }) => [
+  pieces.length > 0 ? standWords(pieces) : 'The loop opens its pieces: "peer start"', ...pieces.map((p) => `  ${p.id.padEnd(5)}${p.state === 'waits' ? (p.waits.length > 0 ? `after ${p.waits.join(', ')}` : 'goes next') : p.state}: ${p.title}`),
+  ...(looks > 0 ? ['', `Compared with your goal ${looks} time(s):`, answersText(criteria.map((c) => c.text), criteria.flatMap((c, i) => (c.reached === undefined ? [] : [{ ...c, criterion: i + 1 }])))] : []),
+].join('\n');
+export const showGoal = (r) => { const { goal } = standIn(P.name)(r); return goal ? goalLines(goal) : null; };
 const show = (r) => console.log(`\n${exact({
   asks: () => listed(r.questions), proposed: () => `# ${r.proposal.title}\n\n${r.proposal.body}`, failed: () => `No answer: ${r.why}`,
-  accepted: () => `Accepted: ${r.proposal.title}${r.kind ? `\n${productionText(r, productionOf(P.name, r), P.name)}` : ''}`, cancelled: () => (r.over ? `Accepted: ${r.over}` : 'Given up.'), thinking: () => 'Peer has not answered yet.',
+  accepted: () => `Accepted: ${r.proposal.title}${r.kind ? `\n${productionText(r, productionOf(P.name, r), P.name)}` : r.proposal.goal ? `\n${showGoal(r)}` : ''}`, cancelled: () => (r.over ? `Accepted: ${r.over}` : 'Given up.'), thinking: () => 'Peer has not answered yet.',
 }[r.status]())}\n`);
 
 // The model is asked here. While a task is under way it is asked beside it, in a sandbox of its own: the two calls
@@ -40,7 +47,7 @@ const answered = async (id) => {
     await clarify(id);
   }
 };
-const next = ({ number: id, kind, over }) => say(over ? `${over}. "peer status" shows it` : `${id} ${kind ? 'takes turns with the software' : 'goes next'}. "peer status" shows it; without the loop: peer ${kind ? 'produce' : 'run'} ${id} -p ${P.name}`);
+const next = ({ number: id, kind, over, proposal }) => say(proposal?.goal ? `${id}: ${proposal.goal.pieces.length} pieces. The loop opens them, takes each in its turn, then compares the product with your goal: "peer start" when it is off, "peer talk ${id}" to see where it stands` : over ? `${over}. "peer status" shows it` : `${id} ${kind ? 'takes turns with the software' : 'goes next'}. "peer status" shows it; without the loop: peer ${kind ? 'produce' : 'run'} ${id} -p ${P.name}`);
 
 // Accepted: a request is developed; an issue is written again on GitHub, then taken like any other.
 const finish = (r) => {

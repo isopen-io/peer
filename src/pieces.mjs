@@ -112,6 +112,9 @@ export const isLost = (p) => LOST.includes(p.state);
 export const allSettled = (states) => states.length > 0 && states.every((p) => p.state === 'delivered' || isLost(p));
 export const standWords = (states) => [`${states.filter((p) => p.state === 'delivered').length} of ${states.length} pieces merged`, ...['at work', 'open', 'stopped', ...LOST].flatMap((s) => { const ids = states.filter((p) => p.state === s).map((p) => p.id); return ids.length > 0 ? [`${s}: ${ids.join(', ')}`] : []; })].join(' · ');
 
+// What whoever shows a goal is given: its pieces in order, and what the last look found of each criterion.
+export const goalStand = (body, looks, states, over) => ({ pieces: states.map(({ id, title, kind, state, waits }) => ({ id, title, kind, state, waits })), looks: looks.length, criteria: criteriaOf(body).map((text, i) => ({ text, ...(looks.at(-1)?.answers.find((a) => a.criterion === i + 1) ?? {}) })), over });
+
 // --- the look at the goal ---------------------------------------------------------------------------
 // What the session is told: each criterion with what was done for it, so that it does not propose the same way again.
 export const goalText = (criteria, states) => criteria.map((c, i) => { const mine = states.filter((p) => p.serves.includes(i + 1)); return `${i + 1}. ${c}\n${mine.map((p) => `   - ${p.id}, "${p.title}": ${p.state}`).join('\n') || '   - no piece served it'}`; }).join('\n');

@@ -55,6 +55,7 @@ test('a code is asked to start or stop work, not to ask or answer; of the owner,
 test('a change that a conversation cannot take is known before it is made', () => {
   const at = (status, more = {}) => ({ status, kind: 'software', proposal: { revision: 2 }, task: null, ...more }); const why = (...a) => notNow(...a)?.words ?? null;
   assert.deepEqual([why('accept', 'r1', at('proposed'), { revision: 2 }), why('accept', 'r1', at('accepted'), { revision: 2 }), why('cancel', 'r1', at('accepted')), why('cancel', 'r1', at('accepted', { kind: 'film' })), why('answer', 'r1', at('failed'))], [null, null, null, null, null]);
+  const under = { task: { stage: 'goal' }, goal: { over: false } }; assert.equal(why('cancel', 'r1', at('accepted', under)), null, 'what is left of a goal can be given up'); assert.match(why('cancel', 'r1', at('accepted', { ...under, goal: { over: true } })), /has started/);
   assert.match(why('accept', 'r1', at('proposed'), { revision: 1 }), /read proposal 2 first/); assert.match(why('accept', 'r1', at('asks', { proposal: null }), { revision: 1 }), /it is asks/); assert.match(why('accept', 'r1', at('proposed'), { revision: 2, issue: 7 }), /peer go r1/); assert.equal(notNow('accept', 'r1', at('proposed'), {}).code, 400);
   assert.match(why('cancel', 'r1', at('accepted', { task: { stage: 'code' } })), /has started/); assert.match(why('answer', 'r1', at('cancelled')), /is cancelled/);
 });
@@ -74,6 +75,9 @@ test('a session fits its shape, hides a secret and an address that is not of the
   assert.deepEqual(fits('session', session('r2', 'accepted', { kind: 'film', production: { step: 'studio', folder: '/x' } })), []);
   const all = withAhead([s, session('r2', 'accepted'), session('r3', 'accepted'), session('r4', 'asks'), session('r5', 'cancelled')]);
   assert.deepEqual(all.map((x) => x.ahead), [0, 0, 1, 2, 0], 'r1 has started: it holds nobody');
+  // The pieces of a goal wait for each other, and behind what was asked for in one piece, however late.
+  const pieces = [session('r2', 'accepted'), session('r3', 'accepted', { piece: { of: 'r1', state: 'waits', waits: ['r8', 'r9'] } })]; const late = session('r4', 'accepted');
+  assert.deepEqual(withAhead([...pieces, late], (x) => pieces.includes(x)).map((x) => x.ahead), [1, 2, 0]);
 });
 const view = (more = {}) => ({
   at: 5, engine: 'running', loop: 'running', paused: false, machine: { tier: 48, memory: 64, sandbox: 'bwrap' }, held: [], now: [], waiting: [], journal: [], projects: [{ name: 'shop', repo: 'acme/shop', tasks: [] }, { name: 'bank', repo: 'acme/bank', tasks: [{ stopped: 'x' }] }], ...more,

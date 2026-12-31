@@ -12,8 +12,9 @@ import { tell, waitingFor } from '../../notify.mjs';
 import { OUTBOX } from '../../outbox.mjs';
 import { conversationPage, cut, EMPTY, hasRead, isPaired, judge, mediumOf, offerFor, outgoing, pairingFor, routeTo, statusLine, unpaired, unread } from './remote-rules.mjs';
 import { givesIn } from '../../orders.mjs';
-import { accept, answer, cancel, openRequest, requestOf, wake } from '../../requests.mjs';
+import { accept, answer, cancel, openRequest, requestOf, standIn, wake } from '../../requests.mjs';
 import { isRequest, listed } from '../../rules.mjs';
+import { standWords } from '../../pieces.mjs';
 import { newSecret } from '../totp.mjs';
 
 const ROOT = join(HOME, 'remote'); const STATE = join(ROOT, 'state.json'); const LOCK = join(ROOT, 'lock'); const POLLED = join(ROOT, 'polled.json');
@@ -61,7 +62,7 @@ const placed = ({ project, id }) => {
   return found.length === 1 ? found[0] : stop(found.length === 0 ? `nothing here is called ${id}` : `several projects have ${id}: write ${found.map((n) => `${n} ${id}`).join(' or ')}`);
 };
 const request = (act) => { const project = placed(act); return isRequest(act.id) ? { project, id: act.id, key: `${project} ${act.id}` } : stop(`${act.id} is an issue, not a request`); };
-const readable = (project, id) => { const r = requestOf(project, id); return { ...r, asked: listed(r.questions ?? []) }; };
+const readable = (project, id) => { const r = requestOf(project, id); const { goal } = standIn(project)(r); return { ...r, asked: listed(r.questions ?? []), ...(goal?.pieces.length > 0 ? { stand: standWords(goal.pieces) } : {}) }; };
 // `after` is kept once the answer has left: what was not sent was not read.
 const read = (project, id, page, name) => {
   const p = conversationPage(readable(project, id), page, safe); const text = cut(p.text);

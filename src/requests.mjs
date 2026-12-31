@@ -10,7 +10,7 @@ import { HOME, machine, policyFor, stop } from './config.mjs';
 import { change, hold, mayChange, mayHold, withoutAbout } from './change.mjs';
 import { given, giving, isPicture, picturesIn } from './given.mjs';
 import { EFFORTS, linesIn, orderLines, ordersFrom } from './orders.mjs';
-import { mayStart, pieceText, statesOf } from './pieces.mjs';
+import { goalStand, mayStart, pieceText, statesOf } from './pieces.mjs';
 import { conversationOf, formatOf, isMedia, isRequest, KIND_WORDS, nameOf } from './rules.mjs';
 import { loopsLine, loopsOf } from './shape.mjs';
 
@@ -149,6 +149,15 @@ const taskIn = (project, id) => { try { return JSON.parse(readFileSync(join(stat
 export const piecesOf = (project, goal, all = requests(project)) => statesOf(all.filter((r) => r.of?.goal === goal).map((r) => ({ id: r.number, title: r.proposal?.title ?? '', kind: r.of.kind, look: r.of.look, n: r.of.n, needs: r.of.needs, serves: r.of.serves, status: r.status, task: taskIn(project, r.number) })));
 // A piece whose turn has not come is not started; any other accepted request may be.
 export const isDue = (project, r, all) => !r.of || mayStart(piecesOf(project, r.of.goal, all).find((p) => p.id === r.number));
+// Where a request in pieces stands, for whoever shows it: → (request) => {}, { goal } or { piece }. A list reads each goal once.
+export const standIn = (project, all) => {
+  const seen = new Map(); const states = (goal) => { if (!seen.has(goal)) seen.set(goal, piecesOf(project, goal, all)); return seen.get(goal); };
+  return (r) => {
+    if (r.of) { const { state, waits } = states(r.of.goal).find((p) => p.id === r.number) ?? { state: 'waits', waits: [] }; return { piece: { of: r.of.goal, state, waits } }; }
+    if (!r.proposal?.goal || !['accepted', 'cancelled'].includes(r.status)) return {};
+    return { goal: goalStand(r.proposal.goal.body, r.looks ?? [], states(r.number), taskIn(project, r.number)?.stage === 'closed') };
+  };
+};
 // One request for each piece, in order. The person accepted them with the goal, so each is born accepted. Written in one go, and
 // only by the loop: cut in the middle, the next turn opens those that are missing.
 export const openPieces = (project, goal) => {

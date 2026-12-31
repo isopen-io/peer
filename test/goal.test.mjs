@@ -11,6 +11,10 @@ const { retry, turn } = await import('../src/loop.mjs');
 const { runTask } = await import('../src/pipeline.mjs');
 const { accept, cancel, note, openRequest, piecesOf, requestIssue, requestOf, requests } = await import('../src/requests.mjs');
 const { taskAt, underWay } = await import('../src/change.mjs');
+const { told } = await import('../src/interfaces/api.mjs');
+const { showGoal } = await import('../src/interfaces/cli/talk.mjs');
+const { statusText } = await import('../src/interfaces/cli/status.mjs');
+const { picture } = await import('../src/loop.mjs');
 const { readTask, writeTask } = host;
 
 const github = () => {
@@ -42,13 +46,19 @@ test('it is cut, corrected in place, read and accepted once; its pieces are done
   assert.equal(await turn(), 0); const states = () => piecesOf('demo', number).map((p) => `${p.id} ${p.state}`); assert.deepEqual(states(), ['r2 open', 'r3 waits']); assert.equal(readTask(number).stage, 'goal');
   const [, two, three] = requests('demo'); assert.match(two.proposal.body, /^> This is one piece of r1, "Doubling, and its words"[\s\S]*> Made apart, not here: piece 2, "The README[\s\S]*Effort: sama\nMerge: no$/); assert.match(three.proposal.body, /> Merged before it: r2, "Any number is doubled"/);
   assert.deepEqual([readTask('r2').shape.ways, readTask('r2').shape.limits], [{ code: 2, plan: 2 }, {}]); assert.deepEqual(underWay(host.P.state).map((t) => t.number).sort(), ['r2', 'r3'], 'the goal itself is no task'); assert.equal(taskAt(host.P.state, number), null);
+  // Every interface says the same: where each piece stands, and what it waits for. No body of a piece is sent twice.
+  const seenAs = told(requestOf('demo', number)); assert.deepEqual(seenAs.goal.pieces.map((p) => [p.id, p.state, p.waits]), [['r2', 'open', []], ['r3', 'waits', ['r2']]]); assert.equal(seenAs.proposal.goal, undefined); assert.ok(seenAs.events.every((e) => e.goal === undefined)); assert.deepEqual(told(three).piece, { of: 'r1', state: 'waits', waits: ['r2'] });
+  assert.equal(showGoal(requestOf('demo', number)), '0 of 2 pieces merged · open: r2\n  r2   open: Any number is doubled\n  r3   after r2: The README says what double does'); assert.equal(showGoal(three), null);
+  assert.match(statusText(picture()), /r1 {2}0 of 2 pieces merged · open: r2: Doubling, and its words\n {2}demo r3 {2}starts after r2: The README/);
   assert.equal(await turn(), 10, 'what it needs is not merged: it waits'); assert.equal(goalToRead(), undefined);
   closed('r2'); closed('r3'); assert.equal(goalToRead(), number);
 
   assert.equal(await turn(), 0); const looks = asked('IS THE GOAL REACHED'); assert.equal(looks.length, 2); assert.match(looks[0], /1\. double\(x\) is twice x\n {3}- r2, "Any number is doubled": delivered\n2\. the README says it\n {3}- r3/); assert.match(looks[0], /r2 "Any number is doubled", already merged/); assert.match(looks[1], /there is no src\/none\.mjs:1 in the product/);
   assert.deepEqual(states(), ['r2 delivered', 'r3 delivered', 'r4 waits']); assert.equal(readTask(number).looks, 1); assert.match(requestOf('demo', 'r4').proposal.body, /Effort: sama\nMerge: no$/);
-  tendGoals(); assert.equal(requests('demo').length, 4, 'nothing is opened twice');
+  tendGoals(); assert.equal(requests('demo').length, 4, 'nothing is opened twice'); assert.match(showGoal(requestOf('demo', number)), /Compared with your goal 1 time\(s\):\n- \[x\] double\(x\) is twice x\n- \[ \] the README says it\n {2}missing: no example/);
+  { const { type, reached, criteria, pieces } = told(requestOf('demo', number)).events.at(-1); assert.deepEqual([type, reached, criteria, pieces], ['looked', 1, 2, 1]); }
   closed('r4'); assert.equal(await turn(), 0); assert.deepEqual([readTask(number).stage, readTask(number).looks, readTask(number).left], ['closed', 2, undefined]); r = requestOf('demo', number); assert.deepEqual(r.looks.map((l) => l.pieces.length), [1, 0]); assert.equal(goalToRead(), undefined); assert.equal(await turn(), 10);
+  assert.match(statusText(picture()), /DONE\n {2}demo r1 {2}Doubling, and its words {2}3 of 3 pieces merged/); assert.throws(() => requestIssue('demo', number), /cut into pieces/);
 });
 
 // A goal that was accepted, whose pieces are the ones given.

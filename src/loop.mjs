@@ -22,7 +22,7 @@ import { freed, hindered, hindrances, missed, modelRemedy, modelRestarted, netwo
 import { keepTold, notices, reminderFile, tell, waitingFor } from './notify.mjs';
 import { toPhones } from './outbox.mjs';
 import { closeTask, reopened, tidy } from './pipeline.mjs';
-import { isDue, requests } from './requests.mjs';
+import { isDue, requests, standIn } from './requests.mjs';
 import { goalToRead, lookAtGoal, tendGoals } from './goal.mjs';
 import { advanceProduction, nextProduction, productionOf, toDeliver } from './productions.mjs';
 import { latestEngine, refreshEngine, restart, serviceState } from './services.mjs';
@@ -376,9 +376,9 @@ export const picture = () => {
 const slotsNow = () => { const all = records().filter((r) => r.number !== undefined); return all.length > 1 || all.some((r) => r.slot > 0) ? all.map((r) => ({ ...r, doing: doingIn(r.slot)?.doing })) : []; };
 export const allProjects = () => Object.keys(machine().projects).map(projectNow);
 const projectNow = (name) => {
-  useProject(name);
+  useProject(name); const asked = requests(name); const stand = standIn(name, asked);
   const p = policy();
-  return { name, clone: P.clone, repo: p.repo, base: p.base, enabled: p.enabled, settings: `pick ${p.pick} · merge ${p.merge} · native ${p.native} · flow ${p.flow.map((s) => { const a = agentNamed(s.agent, s.model); return `${s.step}(${a.tool}${a.entry ? `, ${a.entry}` : ''})`; }).join(' → ')}${p.parts.length > 0 ? ` · parts ${p.parts.map((x) => x.part).join(', ')}` : ''}`, tasks: tasks(), requests: requests(name).map((r) => ({ ...r, production: productionOf(name, r) })) };
+  return { name, clone: P.clone, repo: p.repo, base: p.base, enabled: p.enabled, settings: `pick ${p.pick} · merge ${p.merge} · native ${p.native} · flow ${p.flow.map((s) => { const a = agentNamed(s.agent, s.model); return `${s.step}(${a.tool}${a.entry ? `, ${a.entry}` : ''})`; }).join(' → ')}${p.parts.length > 0 ? ` · parts ${p.parts.map((x) => x.part).join(', ')}` : ''}`, tasks: tasks(), requests: asked.map((r) => ({ ...r, ...stand(r), production: productionOf(name, r) })) };
 };
 
 // Whoever is needed is told, once. What waits is read again each time: an answer given anywhere ends it.

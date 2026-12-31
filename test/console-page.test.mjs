@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { FILES, HEADERS, movedTo, pageFile } from '../src/interfaces/console/console-page.mjs';
 import { APP } from '../src/host.mjs';
 import { NAMES } from '../templates/dashboard/icons.js';
-import { addressOf, answers, answerText, blocksOf, choices, counted, figuresOf, fleetLine, groups, hashFor, hashOf, inOrder, inviteSays, isMine, knowsState, mayGoOn, mayInvite, mayRead, missingLine, nameLine, needsCode, news, ownerHere, partOf, placeHint, placeName, placesFor, rank, reposLine, restLine, routeOf, runsIt, sameRoute, sieve, sondeOf, spent, standing, stateOf, track, underName, upTo, waitLine, waysOf, when, whoOpened, whoSaid, whyClosed, whyLine } from '../templates/dashboard/words.js';
+import { addressOf, answers, answerText, blocksOf, choices, counted, figuresOf, fleetLine, groups, hashFor, hashOf, inOrder, inviteSays, isMine, knowsState, mayGoOn, mayInvite, mayRead, missingLine, nameLine, needsCode, news, ownerHere, partOf, placeHint, placeName, placesFor, rank, reposLine, restLine, routeOf, runsIt, sameRoute, sieve, sondeOf, spent, standing, stateOf, track, underName, upTo, waitLine, waysOf, when, whoOpened, whoSaid, whyClosed, whyLine, lookLine, merged, pieceStand } from '../templates/dashboard/words.js';
 import { changesIn, changesInWords, GIVEN, inWords, isOwn, kindByName, kindOfGiven, LARGEST, lineOf, lookOf, mayChange, mayWrite, PAPER_KINDS, savedLine, shelfFound, shelfOf, sizeLine, tooMuch, wheres, writtenBy } from '../templates/dashboard/shelf.js';
 
 const read = (name) => pageFile(name).bytes.toString('utf8');
@@ -125,6 +125,11 @@ test('a session says where it stands, with an icon and a word', () => {
   assert.deepEqual([standing(session('r1')).text, at({ ahead: 2 }), at({}), at({ task: { stage: 'code', stages: [], url: null, stopped: null } }), at({ task: { stage: 'code', stages: [], url: null, stopped: 'no' } }), at({ task: { stage: 'open', stages: [], url: 'https://x', stopped: null } }), at({ production: { step: 'finished', stopped: null } })],
     ['Asks you', 'After 2 others', 'Starts next', 'At the code', 'Stopped', 'Pull request open', 'Ready to approve']);
   assert.deepEqual(track({ stage: 'b', stages: ['a', 'b', 'c'] }).map((s) => s.state), ['done', 'now', 'next']); assert.ok(track({ stage: 'open', stages: ['a', 'b'] }).every((s) => s.state === 'done')); assert.ok(track({ stage: 'elsewhere', stages: ['a'] }).every((s) => s.state === 'next'));
+});
+test('a large request says where each of its pieces stands, and what is still missing', () => {
+  assert.deepEqual([{ state: 'delivered' }, { state: 'waits', waits: ['r2', 'r3'] }, { state: 'waits', waits: [] }, { state: 'blocked' }].map((p) => pieceStand(p).text), ['Merged', 'After r2, r3', 'Starts next', 'Cannot start']);
+  assert.equal(merged([{ state: 'delivered' }, { state: 'open' }]), '1 of 2 pieces merged'); assert.equal(standing(session('r1', { status: 'accepted', task: { stage: 'goal', stages: [], url: null, stopped: null } })).text, 'At its pieces');
+  assert.deepEqual([lookLine({ reached: 1, criteria: 2, pieces: 1 }), lookLine({ reached: 1, criteria: 1, pieces: 0 })], ['Compared with your goal: 1 of 2 criteria reached, 1 more piece', 'Compared with your goal: 1 of 1 criterion reached']);
 });
 test('an open conversation that moved says it in its title before the list does', () => {
   const s = upTo(session('r1', { status: 'thinking' }), { status: 'accepted', proposal: { title: 'Refunds' }, task: null }); assert.deepEqual([s.status, s.title, s.id], ['accepted', 'Refunds', 'r1']);

@@ -111,6 +111,13 @@ export const standing = (s, instances) => {
   if (t?.stage) return it('work', 'bolt', atStep(t.stage));
   return it('calm', 'clock', s.ahead > 0 ? `After ${many(s.ahead, 'other')}` : 'Starts next');
 };
+// Where a piece of a large request stands. → { tone, icon, text }
+export const pieceStand = ({ state, waits = [] }) => { const [tone, icon, text] = {
+  delivered: ['good', 'done', 'Merged'], open: ['you', 'pull', 'Pull request open'], 'at work': ['work', 'bolt', 'At work'], stopped: ['bad', 'stopped', 'Stopped'], refused: ['calm', 'close', 'Refused'], 'given up': ['calm', 'close', 'Given up'], blocked: ['calm', 'close', 'Cannot start'],
+}[state] ?? ['calm', 'clock', waits.length > 0 ? `After ${waits.join(', ')}` : 'Starts next']; return { tone, icon, text }; };
+export const merged = (pieces) => `${pieces.filter((p) => p.state === 'delivered').length} of ${many(pieces.length, 'piece')} merged`;
+// What the last look at the goal found, in one line.
+export const lookLine = ({ reached, criteria, pieces }) => `Compared with your goal: ${reached} of ${many(criteria, 'criterion', 'criteria')} reached${pieces > 0 ? `, ${many(pieces, 'more piece')}` : ''}`;
 // A session of the list, as its conversation says it is by now.
 export const upTo = (session, read) => ({ ...session, status: read.status, title: read.proposal?.title ?? session.title, task: read.task ? { stages: [], ...session.task, ...read.task } : session.task });
 export const kindWord = (kind) => KIND[kind] ?? 'software';
@@ -146,7 +153,7 @@ export const said = (text) => text.replace(/\b(\d+) question\(s\)/, (all, n) => 
 
 // What a machine says starts in lower case, as in a terminal; on its own line here, it is a sentence.
 export const sentence = (text) => (text ? text[0].toUpperCase() + text.slice(1) : '');
-const STEP = { hidden: 'the hidden tests', test: 'the tests', plan: 'the plan', code: 'the code', review: 'the review', pr: 'the pull request' };
+const STEP = { goal: 'its pieces', hidden: 'the hidden tests', test: 'the tests', plan: 'the plan', code: 'the code', review: 'the review', pr: 'the pull request' };
 export const atStep = (stage) => `At ${STEP[stage] ?? stage}`;
 
 // --- instances --------------------------------------------------------------------------------------

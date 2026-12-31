@@ -10,7 +10,7 @@ import { age, exact, loading, note, pill, presser, steps, title, trouble } from 
 import { at, call, change, GIVEN_UP, got, redraw, S, wrong } from './store.js';
 import { kindOfGiven, lookOf, shelfFound, shelfOf } from './shelf.js';
 import { openWay } from './way.js';
-import { answerText, blocksOf, hashOf, keyOf, kindWord, many, mayGoOn, nameLine, placeName, sentence, standing, upTo, waitLine, whoOpened, whoSaid, whyLine } from './words.js';
+import { answerText, blocksOf, hashOf, keyOf, kindWord, lookLine, many, mayGoOn, merged, nameLine, pieceStand, placeName, sentence, standing, upTo, waitLine, whoOpened, whoSaid, whyLine } from './words.js';
 
 let T = null; const drafts = {}; const bags = {}; const press = presser(() => redraw());
 
@@ -65,6 +65,7 @@ const event = (e, i, read) => {
       i === lastPlan && read.proposal ? [h('header', {}, h('p', { class: 'soft small' }, `Proposal, revision ${e.revision} · `, age(e.at, { after: ' ago' })), h('h3', {}, e.title)), h('div', { class: 'proposal-body' }, blocksOf(e.body).map(block))]
         : h('details', {}, h('summary', {}, `Revision ${e.revision}, replaced since: ${e.title}`), h('div', { class: 'proposal-body' }, blocksOf(e.body).map(block)))),
     accepted: () => h('p', { class: 'mark-line' }, icon('done'), h('span', {}, `Revision ${e.revision} accepted, `, age(e.at, { after: ' ago' }))),
+    looked: () => h('p', { class: 'mark-line' }, icon('check'), h('span', {}, `${lookLine(e)}, `, age(e.at, { after: ' ago' }))),
     cancelled: () => h('p', { class: 'mark-line' }, icon('close'), h('span', {}, `${e.text ?? 'Given up'}, `, age(e.at, { after: ' ago' }))),
     failed: () => bubble('Peer', false, e.at, note('bad', 'alert', h('p', {}, 'No answer: ', e.text), h('p', { class: 'soft small' }, 'Say it in other words, or with an example.'))),
   }[e.type]?.();
@@ -73,14 +74,22 @@ const event = (e, i, read) => {
 
 // --- the work -----------------------------------------------------------------------------------------
 const retry = (s) => press.run('retry', async () => { if (await change('retry', `/instances/${encodeURIComponent(s.instance)}/retry/${encodeURIComponent(s.project)}/${encodeURIComponent(s.id)}`, { what: `Retry ${s.id}` }) !== GIVEN_UP) toast(`${s.id} will be taken again at the same step`); }, ['#standing']);
+const toSession = (s, id, ...words) => h('a', { href: hashOf('sessions', s.instance, s.project, id) }, words);
+// A large request: its pieces in the order Peer takes them, then what is still missing of the goal.
+const whole = (s, { pieces, criteria, looks }) => [
+  pieces.length > 0 ? h('ol', { class: 'cut', 'aria-label': 'Its pieces' }, pieces.map((p) => h('li', { key: p.id }, h('span', { class: 'soft small' }, p.id), toSession(s, p.id, p.title), pill(pieceStand(p))))) : h('p', { class: 'soft' }, `${placeName(s.instance, S.me)} opens its pieces as soon as it is free.`),
+  looks > 0 && criteria.some((c) => c.reached === false) && [h('h4', {}, 'Still missing'), h('ul', { class: 'lacks' }, criteria.filter((c) => c.reached === false).map((c, i) => h('li', { key: i }, h('strong', {}, c.text), h('span', { class: 'soft' }, c.left ? `You left ${c.left} out. ${sentence(c.missing)}` : sentence(c.missing)))))],
+];
 const work = (s) => {
-  if (!s || s.status !== 'accepted') return null; const { task: t, production: p } = s; const url = t?.url ?? null; const stopped = t?.stopped ?? p?.stopped;
+  if (!s || s.status !== 'accepted') return null; const { goal, piece } = T.read ?? {}; const { task: t, production: p } = s; const url = t?.url ?? null; const stopped = t?.stopped ?? p?.stopped;
   return h('section', { class: 'work', 'aria-label': 'The work' },
-    h('header', {}, h('h3', {}, stopped ? 'The work stopped' : t?.stage === 'closed' ? 'Delivered' : url ? 'The pull request is ready' : t?.stage || p ? 'Under way' : 'Accepted, waiting for its turn'), url && h('span', { class: 'button main' }, icon('pull'), out(url, 'Pull request'))),
-    t?.stage && steps(t, { named: true }),
-    stopped && [h('p', { class: 'lines' }, sentence(stopped)), S.me.write && S.me.may.includes('control') && t && h('button', { type: 'button', disabled: press.busy !== null, onclick: () => retry(s) }, icon('retry'), 'Try again from this step')],
-    !t?.stage && !p && h('p', { class: 'soft' }, s.ahead > 0 ? `${many(s.ahead, 'accepted session')} on ${placeName(s.instance, S.me)} ${s.ahead === 1 ? 'goes' : 'go'} first.` : `${placeName(s.instance, S.me)} takes it as soon as it is free.`),
-    (p || t?.stage) && S.me.may.includes('read') && h('button', { type: 'button', key: 'way', onclick: () => openWay({ instance: s.instance, project: s.project, number: s.id, name: s.id, may: Boolean(t) && S.me.write && S.me.may.includes('control') }) }, 'See its steps and loops'),
+    h('header', {}, h('h3', {}, stopped ? 'The work stopped' : goal && !goal.over && goal.pieces.length > 0 ? merged(goal.pieces) : t?.stage === 'closed' ? 'Delivered' : url ? 'The pull request is ready' : t?.stage || p ? 'Under way' : 'Accepted, waiting for its turn'), url && h('span', { class: 'button main' }, icon('pull'), out(url, 'Pull request'))),
+    piece && h('p', { class: 'soft' }, 'One piece of ', toSession(s, piece.of, piece.of), piece.state === 'waits' && piece.waits.length > 0 ? [', it starts once ', piece.waits.flatMap((id, i) => [i > 0 && ' and ', toSession(s, id, id)]), ` ${piece.waits.length > 1 ? 'are' : 'is'} merged.`] : piece.state === 'blocked' ? '. It cannot start: what it needs will not come.' : '.'),
+    goal && whole(s, goal), t?.stage && !goal && steps(t, { named: true }),
+    stopped && [h('p', { class: 'lines' }, sentence(stopped)), S.me.write && S.me.may.includes('control') && t && h('button', { type: 'button', disabled: press.busy !== null, onclick: () => retry(s) }, icon('retry'), goal ? 'Look at the goal again' : 'Try again from this step')],
+    !t?.stage && !p && !goal && !['blocked'].includes(piece?.state) && !(piece?.waits.length > 0) && h('p', { class: 'soft' }, s.ahead > 0 ? `${many(s.ahead, 'accepted session')} on ${placeName(s.instance, S.me)} ${s.ahead === 1 ? 'goes' : 'go'} first.` : `${placeName(s.instance, S.me)} takes it as soon as it is free.`),
+    (p || t?.stage) && !goal && S.me.may.includes('read') && h('button', { type: 'button', key: 'way', onclick: () => openWay({ instance: s.instance, project: s.project, number: s.id, name: s.id, may: Boolean(t) && S.me.write && S.me.may.includes('control') }) }, 'See its steps and loops'),
+    goal && !goal.over && S.me.write && mayGoOn({ ...T.read, instance: T.instance }, S.me) && h('button', { type: 'button', class: 'quiet', disabled: press.busy !== null, onclick: () => drop({ title: 'Give up what is left?', text: 'The pieces that nobody has begun are given up. One at work, or whose pull request is open, goes on: stop it by its name.', yes: 'Give the rest up' }) }, icon('trash'), 'Give up what is left'),
     madeIt(s),
     p?.step === 'finished' && h('p', {}, 'It is ready. Watch or listen to it on the machine, then approve it there: ', h('code', {}, `peer approve ${s.id} -p ${s.project}`)),
     p?.step === 'studio' && !stopped && h('p', { class: 'soft' }, `The studio is making this ${kindWord(s.kind)}. It shares the machine with software, one asset at a time.`));
@@ -96,7 +105,7 @@ const send = (e) => {
 const agree = (revision) => { const mine = T; press.run('accept', async () => { const read = await change('accept', `${at.talk(mine)}/accept`, { body: { revision }, what: `Accept revision ${revision}${mine.read.proposal?.about ? '' : ': the work starts'}` }); if (read === GIVEN_UP) return; toast(read.proposal?.about ? 'Accepted. The task hears it within seconds.' : 'Accepted. The work starts on its own.'); if (T === mine) show(read); }, ['#standing']); };
 // Peer took it for a change to a task: from here on, it is something new.
 const apart = () => { const mine = T; press.run('apart', async () => { const read = await change('answer', `${at.talk(mine)}/messages`, { body: { text: 'It is not about that task: it is something new.', apart: true }, what: 'Say that it is something new' }); if (read !== GIVEN_UP && T === mine) show(read); }, ['#standing']); };
-const drop = async () => { const mine = T; if (!await sure({ title: 'Give up this session?', text: 'Peer stops here and develops nothing. The conversation stays readable. A new session can ask for it again.', yes: 'Give it up' })) return; press.run('drop', async () => { const read = await change('cancel', `${at.talk(mine)}/cancel`, { what: 'Give this session up' }); if (read !== GIVEN_UP && T === mine) show(read); }, ['#standing']); };
+const drop = async (words = { title: 'Give up this session?', text: 'Peer stops here and develops nothing. The conversation stays readable. A new session can ask for it again.', yes: 'Give it up' }) => { const mine = T; if (!await sure(words)) return; press.run('drop', async () => { const read = await change('cancel', `${at.talk(mine)}/cancel`, { what: 'Give this session up' }); if (read !== GIVEN_UP && T === mine) show(read); }, ['#standing']); };
 const LABELS = { asks: 'Your answer, or anything to add', proposed: 'What to change, if anything', thinking: 'Add something', failed: 'Say it another way' };
 const reply = (read) => { const b = isHere(T) ? bags[keyOf(T)] ??= bag() : null; const busy = press.busy !== null; const mine = T; return h('form', { class: 'reply', onsubmit: send, key: 'reply', ...(b ? catching((files) => { addTo(b, files); redraw(); }) : {}) }, press.error && h('p', { class: 'wrong', role: 'alert' }, icon('alert'), h('span', {}, press.error)),
   h('label', { for: 'answer', class: 'small soft' }, LABELS[read.status]), b && chips(b, { redraw, busy }),
@@ -112,7 +121,7 @@ export const drawTalk = (listed) => {
   return h('div', { class: 'talk', key: keyOf(T) },
     h('header', { class: 'talk-head' }, h('a', { class: 'back quiet round button', href: hashOf('sessions'), 'aria-label': 'Back to the sessions' }, icon('back')),
       h('div', { class: 'talk-title' }, title(s?.title || `${T.project} ${T.id}`), h('p', { class: 'soft small' }, [s?.repo, S.me.links > 0 && S.me.may.includes('read') && `on ${T.instance}`, T.id, read && whoOpened({ ...read, instance: T.instance }, S.me) !== 'you' && `opened by ${whoOpened({ ...read, instance: T.instance }, S.me)}`].filter(Boolean).join(' · '))), s && pill(standing(s, fleet), { id: 'standing', tabindex: -1 }),
-      going && mayAnswer && h('button', { type: 'button', class: 'quiet round', 'aria-label': 'Give this session up', title: 'Give this session up', disabled: press.busy !== null, onclick: drop }, icon('trash'))),
+      going && mayAnswer && h('button', { type: 'button', class: 'quiet round', 'aria-label': 'Give this session up', title: 'Give this session up', disabled: press.busy !== null, onclick: () => drop() }, icon('trash'))),
     h('div', { class: 'log', id: 'log', key: 'log', tabindex: 0, role: 'log', 'aria-label': 'Conversation' }, h('div', { class: 'log-in' },
       went && S.me.may.includes('read') && h('div', { class: 'note went', 'data-tone': 'work', key: 'went' }, icon('choose'), h('div', {}, h('p', {}, h('strong', {}, `${went.chosen ? 'The fleet chose' : 'Sent to'} ${went.instance}`)), whyLine(went) && h('p', { class: 'soft' }, whyLine(went)))),
       read ? h('ol', { class: 'events', role: 'list', key: 'events' }, read.events.map((e, i) => event(e, i, read)).filter(Boolean)) : error ? trouble(wrong(error), error.code === 404 ? 'It may have been removed on that machine.' : 'This page tries again by itself.') : loading(3),

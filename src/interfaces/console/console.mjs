@@ -28,7 +28,7 @@ import * as made from '../../made.mjs';
 import { OS } from '../../platform.mjs';
 import { which } from '../../platform/common.mjs';
 import { KIND_WORDS, partFor, sequence, shown } from '../../rules.mjs';
-import { openRequest, requests, wake, worded } from '../../requests.mjs';
+import { openRequest, requests, standIn, wake, worded } from '../../requests.mjs';
 import { plain } from '../../status.mjs';
 import { mayHold } from '../../change.mjs';
 import { canSendBack, holdTask, sendBack } from '../../steer.mjs';
@@ -57,7 +57,7 @@ const reposHere = (name, projects) => ({ repos: projects.filter((p) => p.enabled
 // Who opened a session of this instance: whoever spends a code for one asks it. → undefined when there is none.
 export const openerOf = (project, id, self = selfName()) => { const r = requests(project).find((x) => x.number === id); return r && openedBy(r.events.find((e) => e.type === 'opened'), self); };
 // A request as this instance tells it, called `self` when it is asked.
-const telling = (self) => (r) => ({ ...told(r), by: openedBy(r.events.find((e) => e.type === 'opened'), self) });
+const telling = (self) => (r, stand) => ({ ...told(r, stand), by: openedBy(r.events.find((e) => e.type === 'opened'), self) });
 // One that is wrong on disk is left out, and said once on this machine: it would make the whole answer unreadable for a hub.
 const odd = new Set();
 const oneSession = (name, id, make) => {
@@ -65,11 +65,12 @@ const oneSession = (name, id, make) => {
   const key = `${name}/${id}`; if (!odd.has(key)) { odd.add(key); say(`${id} of ${name} cannot be shown by the page: ${plain(String(wrong)).slice(0, 200)}`); }
   return [];
 };
-const sessionsHere = (instance, view, projects) => withAhead(projects.flatMap(({ name, repo }) => {
+const sessionsHere = (instance, view, projects) => { const pieces = new WeakSet(); return withAhead(projects.flatMap(({ name, repo }) => {
   const tasks = view.projects.find((p) => p.name === name)?.tasks ?? []; const flows = new Map();
   const stagesOf = (part) => { if (!flows.has(part)) flows.set(part, policyFor(name, part).flow); return flows.get(part); };
-  return requests(name).flatMap((r) => { const mine = tasks.find((t) => t.number === r.number); const stages = sequence(partFor(stagesOf(r.part), mine?.work)); return oneSession(name, r.number, () => sessionOf(telling(instance)(r), { instance, repo, stages, later: Boolean(mine?.later), issue: r.issue ?? null })); });
-}));
+  const all = requests(name); const stand = standIn(name, all);
+  return all.flatMap((r) => { const mine = tasks.find((t) => t.number === r.number); const stages = r.proposal?.goal ? [] : sequence(partFor(stagesOf(r.part), mine?.work)); const [s] = oneSession(name, r.number, () => sessionOf(telling(instance)(r, stand), { instance, repo, stages, later: Boolean(mine?.later), issue: r.issue ?? null })); if (s && r.of) pieces.add(s); return s ? [s] : []; });
+}), (s) => pieces.has(s)); };
 
 const MINUTE = 60_000;
 let checked = null;

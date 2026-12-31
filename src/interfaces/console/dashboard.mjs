@@ -41,6 +41,8 @@ export const viewOf = (seen, { at = Date.now(), flows = {}, graphs = {}, issues 
   const { engine, loop, paused, hindrances, now, projects } = seen;
   // Peer will merge some by itself: those wait for the CI, not for a person.
   const waits = waitingFor({ projects: projects.filter((p) => p.enabled).map((p) => ({ ...p, tasks: p.tasks.filter((t) => !mergesLater(t)) })), hindrances: {}, paused: false }, at);
+  // A goal is looked at as a whole: the steps are those of its pieces.
+  const whole = now?.stage === 'goal'; const [steps, drawn] = whole ? [{}, {}] : [flows, graphs];
   const requestAt = (project, number) => projects.find((p) => p.name === project)?.requests.some((r) => r.number === number);
   const urlOf = ({ project, number }) => projects.find((p) => p.name === project)?.tasks.find((t) => t.number === number)?.url;
   return {
@@ -48,7 +50,7 @@ export const viewOf = (seen, { at = Date.now(), flows = {}, graphs = {}, issues 
     // A loop that is off has seen nothing lately: its old words would mislead.
     held: loop === 'off' ? [] : hindrances.map((h) => ({ text: oneLine(h.text), remedy: oneLine(h.remedy), since: h.since })),
     now: !now ? [] : [{
-      project: now.project ?? null, number: now.number ?? null, name: now.number ? nameOf(now.number) : null, title: oneLine(now.title), stage: made?.stage ?? now.stage ?? null, stages: made?.graph.nodes.map((n) => n.name) ?? flows[now.project] ?? [], graph: made?.graph ?? graphs[now.project] ?? null, walk: made?.walk ?? walk, attempt: now.attempt ?? null, tries: now.tries ?? null,
+      project: now.project ?? null, number: now.number ?? null, name: now.number ? nameOf(now.number) : null, title: oneLine(now.title), stage: made?.stage ?? now.stage ?? null, stages: made?.graph.nodes.map((n) => n.name) ?? steps[now.project] ?? [], graph: made?.graph ?? drawn[now.project] ?? null, walk: made?.walk ?? (whole ? null : walk), attempt: now.attempt ?? null, tries: now.tries ?? null,
       stageSince: now.stageSince ?? null, doing: oneLine(now.doing), since: now.since ?? null, usual: now.usual ?? null, last: oneLine(now.last),
     }],
     // The page has a button where the text names a command or an address.

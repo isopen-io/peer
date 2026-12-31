@@ -3,6 +3,7 @@
 // Nobody and nothing here is real. src/interfaces/console/console-demo.mjs makes it move.
 
 import { MACHINE_DEFAULTS } from '../../config.mjs';
+import { planText } from '../../pieces.mjs';
 import { sequence } from '../../rules.mjs';
 
 const S = 1000; const M = 60 * S; const H = 60 * M; const D = 24 * H;
@@ -35,9 +36,15 @@ The cart lives in \`src/cart/store.ts\` and has no way out: people copy it by ha
 
 // The events of a conversation, by how long ago each was. `read` says which message an answer read.
 const told = (at) => { const events = []; const put = (ago, e) => { events.push({ ...e, at: new Date(at - ago).toISOString() }); return api; }; let last = -1;
-  const api = { events, said: (ago, text, person, given) => { last = events.length; return put(ago, { type: 'said', text, ...(given ? { given } : {}), ...(person ? { person } : {}) }); }, asked: (ago, ...questions) => put(ago, { type: 'asked', questions: questions.map(([question, ...options]) => ({ question, options })), read: last + 1 }), proposed: (ago, revision, title, body) => put(ago, { type: 'proposed', revision, title, body, read: last + 1 }), accepted: (ago, revision) => put(ago, { type: 'accepted', revision }), failed: (ago, text) => put(ago, { type: 'failed', text, read: last + 1 }), cancelled: (ago) => put(ago, { type: 'cancelled' }) };
+  const api = { events, said: (ago, text, person, given) => { last = events.length; return put(ago, { type: 'said', text, ...(given ? { given } : {}), ...(person ? { person } : {}) }); }, asked: (ago, ...questions) => put(ago, { type: 'asked', questions: questions.map(([question, ...options]) => ({ question, options })), read: last + 1 }), proposed: (ago, revision, title, body, goal) => put(ago, { type: 'proposed', revision, title, body, ...(goal ? { goal } : {}), read: last + 1 }), looked: (ago, answers, pieces) => put(ago, { type: 'looked', answers, pieces }), accepted: (ago, revision) => put(ago, { type: 'accepted', revision }), failed: (ago, text) => put(ago, { type: 'failed', text, read: last + 1 }), cancelled: (ago) => put(ago, { type: 'cancelled' }) };
   return api; };
 const plain = (title) => `## Done when\n- [ ] ${title.toLowerCase()}, shown by a test that failed before\n- [ ] nothing else changes`;
+
+const CUT = {
+  title: 'People take their data away and close their account', body: '## Done when\n- [ ] everything about a person can be downloaded\n- [ ] a person closes their own account\n- [ ] they are told by mail when it is done',
+  pieces: [{ title: 'One list of what is kept about a person', kind: 'base', needs: [], serves: [1, 2], stage: 'closed' }, { title: 'A person downloads their data', kind: 'feature', needs: [1], serves: [1], stage: 'closed' }, { title: 'A person closes their account', kind: 'feature', needs: [1], serves: [2, 3], stage: 'closed' }],
+  later: { title: 'The mail that says it is done is sent', kind: 'fix', needs: [], serves: [3] },
+};
 
 // What was made of an invented film and of an invented track: enough for their graphs to be the real ones.
 const scene = (n) => ({ seconds: 5, image: `scene ${n}`, motion: 'slow', characters: n % 2 ? ['Maud'] : [], ...(n < 5 ? { dialogue: [{ speaker: 'Maud', line: 'It is addressed to me.' }] } : {}), ...(n % 2 ? { sound: 'waves' } : {}) });
@@ -49,9 +56,15 @@ const TRACK = { facts: { listens: true, separates: true }, plan: { kind: 'music'
 export const beginning = (at) => {
   // Nobody's hub at the instance's own page; "ana@atlas" came through that hub, "@atlas" is its owner.
   const by = (who, instance) => { const [person, hub = instance === 'desk' ? null : 'desk'] = (who ?? '').split('@'); return person ? { person, hub } : { owner: true, hub }; };
-  const session = (instance, project, id, who, ago, talk, more = {}) => { const events = [{ type: 'opened', key: 'demo', ...(more.kind ? { kind: more.kind } : {}), at: new Date(at - ago).toISOString() }]; const t = told(at); talk(t); return { instance, project, id, kind: 'software', by: who === null ? null : by(who, instance), opened: at - ago, issue: null, task: null, production: null, slow: true, ...more, events: [...events, ...t.events.map((e) => (e.read === undefined ? e : { ...e, read: e.read + 1 }))] }; };
+  const session = (instance, project, id, who, ago, talk, more = {}) => { const events = [{ type: 'opened', key: 'demo', ...(more.kind ? { kind: more.kind } : {}), ...(more.of ? { of: more.of } : {}), at: new Date(at - ago).toISOString() }]; const t = told(at); talk(t); return { instance, project, id, kind: 'software', by: who === null ? null : by(who, instance), opened: at - ago, issue: null, task: null, production: null, slow: true, ...more, events: [...events, ...t.events.map((e) => (e.read === undefined ? e : { ...e, read: e.read + 1 }))] }; };
   const done = (title, who, ago, loops) => (t) => t.said(ago, `${title}${loops?.said ? `. ${loops.said}` : ''}`, who, loops?.given).proposed(ago - 8 * M, 1, title, `${plain(title)}${loops?.line ? `\n\n${loops.line}` : ''}`).accepted(ago - 15 * M, 1);
   const task = (stage, more = {}) => ({ stage, url: null, stopped: null, ...more });
+  // A large request, cut into pieces that wait for each other (docs/sama.md).
+  const cut = CUT.pieces.map((p, i) => ({ ...p, n: i + 1, body: plain(p.title) }));
+  const large = [
+    session('tower', 'api', 'r10', 'ana', 30 * H, (t) => t.said(30 * H, `${CUT.title}: they must be able to do it all without writing to us`, 'ana').proposed(29 * H, 1, CUT.title, `${planText(CUT.body, cut)}\n\nEffort: sama`, { body: CUT.body, pieces: cut }).accepted(28 * H, 1).looked(3 * H, [{ criterion: 1, reached: true, where: ['src/export.mjs'] }, { criterion: 2, reached: true, where: ['src/accounts.mjs'] }, { criterion: 3, reached: false, missing: 'the mail is written, and nothing sends it' }], [{ title: 'The mail is sent' }]), { effort: 'sama', task: task('goal') }),
+    ...[...cut, { ...CUT.later, look: 1, n: 1, body: plain(CUT.later.title) }].map((p, i) => session('tower', 'api', `r${11 + i}`, 'ana', 28 * H - i * M, (t) => t.said(28 * H - i * M, `One piece of r10: ${p.title}`, 'ana').proposed(28 * H - i * M, 1, p.title, p.body).accepted(28 * H - i * M, 1), { of: { goal: 'r10', look: p.look ?? 0, n: p.n, kind: p.kind, needs: p.needs.map((n) => `r${10 + n}`), serves: p.serves }, task: p.stage ? task(p.stage, { url: `https://github.com/acme/api/pull/${90 + i}` }) : null })),
+  ];
   return {
     at,
     instances: [
@@ -85,6 +98,7 @@ export const beginning = (at) => {
       session('desk', 'handbook', 'r4', '@atlas', 7 * H, (t) => t.said(7 * H, 'Say how a hub is invited').asked(6.9 * H, ['Who reads it?', 'Administrators', 'Everybody'])),
       session('desk', 'shop', 'r4', 'ana', 5 * D + H, done('A price list that the people who sell can send', 'ana', 5 * D + H, { given: [{ id: 'f3', name: 'prices-spring.csv', format: 'csv' }] }), { task: task('closed', { url: 'https://github.com/acme/shop/pull/207' }) }),
       session('desk', 'shop', 'r1', 'leo', 8 * D, (t) => t.said(8 * D, 'A dark theme for the shop', 'leo').cancelled(8 * D - H)),
+      ...large,
     ],
     // What each repository would show of its phases, and what a session proposed for one of them.
     standing: {

@@ -1,7 +1,7 @@
 name: CI
 # No model anywhere: agents are scripts, generators and devices are small programs written by the tests.
 on:
-  push: { branches: [main] }
+  push: { branches: [main, sonde-three-parts] }
   pull_request:
   schedule: [{ cron: '17 3 * * 1' }]
 permissions: { contents: read }

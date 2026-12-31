@@ -75,7 +75,7 @@ The name of an instance is chosen once, from `fleet.name` or the host name at th
 
 To the hub, then to whoever reads its page: the names of projects, issue numbers and titles, the step under way, what holds Peer back, your pause reasons, the first line of why a task stopped, the addresses of pull requests, the lines of the check-up; with `talk`, what was asked, the questions and the proposals in full, for the projects you named.
 
-With `machine`, also what Sonde shows: its devices, settings and services and, on Linux and macOS, its processes, its connections and the names of its files, never what a file holds. With `terminal`, whatever that terminal shows.
+With `machine`, also what Sonde shows: its devices, settings and services and its processes, its connections and the names of its files, never what a file holds. With `terminal`, whatever that terminal shows.
 
 Never sent otherwise: code, a diff, a log, a folder of this machine. A line that looks like it holds a secret is hidden. That search knows usual shapes; it is not a proof.
 

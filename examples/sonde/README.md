@@ -1,72 +1,33 @@
 # Sonde
 
-See how the machine you are on is configured: its devices and drivers, its system, power, storage, network and services. Change a value knowing what will be done, and take it back. In a terminal, or on a page of your own machine. It reads Linux, macOS and Windows. Node 22 or later, and nothing to install.
-
-There are two ways to use it:
-
-- **In Peer**, for the machine Peer runs on and for every machine of its fleet: [Sonde in Peer](#in-peer-one-machine-or-a-fleet).
-- **Alone**, on one machine, with the commands below. Nothing else of Peer is needed.
-
-It is also an example of a product [Peer](../../README.md) can develop: a command, an API, a dashboard and a kernel module in one repository, with a [`.peer/project.yaml`](.peer/project.yaml) that says how each part is checked, and where.
+An application that shows how your machine is, and changes it with care: an icon in the bar of the system, a small widget, and a page with everything. Linux, macOS and Windows. Node 22 or later, and nothing to build.
 
 ```bash
-node bin/sonde.mjs scan              # this machine
-node bin/sonde.mjs serve             # the same on a page, read-only
+node bin/sonde.mjs app               # the icon, its menu and the widget; the page is one press away
+node bin/sonde.mjs serve             # the page alone, read-only
 node bin/sonde.mjs serve --demo      # a made-up laptop, on Linux or macOS
+node bin/sonde.mjs scan              # and every command of the tool
 ```
 
 ![The overview of the Linux virtual machine where this picture was taken: its processor, its memory, its load, its disk, and nothing to look at](docs/images/this-machine.png)
 
 What it shows is what the machine says when it is asked, never a sample: only `--demo` shows a made-up machine, and the page then says so.
 
-| | Read from | May be changed |
+This folder holds the application: its icons, its widget and its page. What reads and changes the machine is [the tool](../../tools/sonde/): what it reads on each system, [how a change goes](../../tools/sonde/README.md#how-a-change-goes) and [what it refuses](../../tools/sonde/README.md#what-it-refuses) are told there. Peer has a page of its own for the machines of a fleet, on the same tool: [Sonde in Peer](../../docs/sonde.md). It is also an example of a product [Peer](../../README.md) can develop, with a [`.peer/project.yaml`](.peer/project.yaml).
+
+## The icon and the widget
+
+| | Where | Made of |
 |---|---|---|
-| Linux | the files of `/sys`, `/proc` and `/etc`, `systemctl` and `ip` | drivers, kernel, power, storage, network, services |
-| macOS | its own programs: `system_profiler`, `sysctl`, `pmset`, `ifconfig`, `diskutil list`, `launchctl` and a few others | three limits of the kernel, sleep and energy, the MTU, Wi-Fi, the firewall |
-| Windows | its management classes through Windows PowerShell, `powercfg`, `netsh` and `reg query` | the power plan, when the screen goes off and the machine sleeps, the MTU |
+| Linux | the bar of the desktop | Python with GTK 3, and Ayatana AppIndicator: packages `python3-gi`, `gir1.2-gtk-3.0`, `gir1.2-ayatanaappindicator3-0.1`. GNOME needs its AppIndicator extension, which Ubuntu has |
+| macOS | the menu bar | `osascript`, which every Mac has |
+| Windows | beside the clock | Windows PowerShell, which every Windows has |
 
-macOS gives no temperature to a program that is not its own: Sonde then says whether heat slows the processor. No serial number is shown or saved, and no value of the firmware is asked for: Windows puts serial numbers and Bluetooth addresses in the numbers it gives its devices, and Sonde shows a short mark in their place. On Windows, BitLocker is only told to an administrator.
+The menu opens the page or Explore, shows and hides the widget, then says the gauges and what to look at first. The widget stays above the other windows and moves where you drag it. `sonde app` takes the words of `sonde serve`, such as `--allow power` or `--demo`. "Quit", or Ctrl+C where it was started, ends all of it.
 
-| Command | Does |
-|---|---|
-| `sonde scan` | what to look at, then the devices, temperatures, disks and networks. `--json` for a program |
-| `sonde drivers` | each driver: its module, what it holds, what it could take |
-| `sonde settings [domain]` | every setting: its value, what it may take, whether it lasts |
-| `sonde get <setting>` | one of them |
-| `sonde set <setting> <value>` | says what it would write; `--apply` does it, `--keep` keeps it after a restart |
-| `sonde services` | the services of the machine: what runs, what starts with it |
-| `sonde service <do> <unit>` | on Linux: `start`, `stop`, `restart`, `enable` or `disable`: what it would run; `--apply` does it |
-| `sonde bind <bus> <device> [driver]` | on Linux: says what it would write; `--apply` does it |
-| `sonde unbind <bus> <device>` | the same, the other way |
-| `sonde undo [action]` | the last action backwards, or the one named; `--apply` does it |
-| `sonde keep [action]` | answers yes to "Keep it?" from any terminal: the change that waits stays |
-| `sonde actions` | what was done here |
-| `sonde look [object]` | on Linux and macOS: one object and those next to it, such as `memory`, `process:1` or `path:/usr` |
-| `sonde serve` | the dashboard, on `127.0.0.1:7333`. `--allow kernel,power` says what it may change |
+<img src="docs/images/widget.png" width="250" alt="The widget: memory, load, heat, disks and battery of the made-up laptop, each with its bar">
 
-`<bus>` is `pci`, `usb`, `virtio` or `platform`. Reading needs no right; writing needs root, or an administrator on Windows. Names come from `pci.ids` and `usb.ids` (package `hwdata`) when they are installed, and from the numbers otherwise.
-
-![In a terminal: sonde scan lists the devices and their drivers, then sonde set says what it would write, and changes nothing](docs/images/terminal.png)
-
-## In Peer: one machine or a fleet
-
-Peer's page has a **Sonde** on each machine it knows. It is this same dashboard, inside the page, read and steered through Peer: its key, its rights, its codes, its links. Nothing more is to be installed or started.
-
-1. **[Install Peer](../../README.md#install)** on the machine and choose `companion`: it shows the machine and keeps the page. Already installed? `peer config set dashboard.machine true`.
-2. **Open the page**: `peer dashboard` prints its address. With a single machine, go to **Instance** and press **Sonde** at its head. With a fleet, press **Sonde** on the card of a machine, in **Fleet** or **Administration**.
-3. **For other machines**, on each of them: `peer link invite <hub> --may read,talk,control,machine,terminal --projects all`, then `peer link add` on the hub. A list then goes from the Sonde of one to the next, on the same part.
-4. **To change something**, name the parts on the machine itself: `peer config set dashboard.write true`, then `peer config set dashboard.change '[power, network]'`. By default Sonde only looks.
-5. **For what only an administrator may change**, `peer config set dashboard.terminal true`: a button opens a terminal of that machine with the command typed. You press Enter, and `sudo` asks for the password there.
-
-| | Alone | In Peer |
-|---|---|---|
-| Machines | the one it runs on | that one, and those it follows |
-| What may change | `--allow power,network` | `dashboard.change: [power, network]` |
-| Who | whoever has the address | the owner, and each person or hub by its rights, with a code for each change |
-| Explore, on Linux and macOS | `--explore` | with `dashboard.machine` |
-| Administrator | start it with `sudo` | a terminal with the command typed |
-
-`peer dashboard --demo` shows it on an invented fleet. [Sonde in Peer](../../docs/sonde.md) says the rights, the links and what leaves a machine.
+The icon is told a few gauges and is given no key: it can neither read nor change the machine. When it opens the page, the browser gets a word that serves once, for a minute: the key is never among the words of a program, where others of the machine could read it.
 
 ## See it at work
 
@@ -95,41 +56,7 @@ The first picture, the terminal, the devices and those of Explore are of a real 
 
 ![Explore, on the process that shows this page: its memory by use, then its program, its folder and its files, each a press away](docs/images/explore-process.png)
 
-On Linux it reads the files of `/proc` and `/sys` and runs no program; on macOS it reads `ps`, `top`, `lsof`, `ioreg`, `vm_stat`, `footprint` and a few others. It needs no right on either. It is off until asked for, and the page then has a key, because it names your files, your programs and your connections. Some things are never read nor shown: what a file holds, the words a program was started with, serial numbers and hardware addresses: a name made from one, such as that of some network cards, shows a short mark in its place. Some folders are not counted until you open them: those of other people, other volumes and, on Linux, what the kernel makes up (`/proc`, `/sys`, `/dev`); on macOS, those it guards (Documents, Photos, the data of other applications), and it may then ask you.
-
-What it does not know, it says: the files and the memory of another user's processes are told only to an administrator, and the size of a folder is marked as unfinished while it is counted. On Linux, a connection whose process is not told is still counted; the room of a volume on another machine is not asked for, because that machine may never answer. macOS gives no temperature. Windows cannot be explored yet.
-
-## How a change goes
-
-1. Without `--apply`, Sonde only says what it would write or run, what the value was, what leans on it, and whether it can be undone.
-2. With it, the action is noted in `/var/lib/sonde/actions.jsonl` (`/Library/Application Support/Sonde` on macOS, `C:\Program Files\Sonde` on Windows, where only an administrator writes), then done, then read back: what the machine really took is what Sonde says.
-3. A change of the network, a radio or a service asks "Keep it?". Without an answer in 60 seconds, what was there comes back: if the change cut your way in, you get it back. The 60 seconds belong to a small process of its own, started with the change: it outlives the page's server, the terminal and the SSH session (on Windows, where a session ends all it started, the system itself starts it), and a clock that is set wrong does not change them. That process signs the action in the actions file before anything is written, and without its signature nothing is. It remembers what it holds: if the actions file goes away, it still puts the value back at its time. One change waits at a time, even when two are asked at the same moment: the first one noted waits, the other is refused. `sonde keep` answers yes from any terminal, and every command first settles what nobody answered in time. A terminal that is closed, or a server that is ended, puts back at once what it asked itself and nothing else, another server's page included: a change asked elsewhere goes on to its own 60 seconds, and a terminal that asks stops asking within a second once the answer was given elsewhere. After a restart of the machine such a change no longer waits: nothing is written back, and Sonde says so. "What was there is back" is only said when it is; otherwise Sonde says what is there and why. A line of the actions file that says it waits, for something Sonde never holds, is never carried out.
-4. `sonde undo` is a new plan that every rule judges again. It is refused when the value is no longer the one Sonde wrote: someone changed it since. The old value comes back as it was, even one Sonde itself would not choose. When the value is already back by another way, undo still takes away the line `--keep` wrote, and says so.
-5. When a service takes longer than 20 seconds to stop or start, Sonde says it did not see how it ended. The change still waits for its answer and can still be undone.
-
-On macOS and Windows, a change is one program of the system, and the plan shows its words. Before each plan, Sonde asks the machine again for all that the change is judged on; and when that program fails or does not end, what the machine says then decides whether something changed. Most of these values are kept by the system itself, and Sonde says which; the others last until a restart, and it writes no file to keep them.
-
-On Linux, a value lasts until the machine restarts, unless `--keep` writes it in a file that is Sonde's alone: `/etc/sysctl.d/90-sonde.conf` for the kernel's parameters, `/etc/tmpfiles.d/90-sonde.conf` for the rest. When another file has the last word, Sonde names it and does not say "kept". When a service that runs sets the value itself (NetworkManager, power-profiles-daemon, TLP, tuned), it cannot be kept here.
-
-## What it refuses
-
-It writes only the settings it lists, with the values the kernel lists or the range it states. It never writes IPv4 or IPv6 forwarding, which it only shows (the kernel does not give back all that changing them takes away), a fan, a trip point, `sys/power/state`, a mount or a partition, never loads a module, and never shows a file that only root may read. It refuses:
-
-- switching off the radio that leads to the network. The MTU of that interface needs `--i-know <interface>`;
-- a value that protects less than the one now (SysRq, `dmesg_restrict`, `kptr_restrict`, `perf_event_paranoid`), without `--i-know <setting>`. It is never kept after a restart;
-- a limit of open files too close to what is open now;
-- any unit that is not a service systemd has just listed, systemd's own services, consoles, sessions, firewalls, and what disks stand on (LVM, iSCSI, ZFS, multipath, RAID). The bus, the network, a VPN, the screen people sign in on, and the remote shell while someone is signed in through it need `--i-know <unit>`;
-- to keep a value in a file that is a link, or that is not its own;
-- to read or write outside the tree of `--root`, whatever its links say.
-
-Unbinding the wrong device takes away your disk, your network or your screen. Sonde also refuses:
-
-- a name that has not the exact form of its bus, a device that is not there, a driver that is not there, or a file that is not exactly `sys/bus/<bus>/drivers/<driver>/{bind,unbind}` once links are followed;
-- any device that holds a mounted disk, swap or a btrfs volume (through LVM, LUKS and RAID too), the default route, a keyboard, or the display the machine started on, and every bridge and hub on the way to it (for a Bluetooth keyboard, every Bluetooth adapter). `--i-know <device>` goes on if you repeat its name;
-- any storage at all, when it cannot tell which disk holds the system, or a mount or a swap that is in use (ZFS, bcachefs…);
-- to write when it cannot first note the action in `/var/lib/sonde/actions.jsonl`. Only the way back of a change nobody answered goes on without it: that change was already noted.
-
-It does not know everything: a disk in use without being mounted (a virtual machine, a ZFS pool with nothing mounted), or a VPN's own needs are yours to know. It never loads a module: it says the `modprobe` to type.
+It is off until asked for with `sonde serve`, and the page then has a key, because it names your files, your programs and your connections. [What it reads, and what it never shows](../../tools/sonde/README.md#the-atlas-from-object-to-object).
 
 ## The dashboard
 
@@ -162,17 +89,10 @@ sudo rmmod sonde_dummy
 ## Develop it
 
 ```bash
-npm test                                     # made-up machines, and what real ones answered; nothing here is written to
-node test/machines/prove.mjs                 # this machine: what Sonde says, next to what other programs say
-sudo node test/machines/prove.mjs --change   # and a harmless value changed, seen by another program, and taken back
+npm test                                                             # the page, its server and the application
+SONDE_SHOW=1 xvfb-run dbus-run-session node --test test/app.test.mjs # on Linux without a screen: the real icon too
 ```
 
-The last one also changes the MTU of the way to the network, stops Sonde at once, and waits for what was there to come back by itself. The three of them run on Linux, macOS and Windows at each change of Sonde.
+`src/app.mjs` starts the server and the icon, and speaks with it by lines: one JSON object says what to show, one word asks (`open`, `explore`, `quit`). `app/linux.py`, `app/mac.js` and `app/windows.ps1` draw it. `src/serve.mjs` is the server, `web/` its page, and `src/tool.mjs` the only file that says where the tool is: with that line changed, this folder lives in a repository of its own.
 
-`src/desk.mjs` answers for one machine, whoever asks: `src/serve.mjs` for this page, and Peer for its own. `web/wire.js` is how the page reaches it, and the only file Peer replaces.
-
-`src/systems.mjs` says which system a machine runs and holds its words. On Linux, `src/root.mjs` reads the machine under one root, `src/scan.mjs` says what is there, `src/critical.mjs` what must stay, `src/control.mjs` how a device is bound. `src/domains/` holds one file for each part of the machine: its facts, its settings and what it refuses; adding a file there adds a domain. `src/linux/atlas/` and `src/mac/atlas/` answer the same questions for Explore, with the objects of `src/atlas/`. `src/mac/` and `src/windows/` hold the same for theirs: `asks.mjs` every question and how its answer reads, `scan.mjs`, `system.mjs` and `domains/`. `src/asked.mjs` keeps the answers of programs that take seconds: the page gets the last one at once, and the next is asked beside. `src/settings.mjs` is the one way to plan, apply and undo, `src/keep.mjs` what lasts, `src/run.mjs` the only place that runs a command, `src/hold.mjs` how the 60 seconds are counted and `src/minute.mjs` the process that counts them.
-
-`test/machines/` holds what a real Mac and a real Windows answered, with their names changed, and two laptops written by hand in the same forms, for what those machines have not: a battery, Wi-Fi, things plugged in. `record.mjs` makes such a file on any Mac or Windows machine: read it before you share it.
-
-Seen on real machines on 28 December 2026: virtual machines of GitHub with macOS 15 on Intel, macOS 26 on Apple silicon, Windows Server 2025 and Ubuntu. Not proven yet: a laptop of any system (its battery, its Wi-Fi switch, its heat), Windows in another language than English, a service of a real systemd, a kept value after a real restart (a line for a device that appears late may come too early), and a real device bound or unbound. A system that ends every process of a session when it closes (`KillUserProcesses=yes` of systemd-logind, which few distributions set) would end the process that holds a change too: the next command of Sonde then settles it.
+Seen on 31 December 2026: on Linux, the icon in a bar, each entry of its menu, and the widget. On macOS and Windows, the tests of GitHub show the icon, feed it and end it: nobody has pressed its menu there yet. Not made yet: an installer, and starting with the session.

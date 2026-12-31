@@ -4,18 +4,33 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { HostFailure, Stop, stop } from './config.mjs';
-import { baseRef, ensureWorkTree, fetchBase, freshNotes, git, giveAgent, inTree, isAside, lives, now, P, policy, project, readFromAgent, say, sleep, taskFolder, usePart } from './host.mjs';
+import { APP, baseRef, ensureWorkTree, fetchBase, freshNotes, git, giveAgent, inTree, isAside, lives, now, P, policy, project, readFromAgent, say, sleep, taskFolder, usePart } from './host.mjs';
 import { aboutLine, fileOf, hashOf, readAbout, sameText, taskAt, TASKS, tasksWords, underWay, withoutAbout } from './change.mjs';
 import { ifOnline } from './hindrance.mjs';
 import { answerAsks } from './draft.mjs';
 import { ask } from './pipeline.mjs';
 import { KIND_WORDS, nameOf, QUESTIONS, readProposal, readQuestions, transcript } from './rules.mjs';
-import { withOrders } from './orders.mjs';
-import { loopsOf, withLoops } from './shape.mjs';
+import { ordersFrom, ordersIn, WHOLE, withOrders, withoutOrders } from './orders.mjs';
+import { BOUNDS, criteriaOf, planText, readPieces } from './pieces.mjs';
+import { formOf, piecesWritten, takenNow, takenText } from './goal.mjs';
+import { loopsOf, withLoops, withoutLoops } from './shape.mjs';
 import { answerForStudio } from './productions.mjs';
 import { note, requestOf, unanswered } from './requests.mjs';
 
 const ROUNDS = 3; const TRIES = 3;
+
+// --- the whole of it, in pieces (docs/sama.md) ------------------------------------------------------
+const cutText = (rules, taken) => [Object.entries({ __GOAL__: BOUNDS.criteria, __BOXES__: BOUNDS.boxes, __MOST__: BOUNDS.first }).reduce((t, [k, v]) => t.replaceAll(k, v), readFileSync(join(APP, 'prompts/pieces.md'), 'utf8')), formOf(rules), takenText(taken)].filter(Boolean).join('\n\n');
+// → { pieces }, {} when one piece holds it all, or { problem }.
+const cutUp = (body, rules, taken) => {
+  const files = piecesWritten(BOUNDS.first); const count = criteriaOf(body).length; const small = count <= BOUNDS.boxes;
+  if (files.length <= 1 && small) return {};
+  if (count === 0 || count > BOUNDS.criteria) return { problem: `The criteria of \`request.md\` are 1 to ${BOUNDS.criteria} boxes, "- [ ] …", and there are ${count}: the pieces name them by their number.` };
+  if (files.length <= 1) return { problem: `The goal has ${count} criteria: cut it into pieces of ${BOUNDS.boxes} at most, as you were told.` };
+  const cut = readPieces(files, { rules, count, taken }); if (cut.problem) return cut;
+  cut.joined.forEach(([one, other]) => say(`the same piece twice, joined: "${one}" and "${other}"`));
+  return cut.pieces.length === 1 && small ? {} : { pieces: cut.pieces };
+};
 
 // The tasks this message may be about: the one the person named, or all those under way. None when it makes an issue clear, or
 // when they said it is something new.
@@ -25,9 +40,14 @@ const mayConcern = ({ issue, about, apart }) => {
   const task = taskAt(P.state, about); return task ? [task] : stop(`${nameOf(about)} is not under way any more: ask for something new instead`);
 };
 // What the model wrote, once a program has read it. The task it names is one it was shown, and Peer writes the line that says so.
-const proposed = (tasks, forced, issues, words, effort) => {
+// `cut`: what this request must be cut around, when its effort asks for the whole of it.
+const proposed = (tasks, forced, issues, words, effort, cut) => {
   const written = readFromAgent('request.md'); const said = tasks.length > 0 ? readFromAgent('about.json') : null;
-  const plain = () => { const read = readProposal(written, issues); return read.problem ? read : { ...read, body: withOrders(withLoops(withoutAbout(read.body), words), words, { effort }) }; };
+  const plain = () => {
+    const read = readProposal(written, issues); if (read.problem) return read;
+    const body = withoutOrders(withoutLoops(withoutAbout(read.body))); const { pieces, problem } = cut ? cutUp(body, issues, cut) : {}; if (problem) return { problem };
+    return { ...read, body: withOrders(withLoops(pieces ? planText(body, pieces) : body, words), words, { effort }), ...(pieces ? { goal: { body, pieces } } : {}) };
+  };
   if (said === null) return forced ? { problem: `This message is about ${nameOf(tasks[0].number)}: write \`.peer-task/about.json\`.` } : written === null ? null : plain();
   const read = readAbout(said, tasks); if (read.problem) return read;
   const { task, what, why } = read; const about = { number: task.number, do: what, hash: task.hash };
@@ -47,20 +67,23 @@ const reply = async (request) => {
   const words = events.filter((e) => e.type === 'said').map((e) => e.text).join('\n');
   const silent = policy().questions === 'decide';
   const mayAsk = silent ? 'Ask nothing: this person lets you decide. Write `.peer-task/request.md` now. For each choice they could have made, take the option that fits the repository best and is easiest to undo, and say it under `## Assumptions` with its alternative.' : rounds >= ROUNDS ? 'You have asked enough questions. Write `.peer-task/request.md` now, and say under `## Assumptions` what you decided without an answer.' : `You may ask, ${QUESTIONS} questions at most.`;
+  const whole = request.issue === undefined && !forced && (ordersFrom([...(effort ? [{ effort }] : []), ...ordersIn(words)]).effort ?? policy().effort) === WHOLE; const taken = whole ? takenNow(number) : undefined; const most = whole ? TRIES + 2 : TRIES;
   let refused = '';
-  for (let attempt = 1; attempt <= TRIES; attempt += 1) {
-    freshNotes(); tasks.forEach((t) => giveAgent(fileOf(t), `# ${t.title}\n\n${t.body}\n`));
-    await ask({ issue: { number, title: 'what a person asks for, and the conversation so far', body: transcript(events), pictures, given } }, { step: 'clarify', kind: 'clarify', agent, model }, [sections, tasksWords(tasks, forced), mayAsk, refused].filter(Boolean).join('\n\n'));
+  for (let attempt = 1; attempt <= most; attempt += 1) {
+    // Many files are corrected in place: written again from nothing, they would each be wrong elsewhere.
+    if (attempt === 1 || !whole) freshNotes();
+    tasks.forEach((t) => giveAgent(fileOf(t), `# ${t.title}\n\n${t.body}\n`));
+    await ask({ issue: { number, title: 'what a person asks for, and the conversation so far', body: transcript(events), pictures, given } }, { step: 'clarify', kind: 'clarify', agent, model }, [sections, tasksWords(tasks, forced), whole && cutText(issues, taken), mayAsk, refused].filter(Boolean).join('\n\n'));
     const questions = readFromAgent('questions.json');
     const over = silent || rounds >= ROUNDS;
     // A question alone comes first: whoever asks has not decided what the message is about.
     const read = questions !== null && !over && readFromAgent('request.md') === null ? readQuestions(questions)
-      : proposed(tasks, forced, issues, words, effort) ?? { problem: questions !== null ? 'No more questions: write `.peer-task/request.md`.' : 'You wrote neither `.peer-task/questions.json` nor `.peer-task/request.md`.' };
+      : proposed(tasks, forced, issues, words, effort, taken) ?? { problem: questions !== null ? 'No more questions: write `.peer-task/request.md`.' : 'You wrote neither `.peer-task/questions.json` nor `.peer-task/request.md`.' };
     if (!read.problem) return read.questions ? { type: 'asked', questions: read.questions } : { type: 'proposed', revision: events.filter((e) => e.type === 'proposed').length + 1, ...read };
-    refused = read.problem;
-    say(`${number}: ${refused.split('\n')[0]}`);
+    refused = whole ? `What you wrote is still in \`.peer-task/\`, and it is refused. Correct it in place, and remove what must go:\n${read.problem}` : read.problem;
+    say(`${number}: ${read.problem.split('\n').slice(0, 2).join(' ')}`);
   }
-  return { type: 'failed', text: `the model gave no usable answer after ${TRIES} tries. Say it in other words, or with an example.` };
+  return { type: 'failed', text: `the model gave no usable answer after ${most} tries. Say it in other words, or with an example.` };
 };
 
 // Two programs could answer the same message: the one beside a task, and the loop between two steps.

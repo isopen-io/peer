@@ -32,9 +32,9 @@ export const taskAt = (state, number) => {
   // It comes from an address too: only a number names a folder.
   if (!/^r?[1-9]\d{0,8}$/.test(String(number))) return null;
   const task = read(join(state, String(number), 'task.json')) ?? { stage: 'ready' };
-  if (task.merged || task.stopped?.delivered || ['closed', 'studio'].includes(task.stage)) return null;
+  if (task.merged || task.stopped?.delivered || ['closed', 'studio', 'goal'].includes(task.stage)) return null;
   const r = isRequest(number) ? requestIn(state, number) : null;
-  if (isRequest(number) ? r?.status !== 'accepted' || r.kind || r.proposal.about : !task.branch) return null;
+  if (isRequest(number) ? r?.status !== 'accepted' || r.kind || r.proposal.about || r.proposal.goal : !task.branch) return null;
   const text = r ? r.proposal : read(join(state, String(number), 'issue.json'));
   if (typeof text?.title !== 'string') return null;
   const waiting = noteLeft(state, number, 'change');

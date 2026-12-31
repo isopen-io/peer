@@ -551,8 +551,9 @@ export const conversationOf = (events) => events.reduce((c, e, i) => {
   // Once approved, the file of a film or a track may be asked for in the repository.
   if (e.type === 'deliver') return { ...c, deliver: { to: e.to, sha256: e.sha256 } };
   // Another text that the same person accepted for it, in another conversation (src/change.mjs).
-  if (c.status === 'accepted') return e.type === 'amended' ? { ...c, proposal: { ...c.proposal, title: e.title, body: e.body } } : c;
-  if (e.type === 'opened') return { ...c, key: e.key, part: e.part, issue: e.issue, kind: e.kind, about: e.about, apart: e.apart, effort: e.effort };
+  // A goal grows by what its looks open (src/goal.mjs).
+  if (c.status === 'accepted') return e.type === 'amended' ? { ...c, proposal: { ...c.proposal, title: e.title, body: e.body } } : e.type === 'looked' ? { ...c, looks: [...(c.looks ?? []), { answers: e.answers, pieces: e.pieces }] } : c;
+  if (e.type === 'opened') return { ...c, key: e.key, part: e.part, issue: e.issue, kind: e.kind, about: e.about, apart: e.apart, effort: e.effort, ...(e.of ? { of: e.of } : {}) };
   // "It is not about that task": from then on, it is something new.
   if (e.type === 'said' && e.apart) return { ...c, status: 'thinking', last: i, proposal: null, questions: [], about: undefined, apart: true };
   if (e.type === 'said') return { ...c, status: 'thinking', last: i, proposal: null, questions: [] };
@@ -560,7 +561,7 @@ export const conversationOf = (events) => events.reduce((c, e, i) => {
   const rounds = c.rounds + (e.type === 'asked' ? 1 : 0);
   if (!(e.read > c.last)) return { ...c, rounds };
   if (e.type === 'asked') return { ...c, rounds, status: 'asks', questions: e.questions };
-  if (e.type === 'proposed') return { ...c, status: 'proposed', proposal: { revision: e.revision, title: e.title, body: e.body, ...(e.about ? { about: e.about } : {}) } };
+  if (e.type === 'proposed') return { ...c, status: 'proposed', proposal: { revision: e.revision, title: e.title, body: e.body, ...(e.about ? { about: e.about } : {}), ...(e.goal ? { goal: e.goal } : {}) } };
   return e.type === 'failed' ? { ...c, status: 'failed', why: e.text } : c;
 }, { status: 'thinking', last: -1, rounds: 0, questions: [], proposal: null });
 export const listed = (questions) => questions.map((q, i) => `${i + 1}. ${q.question}${q.options.length > 0 ? `\n   ${q.options.map((o, k) => `${'abcd'[k]}) ${o}`).join('\n   ')}` : ''}`).join('\n');
@@ -583,10 +584,10 @@ export const readQuestions = (text) => {
 // It becomes the title of a pull request: a sentence that runs on ends at a word, and says it was cut.
 const TITLE = 120;
 const shortTitle = (text) => { const line = oneLine(text, 1000); if (line.length <= TITLE) return line; const cut = line.slice(0, TITLE - 1); return `${cut.slice(0, cut.lastIndexOf(' ') > 40 ? cut.lastIndexOf(' ') : cut.length).replace(/[\s,;:.«(–-]+$/, '')}…`; };
-export const readProposal = (text, rules) => {
+export const readProposal = (text, rules, file = 'request.md') => {
   const [first, ...rest] = text.trim().split('\n'); const body = rest.join('\n').trim(); const title = first.startsWith('# ') ? shortTitle(first.slice(2)) : '';
   const problems = [...(title === '' ? ['its first line must be "# " followed by the title'] : []), ...notReady({ state: 'OPEN', authorAssociation: 'OWNER', milestone: {}, labels: [], body }, rules)];
-  return problems.length > 0 ? { problem: `\`.peer-task/request.md\` is refused:\n- ${problems.join('\n- ')}` } : { title, body };
+  return problems.length > 0 ? { problem: `\`.peer-task/${file}\` is refused:\n- ${problems.join('\n- ')}` } : { title, body };
 };
 
 // --- from an idea to issues -------------------------------------------------------------------------

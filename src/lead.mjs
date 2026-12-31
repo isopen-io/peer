@@ -21,10 +21,15 @@ export const lastLead = () => { try { return existsSync(FILE()) ? JSON.parse(rea
 const keep = (lead) => { writeFileSync(`${FILE()}.new`, JSON.stringify(lead)); renameSync(`${FILE()}.new`, FILE()); return lead; };
 
 // What is known already, so that it is not proposed again.
+// → { live, asked, issues }, each a list of { name, title, … }.
+export const knownWork = () => ({
+  live: underWay(P.state).map((t) => ({ name: nameOf(t.number), title: t.title, at: `${t.stage}${t.stopped ? ', stopped' : ''}` })),
+  asked: requests(P.name).filter((r) => !['cancelled', 'accepted'].includes(r.status)).map((r) => ({ name: r.number, title: r.proposal?.title ?? r.events.find((e) => e.type === 'said')?.text ?? '' })),
+  issues: (issuesHere()?.issues ?? []).map((i) => ({ name: nameOf(i.number), title: i.title })),
+});
 const known = () => {
-  const live = underWay(P.state); const asked = requests(P.name).filter((r) => !['cancelled', 'accepted'].includes(r.status));
-  const issues = issuesHere()?.issues ?? []; const list = (title, all) => (all.length > 0 ? `${title}\n${all.slice(0, LISTED).map((l) => `- ${l.replace(/\s+/g, ' ').slice(0, 160)}`).join('\n')}${all.length > LISTED ? `\n- and ${all.length - LISTED} more` : ''}` : `${title}\nnone`);
-  return [list('Under way:', live.map((t) => `${nameOf(t.number)} ${t.title}, at ${t.stage}${t.stopped ? ', stopped' : ''}`)), list('Asked for, not started:', asked.map((r) => `${r.number}: ${r.proposal?.title ?? r.events.find((e) => e.type === 'said')?.text ?? ''}`)), list('Open issues:', issues.map((i) => `#${i.number} ${i.title}`))].join('\n\n');
+  const { live, asked, issues } = knownWork(); const list = (title, all) => (all.length > 0 ? `${title}\n${all.slice(0, LISTED).map((l) => `- ${l.replace(/\s+/g, ' ').slice(0, 160)}`).join('\n')}${all.length > LISTED ? `\n- and ${all.length - LISTED} more` : ''}` : `${title}\nnone`);
+  return [list('Under way:', live.map((t) => `${t.name} ${t.title}, at ${t.at}`)), list('Asked for, not started:', asked.map((r) => `${r.name}: ${r.title}`)), list('Open issues:', issues.map((i) => `${i.name} ${i.title}`))].join('\n\n');
 };
 // In a tree on the base branch. `again` is called before each later call to the model.
 export const lead = async (words = '', { again } = {}) => {

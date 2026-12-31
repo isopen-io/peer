@@ -22,7 +22,8 @@ import { freed, hindered, hindrances, missed, modelRemedy, modelRestarted, netwo
 import { keepTold, notices, reminderFile, tell, waitingFor } from './notify.mjs';
 import { toPhones } from './outbox.mjs';
 import { closeTask, reopened, tidy } from './pipeline.mjs';
-import { requests } from './requests.mjs';
+import { isDue, requests } from './requests.mjs';
+import { goalToRead, lookAtGoal, tendGoals } from './goal.mjs';
 import { advanceProduction, nextProduction, productionOf, toDeliver } from './productions.mjs';
 import { latestEngine, refreshEngine, restart, serviceState } from './services.mjs';
 import { issueGraph } from './graph.mjs';
@@ -166,7 +167,10 @@ const followPulls = (known) => known.filter((t) => t.stage === 'open').forEach((
 // Sent back by a person: a stopped task starts again, and an open pull request goes back to work.
 const heardAll = () => tasks().forEach((t) => { try { reopened(t.number); } catch (e) { if (e instanceof BadSettings) throw e; say(`${nameOf(t.number)}: not sent back, ${e.message.slice(0, 200)}`); } });
 const stillOpen = (known) => known.filter((t) => t.stage === 'open' && readTask(t.number).stage === 'open').length;
-const askedFor = (known) => requests(P.name).filter((r) => r.status === 'accepted' && (!r.kind || toDeliver(P.name, r)) && !r.proposal.about && !known.some((t) => t.number === r.number));
+// A piece waits for those it needs, and what a person asks for in one piece does not wait behind the twelve of a goal.
+const askedFor = (known) => { const all = requests(P.name); return all.filter((r) => r.status === 'accepted' && (!r.kind || toDeliver(P.name, r)) && !r.proposal.about && !r.proposal.goal && !known.some((t) => t.number === r.number) && isDue(P.name, r, all)).sort((a, b) => Number(Boolean(a.of)) - Number(Boolean(b.of))); };
+// All its pieces are settled: whether the goal is reached is asked before anything new begins.
+const goalRead = async (number) => { const said = await lookAtGoal(number); if (said && machine().notify.done) announce(`${P.name} ${said}`); return WORKED; };
 // The queue is empty: Peer looks at where the project stands, and proposes the next step when it may (`lead: idle`).
 const nothingLeft = async () => {
   if (await leadsOn()) return WORKED;
@@ -180,14 +184,15 @@ const softwareTurn = async () => {
   const { limits } = policy();
   if (!(await modelAnswers())) return NO_MODEL;
   if (someoneWaits(P.name)) await alone(answerAll, { wait: true });
-  heardAll();
+  heardAll(); tendGoals();
   const known = tasks();
   if (connected) followPulls(known);
   // What is almost delivered goes before anything new: its specialist reads it, in a tree of its own.
   const due = connected ? toRead(tasks()) : undefined;
   if (due !== undefined) { await alone(() => readNext(due), { wait: true }); finished(due); return WORKED; }
   const current = taskToResume(known, existsSync(P.work) ? tryGit('symbolic-ref', '-q', '--short', 'HEAD').text : '');
-  const waiting = stillOpen(known);
+  const waiting = stillOpen(known); const goal = connected && !current ? goalToRead() : undefined;
+  if (goal !== undefined) return alone(() => goalRead(goal), { wait: true });
   // What you asked for yourself, and accepted, goes before the issues and does not wait for your other pull requests.
   const asked = current ? undefined : askedFor(known)[0];
   if (!current && !asked && waiting >= limits.open_prs) { say(`${P.name}: ${waiting} pull requests wait for you, I open no other`); return IDLE; }
@@ -223,10 +228,11 @@ const takeOne = async () => {
     const connected = SLOT === 0 ? online() : !networkDown();
     if (!connected) say(noted().network?.text ?? 'network down');
     if (SLOT === 0) await answerAll();
-    if (SLOT === 0) heardAll();
+    if (SLOT === 0) { heardAll(); tendGoals(); }
     if (SLOT === 0 && connected) followPulls(tasks());
     const due = SLOT === 0 && connected ? toRead(tasks()) : undefined;
     if (due !== undefined) { await readNext(due); finished(due); return WORKED; }
+    const goal = SLOT === 0 && connected ? goalToRead() : undefined; if (goal !== undefined) return await goalRead(goal);
     const picked = await pick(connected);
     if (picked.code !== undefined) return picked.code;
     const { number } = picked;

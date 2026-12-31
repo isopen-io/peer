@@ -23,6 +23,6 @@ What they want may be a file rather than code: a Word document, a presentation, 
 
 If it is already delivered, say where, and ask what is missing. Do not invent a need.
 
-This text is everything the next sessions will know: they do not read the conversation. When the person corrects an earlier proposal, write it again in full. If they ask for several results, propose the first one and name the others under `## Out of scope`.
+This text is everything the next sessions will know: they do not read the conversation. When the person corrects an earlier proposal, write it again in full. If they ask for several results, propose the first one and name the others under `## Out of scope`, unless you are told below to cut the whole of it into pieces.
 
 Write to the person in the language they use; keep the section titles as they are given below.

@@ -4,13 +4,15 @@
 // that only grows, one event per line, and where it stands is always read again (`conversationOf`).
 
 import { randomBytes } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { HOME, machine, policyFor, stop } from './config.mjs';
 import { change, hold, mayChange, mayHold, withoutAbout } from './change.mjs';
 import { given, giving, isPicture, picturesIn } from './given.mjs';
-import { EFFORTS } from './orders.mjs';
+import { EFFORTS, linesIn, orderLines, ordersFrom } from './orders.mjs';
+import { mayStart, pieceText, statesOf } from './pieces.mjs';
 import { conversationOf, formatOf, isMedia, isRequest, KIND_WORDS, nameOf } from './rules.mjs';
+import { loopsLine, loopsOf } from './shape.mjs';
 
 const stateOf = (project) => join(HOME, 'projects', Object.hasOwn(machine().projects, project) ? project : stop(`unknown project "${project}"`), 'state');
 const file = (project, id) => join(stateOf(project), id, 'talk.jsonl');
@@ -53,6 +55,12 @@ export const requests = (project) => {
 export const unanswered = (project) => requests(project).filter((r) => r.status === 'thinking' && r.last >= 0);
 
 const noPicture = (kind, files, list) => { if (kind === 'music' && (files.length > 0 || list.some(isPicture))) stop('a picture says nothing to a music model: describe what it makes you hear'); };
+// Creating the folder takes the name: two programs cannot both succeed.
+const newName = (state) => {
+  mkdirSync(state, { recursive: true });
+  const last = Math.max(0, ...readdirSync(state).filter(isRequest).map((n) => Number(n.slice(1))));
+  for (let n = last + 1; ; n += 1) try { mkdirSync(join(state, `r${n}`)); return `r${n}`; } catch (e) { if (e.code !== 'EEXIST') throw e; }
+};
 // `apart`: whoever asks may not stop or change the work of others, so it is not looked for, and they are not told of it.
 // `by`: who asks and through which instance, for a request opened from the console. In a terminal, nobody is named.
 // `given`: the names of what is given with it, such as f3 or d1 (given.mjs). `effort`: how far its specialist goes (orders.mjs).
@@ -66,16 +74,11 @@ export const openRequest = (project, text, part, { files = [], given: ids, issue
   const words = worded(text); const pictures = readPictures(files); const state = stateOf(project);
   const { parts } = policyFor(project);
   if (part !== undefined && !parts.some((p) => p.part === part)) stop(`part: ${parts.map((p) => p.part).join(' or ') || `${project} has none`}`);
-  mkdirSync(state, { recursive: true });
-  // Creating the folder takes the name: two programs cannot both succeed.
-  const last = Math.max(0, ...readdirSync(state).filter(isRequest).map((n) => Number(n.slice(1))));
-  for (let n = last + 1; ; n += 1) {
-    try { mkdirSync(join(state, `r${n}`)); } catch (e) { if (e.code === 'EEXIST') continue; throw e; }
-    note(project, `r${n}`, { type: 'opened', key: randomBytes(3).toString('hex'), ...(part === undefined ? {} : { part }), ...(issue === undefined ? {} : { issue }), ...(about === undefined ? {} : { about }), ...(apart ? { apart: true } : {}), ...(effort === undefined ? {} : { effort }), ...(kind === undefined ? {} : { kind }), ...(by ? { by, ...(by.hub ? { link: true } : {}) } : {}) });
-    note(project, `r${n}`, { type: 'said', text: words, pictures: keepPictures(project, `r${n}`, pictures), ...(list.length > 0 ? { given: list } : {}) });
-    wake();
-    return requestOf(project, `r${n}`);
-  }
+  const id = newName(state);
+  note(project, id, { type: 'opened', key: randomBytes(3).toString('hex'), ...(part === undefined ? {} : { part }), ...(issue === undefined ? {} : { issue }), ...(about === undefined ? {} : { about }), ...(apart ? { apart: true } : {}), ...(effort === undefined ? {} : { effort }), ...(kind === undefined ? {} : { kind }), ...(by ? { by, ...(by.hub ? { link: true } : {}) } : {}) });
+  note(project, id, { type: 'said', text: words, pictures: keepPictures(project, id, pictures), ...(list.length > 0 ? { given: list } : {}) });
+  wake();
+  return requestOf(project, id);
 };
 const started = (project, id) => existsSync(join(stateOf(project), id, 'task.json'));
 export const answer = (project, id, text, { files = [], given: ids, person, apart } = {}) => {
@@ -113,7 +116,13 @@ export const accept = (project, id, revision) => {
 };
 export const cancel = (project, id) => {
   // A production publishes nothing: it can be given up at any time, and its folder stays.
-  const { kind, deliver } = requestOf(project, id);
+  const { kind, deliver, status, proposal } = requestOf(project, id);
+  // With a goal go the pieces that nobody has begun. One at work, or whose pull request is open, is stopped or closed by its name.
+  if (proposal?.goal && status === 'accepted') {
+    note(project, id, { type: 'cancelled' });
+    piecesOf(project, id).filter((p) => p.status === 'accepted' && !p.task).forEach((p) => note(project, p.id, { type: 'cancelled' }));
+    wake(); return requestOf(project, id);
+  }
   if ((!kind || deliver) && started(project, id) && (!kind || JSON.parse(readFileSync(join(stateOf(project), id, 'task.json'), 'utf8')).branch)) stop(`${id} has started: close its pull request instead`);
   note(project, id, { type: 'cancelled' });
   return requestOf(project, id);
@@ -124,9 +133,41 @@ export const settled = (project, id) => note(project, id, { type: 'cancelled', t
 // What the pipeline works from: the accepted text, with the shape of an issue.
 // `key` tells apart the r1 of two machines that work on the same repository.
 export const requestIssue = (project, id) => {
-  const { status, proposal, part, key, pictures, given: list, kind, deliver } = requestOf(project, id);
+  const { status, proposal, part, key, kind, deliver, of } = requestOf(project, id);
+  // What the person showed with the whole is shown with each of its pieces.
+  const { pictures, given: list } = requestOf(project, of?.goal ?? id);
   if (kind && !deliver) stop(`${id} is a ${KIND_WORDS[kind]}: peer produce ${id}`);
   if (status !== 'accepted') stop(`${id} is not accepted, it is ${status}: peer talk ${id}`);
   if (proposal.about) stop(`${id} is about ${nameOf(proposal.about.number)}, not a task of its own: peer go ${id}`);
+  if (proposal.goal) stop(`${id} is cut into pieces, each one a request that the loop takes in its turn: "peer talk ${id}" shows them`);
   return { number: id, title: proposal.title, body: proposal.body, state: 'OPEN', authorAssociation: 'OWNER', milestone: {}, labels: [], part, key, pictures: kind ? [] : pictures, given: kind ? [] : list, ...(kind ? { kind } : {}) };
+};
+
+// --- a request in pieces (src/pieces.mjs, src/goal.mjs) ----------------------------------------------
+const taskIn = (project, id) => { try { return JSON.parse(readFileSync(join(stateOf(project), id, 'task.json'), 'utf8')); } catch { return null; } };
+// The pieces of a goal, each with where it stands. `all`: the requests of this project, when they were just read.
+export const piecesOf = (project, goal, all = requests(project)) => statesOf(all.filter((r) => r.of?.goal === goal).map((r) => ({ id: r.number, title: r.proposal?.title ?? '', kind: r.of.kind, look: r.of.look, n: r.of.n, needs: r.of.needs, serves: r.of.serves, status: r.status, task: taskIn(project, r.number) })));
+// A piece whose turn has not come is not started; any other accepted request may be.
+export const isDue = (project, r, all) => !r.of || mayStart(piecesOf(project, r.of.goal, all).find((p) => p.id === r.number));
+// One request for each piece, in order. The person accepted them with the goal, so each is born accepted. Written in one go, and
+// only by the loop: cut in the middle, the next turn opens those that are missing.
+export const openPieces = (project, goal) => {
+  const { proposal, looks = [], events, part } = requestOf(project, goal); const { by, link, apart } = events.find((e) => e.type === 'opened'); const { limits } = loopsOf(proposal.body); const opened = [];
+  const own = [...(Object.keys(limits).length > 0 ? [loopsLine(limits)] : []), ...orderLines(ordersFrom(linesIn(proposal.body)))].join('\n');
+  [proposal.goal.pieces, ...looks.map((l) => l.pieces ?? [])].forEach((pieces, look) => {
+    const had = new Map(piecesOf(project, goal).filter((p) => p.look === look).map((p) => [p.n, p.id]));
+    pieces.forEach((p) => {
+      if (had.has(p.n)) return;
+      const others = pieces.filter((o) => o.n !== p.n).map((o) => ({ name: had.get(o.n) ?? `piece ${o.n}`, title: o.title, before: p.needs.includes(o.n) }));
+      const id = newName(stateOf(project)); const at = new Date().toISOString(); had.set(p.n, id); opened.push(id);
+      const all = [
+        { type: 'opened', key: randomBytes(3).toString('hex'), ...(part === undefined ? {} : { part }), ...(by ? { by, ...(link ? { link } : {}) } : {}), ...(apart ? { apart } : {}), of: { goal, look, n: p.n, kind: p.kind, needs: p.needs.map((n) => had.get(n)), serves: p.serves } },
+        { type: 'said', text: `One piece of ${goal}: ${p.title}` },
+        { type: 'proposed', revision: 1, read: 2, title: p.title, body: [pieceText(p, { goal, title: proposal.title, others }), own].filter(Boolean).join('\n\n') }, { type: 'accepted', revision: 1 },
+      ];
+      writeFileSync(`${file(project, id)}.new`, `${all.map((e) => JSON.stringify({ ...e, at })).join('\n')}\n`); renameSync(`${file(project, id)}.new`, file(project, id));
+    });
+  });
+  if (opened.length > 0) wake();
+  return opened;
 };

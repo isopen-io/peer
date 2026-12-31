@@ -55,7 +55,7 @@ A link made before cannot gain a right: remove it and invite the hub again.
 ## Look
 
 - **Overview**: what to look at first, then the gauges.
-- **Explore**, on a Mac: the processes, the memory, the files and the devices, as a map one goes into. In a folder, a button opens a terminal there. On Linux and Windows this part is absent; all the others are there.
+- **Explore**, on Linux and macOS: the processes, the memory, the files, the devices and the network, as a map one goes into, from a process to the file it has open, then to the disk that holds it. In a folder, a button opens a terminal there. On Windows this part is absent; all the others are there.
 - **Devices, kernel, power, storage, network, services, identity**: the facts of each part and its settings.
 - **History**: each change, who made it, and the way back.
 

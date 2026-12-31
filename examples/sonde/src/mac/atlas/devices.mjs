@@ -4,6 +4,7 @@
 
 import { entriesIn, HOLDERS, holdersIn, masked, ofClass, ROOM, roomIn, TREE, treeIn } from './asks.mjs';
 import { COUNT, countOf, door, known, nothing, object, part, thing } from '../../atlas/object.mjs';
+import { ownOf, weigher } from '../../atlas/tree.mjs';
 import { mountsOf } from './files.mjs';
 import { deviceName as nameOf } from './names.mjs';
 import { processesOf, thingOf } from './processes.mjs';
@@ -17,11 +18,7 @@ export const treeOf = (ask) => ask(TREE, 10_000, treeIn);
 export const memberOf = (ask) => async (...names) => (await Promise.all(names.map((n) => ask(ofClass(CLASSES[n][1]), 10_000, entriesIn)))).flat();
 // The doors that programs opened on a device are not parts of it.
 const isDoor = (holders) => (e) => holders.has(e.id) || /UserClient/.test(e.kind);
-const weigher = (tree, shut) => { const known = new Map(); const of = (id) => { if (known.has(id)) return known.get(id); const e = tree.get(id); const n = shut(e) ? 0 : 1 + e.kids.reduce((s, k) => s + of(k), 0); known.set(id, n); return n; }; return of; };
 const tile = (e, count, about = e.kind) => part(`device:${e.id}`, nameOf(e), 'device', { count }, about);
-
-// A device may hold others of its own kind, as a disk holds its volumes: each part counts for the nearest one only.
-const ownOf = (tree, shut, list) => { const own = new Set(list.map((e) => e.id)); const of = (id) => tree.get(id).kids.reduce((s, k) => s + (own.has(k) || shut(tree.get(k)) ? 0 : of(k)), 1); return (e) => (tree.has(e.id) ? of(e.id) : 1); };
 
 const context = async (ask) => { const [tree, holders] = await Promise.all([treeOf(ask), ask(HOLDERS, 5000, holdersIn)]); const shut = isDoor(holders); return { tree, holders, shut, weigh: weigher(tree, shut) }; };
 export const devices = async ({ ask, classOf }) => {

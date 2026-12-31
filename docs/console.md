@@ -67,7 +67,7 @@ Its machine, through [Sonde](sonde.md), and a terminal on it:
 
 ```
 GET  /instances/<name>/machine/state           the whole machine, part by part
-GET  /instances/<name>/machine?key=memory      one object of the map, on a Mac
+GET  /instances/<name>/machine?key=memory      one object of the map, on Linux and macOS
 POST /instances/<name>/machine/plan            {"verb":"set","setting":"…","value":"…"}: what it would do; writes nothing
 POST /instances/<name>/machine/change          the same, done
 POST /instances/<name>/terminal                {"columns":90,"rows":20,"at":"~","admin":false}

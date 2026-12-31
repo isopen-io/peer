@@ -48,10 +48,10 @@ const notices = (m, { setting: s, def, kept, texts, how }, starts, over = kept ?
   ...(kept && over.length === 0 && kept.some((t, i) => t !== texts[i]) ? [`${s.name}: Sonde keeps ${kept[0]} for the next start, and it is ${spoken(s.value)} now`] : []),
 ].map((text) => ({ text, setting: def.id }));
 
-// Every domain, or the one asked for → { domains, settings, services, defs }.
+// Every domain, or the one asked for; a made-up machine has nothing to explore → { domains, settings, services, defs }.
 export const survey = (ctx, { only, may = () => false } = {}) => {
   const g = ctx.scanned ? ctx : glance(ctx); const starts = startsOf(g.m); const settings = {}; const defs = new Map(); const done = [];
-  for (const domain of g.system.domains.filter((d) => !only || d.id === only).toSorted((a, b) => Number(Boolean(a.after)) - Number(Boolean(b.after)))) {
+  for (const domain of g.system.domains.filter((d) => (!only || d.id === only) && !(g.demo && d.id === 'explore')).toSorted((a, b) => Number(Boolean(a.after)) - Number(Boolean(b.after)))) {
     const said = readOne(g, domain, done); const more = [];
     const groups = said.groups.map(({ settings: given, ...rest }) => ({ ...rest, settings: given.map((def) => {
       // A setting's name starts with its domain: the page's token is judged on that word.

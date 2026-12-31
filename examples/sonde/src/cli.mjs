@@ -31,7 +31,7 @@ const help = (system) => `sonde: how this machine is configured, its devices and
   sonde undo [action]                       the last action backwards, or the one named; --apply does it
   sonde keep [action]                       yes to "Keep it?", from any terminal: the change that waits stays
   sonde actions [--json]                    what was done here
-  sonde look [object] [--json]              one object and those next to it, such as memory, process:1 or path:/usr (macOS)
+  sonde look [object] [--json]              one object and those next to it, such as memory, process:1 or path:/usr
   sonde serve [--port 7333]                 the same in a browser, on this machine only, and read-only
 
   --apply             do it. A change of the network, a radio or a service then asks "Keep it?" for ${HOLD / 1000} seconds,
@@ -39,7 +39,7 @@ const help = (system) => `sonde: how this machine is configured, its devices and
   --keep              keep the value after a restart, in a file Sonde owns
   --i-know <name>     go on although the machine leans on it, or the value protects less: repeat its name
   --explore           with serve: go from object to object, through processes, memory, files, devices and the network.
-                      macOS only. The page then needs its key, because it names your files
+                      Linux and macOS. The page then needs its key, because it names your files
   --allow <domains>   what the page may change: ${changedOf(system).join(', ')}, with commas
   --allow-bind        the same as --allow devices
   --state <file>      with serve: show what "sonde scan --json" saved, on this machine or another
@@ -134,8 +134,8 @@ export const main = async (argv, { print = console.log, env = process.env, width
   const allow = allowed(v, changedOf(system)); if (allow.why) { print(allow.why); return 2; }
   if (command === 'settings' && rest[0] && !system.domains.some((d) => d.id === rest[0])) { print(`"${rest[0]}" is not one of ${system.domains.map((d) => d.id).join(', ')}`); return 2; }
 
-  if ((command === 'look' || v.explore) && !system.atlas) { print(`Sonde explores a Mac, and not ${v.demo ? 'the demo' : system.name} yet`); return 1; }
-  if (command === 'look') { const o = await system.atlas()(rest[0] ?? 'machine'); print(v.json ? JSON.stringify(o, null, 2) : objectText(o, width)); return o.kind === 'none' ? 1 : 0; }
+  if ((command === 'look' || v.explore) && (v.demo || !system.atlas)) { print(`Sonde explores Linux and macOS, and not ${v.demo ? 'the demo' : `${system.name} yet`}`); return 1; }
+  if (command === 'look') { const o = await system.atlas({ m: machineAt(root) })(rest[0] ?? 'machine'); print(v.json ? JSON.stringify(o, null, 2) : objectText(o, width)); return o.kind === 'none' ? 1 : 0; }
   if (v.state !== undefined) {
     if (allow.list.length > 0 || v.explore || v.demo || v.root) { print('--state shows what was saved, and changes nothing: leave out --allow, --explore, --demo and --root'); return 2; }
     let saved; try { saved = savedState(readFileSync(v.state, 'utf8')); } catch (e) { print(`${v.state} cannot be shown: ${e.message}`); return 1; }
@@ -153,7 +153,7 @@ export const main = async (argv, { print = console.log, env = process.env, width
   if (!v.json) over.forEach((r) => print(`${settledText(r)}.`));
   if (command === 'serve') {
     const beat = demo ? setInterval(alive(m.base), 2000) : null;
-    return serve(m, { port: Number(port), allow: allow.list, atlas: v.explore ? system.atlas() : null, ...more, print, close: () => { clearInterval(beat); close(); } });
+    return serve(m, { port: Number(port), allow: allow.list, atlas: v.explore ? system.atlas({ m }) : null, ...more, print, close: () => { clearInterval(beat); close(); } });
   }
   const json = (x) => { print(JSON.stringify(x, null, 2)); return 0; };
   try {

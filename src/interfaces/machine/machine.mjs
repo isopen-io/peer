@@ -20,7 +20,6 @@ import { fits } from '../console/console-shapes.mjs';
 import { waiting, waitOf } from '../console/console-waits.mjs';
 import { machine } from '../../config.mjs';
 import { APP } from '../../host.mjs';
-import { OS } from '../../platform.mjs';
 import { shown } from '../../rules.mjs';
 import { terminalsWith } from './terminals.mjs';
 
@@ -30,12 +29,13 @@ const NAMED = { machine: 'what is inside this machine is not shown', terminal: '
 export const closedWords = (what, settings) => `${NAMED[what]}: on it, ${[HOW[what], what === 'terminal' && settings.write !== true && 'peer config set dashboard.write true'].filter(Boolean).map((c) => `"${c}"`).join(' and ')}`;
 
 // The atlas is the one of examples/sonde: it only reads, and is loaded when somebody first looks.
+const from = (f) => import(new URL(`examples/sonde/${f}`, `file://${APP}/`).href);
 let atlas = null;
 const looking = async (key) => {
-  if (OS !== 'macos') refuse(409, 'this version draws the inside of a Mac only: on this machine, its terminal works');
-  atlas ??= import(new URL('examples/sonde/src/mac/atlas/atlas.mjs', `file://${APP}/`).href).then((m) => m.atlas()); return (await atlas)(key);
+  atlas ??= (async () => { const { system, m } = (await from('src/systems.mjs')).here('/') ?? {}; return system?.atlas?.({ m }) ?? null; })();
+  const look = await atlas; if (!look) refuse(409, 'Explore reads Linux and macOS only: on this machine, every other part of Sonde and its terminal work'); return look(key);
 };
-// Seen from elsewhere, "This Mac" would be the wrong one: the machine has the name of its instance.
+// Seen from elsewhere, "This machine" would be the wrong one: the machine has the name of its instance.
 export const calledBy = (name, o) => { const own = (x) => (x.key === 'machine' ? { ...x, name } : x); return { ...own(o), road: o.road.map(own) }; };
 
 // Sonde itself, on the machine that runs this instance: read when somebody first looks, and never before.
@@ -43,9 +43,9 @@ const PARTS = '\'[power, network]\''; const quoted = (w) => (/^[\w./:@%+=,-]+$/.
 export const WORDS = { closed: `nothing of this machine may be changed from here: on it, "peer config set dashboard.change ${PARTS}" opens the parts it names`, part: 'on it, "peer config set dashboard.change" names the parts that may change' };
 let desk = null;
 const sonde = () => { desk ??= (async () => {
-  const from = (f) => import(new URL(`examples/sonde/${f}`, `file://${APP}/`).href); const [{ here }, { deskOf }] = await Promise.all([from('src/systems.mjs'), from('src/desk.mjs')]);
+  const [{ here }, { deskOf }] = await Promise.all([from('src/systems.mjs'), from('src/desk.mjs')]);
   const found = here('/'); if (!found) refuse(409, 'Sonde does not know how to read this system'); const { m, ...own } = found;
-  return deskOf(m, { ...own, words: WORDS, explores: OS === 'macos', more: { command: [process.execPath, `${APP}/examples/sonde/bin/sonde.mjs`].map(quoted).join(' ') } });
+  return deskOf(m, { ...own, words: WORDS, explores: Boolean(found.system.atlas), more: { command: [process.execPath, `${APP}/examples/sonde/bin/sonde.mjs`].map(quoted).join(' ') } });
 })().catch((e) => { desk = null; throw e; }); return desk; };
 // What a caller may change, among what the owner opened.
 export const partsFor = (caller, { change = [], write = false }) => (write === true && caller.may.includes('control') ? change : []);

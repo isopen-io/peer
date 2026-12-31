@@ -13,7 +13,7 @@ const look = (ctx, only) => { const s = survey(ctx, { only }); const facts = Obj
 test('every domain is there, has the plan\'s shape, and wants something looked at on the made-up laptop', (t) => {
   const { ctx } = world(t, { past: true }); const { domains, settings } = survey(ctx, { may: (id) => id === 'power' });
   assert.deepEqual(domains.map((d) => d.id), DOMAINS.map((d) => d.id)); assert.ok(CHANGED.every((id) => domains.some((d) => d.id === id)));
-  for (const d of domains) {
+  for (const d of domains.filter((x) => x.id !== 'explore')) { // the way into the atlas says nothing by itself
     assert.deepEqual(Object.keys(d), ['id', 'name', 'summary', 'attention', 'may', 'groups']); assert.equal(d.may, d.id === 'power'); assert.ok(d.attention.length > 0, d.id);
     d.attention.forEach((a) => assert.ok(typeof a.text === 'string' && 'setting' in a)); assert.ok(d.groups.length > 0, d.id);
     for (const f of d.groups.flatMap((g) => g.facts)) { assert.deepEqual(Object.keys(f), ['id', 'name', 'value', 'unit', 'kind', 'max', 'state', 'detail']); assert.ok(['text', 'gauge', 'bar', 'state', 'list'].includes(f.kind), f.id); assert.ok([null, 'good', 'warn', 'bad'].includes(f.state), f.id); }
@@ -82,3 +82,5 @@ test('a machine that has nothing of this still answers, and one domain that fail
   const { ctx } = world(t, { change: without('proc/cpuinfo') }); const broken = survey({ ...ctx, room: () => { throw new Error('no answer'); } });
   assert.match(broken.domains.find((d) => d.id === 'storage').attention[0].text, /cannot be read: no answer/); assert.ok(broken.settings['kernel.swappiness']);
 });
+
+test('a made-up machine has nothing to explore, and does not show the way in', (t) => { const { ctx } = world(t); const ids = (more) => survey({ ...ctx, ...more }).domains.map((d) => d.id); assert.ok(ids({}).includes('explore')); assert.ok(!ids({ demo: true }).includes('explore')); });

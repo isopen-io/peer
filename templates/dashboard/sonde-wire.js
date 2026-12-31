@@ -59,7 +59,7 @@ export const send = async (body, what) => {
 export const TELLS = {
   door: ['Open Peer first', 'This page shows a machine to whoever is signed in to Peer, in this very tab.', () => h('a', { class: 'button', href: '/' }, 'Open Peer')],
   get absent() { return [why ? `${node} does not show this` : 'Peer does not answer', why || 'This page tries again by itself.', () => h('a', { class: 'button', href: home() }, 'Back to Peer')]; },
-  explore: ['Explore reads a Mac only for now. Every other part of this page works on this machine.', () => h('a', { href: '#/overview' }, 'Go to the overview')],
+  explore: ['Explore reads Linux and macOS, not Windows yet. Every other part of this page works on this machine.', () => h('a', { href: '#/overview' }, 'Go to the overview')],
   silent: 'The machine does not answer',
   allow: (parts) => (me && !me.write ? ['on the machine that serves this page: ', 'peer config set dashboard.write true'] : me && !me.may.includes('control') ? ['you need the right ', 'control'] : ['its owner says so on that machine: ', `peer config set dashboard.change '[${parts.split(',').join(', ')}]'`]),
 };

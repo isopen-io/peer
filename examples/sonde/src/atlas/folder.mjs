@@ -9,19 +9,20 @@ export const quietly = (read, otherwise = null) => { try { return read(); } catc
 
 export const KIND = (s) => (s.isDirectory() ? 'folder' : s.isSymbolicLink() ? 'link' : s.isFile() ? 'file' : 'device-file'); export const WORD = { folder: 'Folder', link: 'Link', file: 'File', 'device-file': 'Not a file: a way to a device or a program' };
 const bits = (mode) => 'rwxrwxrwx'.replace(/./g, (c, i) => ((mode >> (8 - i)) & 1 ? c : '-'));
-export const factsOf = (s) => [known('modified', 'Changed', s.mtime.toISOString(), 'date'), known('made', 'Made', s.birthtime.toISOString(), 'date'), known('mode', 'Rights', bits(s.mode)), known('owner', 'Owner', s.uid === 0 ? 'root' : s.uid === process.getuid?.() ? 'you' : `user ${s.uid}`)];
+export const factsOf = (s) => [known('modified', 'Changed', s.mtime.toISOString(), 'date'), known('made', 'Made', s.birthtimeMs > 0 ? s.birthtime.toISOString() : null, 'date'), known('mode', 'Rights', bits(s.mode)), known('owner', 'Owner', s.uid === 0 ? 'root' : s.uid === process.getuid?.() ? 'you' : `user ${s.uid}`)];
 
 // --- how much a folder holds ---
+// `on(path)`: where a path of the machine really is, when a copy of it is read.
 const SLICE = 12; const pause = () => new Promise((done) => { setImmediate(done); });
-export const counter = ({ guarded, now = () => performance.now(), most = 400 } = {}) => {
+export const counter = ({ guarded, on = (path) => path, now = () => performance.now(), most = 400 } = {}) => {
   const jobs = new Map();
   const start = (path) => ({ stack: [path], bytes: 0, files: 0, closed: 0, seen: new Set() });
   const step = (job) => {
-    const folder = job.stack.pop(); const list = quietly(() => readdirSync(folder, { withFileTypes: true })); if (!list) { job.closed += 1; return; }
+    const folder = job.stack.pop(); const list = quietly(() => readdirSync(on(folder), { withFileTypes: true })); if (!list) { job.closed += 1; return; }
     for (const e of list) {
       const path = join(folder, e.name); if (e.isDirectory()) { if (guarded(path)) job.closed += 1; else job.stack.push(path); }
       // A file with several names takes its room once.
-      const s = quietly(() => lstatSync(path)); if (!s) continue; if (s.nlink > 1 && !s.isDirectory()) { if (job.seen.has(s.ino)) continue; job.seen.add(s.ino); } job.bytes += s.blocks * 512; if (!e.isDirectory()) job.files += 1;
+      const s = quietly(() => lstatSync(on(path))); if (!s) continue; if (s.nlink > 1 && !s.isDirectory()) { if (job.seen.has(s.ino)) continue; job.seen.add(s.ino); } job.bytes += s.blocks * 512; if (!e.isDirectory()) job.files += 1;
     }
     if (job.stack.length === 0) job.seen.clear();
   };

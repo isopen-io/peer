@@ -16,7 +16,7 @@ export const size = (bytes) => { const units = ['B', 'kB', 'MB', 'GB', 'TB']; le
 const BINARY = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
 const held = (bytes) => { let n = bytes; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i += 1; } return `${n >= 100 || i === 0 ? n.toFixed(0) : n.toFixed(1)}${NARROW}${BINARY[i]}`; };
 export const lasting = (t) => { const d = Math.floor(t / 86400); const o = Math.floor((t % 86400) / 3600); const m = Math.floor((t % 3600) / 60); return d ? `${d} d ${o} h` : o ? `${o} h ${m} min` : `${m} min`; };
-// A measure of an object of the atlas (src/mac/atlas/object.mjs says which units there are).
+// A measure of an object of the atlas (src/atlas/object.mjs says which units there are).
 export const measured = (value, unit) => {
   if (unit === 'memory') return held(value); if (unit === 'bytes') return size(value); if (unit === 'count') return number.format(value);
   if (unit === 'seconds') return value < 60 ? `${Math.round(value)}${NARROW}s` : lasting(value);

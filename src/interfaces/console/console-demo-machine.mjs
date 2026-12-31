@@ -13,7 +13,7 @@ const GB = 2 ** 30; const MB = 2 ** 20;
 const SPACE = { id: 'bytes', name: 'Space', unit: 'bytes' }; const HELD = { id: 'bytes', name: 'Memory', unit: 'memory' }; const WAYS = { id: 'count', name: 'Ways in', unit: null };
 // key: [name, kind, what, above, measure, { a part: its weight }, [facts], [[door, [keys]]]]
 const THINGS = {
-  machine: ['This Mac', 'machine', 'Four ways in. They all meet.', null, WAYS, { processes: 1, memory: 1, files: 1, devices: 1 }, [['Memory in use', 31 * GB, 'memory', 48 * GB], ['Disk in use', 612 * GB, 'bytes', 994 * GB]], [['Working most now', ['process:812', 'process:640']]]],
+  machine: ['This machine', 'machine', 'Four ways in. They all meet.', null, WAYS, { processes: 1, memory: 1, files: 1, devices: 1 }, [['Memory in use', 31 * GB, 'memory', 48 * GB], ['Disk in use', 612 * GB, 'bytes', 994 * GB]], [['Working most now', ['process:812', 'process:640']]]],
   processes: ['Processes', 'world', '5 processes, by the application they belong to', 'machine', HELD, { 'process:812': 21 * GB, 'process:640': 3 * GB, 'process:655': 900 * MB, 'process:1': 40 * MB }, [['Processes', 5, null]], []],
   'process:812': ['llama-server', 'process', 'The model that Peer runs here', 'processes', HELD, {}, [['Memory', 21 * GB, 'memory'], ['Threads', 14, null]], [['Started by', ['process:640']], ['Its folder', ['path:/models']]]],
   'process:640': ['peer', 'process', 'The loop of Peer', 'processes', HELD, {}, [['Memory', 3 * GB, 'memory']], [['Started', ['process:812', 'process:655']]]],
@@ -69,8 +69,8 @@ export const demoMachine = ({ clock, wait, may, allow, note, linkOf }) => {
       if (end !== undefined || !['state', 'plan', 'change'].includes(id)) refuse(404, 'no such address'); const wanted = id === 'state' ? 'GET' : 'POST'; if (request.method !== wanted) refuse(405, wanted);
       const s = await laptopOf(i.name); const parts = partsFor(caller, { change: EVERY, write: i.write && (!link || link.may.includes('control')) }); s.tick();
       if (id === 'state') { const state = s.state(parts); const named = { ...state, machine: { ...state.machine, name: i.name } };
-        // Explore reads a Mac: the invented Macs have it, before the objects of the list above.
-        if (i.os === 'macos') { explore ??= (await import(new URL('examples/sonde/src/mac/domains/explore.mjs', `file://${APP}/`).href)).default; const [first, ...rest] = named.domains; named.domains = [first, { id: 'explore', name: explore.name, summary: explore.summary, groups: [], attention: [], may: false }, ...rest]; } return [200, parts.length > 0 ? named : onlyRead(named)]; }
+        // Explore does not read Windows: the other invented machines have it, with the objects of the list above.
+        if (i.os !== 'windows') { explore ??= (await import(new URL('examples/sonde/src/domains/explore.mjs', `file://${APP}/`).href)).default; const [first, ...rest] = named.domains; named.domains = [first, { id: 'explore', name: explore.name, summary: explore.summary, groups: [], attention: [], may: false }, ...rest]; } return [200, parts.length > 0 ? named : onlyRead(named)]; }
       const given = await bodyOf(request); if (id === 'plan') return [200, s.act(given, { allow: parts, does: false })[1]]; if (parts.length === 0) refuse(403, WORDS.closed);
       if (!holds.may(caller, given)) allow(caller, 'change', request); const [, r] = s.act(given, { allow: parts, does: true }); if (r.refused) return [200, r]; holds.over(given); note(caller, `changed on the machine: ${r.name ?? given.setting ?? given.unit ?? given.verb}`, i.name); return [200, holds.asked(caller, r)];
     }

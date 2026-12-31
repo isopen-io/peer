@@ -41,7 +41,7 @@ macOS gives no temperature to a program that is not its own: Sonde then says whe
 | `sonde undo [action]` | the last action backwards, or the one named; `--apply` does it |
 | `sonde keep [action]` | answers yes to "Keep it?" from any terminal: the change that waits stays |
 | `sonde actions` | what was done here |
-| `sonde look [object]` | on macOS: one object and those next to it, such as `memory`, `process:1` or `path:/usr` |
+| `sonde look [object]` | on Linux and macOS: one object and those next to it, such as `memory`, `process:1` or `path:/usr` |
 | `sonde serve` | the dashboard, on `127.0.0.1:7333`. `--allow kernel,power` says what it may change |
 
 `<bus>` is `pci`, `usb`, `virtio` or `platform`. Reading needs no right; writing needs root, or an administrator on Windows. Names come from `pci.ids` and `usb.ids` (package `hwdata`) when they are installed, and from the numbers otherwise.
@@ -63,7 +63,7 @@ Peer's page has a **Sonde** on each machine it knows. It is this same dashboard,
 | Machines | the one it runs on | that one, and those it follows |
 | What may change | `--allow power,network` | `dashboard.change: [power, network]` |
 | Who | whoever has the address | the owner, and each person or hub by its rights, with a code for each change |
-| Explore | `--explore` | with `dashboard.machine`, on a Mac |
+| Explore, on Linux and macOS | `--explore` | with `dashboard.machine` |
 | Administrator | start it with `sudo` | a terminal with the command typed |
 
 `peer dashboard --demo` shows it on an invented fleet. [Sonde in Peer](../../docs/sonde.md) says the rights, the links and what leaves a machine.
@@ -83,7 +83,7 @@ Peer's page has a **Sonde** on each machine it knows. It is this same dashboard,
 
 The first picture, the terminal and the devices are those of a real Linux virtual machine; the others are the made-up laptop of `--demo`, because a virtual machine has no battery, no Wi-Fi and no heat. `node docs/images/make.mjs`, at the root of the repository, takes them all again.
 
-## Explore a Mac
+## Explore a machine
 
 `sonde serve --explore` opens a map where everything the system is made of is an object: a process, an application, a folder, a file, a part of the memory, a device, a connection. One does not go from menu to menu. One follows what really ties them: a disk holds a folder, a process has a file of it open, that process talks to a machine through an interface, which is a device on the board.
 
@@ -91,9 +91,9 @@ The first picture, the terminal and the devices are those of a real Linux virtua
 - **With its doors.** Below are the objects it touches, whatever their kind: the processes that have a file open, the devices a process uses, the volume a folder lives on.
 - **With the way back.** The way walked stays at the top. When it is longer than the window, it folds: `…` at its start opens the parents, `…` at its end the children, and passing over either lists them. The search takes a name, the number of a process or a path.
 
-It reads `ps`, `top`, `lsof`, `ioreg`, `vm_stat`, `footprint` and a few others, and needs no right. It is off until asked for, and the page then has a key, because it names your files, your programs and your connections. Some things are never read nor shown: what a file holds, the words a program was started with, serial numbers and hardware addresses. The folders that macOS guards (Documents, Photos, the data of other applications) are not counted until you open them, and macOS may then ask you.
+On Linux it reads the files of `/proc` and `/sys` and runs no program; on macOS it reads `ps`, `top`, `lsof`, `ioreg`, `vm_stat`, `footprint` and a few others. It needs no right on either. It is off until asked for, and the page then has a key, because it names your files, your programs and your connections. Some things are never read nor shown: what a file holds, the words a program was started with, serial numbers and hardware addresses: a name made from one, such as that of some network cards, shows a short mark in its place. Some folders are not counted until you open them: those of other people, other volumes and, on Linux, what the kernel makes up (`/proc`, `/sys`, `/dev`); on macOS, those it guards (Documents, Photos, the data of other applications), and it may then ask you.
 
-What it does not know, it says: the files and connections of another user's processes are told only to an administrator, macOS gives no temperature, and the size of a folder is marked as unfinished while it is counted. Linux and Windows cannot be explored yet.
+What it does not know, it says: the files and the memory of another user's processes are told only to an administrator, and the size of a folder is marked as unfinished while it is counted. On Linux, a connection whose process is not told is still counted; the room of a volume on another machine is not asked for, because that machine may never answer. macOS gives no temperature. Windows cannot be explored yet.
 
 ## How a change goes
 
@@ -167,7 +167,7 @@ The last one also changes the MTU of the way to the network, stops Sonde at once
 
 `src/desk.mjs` answers for one machine, whoever asks: `src/serve.mjs` for this page, and Peer for its own. `web/wire.js` is how the page reaches it, and the only file Peer replaces.
 
-`src/systems.mjs` says which system a machine runs and holds its words. On Linux, `src/root.mjs` reads the machine under one root, `src/scan.mjs` says what is there, `src/critical.mjs` what must stay, `src/control.mjs` how a device is bound. `src/domains/` holds one file for each part of the machine: its facts, its settings and what it refuses; adding a file there adds a domain. `src/mac/` and `src/windows/` hold the same for theirs: `asks.mjs` every question and how its answer reads, `scan.mjs`, `system.mjs` and `domains/`. `src/asked.mjs` keeps the answers of programs that take seconds: the page gets the last one at once, and the next is asked beside. `src/settings.mjs` is the one way to plan, apply and undo, `src/keep.mjs` what lasts, `src/run.mjs` the only place that runs a command, `src/hold.mjs` how the 60 seconds are counted and `src/minute.mjs` the process that counts them.
+`src/systems.mjs` says which system a machine runs and holds its words. On Linux, `src/root.mjs` reads the machine under one root, `src/scan.mjs` says what is there, `src/critical.mjs` what must stay, `src/control.mjs` how a device is bound. `src/domains/` holds one file for each part of the machine: its facts, its settings and what it refuses; adding a file there adds a domain. `src/linux/atlas/` and `src/mac/atlas/` answer the same questions for Explore, with the objects of `src/atlas/`. `src/mac/` and `src/windows/` hold the same for theirs: `asks.mjs` every question and how its answer reads, `scan.mjs`, `system.mjs` and `domains/`. `src/asked.mjs` keeps the answers of programs that take seconds: the page gets the last one at once, and the next is asked beside. `src/settings.mjs` is the one way to plan, apply and undo, `src/keep.mjs` what lasts, `src/run.mjs` the only place that runs a command, `src/hold.mjs` how the 60 seconds are counted and `src/minute.mjs` the process that counts them.
 
 `test/machines/` holds what a real Mac and a real Windows answered, with their names changed, and two laptops written by hand in the same forms, for what those machines have not: a battery, Wi-Fi, things plugged in. `record.mjs` makes such a file on any Mac or Windows machine: read it before you share it.
 

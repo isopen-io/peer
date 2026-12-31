@@ -170,6 +170,9 @@ const TOPICS = {
 
     peer talk "an offer like this one, for the bookshop" --file last-offer.docx --file prices.xlsx
 
+  On the page, one line under a document changes it in words. Each document is private to whoever made it and to the
+  administrators, until its switch opens it to everyone.
+
   Peer reads the words in what you give, in the sandbox, and starts nothing that is inside. A model gets the words, not the file.
 
   In a task, ask for them as for anything else: "peer talk", or an issue. The files, and what each is made from, come in

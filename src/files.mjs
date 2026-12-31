@@ -51,7 +51,7 @@ const same = (a, b) => JSON.stringify([a?.owner ?? null, a?.person ?? null, a?.h
 // `outline(bytes, format, options)` → { text } or { problem }: what the libraries of the trade read.
 export const filesWith = (kept, { clock = Date.now, outline = outlineOf } = {}) => {
   const known = (project, id) => (isId(id) && kept.names(project, id).includes('file.json') ? kept.read(project, id, 'file.json') : stop(`no file "${id}" in ${project}`));
-  const file = (project, id) => ({ ...known(project, id), project, gone: kept.names(project, id).includes('gone.json') });
+  const file = (project, id) => ({ ...known(project, id), project, gone: kept.names(project, id).includes('gone.json'), shared: kept.names(project, id).includes('shared.json') });
   const filesOf = (project) => kept.ids(project).filter(isId).flatMap((id) => { try { return [file(project, id)]; } catch { return []; } }).sort((a, b) => b.at - a.at);
   const bytesOf = (project, id) => { known(project, id); return kept.bytes(project, id, 'content'); };
 
@@ -68,6 +68,8 @@ export const filesWith = (kept, { clock = Date.now, outline = outlineOf } = {}) 
   // Nothing is deleted: it leaves the list, and a session that was given it still reads it.
   const removeFile = (project, id, { by = null } = {}) => { known(project, id); kept.take(project, id, 'gone.json', { at: clock(), by }); return file(project, id); };
   const restoreFile = (project, id) => { known(project, id); kept.drop(project, id, 'gone.json'); return file(project, id); };
+  // Private until whoever sent it opens it.
+  const shareFile = (project, id, on, { by = null } = {}) => { known(project, id); if (on) kept.take(project, id, 'shared.json', { at: clock(), by }); else kept.drop(project, id, 'shared.json'); return file(project, id); };
 
   const short = (text) => (text.length > WORDS ? `${text.slice(0, WORDS)}\n… the rest is not shown` : text);
   const readNow = async (project, id, fetch) => {
@@ -86,6 +88,6 @@ export const filesWith = (kept, { clock = Date.now, outline = outlineOf } = {}) 
     const key = `${project}/${id}/${fetch}`; if (!now.has(key)) now.set(key, readNow(project, id, fetch).finally(() => now.delete(key)));
     const { whole, ...said } = await now.get(key); if (whole) kept.take(project, id, 'words.json', said); return said;
   };
-  return { file, filesOf, bytesOf, sendFile, removeFile, restoreFile, wordsOf, pathOf: (project, id) => kept.where(project, id, 'content') };
+  return { file, filesOf, bytesOf, sendFile, removeFile, restoreFile, shareFile, wordsOf, pathOf: (project, id) => kept.where(project, id, 'content') };
 };
-export const { file, filesOf, bytesOf, sendFile, removeFile, restoreFile, wordsOf, pathOf } = filesWith(onDisk('files'));
+export const { file, filesOf, bytesOf, sendFile, removeFile, restoreFile, shareFile, wordsOf, pathOf } = filesWith(onDisk('files'));

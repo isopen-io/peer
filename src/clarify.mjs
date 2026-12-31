@@ -7,6 +7,7 @@ import { HostFailure, Stop, stop } from './config.mjs';
 import { baseRef, ensureWorkTree, fetchBase, freshNotes, git, giveAgent, inTree, isAside, lives, now, P, policy, project, readFromAgent, say, sleep, taskFolder, usePart } from './host.mjs';
 import { aboutLine, fileOf, hashOf, readAbout, sameText, taskAt, TASKS, tasksWords, underWay, withoutAbout } from './change.mjs';
 import { ifOnline } from './hindrance.mjs';
+import { answerAsks } from './draft.mjs';
 import { ask } from './pipeline.mjs';
 import { KIND_WORDS, nameOf, QUESTIONS, readProposal, readQuestions, transcript } from './rules.mjs';
 import { loopsOf, withLoops } from './shape.mjs';
@@ -108,4 +109,5 @@ export const answerAll = async () => {
   for (const { number } of unanswered(P.name)) {
     try { await clarify(number); } catch (e) { say(`${number}: not answered yet, ${e.message.slice(0, 300)}`); }
   }
+  await answerAsks();
 };

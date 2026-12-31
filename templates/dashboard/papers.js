@@ -9,10 +9,10 @@ import { marks, sessionAt } from './leads.js';
 import { closePaper, drawPaper, openPaper } from './paper.js';
 import { age, empty, loading, presser, title, trouble } from './pieces.js';
 import { change, GIVEN_UP, go, got, redraw, S, troubleWith } from './store.js';
-import { FROM, lineOf, lookOf, mayWrite, PAPER_KINDS, shelfFound, shelfOf, wheres } from './shelf.js';
+import { FROM, isOwn, lineOf, lookOf, mayWrite, PAPER_KINDS, shelfFound, shelfOf, wheres } from './shelf.js';
 import { hashOf, many } from './words.js';
 
-const view = { text: '', what: 'all', whose: 'all', gone: false, project: undefined, session: undefined }; const made = { kind: 'document', project: '', title: '' }; const press = presser(() => redraw());
+const view = { text: '', what: 'all', whose: 'all', gone: false, project: undefined, session: undefined }; const made = { kind: 'document', project: '', title: '', words: '' }; const press = presser(() => redraw());
 const isPaper = (id) => /^d\d/.test(id);
 export const papersChanged = (open) => {
   const { route: r } = S; const on = open && r.place === 'papers'; const id = on ? r.id : undefined;
@@ -38,7 +38,7 @@ const filters = (all) => {
 };
 const sendFiles = async (files = []) => { const sent = await sendBox({ projects: projectsHere(), project: view.project ?? made.project, files, me: S.me }); redraw(); if (sent.length === 0) return; toast(`Sent: ${sent.map((f) => f.name).join(', ')}`); go(sent.length === 1 ? hashOf('papers', sent[0].project, sent[0].id) : hashOf('papers')); };
 const listPane = (all) => {
-  const shown = shelfFound(all, view, S.me); const gone = shelfFound(all, { ...view, gone: true }, S.me).filter((it) => it.gone).length; const everybody = S.me.may.includes('read'); const filtered = view.project || view.text || view.what !== 'all' || view.whose !== 'all';
+  const shown = shelfFound(all, view, S.me); const gone = shelfFound(all, { ...view, gone: true }, S.me).filter((it) => it.gone).length; const everybody = all.some((it) => !isOwn(it.owner, S.me)); const filtered = view.project || view.text || view.what !== 'all' || view.whose !== 'all';
   return [
     title('Documents', mayWrite(S.me) && h('div', { class: 'title-does' }, h('button', { type: 'button', onclick: () => sendFiles() }, icon('clip'), 'Send a file'), h('a', { class: 'button main', href: hashOf('papers', 'new') }, icon('plus'), 'New'))),
     all.length > 0 && h('div', { class: 'sieve' }, h('label', { class: 'field-in' }, icon('search'), h('span', { class: 'unseen' }, 'Find a document'), h('input', { type: 'search', placeholder: 'Find a document', autocomplete: 'off', oninput: (e) => { view.text = e.target.value; redraw(); } })),
@@ -51,16 +51,17 @@ const listPane = (all) => {
   ];
 };
 
-const create = (e) => { e.preventDefault(); press.run('make', async () => { const p = await change('compose', `/papers/${encodeURIComponent(made.project)}`, { body: { kind: made.kind, title: made.title }, what: 'Make a document' }); if (p === GIVEN_UP) return; made.title = ''; go(hashOf('papers', p.project, p.id)); }, ['.paper h1']); };
+const create = (e) => { e.preventDefault(); press.run('make', async () => { const p = await change('compose', `/papers/${encodeURIComponent(made.project)}`, { body: { kind: made.kind, title: made.title, ...(made.words.trim() ? { words: made.words } : {}) }, what: 'Make a document' }); if (p === GIVEN_UP) return; made.title = ''; made.words = ''; go(hashOf('papers', p.project, p.id)); }, ['.paper h1']); };
 let asked = false;
 const drawNew = (compose) => {
   const projects = projectsHere(); const read = got('/repos.json') !== null;
   // A new one goes to the project that is listed, until somebody chooses another.
   if (compose !== asked) { asked = compose; if (compose && view.project) made.project = view.project; } if (!projects.some((p) => p.project === made.project)) made.project = projects[0]?.project ?? '';
   return h('form', { class: 'compose', onsubmit: create, key: 'new' }, h('a', { class: 'back quiet button', href: listAt() }, icon('back'), 'Documents'),
-    h(compose ? 'h1' : 'h2', { class: 'compose-title', key: 'title', tabindex: -1 }, 'What do you want to write?'), h('p', { class: 'soft' }, 'It is written here, on the page, with every version kept, and leaves as a file that other programs open.'),
+    h(compose ? 'h1' : 'h2', { class: 'compose-title', key: 'title', tabindex: -1 }, 'What do you want to write?'), h('p', { class: 'soft' }, 'It is written here, on the page, with every version kept, and leaves as a file that other programs open. It is private until you open it to everyone.'),
     h('fieldset', { class: 'field' }, h('legend', { class: 'unseen' }, 'Kind'), h('div', { class: 'picks' }, Object.entries(PAPER_KINDS).map(([k, w]) => h('label', { class: 'pick', key: k }, h('input', { type: 'radio', name: 'kind', value: k, checked: made.kind === k, onchange: () => { made.kind = k; redraw(); } }), icon(w.icon), h('span', {}, h('strong', {}, w.label), h('span', { class: 'soft small' }, w.hint)))))),
     h('div', { class: 'field' }, h('label', { for: 'new-title' }, 'Title'), h('input', { id: 'new-title', type: 'text', maxlength: 200, required: true, autocomplete: 'off', value: made.title, placeholder: PAPER_KINDS[made.kind].example, oninput: (e) => { made.title = e.target.value; } })),
+    h('div', { class: 'field' }, h('label', { for: 'new-words' }, 'What should it say? ', h('span', { class: 'soft' }, 'The model writes a first text; without it, you start from an empty page')), h('textarea', { id: 'new-words', rows: 3, maxlength: 4000, value: made.words, placeholder: 'An offer for a bookshop: a new site in twelve days, three pages', oninput: (e) => { made.words = e.target.value; } })),
     projects.length > 1 && h('div', { class: 'field' }, h('label', { for: 'new-project' }, 'Repository'), h('select', { id: 'new-project', onchange: (e) => { made.project = e.target.value; redraw(); } }, projects.map((p) => h('option', { key: p.project, value: p.project, selected: p.project === made.project }, p.repo)))),
     projects.length === 0 && read && trouble('No repository is enabled on this machine.', 'A document belongs to a project: "peer project add", on the machine.'),
     h('div', { class: 'row send-row' }, press.error && h('p', { class: 'wrong', role: 'alert' }, icon('alert'), h('span', {}, press.error)), h('button', { class: 'main big', disabled: press.busy !== null || projects.length === 0 }, icon('plus'), press.busy ? 'Making it' : 'Make it')));

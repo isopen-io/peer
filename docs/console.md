@@ -10,13 +10,13 @@ A **session** is one [request](requests.md) of one instance, with who opened it 
 |---|---|---|
 | the owner, on the machine | everything | everything below |
 | the owner's key, through a tunnel | everything | the same, each change with the code of a paired person who has the right; what somebody else opened, tried again or sent back included, with the code of a person who has `admin`. No invitation: that is made on the machine |
-| a person with `talk` | which repositories can be asked about, their own sessions, their own [documents](documents.md) and those of their sessions | opens and answers their own sessions, writes and sends documents, without a code; accepts or gives them up with a fresh code |
-| … with `read` | the fleet, each instance, everybody's sessions and documents | nothing |
-| … with `read` and `talk` | | changes any document of this instance, without a code |
+| a person with `talk` | which repositories can be asked about, their own sessions, their own [documents](documents.md), those of their sessions and those that are open to everyone | opens and answers their own sessions, writes and sends documents, without a code; accepts or gives them up with a fresh code |
+| … with `read` | the fleet, each instance, everybody's sessions; not their private documents | nothing |
+| … with `read` and `talk` | | the same as `talk` alone |
 | … with `control` | | pauses, resumes, retries, each with a fresh code |
 | … with `machine` | [Sonde](sonde.md) of each machine that shows itself; its page also takes `read` | with `control` too, the parts that `dashboard.change` names on that machine, each with a fresh code; the answer to "Keep it?" takes no other |
 | … with `terminal` | | opens terminals, each with a fresh code. A terminal belongs to who opened it and to the way they came in |
-| … with `admin` | links, people, the journal | follows an instance, removes a link, each with a fresh code. Invites no hub: only the owner does, on the machine |
+| … with `admin` | links, people, the journal, everybody's documents | follows an instance, removes a link, each with a fresh code. Invites no hub: only the owner does, on the machine |
 | a hub, through its link | what its link says, for the repositories it names | the same; the hub has asked for the code. Pause and resume: only through a link for every repository |
 
 - Every change needs `dashboard.write` on the instance that changes. The page of a hub also changes nothing, anywhere, while the hub's own `dashboard.write` is off.
@@ -76,7 +76,7 @@ POST /instances/<name>/terminal/<id>           {"text":"…"}, {"columns":…,"r
 POST /instances/<name>/terminal/<id>/end       {}
 ```
 
-The [documents](documents.md) of this instance: one's own with `talk`, those of everybody with `read`. Changing somebody else's takes both. No link carries them.
+The [documents](documents.md) of this instance: private to their owner and to who has `admin`, until they are opened to everyone, to be read. No link carries them.
 
 ```
 GET  /papers.json                               "papers", written here; "files", sent; "made", by the sessions; the removed ones included
@@ -87,12 +87,18 @@ GET  /papers/<project>/<id>/versions
 GET  /papers/<project>/<id>/file?as=docx        the file, made now, in base64; as=csv&sheet=2 for one sheet
 POST /papers/<project>/<id>/back                {"to":2,"revision":3}
 POST /papers/<project>/<id>/remove | recover    {}
+POST /papers/<project>/<id>/share | unshare     {}: everyone here reads it, or it is private again; the same for a file
 
 POST /files/<project>                           the bytes of a file, content-type: application/octet-stream; x-peer-name: its name, percent-encoded
 GET  /files/<project>/<id>                      one that was sent (f3), or that a session made (r12.1)
 GET  /files/<project>/<id>/words                what a model reads in it
 GET  /files/<project>/<id>/file                 the file, in base64
 POST /files/<project>/<id>/remove | recover     {}; for one that was sent
+
+POST /asks/<project>                            {"of":"d1","words":"shorter"}: a change in words, which the model writes when it is free
+GET  /asks/<project>/<id>                       "state": waits, ready, done, failed or over; "text", or "made", the document that came of it
+POST /asks/<project>/<id>/keep                  {"revision":3}: the text becomes the next version
+POST /asks/<project>/<id>/close                 {}: nobody waits for it any more
 ```
 
 `revision` is the version the text was written from. When somebody saved meanwhile, the answer is 412 and nothing is written; `"apart":true` keeps the version before among the others, whoever wrote it.

@@ -75,16 +75,19 @@ export const SHAPES = {
   // The documents: those that people write here, the files they send, what the sessions made. `open`: { settings, body } for words, { book } for a workbook, { problem } when only
   // its text can be changed.
   // `by`: who wrote last; `owner`: whose it is; `sessions`: the ones it was given to.
-  papers: { papers: '[brief]', files: '[sent]', made: '[made]' },
-  brief: { instance: 'string', repo: 'string', id: 'string', project: 'string', kind: PAPER, title: 'string', at: 'number', by: 'by?', owner: 'by?', revision: 'number', ai: 'boolean', gone: 'boolean', sessions: '[string]' },
+  // `asks`: the changes that this caller asked for in words; `loop`: whether somebody is there to write them.
+  papers: { papers: '[brief]', files: '[sent]', made: '[made]', asks: '[asked]', loop: 'running|paused|off' },
+  // `of`: the document; `made`: the one that came of it; `text`: what it would say, only when this one is asked for alone.
+  asked: { id: 'string', project: 'string', of: 'string', words: 'string', at: 'number', state: 'waits|ready|done|failed|over', revision: 'number?', made: 'string?', note: 'string?', problem: 'string?', text: 'string?' },
+  brief: { instance: 'string', repo: 'string', id: 'string', project: 'string', kind: PAPER, title: 'string', at: 'number', by: 'by?', owner: 'by?', revision: 'number', ai: 'boolean', gone: 'boolean', shared: 'boolean', sessions: '[string]' },
   // A file that somebody sent. `notes`: what to know before opening it.
-  sent: { instance: 'string', repo: 'string', id: 'string', project: 'string', kind: 'document|slides|sheet|text|image', format: 'string', name: 'string', size: 'number', at: 'number', owner: 'by?', gone: 'boolean', notes: '[string]', sessions: '[string]' },
+  sent: { instance: 'string', repo: 'string', id: 'string', project: 'string', kind: 'document|slides|sheet|text|image', format: 'string', name: 'string', size: 'number', at: 'number', owner: 'by?', gone: 'boolean', shared: 'boolean', notes: '[string]', sessions: '[string]' },
   // A file that a task made. `session` is null for the task of an issue; `size`, when only its pull request has the file.
-  made: { instance: 'string', repo: 'string', id: 'string', project: 'string', number: 'string', session: 'string?', kind: 'string', name: 'string', path: 'string', words: 'string', source: 'string?', at: 'number', url: 'string?', size: 'number?', owner: 'by?' },
+  made: { instance: 'string', repo: 'string', id: 'string', project: 'string', number: 'string', session: 'string?', kind: 'string', name: 'string', path: 'string', words: 'string', source: 'string?', at: 'number', url: 'string?', shared: 'boolean', size: 'number?', owner: 'by?' },
   // One of either, by its address; and what is written in it.
   either: (v) => (KINDS.object(v) && Object.hasOwn(v, 'format') ? fits('sent', v) : fits('made', v)), words: { text: 'string?', problem: 'string?' },
   paper: {
-    instance: 'string', repo: 'string', id: 'string', project: 'string', kind: PAPER, title: 'string', at: 'number', by: 'by?', owner: 'by?', revision: 'number', ai: 'boolean', gone: 'boolean', sessions: '[string]',
+    instance: 'string', repo: 'string', id: 'string', project: 'string', kind: PAPER, title: 'string', at: 'number', by: 'by?', owner: 'by?', revision: 'number', ai: 'boolean', gone: 'boolean', shared: 'boolean', sessions: '[string]',
     last: 'number', text: 'string', open: 'opened', problems: '[string]', files: '[string]',
   },
   opened: (v) => (KINDS.object(v) && (typeof v.problem === 'string' || KINDS.object(v.book) || (KINDS.object(v.settings) && typeof v.body === 'string')) ? [] : ['expected { settings, body }, { book } or { problem }']),
@@ -123,7 +126,7 @@ export const SHAPES = {
 // `viewOf` of src/interfaces/console/dashboard.mjs builds, a conversation is what `told` of src/interfaces/api.mjs builds, with `by`.
 export const ANSWERS = {
   'GET /me': 'me', 'GET /who': 'proof', 'POST /signin': 'signin', 'GET /fleet.json': 'fleet', 'GET /sessions.json': 'sessions', 'POST /sessions': 'placed', 'GET /repos.json': 'repos',
-  'GET /instances/:name/doctor.json': 'doctor', 'GET /instances/:name/machine': 'thing', 'GET /instances/:name/machine/state': 'sonde', 'POST /instances/:name/machine/plan': 'answered', 'POST /instances/:name/machine/change': 'answered', 'POST /instances/:name/terminal': 'terminal', 'GET /instances/:name/terminal/:id': 'screen', 'POST /instances/:name/terminal/:id': 'done', 'POST /instances/:name/terminal/:id/end': 'done', 'GET /instances/:name/graphs/:project': 'map', 'GET /instances/:name/standing/:project': 'standing', 'GET /instances/:name/graphs/:project/:number': 'way', 'GET /links.json': 'links', 'GET /papers.json': 'papers', 'POST /papers/:project': 'paper', 'GET /papers/:project/:id': 'paper', 'POST /papers/:project/:id': 'paper', 'GET /papers/:project/:id/versions': 'versions', 'GET /papers/:project/:id/file': 'file', 'POST /files/:project': 'sent', 'GET /files/:project/:id': 'either', 'GET /files/:project/:id/file': 'file', 'GET /files/:project/:id/words': 'words', 'POST /links/in': 'invited', 'GET /people.json': 'people', 'GET /journal.json': 'journal',
+  'GET /instances/:name/doctor.json': 'doctor', 'GET /instances/:name/machine': 'thing', 'GET /instances/:name/machine/state': 'sonde', 'POST /instances/:name/machine/plan': 'answered', 'POST /instances/:name/machine/change': 'answered', 'POST /instances/:name/terminal': 'terminal', 'GET /instances/:name/terminal/:id': 'screen', 'POST /instances/:name/terminal/:id': 'done', 'POST /instances/:name/terminal/:id/end': 'done', 'GET /instances/:name/graphs/:project': 'map', 'GET /instances/:name/standing/:project': 'standing', 'GET /instances/:name/graphs/:project/:number': 'way', 'GET /links.json': 'links', 'GET /papers.json': 'papers', 'POST /papers/:project': 'paper', 'GET /papers/:project/:id': 'paper', 'POST /papers/:project/:id': 'paper', 'GET /papers/:project/:id/versions': 'versions', 'GET /papers/:project/:id/file': 'file', 'POST /files/:project': 'sent', 'POST /asks/:project': 'asked', 'GET /asks/:project/:id': 'asked', 'GET /files/:project/:id': 'either', 'GET /files/:project/:id/file': 'file', 'GET /files/:project/:id/words': 'words', 'POST /links/in': 'invited', 'GET /people.json': 'people', 'GET /journal.json': 'journal',
 };
 
 // → what is wrong with this value, one line for each fault; an empty list when it fits.

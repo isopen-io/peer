@@ -17,9 +17,10 @@ export const lookOf = (kind) => (Object.hasOwn(LOOKS, kind) ? LOOKS[kind] : { la
 
 // --- who may do what ---------------------------------------------------------------------------------
 export const isOwn = (by, me) => Boolean(by) && (by.person ? by.person === me.as.person : Boolean(by.owner) && Boolean(me.as.owner));
-// Writing, sending and giving take "talk", as a session does. One that is somebody else's is changed by who reads everything.
+// Writing, sending and giving take "talk", as a session does. A document is private: its owner and who administers change it.
 export const mayWrite = (me) => me.write && me.may.includes('talk');
-export const mayChange = (me, it) => mayWrite(me) && (me.may.includes('read') || isOwn(it.owner, me));
+export const ownsIt = (me, it) => me.may.includes('admin') || isOwn(it.owner, me);
+export const mayChange = (me, it) => mayWrite(me) && ownsIt(me, it);
 const nameOf = (by, me) => (isOwn(by, me) ? 'you' : by?.person ?? (by?.owner ? 'the owner' : 'Peer'));
 // Who wrote a version of it, last.
 export const writtenBy = ({ by, ai }, me) => `${nameOf(by, me)}${ai ? ', with the model' : ''}`;
@@ -32,7 +33,7 @@ export const shelfOf = (read) => [
   ...(read?.made ?? []).map((m) => ({ ...m, from: 'made', title: m.name, gone: false, sessions: m.session ? [m.session] : [] })),
 ].map((it) => ({ ...it, key: `${it.project}/${it.id}`, to: hashOf('papers', it.project, it.id) })).sort((a, b) => b.at - a.at);
 const TASK = (it) => it.session ?? `#${it.number}`;
-export const lineOf = (it, me) => [lookOf(it.kind).label, it.repo, { written: () => writtenBy(it, me), sent: () => `sent by ${nameOf(it.owner, me)}`, made: () => `made in ${TASK(it)}` }[it.from](), it.gone && 'removed'].filter(Boolean).join(' · ');
+export const lineOf = (it, me) => [lookOf(it.kind).label, it.repo, { written: () => writtenBy(it, me), sent: () => `sent by ${nameOf(it.owner, me)}`, made: () => `made in ${TASK(it)}` }[it.from](), it.shared && !(it.from === 'made' && !it.session) && 'open to everyone', it.gone && 'removed'].filter(Boolean).join(' · ');
 
 export const FROM = { written: 'Written here', sent: 'Sent', made: 'Made by Peer' };
 // `what`: "all", a `from` or a kind. `project` and `session`: what the address of the page says.
@@ -59,6 +60,28 @@ export const kindByName = (name) => Object.keys(ENDS).find((k) => ENDS[k].test(n
 export const tooMuch = ({ name, size }) => (size === 0 ? `${name} is empty` : size > LARGEST ? `${name} weighs ${sizeLine(size)}, 20 MB at most` : null);
 // What a conversation says of what it was given. → what it is, for its picture
 export const kindOfGiven = ({ id, name, format }) => (/^d\d/.test(id) ? format : kindByName(name));
+
+// --- asking for a change in words ----------------------------------------------------------------------
+const FIXED = ['image', 'sound', 'voice', 'music', 'video', '3d'];
+export const changesInWords = (it) => !FIXED.includes(it.kind) && it.size !== null;
+export const WAITS = { running: 'The model writes it as soon as it is free, between two steps of the work.', paused: 'Peer is paused: it is written once somebody resumes it.', off: 'The loop of Peer is off: it is written after "peer start", on the machine.' };
+// → [{ was: same, gone or new, text }]: what goes and what comes, line by line, with the fewest of both where it is not too long.
+export const changesIn = (before, after) => {
+  const [a, b] = [before, after].map((t) => t.replace(/\n$/, '').split('\n')); let head = 0; while (head < a.length && head < b.length && a[head] === b[head]) head += 1;
+  let tail = 0; while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail += 1;
+  const say = (was) => (text) => ({ was, text }); const [x, y] = [a.slice(head, a.length - tail), b.slice(head, b.length - tail)]; const middle = [];
+  if (x.length * y.length > 2_000_000) middle.push(...x.map(say('gone')), ...y.map(say('new')));
+  else {
+    const n = y.length + 1; const long = new Uint16Array((x.length + 1) * n); for (let i = x.length - 1; i >= 0; i -= 1) for (let j = y.length - 1; j >= 0; j -= 1) long[i * n + j] = x[i] === y[j] ? long[(i + 1) * n + j + 1] + 1 : Math.max(long[(i + 1) * n + j], long[i * n + j + 1]);
+    let [i, j] = [0, 0]; while (i < x.length || j < y.length) { if (i < x.length && j < y.length && x[i] === y[j]) { middle.push(say('same')(x[i])); i += 1; j += 1; } else if (j >= y.length || (i < x.length && long[(i + 1) * n + j] >= long[i * n + j + 1])) { middle.push(say('gone')(x[i])); i += 1; } else { middle.push(say('new')(y[j])); j += 1; } }
+  }
+  return [...a.slice(0, head).map(say('same')), ...middle, ...a.slice(a.length - tail).map(say('same'))];
+};
+// Far from any change, lines are counted and not shown. → the same, with { skipped } in their place
+export const inWords = (lines, near = 3) => {
+  const shown = new Set(); lines.forEach((l, i) => { if (l.was !== 'same') for (let k = i - near; k <= i + near; k += 1) shown.add(k); }); const all = [];
+  lines.forEach((l, i) => { if (shown.has(i)) all.push(l); else if (all.at(-1)?.skipped) all.at(-1).skipped += 1; else all.push({ skipped: 1 }); }); return all;
+};
 
 // --- saving ------------------------------------------------------------------------------------------
 // What the top of a document says of its saving. → { tone, icon, text }

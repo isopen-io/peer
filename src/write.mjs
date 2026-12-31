@@ -82,7 +82,7 @@ export const planDocument = (word, prompt, { name, out, from, image, seed, lyric
   return { all, kind, file, base, target, kept, source, start, scripted, picture, chosen, model, program, document: true };
 };
 
-const written = async ({ all, chosen, kind, base }, prompt, text, picture, shown) => {
+export const written = async ({ all, chosen, kind, base }, prompt, text, picture, shown) => {
   const messages = [
     { role: 'system', content: `${guideOf(kind)}\n\nAnswer with this text alone, ready to be saved as ${DOCUMENTS[kind].source ? `the source of a .${base} file` : `a .${base} file`}: no introduction, no comment, no block of code around it. Write in the language of the request. Never invent a fact, a name or a figure that you were not given: write that it is to be confirmed.` },
     { role: 'user', content: [prompt, shown && `One picture exists, and may be used: ${shown}`, text && `Change this text as asked above, keep the rest as it is, and give the whole text again:\n\n${text}`].filter(Boolean).join('\n\n') },

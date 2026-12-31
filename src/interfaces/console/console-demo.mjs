@@ -14,7 +14,7 @@ import { demoMachine } from './console-demo-machine.mjs';
 import { demoLibrary } from './console-demo-papers.mjs';
 import { world } from './console-demo-work.mjs';
 import { HEADERS, pageFile } from './console-page.mjs';
-import { mayGive, papersRoute } from './console-papers.mjs';
+import { mayGive, papersRoute, veiled } from './console-papers.mjs';
 import { cameFrom, listen } from './dashboard.mjs';
 import { APP } from '../../host.mjs';
 import { addressProblem, invitationText, readInvitation } from '../links/link-rules.mjs';
@@ -29,7 +29,7 @@ const version = () => JSON.parse(readFileSync(join(APP, 'package.json'), 'utf8')
 export const INVITATION = invitationText({ name: 'nook', hub: 'desk', addresses: ['https://nook.example.net'], secret: 'ab'.repeat(32) });
 // Wrong codes with the owner's key through a tunnel: some came today before you, so that the last ones are quickly typed.
 const A_DAY = 20; const BEFORE_YOU = 17;
-const PAPERS = ['compose', 'send', 'save', 'rewind', 'remove', 'recover'];
+const PAPERS = ['compose', 'send', 'save', 'rewind', 'remove', 'recover', 'share', 'unshare', 'ask'];
 const RIGHT = { open: 'talk', messages: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', back: 'control', hold: 'control', admin: 'admin', terminal: 'terminal', change: 'control', ...Object.fromEntries(PAPERS.map((k) => [k, 'talk'])) };
 const DAY = 12 * 3_600_000;
 
@@ -117,7 +117,7 @@ export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
       if (!caller.may.includes('read') && !theirs(caller, s)) refuse(403, 'this session is not one of yours');
       const [after, most] = ['after', 'wait'].map((k) => Number(url.searchParams.get(k) ?? 0)); const end = Date.now() + Math.min(most, 30) * 1000;
       for (d.settle(); Date.now() < end && !gone() && s.events.length <= after; d.settle()) await sleep(wait);
-      return [200, d.toldOf(s)];
+      return [200, instance === self.name ? veiled(known(caller), project, d.toldOf(s), library) : d.toldOf(s)];
     }
     if (request.method !== 'POST' || !Object.hasOwn(RIGHT, action ?? '')) refuse(405, 'GET or POST');
     if (!theirs(caller, s)) refuse(403, 'this session is not one of yours: only who opened it, or the owner, goes on with it');

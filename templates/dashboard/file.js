@@ -1,12 +1,13 @@
 // One file that was sent, or that a session made: what it is, where it leads, and what Peer reads in it. It is not changed here:
 // what is written on the page is a document (paper.js), and this is what somebody made elsewhere.
+import { access, askBar, askSays } from './ask.js';
 import { sure, toast, wrongLine } from './boxes.js';
 import { h, out } from './dom.js';
 import { icon } from './icons.js';
 import { giveTo, leads } from './leads.js';
 import { age, bytesIn, keepFile, loading, menu, note, presser, row, trouble } from './pieces.js';
 import { call, change, GIVEN_UP, go, redraw, S, wrong } from './store.js';
-import { lineOf, lookOf, mayChange, mayWrite, sizeLine } from './shelf.js';
+import { changesInWords, lineOf, lookOf, mayChange, mayWrite, sizeLine } from './shelf.js';
 
 let F = null; const press = presser(() => redraw());
 const at = (f, more = '') => `/files/${encodeURIComponent(f.project)}/${encodeURIComponent(f.id)}${more}`; const LONG = 120_000;
@@ -45,9 +46,10 @@ export const drawFile = (it, list, read) => {
         !made && !it.gone && mayWrite(S.me) && h('button', { type: 'button', class: 'main', key: 'give', onclick: () => giveTo(it) }, icon('chat'), h('span', {}, 'Start a session', h('span', { class: 'wide-only' }, ' with it'))),
         !made && !it.gone && mayChange(S.me, it) && menu('file-menu', 'dots', 'More', [row('trash', 'Remove', () => remove(f, list))]))),
     h('div', { class: 'paper-says', key: 'says' }, press.error && wrongLine(press.error), it.gone && note('calm', 'trash', h('p', {}, 'This file was removed.'), mayChange(S.me, it) && h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => recover(f) }, 'Bring it back'))),
-      leads(it, made ? 'Made in' : 'Given to'), it.url && h('div', { class: 'leads', key: 'pull' }, h('span', { class: 'soft small' }, 'Delivered by'), h('span', { class: 'mark-to' }, icon('pull'), out(it.url, it.url.replace(/^https:\/\/[^/]+\//, '')))),
+      access(it, at(it)), askSays(it), leads(it, made ? 'Made in' : 'Given to'), it.url && h('div', { class: 'leads', key: 'pull' }, h('span', { class: 'soft small' }, 'Delivered by'), h('span', { class: 'mark-to' }, icon('pull'), out(it.url, it.url.replace(/^https:\/\/[^/]+\//, '')))),
       it.notes?.length > 0 && note('you', 'alert', h('p', {}, h('strong', {}, 'Before you open it in another program')), h('ul', {}, it.notes.map((n) => h('li', { key: n }, n))))),
     h('div', { class: 'file-body', key: 'body', tabindex: -1 },
       made && h('dl', { class: 'about', key: 'facts' }, h('dt', {}, 'What was asked'), h('dd', {}, it.words || 'Nothing is kept of it'), h('dt', {}, 'In the repository'), h('dd', {}, h('code', {}, it.path)), it.source && [h('dt', {}, 'Made from'), h('dd', {}, h('code', {}, it.source))]),
-      h('section', { key: 'seen' }, h('h2', {}, isPicture(it) || isHeard(it) || it.size === null ? lookOf(it.kind).label : 'What Peer reads in it'), seen(f, it))));
+      h('section', { key: 'seen' }, h('h2', {}, isPicture(it) || isHeard(it) || it.size === null ? lookOf(it.kind).label : 'What Peer reads in it'), seen(f, it))),
+    changesInWords(it) && askBar(it));
 };

@@ -29,7 +29,7 @@ export const COMMANDS = {
     close: ['<issue>', 'Close an issue whose pull request is merged and green, or that the base already delivered, with the evidence. With "merge: auto", look now whether it can merge'],
     draft: ['"<request>"', 'The model writes an issue from your words, for you to read'],
     design: ['"<idea>"', 'The model turns an idea into a product description and ordered issues, for you to read'],
-    review: ['<issue | request id> ["<your words>"] [--effort low|medium|high|max] | <branch>', 'Has the pull request of a task read now by a specialist made for it, or between two tasks when Peer is busy, with your words: "merge it if the logic holds, do not wait for the unit tests", "do not merge". With a branch, whoever wrote it, a fresh session tries to prove it wrong: it plays no check and publishes nothing'],
+    review: ['<issue | request id> ["<your words>"] [--effort low|medium|high|max|sama] | <branch>', 'Has the pull request of a task read now by a specialist made for it, or between two tasks when Peer is busy, with your words: "merge it if the logic holds, do not wait for the unit tests", "do not merge". With a branch, whoever wrote it, a fresh session tries to prove it wrong: it plays no check and publishes nothing'],
     open: ['<file or folder> ["<milestone>"]', 'Open on GitHub the issue, or the set of issues, you have read'],
   },
   'The whole project': {
@@ -37,7 +37,7 @@ export const COMMANDS = {
     lead: ['["<what matters now>"] | take <n>...', 'A session reads the project as its lead would, says where it stands, and proposes one to five next steps: code, documents, designs, films. take turns the ones you choose into requests. Alone, shows again the last ones as long as nothing moved'],
   },
   'Without an issue': {
-    talk: ['["<request>" | <issue> | <request id> ["<message>"]] [--film | --music] [--about <issue | request id>] [--apart] [--image <file>]... [--file <path | f3 | d1>]... [--part <part>] [--effort low|medium|high|max]', 'Ask for something in your own words, even vague: software, or a film or a piece of music. Peer reads the repository, your pictures and the web, asks what only you can say, then says what it will do. With the number of an issue, it makes that issue clear. When your words are about a task under way, Peer says which, and changes or stops it only once you accept; --about names it yourself, --apart answers that it is something new. --file gives a Word, PowerPoint, Excel, CSV, PDF or text file to start from, or one that Peer has already. --effort says how far the specialist of its pull request goes (peer help effort). Alone, it lists your requests'],
+    talk: ['["<request>" | <issue> | <request id> ["<message>"]] [--film | --music] [--about <issue | request id>] [--apart] [--image <file>]... [--file <path | f3 | d1>]... [--part <part>] [--effort low|medium|high|max|sama]', 'Ask for something in your own words, even vague: software, or a film or a piece of music. Peer reads the repository, your pictures and the web, asks what only you can say, then says what it will do. With the number of an issue, it makes that issue clear. When your words are about a task under way, Peer says which, and changes or stops it only once you accept; --about names it yourself, --apart answers that it is something new. --file gives a Word, PowerPoint, Excel, CSV, PDF or text file to start from, or one that Peer has already. --effort says how far the specialist of its pull request goes (peer help effort). Alone, it lists your requests'],
     go: ['<request id>', 'Accept what Peer proposes: it is then done like an issue, before the others; a film or a track takes turns with them'],
     drop: ['<request id>', 'Give up a request whose work has not started, or a film or a track at any time'],
     api: ['', 'The same conversation for your own programs, over HTTP on this machine: how to turn it on and use it'],
@@ -277,7 +277,8 @@ const TOPICS = {
     pick       auto: any ready issue Peer can check by itself · label: only the ones you labelled
     merge      draft: you merge · auto: Peer merges what is proven, not sensitive and green on your CI (peer help flow)
     specialist auto: each open pull request is read by a specialist made for it · ask: only when you say "peer review <issue>"
-    effort     low, medium, high or max: how far that specialist goes (peer help effort)
+    effort     low, medium, high or max: how far that specialist goes · sama: a large request is cut into pieces, and Peer goes
+               on until your goal is reached (peer help effort)
     questions  ask: a product choice waits for you · decide: Peer takes the safest one, says so, and leaves you the merge
     native     ask: you approve each native build · auto: they run without asking, outside the sandbox
     assets     ask: you approve the media a task asks for · auto: Peer makes them, and the pull request waits for you
@@ -373,6 +374,16 @@ const TOPICS = {
     medium    one full reading, up to four trades at once (the default)                   2
     high      one reading for each trade, up to four, then one of the whole               3
     max       one for every trade, one of the whole, then others until nothing is new     4
+    sama      the same, until two readings in a row find nothing, and all that follows    6
+
+  "sama" is the most determined one. It takes the whole of what you ask, and never turns around one idea (docs/sama.md):
+    cut        peer talk "<request>" --effort sama proposes your goal and its pieces, 12 at most, sorted by a program: the same
+               work twice is joined, what others need comes first. You accept all of it once
+    in order   each piece is a request of its own, started once those it needs are merged
+    ways       up to 3 ways to write the code of a plan, and 3 plans. The same failure twice goes to the next way at once
+    goal       all merged, another session says for each of your criteria where it is met. What is missing becomes other
+               pieces, 3 looks at most; then you decide, and peer retry <request id> gives 3 more
+    peer talk <request id> shows its pieces, peer drop <request id> gives up those that nobody has begun.
 
   It says how many sessions read, not how long the model thinks: that is set in the tool or the model.
 

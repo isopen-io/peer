@@ -54,9 +54,9 @@ A failure is corrected at the lowest level that can, and climbs only when that l
 | **Back** | the code, with what a judge found | `tries` of that judge, minus one | `tries` |
 | **Back to the plan** | the plan, with what its reader refuses, before any test | 2 when the plan is read | `loops.limits.spec` |
 | **Back after the merge** | the code, or the hidden checks | 3 in the life of a task | `loops.limits.merge` |
-| **Back from its specialist** | the code, with what it found and what the team wrote on the pull request | 1 to 4, by [effort](specialist.md#effort) | `effort`, `loops.limits.specialist` |
-| **Start again** | the code, from its proven tests, another way | 1 | `restarts` on `code` |
-| **Plan again** | the plan, told what every start ran into | 0 | `restarts` on `plan` |
+| **Back from its specialist** | the code, with what it found and what the team wrote on the pull request | 1 to 6, by [effort](specialist.md#effort) | `effort`, `loops.limits.specialist` |
+| **Start again** | the code, from its proven tests, another way | 1, or 2 with [`sama`](sama.md) | `restarts` on `code` |
+| **Plan again** | the plan, told what every start ran into | 0, or 2 with `sama` | `restarts` on `plan` |
 | **Sent back by you** | the plan, the tests or the code, with your words | as often as you like | `peer back`, or the dashboard |
 | **The issue was rewritten** | the first step that read it: the plan, or the tests, or the code | each time its text changes | edit the issue |
 
@@ -119,7 +119,7 @@ For any flow that `peer.yaml` accepts, `test/graph.test.mjs` builds more than a 
 
 A person can send a task back, never forward: no one skips a judge, from any screen.
 
-With the default flow, the model is asked for code **96 times at most**: 2 starts, each visited once and 6 times back, then 10 returns from the merge, from the CI and from the specialist who reads the pull request, makes 24 visits of 4 tries. It is a ceiling, not a forecast. Your returns, and what others deliver, come on top.
+With the default flow, the model is asked for code **104 times at most**: 2 starts, each visited once and 6 times back, then 12 returns from the merge, from the CI and from the specialist who reads the pull request, makes 26 visits of 4 tries. It is a ceiling, not a forecast. Your returns, and what others deliver, come on top.
 
 ## Which issue first
 

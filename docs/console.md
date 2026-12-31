@@ -32,6 +32,7 @@ There are two kinds of people:
 - Who sees only their own sessions gets one answer for somebody else's and for one that does not exist.
 - A pause stops the whole machine. A hub lifts only a pause set through its own link; the page of the instance, or its terminal, lifts any.
 - Accepting a proposal that has Peer merge without one of its safeguards ([your orders](specialist.md#your-orders)) takes `control`, as a change to a task under way does.
+- A large request with [the effort "sama"](sama.md) shows its pieces in order, what each waits for, and what is still missing of its goal. "Give up what is left" gives up the pieces that nobody has begun.
 - A code serves once: it is asked last, when everything else is known to be right.
 - A session opened in a terminal or by [the API](requests.md#from-another-program) belongs to the owner.
 - Nothing is approved here: neither native code, nor a film, nor a merge.

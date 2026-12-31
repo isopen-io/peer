@@ -17,11 +17,11 @@ peer drop r1                                 # give it up, before its work start
 3. **Accept.** `go` accepts the text you have read. If you answer something else, that proposal no longer counts and Peer writes another.
 4. **Develop.** The accepted text takes the place of the issue: failing test, code, hidden checks, review, merged tree, pull request. Protected files, sensitive changes, native approval and `merge` apply as usual.
 
-`--effort high`, or "Effort of the final review" on the page, says how far [the specialist of its pull request](specialist.md) goes. Orders about its merge ("do not merge", "do not wait for the CI") are shown as a line under the proposal, which you read before you accept.
+`--effort high`, or "Effort" on the page, says how far [the specialist of its pull request](specialist.md) goes. Orders about its merge ("do not merge", "do not wait for the CI") are shown as a line under the proposal, which you read before you accept.
 
 An accepted request goes before the issues, and does not wait for `open_prs`. It is not filtered by `pick`: you asked for it yourself.
 
-The pull request holds the text you accepted, not the conversation, which stays in `~/.peer/projects/<name>/state/r1/talk.jsonl`. Several results in one request become one request each: Peer proposes the first and names the others.
+The pull request holds the text you accepted, not the conversation, which stays in `~/.peer/projects/<name>/state/r1/talk.jsonl`. Several results in one request become one request each: Peer proposes the first and names the others. With [`--effort sama`](sama.md), it proposes the whole, cut into pieces that it does in order.
 
 ## When your message is about work under way
 
@@ -73,7 +73,7 @@ curl -H "authorization: Bearer $token" -H "content-type: application/json" -d '{
 ```
 
 - Accepting names the revision that was read. If the text has changed since, the answer is 409 and nothing starts.
-- `"effort": "high"`, for software, says how far [the specialist of its pull request](specialist.md#effort) goes: `low`, `medium`, `high` or `max`.
+- `"effort": "high"`, for software, says how far [the specialist of its pull request](specialist.md#effort) goes: `low`, `medium`, `high` or `max`. `sama` also [cuts the request into pieces](sama.md): once accepted, `goal` gives its pieces, each with its state and what it waits for, and what the last look says of each criterion. A piece has `piece` instead: its goal, its state and what it waits for.
 - `"kind": "film"` or `"music"` asks for a production. Its `production` says its step, its folder and its file; `/approve` takes, with an optional `to` (a path of the repository, for a pull request), the `sha256` of the file that was watched, so nobody approves another one.
 - The API only files messages. The loop answers them, so it must run (`peer start`), and a paused loop answers when it resumes.
 - **Whoever holds the token can have code written in your repositories.** It is readable by you alone, and out of the sandbox's reach. Do not forward this port to a network; a chat elsewhere should go through a program of yours that decides who may speak.

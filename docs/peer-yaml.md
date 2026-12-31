@@ -258,7 +258,7 @@ Hooks belong to the machine only: a repository cannot grant itself one, and `hoo
 | `lead` | `ask`: next steps when you say `peer lead` · `idle`: with nothing left to do, the loop reads the project and proposes its next step, one at a time. You accept, change or drop it: [following a project](hub.md) |
 | `merge` | `draft`: you merge · `auto`: it merges what is proven here and green on your CI, under [these conditions](#the-automatic-merge) |
 | `specialist` | `auto`: each open pull request is read by [a specialist made for it](specialist.md) · `ask`: only those you name with `peer review <issue>` |
-| `effort` | `low`, `medium`, `high` or `max`: [how far that specialist goes](specialist.md#effort) |
+| `effort` | `low`, `medium`, `high` or `max`: [how far that specialist goes](specialist.md#effort) · `sama`: also cuts each large request into pieces, tries several ways and goes on until [your goal is reached](sama.md) |
 | `native` | `ask`: you approve each native build, once everything else passes · `auto`: they run outside the sandbox without asking |
 | `assets` | `ask`: you approve the [media](project.md#media) a task asks for, before anything is made · `auto`: Peer makes them; the pull request still waits for you |
 

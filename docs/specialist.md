@@ -28,6 +28,7 @@ The specialist can only add a reason not to merge. It never takes one away: only
 | `medium` | one full reading, up to four trades at once (the default) | 2 |
 | `high` | one session for each trade, up to four, then one for the whole | 3 |
 | `max` | one for every trade, one for the whole, then up to three more, until one finds nothing new | 4 |
+| [`sama`](sama.md) | one for every trade, one for the whole, then others, until two in a row find nothing | 6 |
 
 When the returns are spent, the pull request goes back to its draft and waits for you, and you are told. A trade that the effort left out is named in the comment. The effort is the number of readings, not how long the model thinks: that is set in the tool or the model.
 

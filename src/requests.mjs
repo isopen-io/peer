@@ -8,6 +8,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statS
 import { basename, join } from 'node:path';
 import { HOME, machine, policyFor, stop } from './config.mjs';
 import { change, hold, mayChange, mayHold, withoutAbout } from './change.mjs';
+import { given, giving, isPicture, picturesIn } from './given.mjs';
 import { conversationOf, formatOf, isMedia, isRequest, KIND_WORDS, nameOf } from './rules.mjs';
 
 const stateOf = (project) => join(HOME, 'projects', Object.hasOwn(machine().projects, project) ? project : stop(`unknown project "${project}"`), 'state');
@@ -39,7 +40,10 @@ export const eventsOf = (project, id) => {
   // A line cut by a power failure is lost; it does not take the conversation with it.
   return readFileSync(file(project, id), 'utf8').split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
 };
-export const requestOf = (project, id) => { const events = eventsOf(project, id); return { number: id, project, events, pictures: events.flatMap((e) => (Array.isArray(e.pictures) ? e.pictures : [])).map((n) => join(stateOf(project), id, basename(String(n)))).filter((f) => existsSync(f)), ...conversationOf(events) }; };
+export const requestOf = (project, id) => {
+  const events = eventsOf(project, id); const pictures = events.flatMap((e) => [...(Array.isArray(e.pictures) ? e.pictures : []).map((n) => join(stateOf(project), id, basename(String(n)))), ...picturesIn(project, given([e]))]);
+  return { number: id, project, events, given: given(events), pictures: [...new Set(pictures)].filter((f) => existsSync(f)), ...conversationOf(events) };
+};
 export const requests = (project) => {
   const state = stateOf(project);
   return (existsSync(state) ? readdirSync(state) : []).filter((n) => isRequest(n) && existsSync(file(project, n)))
@@ -47,13 +51,14 @@ export const requests = (project) => {
 };
 export const unanswered = (project) => requests(project).filter((r) => r.status === 'thinking' && r.last >= 0);
 
-const noPicture = (kind, files) => { if (kind === 'music' && files.length > 0) stop('a picture says nothing to a music model: describe what it makes you hear'); };
+const noPicture = (kind, files, list) => { if (kind === 'music' && (files.length > 0 || list.some(isPicture))) stop('a picture says nothing to a music model: describe what it makes you hear'); };
 // `apart`: whoever asks may not stop or change the work of others, so it is not looked for, and they are not told of it.
 // `by`: who asks and through which instance, for a request opened from the console. In a terminal, nobody is named.
-export const openRequest = (project, text, part, { files = [], issue, kind, by, about, apart } = {}) => {
+// `given`: the names of what is given with it, such as f3 or d1 (given.mjs).
+export const openRequest = (project, text, part, { files = [], given: ids, issue, kind, by, about, apart } = {}) => {
   // A list of one word would pass for that word as a key, and be written as a list.
   if (kind !== undefined && (typeof kind !== 'string' || !Object.hasOwn(KIND_WORDS, kind))) stop(`kind: ${Object.keys(KIND_WORDS).join(' or ')}, or nothing for software`);
-  noPicture(kind, files);
+  stateOf(project); const list = giving(project, ids); noPicture(kind, files, list);
   if (about !== undefined) { if (kind !== undefined) stop('a film or a piece of music is not a change to a task'); mayChange(stateOf(project), about); }
   const words = worded(text); const pictures = readPictures(files); const state = stateOf(project);
   const { parts } = policyFor(project);
@@ -64,18 +69,18 @@ export const openRequest = (project, text, part, { files = [], issue, kind, by, 
   for (let n = last + 1; ; n += 1) {
     try { mkdirSync(join(state, `r${n}`)); } catch (e) { if (e.code === 'EEXIST') continue; throw e; }
     note(project, `r${n}`, { type: 'opened', key: randomBytes(3).toString('hex'), ...(part === undefined ? {} : { part }), ...(issue === undefined ? {} : { issue }), ...(about === undefined ? {} : { about }), ...(apart ? { apart: true } : {}), ...(kind === undefined ? {} : { kind }), ...(by ? { by, ...(by.hub ? { link: true } : {}) } : {}) });
-    note(project, `r${n}`, { type: 'said', text: words, pictures: keepPictures(project, `r${n}`, pictures) });
+    note(project, `r${n}`, { type: 'said', text: words, pictures: keepPictures(project, `r${n}`, pictures), ...(list.length > 0 ? { given: list } : {}) });
     wake();
     return requestOf(project, `r${n}`);
   }
 };
 const started = (project, id) => existsSync(join(stateOf(project), id, 'task.json'));
-export const answer = (project, id, text, { files = [], person, apart } = {}) => {
+export const answer = (project, id, text, { files = [], given: ids, person, apart } = {}) => {
   const pictures = readPictures(files);
-  const { status, kind } = requestOf(project, id); const words = worded(text);
-  noPicture(kind, files);
+  const { status, kind } = requestOf(project, id); const words = worded(text); const list = giving(project, ids);
+  noPicture(kind, files, list);
   if (['accepted', 'cancelled'].includes(status)) stop(`${id} is ${status}: make another request`);
-  note(project, id, { type: 'said', text: words, pictures: keepPictures(project, id, pictures), ...(person ? { person } : {}), ...(apart ? { apart: true } : {}) });
+  note(project, id, { type: 'said', text: words, pictures: keepPictures(project, id, pictures), ...(list.length > 0 ? { given: list } : {}), ...(person ? { person } : {}), ...(apart ? { apart: true } : {}) });
   wake();
   return requestOf(project, id);
 };
@@ -116,9 +121,9 @@ export const settled = (project, id) => note(project, id, { type: 'cancelled', t
 // What the pipeline works from: the accepted text, with the shape of an issue.
 // `key` tells apart the r1 of two machines that work on the same repository.
 export const requestIssue = (project, id) => {
-  const { status, proposal, part, key, pictures, kind, deliver } = requestOf(project, id);
+  const { status, proposal, part, key, pictures, given: list, kind, deliver } = requestOf(project, id);
   if (kind && !deliver) stop(`${id} is a ${KIND_WORDS[kind]}: peer produce ${id}`);
   if (status !== 'accepted') stop(`${id} is not accepted, it is ${status}: peer talk ${id}`);
   if (proposal.about) stop(`${id} is about ${nameOf(proposal.about.number)}, not a task of its own: peer go ${id}`);
-  return { number: id, title: proposal.title, body: proposal.body, state: 'OPEN', authorAssociation: 'OWNER', milestone: {}, labels: [], part, key, pictures: kind ? [] : pictures, ...(kind ? { kind } : {}) };
+  return { number: id, title: proposal.title, body: proposal.body, state: 'OPEN', authorAssociation: 'OWNER', milestone: {}, labels: [], part, key, pictures: kind ? [] : pictures, given: kind ? [] : list, ...(kind ? { kind } : {}) };
 };

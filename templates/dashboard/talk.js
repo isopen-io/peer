@@ -1,5 +1,6 @@
 // One conversation: what was said, the questions, the proposal, then the work and its pull request. It waits for what comes
 // next with one long request, and never moves what is being read or typed.
+import { addTo, bag, catching, chips, choose, idsOf } from './attach.js';
 import { sure, toast } from './boxes.js';
 import { placed } from './compose.js';
 import { h, out } from './dom.js';
@@ -7,10 +8,11 @@ import { icon } from './icons.js';
 import { Failed } from './key.js';
 import { age, exact, loading, note, pill, presser, steps, title, trouble } from './pieces.js';
 import { at, call, change, GIVEN_UP, got, redraw, S, wrong } from './store.js';
+import { kindOfGiven, lookOf, shelfFound, shelfOf } from './shelf.js';
 import { openWay } from './way.js';
 import { answerText, blocksOf, hashOf, keyOf, kindWord, many, mayGoOn, nameLine, sentence, standing, upTo, waitLine, whoOpened, whoSaid, whyLine } from './words.js';
 
-let T = null; const drafts = {}; const press = presser(() => redraw());
+let T = null; const drafts = {}; const bags = {}; const press = presser(() => redraw());
 
 // --- following ----------------------------------------------------------------------------------------
 const log = () => document.getElementById('log');
@@ -38,6 +40,12 @@ const follow = async (mine) => {
 export const openTalk = ({ instance, project, id }) => { if (T && keyOf(T) === keyOf({ instance, project, id })) return; T?.gone.abort(); T = { instance, project, id, read: null, error: null, picks: {}, low: true, gone: new AbortController() }; press.error = ''; follow(T); };
 export const closeTalk = () => { T?.gone.abort(); T = null; };
 
+// --- its documents ---------------------------------------------------------------------------------------
+// They are on the machine that has them: only there can one be given, and opened.
+const isHere = (t) => t.instance === S.me.instance.name;
+const given = (e) => h('ul', { class: 'given', role: 'list', 'aria-label': 'Given with these words' }, e.given.map((g) => { const inside = [icon(lookOf(kindOfGiven(g)).icon), h('span', { class: 'gift-name' }, g.name)]; return h('li', { key: g.id, class: 'gift' }, isHere(T) ? h('a', { href: hashOf('papers', T.project, g.id) }, inside) : h('span', {}, inside)); }));
+const madeIt = (s) => { const all = isHere(s) ? shelfFound(shelfOf(got('/papers.json')), { what: 'made', project: s.project, session: s.id }, S.me) : []; return all.length > 0 && h('div', { class: 'made', key: 'made' }, h('h4', {}, 'What it made'), h('ul', { role: 'list' }, all.map((it) => h('li', { key: it.id }, h('a', { href: it.to }, icon(lookOf(it.kind).icon), h('span', {}, h('strong', {}, it.title), it.words && h('span', { class: 'soft small' }, it.words))))))); };
+
 // --- what was said ------------------------------------------------------------------------------------
 const inline = (text) => text.split(/(`[^`]+`|\*\*[^*]+\*\*)/).map((p) => (/^`.+`$/.test(p) ? h('code', {}, p.slice(1, -1)) : /^\*\*.+\*\*$/.test(p) ? h('strong', {}, p.slice(2, -2)) : p));
 const block = (b) => ({
@@ -51,7 +59,7 @@ const bubble = (who, mine, when, ...inside) => h('div', { class: `said ${mine ? 
 const event = (e, i, read) => {
   const lastAsk = read.events.findLastIndex((x) => x.type === 'asked'); const lastPlan = read.events.findLastIndex((x) => x.type === 'proposed');
   const made = {
-    said: () => { const { mine, who } = whoSaid(e, i === read.events.findIndex((x) => x.type === 'said'), { ...read, instance: T.instance }, S.me); return bubble(nameLine(who), mine, e.at, h('p', { class: 'words lines' }, e.text), e.pictures?.length > 0 && h('p', { class: 'soft small' }, many(e.pictures.length, 'picture'))); },
+    said: () => { const { mine, who } = whoSaid(e, i === read.events.findIndex((x) => x.type === 'said'), { ...read, instance: T.instance }, S.me); return bubble(nameLine(who), mine, e.at, h('p', { class: 'words lines' }, e.text), e.given?.length > 0 && given(e), e.pictures?.length > 0 && h('p', { class: 'soft small' }, many(e.pictures.length, 'picture'))); },
     asked: () => bubble('Peer', false, e.at, questions(e, i === lastAsk && read.status === 'asks')),
     proposed: () => h('article', { class: `proposal${i === lastPlan && read.proposal ? '' : ' old'}`, 'aria-label': `Proposal, revision ${e.revision}` },
       i === lastPlan && read.proposal ? [h('header', {}, h('p', { class: 'soft small' }, `Proposal, revision ${e.revision} · `, age(e.at, { after: ' ago' })), h('h3', {}, e.title)), h('div', { class: 'proposal-body' }, blocksOf(e.body).map(block))]
@@ -73,6 +81,7 @@ const work = (s) => {
     stopped && [h('p', { class: 'lines' }, sentence(stopped)), S.me.write && S.me.may.includes('control') && t && h('button', { type: 'button', disabled: press.busy !== null, onclick: () => retry(s) }, icon('retry'), 'Try again from this step')],
     !t?.stage && !p && h('p', { class: 'soft' }, s.ahead > 0 ? `${many(s.ahead, 'accepted session')} on ${s.instance} ${s.ahead === 1 ? 'goes' : 'go'} first.` : `${s.instance} takes it as soon as it is free.`),
     (p || t?.stage) && S.me.may.includes('read') && h('button', { type: 'button', key: 'way', onclick: () => openWay({ instance: s.instance, project: s.project, number: s.id, name: s.id, may: Boolean(t) && S.me.write && S.me.may.includes('control') }) }, 'See its steps and loops'),
+    madeIt(s),
     p?.step === 'finished' && h('p', {}, 'It is ready. Watch or listen to it on the machine, then approve it there: ', h('code', {}, `peer approve ${s.id} -p ${s.project}`)),
     p?.step === 'studio' && !stopped && h('p', { class: 'soft' }, `The studio is making this ${kindWord(s.kind)}. It shares the machine with software, one asset at a time.`));
 };
@@ -80,8 +89,8 @@ const work = (s) => {
 // --- answering ----------------------------------------------------------------------------------------
 const send = (e) => {
   e.preventDefault(); const mine = T; const box = document.getElementById('answer'); const asks = mine.read.status === 'asks';
-  const text = answerText(asks ? mine.read.questions : [], mine.picks, box.value); if (text === '') { press.error = asks ? 'Pick an option or write your answer first.' : 'Write your answer first.'; redraw(); box.focus(); return; }
-  const from = document.activeElement; press.run('send', async () => { const read = await change('answer', `${at.talk(mine)}/messages`, { body: { text }, what: 'Send your answer' }); if (read === GIVEN_UP) return; delete drafts[keyOf(mine)]; box.value = ''; mine.picks = {}; if (T === mine) { T.low = true; show(read); log().scrollTop = log().scrollHeight; if ([document.body, from].includes(document.activeElement)) box.focus({ preventScroll: true }); } }, ['#answer']);
+  const text = answerText(asks ? mine.read.questions : [], mine.picks, box.value); if (text === '') { press.error = bags[keyOf(mine)]?.items.length > 0 ? 'Say in a few words what to do with it.' : asks ? 'Pick an option or write your answer first.' : 'Write your answer first.'; redraw(); box.focus(); return; }
+  const from = document.activeElement; const b = bags[keyOf(mine)]; press.run('send', async () => { const ids = b ? await idsOf(b, mine.project) : []; if (ids === null) return; const read = await change('answer', `${at.talk(mine)}/messages`, { body: { text, ...(ids.length > 0 ? { given: ids } : {}) }, what: 'Send your answer' }); if (read === GIVEN_UP) return; delete drafts[keyOf(mine)]; delete bags[keyOf(mine)]; box.value = ''; mine.picks = {}; if (T === mine) { T.low = true; show(read); log().scrollTop = log().scrollHeight; if ([document.body, from].includes(document.activeElement)) box.focus({ preventScroll: true }); } }, ['#answer']);
 };
 // The proposal that is accepted is the one on the screen, never a later one.
 const agree = (revision) => { const mine = T; press.run('accept', async () => { const read = await change('accept', `${at.talk(mine)}/accept`, { body: { revision }, what: `Accept revision ${revision}${mine.read.proposal?.about ? '' : ': the work starts'}` }); if (read === GIVEN_UP) return; toast(read.proposal?.about ? 'Accepted. The task hears it within seconds.' : 'Accepted. The work starts on its own.'); if (T === mine) show(read); }, ['#standing']); };
@@ -89,11 +98,11 @@ const agree = (revision) => { const mine = T; press.run('accept', async () => { 
 const apart = () => { const mine = T; press.run('apart', async () => { const read = await change('answer', `${at.talk(mine)}/messages`, { body: { text: 'It is not about that task: it is something new.', apart: true }, what: 'Say that it is something new' }); if (read !== GIVEN_UP && T === mine) show(read); }, ['#standing']); };
 const drop = async () => { const mine = T; if (!await sure({ title: 'Give up this session?', text: 'Peer stops here and develops nothing. The conversation stays readable. A new session can ask for it again.', yes: 'Give it up' })) return; press.run('drop', async () => { const read = await change('cancel', `${at.talk(mine)}/cancel`, { what: 'Give this session up' }); if (read !== GIVEN_UP && T === mine) show(read); }, ['#standing']); };
 const LABELS = { asks: 'Your answer, or anything to add', proposed: 'What to change, if anything', thinking: 'Add something', failed: 'Say it another way' };
-const reply = (read) => h('form', { class: 'reply', onsubmit: send, key: 'reply' }, press.error && h('p', { class: 'wrong', role: 'alert' }, icon('alert'), h('span', {}, press.error)),
-  h('label', { for: 'answer', class: 'small soft' }, LABELS[read.status]),
-  h('div', { class: 'reply-in' }, h('textarea', { id: 'answer', rows: 1, maxlength: 20000, value: drafts[keyOf(T)] ?? '', oninput: (e) => { drafts[keyOf(T)] = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.target.form.requestSubmit(); } } }), h('button', { class: read.status === 'proposed' ? 'round' : 'main round', 'aria-label': 'Send', disabled: press.busy !== null }, icon('send'))),
+const reply = (read) => { const b = isHere(T) ? bags[keyOf(T)] ??= bag() : null; const busy = press.busy !== null; const mine = T; return h('form', { class: 'reply', onsubmit: send, key: 'reply', ...(b ? catching((files) => { addTo(b, files); redraw(); }) : {}) }, press.error && h('p', { class: 'wrong', role: 'alert' }, icon('alert'), h('span', {}, press.error)),
+  h('label', { for: 'answer', class: 'small soft' }, LABELS[read.status]), b && chips(b, { redraw, busy }),
+  h('div', { class: 'reply-in' }, b && h('button', { type: 'button', key: 'give', class: 'quiet round', 'aria-label': 'Give documents', title: 'Give documents', disabled: busy, onclick: async () => { await choose(b, mine.project); redraw(); } }, icon('clip')), h('textarea', { id: 'answer', key: 'answer', rows: 1, maxlength: 20000, value: drafts[keyOf(T)] ?? '', oninput: (e) => { drafts[keyOf(T)] = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.target.form.requestSubmit(); } } }), h('button', { key: 'send', class: read.status === 'proposed' ? 'round' : 'main round', 'aria-label': 'Send', disabled: busy }, icon('send'))),
   read.status === 'proposed' && read.proposal.about && h('button', { type: 'button', disabled: press.busy !== null, onclick: apart }, 'No, it is something new'),
-  read.status === 'proposed' && h('button', { type: 'button', class: 'main big', disabled: press.busy !== null, onclick: () => agree(read.proposal.revision) }, icon('check'), press.busy === 'accept' ? 'Accepting' : `Accept revision ${read.proposal.revision}`));
+  read.status === 'proposed' && h('button', { type: 'button', class: 'main big', disabled: press.busy !== null, onclick: () => agree(read.proposal.revision) }, icon('check'), press.busy === 'accept' ? 'Accepting' : `Accept revision ${read.proposal.revision}`)); };
 
 export const drawTalk = (listed) => {
   if (!T) return loading(3); const { read, error } = T;

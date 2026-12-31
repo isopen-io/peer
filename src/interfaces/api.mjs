@@ -55,7 +55,7 @@ export const route = async (request, url, gone, by, tell = told, { apart = false
   if (head !== 'requests' || project === undefined || rest.length > 0) return refuse(404, 'no such address: "peer api" lists them');
   known(project);
   if (id === undefined && method === 'GET') return [200, { requests: requests(project).map((r) => brief(tell(r))) }];
-  if (id === undefined && method === 'POST') { const { text, part, kind, about } = await bodyOf(request); if (about !== undefined && apart) refuse(403, 'your rights do not allow a change to a task under way (control)'); return [201, tell(openRequest(project, text, part, { kind: kind === 'software' ? undefined : kind, by, about, apart }))]; }
+  if (id === undefined && method === 'POST') { const { text, part, kind, about, given } = await bodyOf(request); if (about !== undefined && apart) refuse(403, 'your rights do not allow a change to a task under way (control)'); return [201, tell(openRequest(project, text, part, { kind: kind === 'software' ? undefined : kind, by, about, apart, given }))]; }
   if (id === undefined) return refuse(405, 'GET or POST');
   if (!requests(project).some((r) => r.number === id)) refuse(404, `no request "${id}"`);
   if (action === undefined && method === 'GET') {
@@ -67,7 +67,7 @@ export const route = async (request, url, gone, by, tell = told, { apart = false
   }
   if (method !== 'POST') return refuse(405, 'POST');
   const body = await bodyOf(request);
-  if (action === 'messages') return [200, tell(answer(project, id, body.text, { person: by?.person, apart: body.apart === true }))];
+  if (action === 'messages') return [200, tell(answer(project, id, body.text, { person: by?.person, apart: body.apart === true, given: body.given }))];
   if (action === 'accept') return [200, tell(accept(project, id, Number.isInteger(body.revision) ? body.revision : refuse(400, 'give the "revision" of the proposal you have read')))];
   if (action === 'approve') {
     // Like a proposal, the file is named: what was finished since is another one.
@@ -130,9 +130,9 @@ export const apiHelp = () => {
 
   GET   /projects                              the projects and their parts
   GET   /requests/<project>                    the requests
-  POST  /requests/<project>                    {"text":"…","part":"…","kind":"…"}   a new one ("part" is optional; "kind": film or music, software otherwise; "about": the task it changes)
+  POST  /requests/<project>                    {"text":"…","part":"…","kind":"…"}   a new one ("part" is optional; "kind": film or music, software otherwise; "about": the task it changes; "given": files and documents to start from, such as ["f3","d1"])
   GET   /requests/<project>/<id>               the conversation; ?after=<count>&wait=30 waits for what comes next
-  POST  /requests/<project>/<id>/messages      {"text":"…"}              your answer; with "apart":true, it is not about the task Peer named
+  POST  /requests/<project>/<id>/messages      {"text":"…"}              your answer; with "apart":true, it is not about the task Peer named; "given" as above
   POST  /requests/<project>/<id>/accept        {"revision":1}            the proposal you have read: the work starts
   POST  /requests/<project>/<id>/approve       {"sha256":"…"}         the finished film or track; with "take", another take of it; with "to", a path of the repository, a pull request brings it there
   POST  /requests/<project>/<id>/cancel        {}

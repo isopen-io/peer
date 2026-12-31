@@ -33,3 +33,11 @@ export const presser = (redraw) => {
   p.run = async (name, work, next = []) => { if (p.busy) return; const from = document.activeElement; p.busy = name; p.at = name; p.error = ''; redraw(); try { await work(); } catch (e) { p.error = wrong(e); } finally { p.busy = null; redraw(); land(from, [...next, '#content h1']); } };
   return p;
 };
+
+// A menu opens under its button, wherever the page is.
+const under = (e) => { if (e.newState !== 'open') return; const r = document.querySelector(`[popovertarget="${e.target.id}"]`).getBoundingClientRect(); e.target.style.top = `${r.bottom + 6}px`; e.target.style.right = `${Math.max(8, innerWidth - r.right)}px`; };
+export const menu = (id, name, label, items) => [h('button', { type: 'button', class: 'quiet', popovertarget: id, 'aria-label': label, title: label, key: `${id} button` }, icon(name), h('span', { class: 'wide-only' }, label)), h('div', { id, popover: 'auto', class: 'menu under', key: id, onbeforetoggle: under }, items)];
+export const row = (name, words, onclick, more = {}) => h('button', { type: 'button', class: 'quiet', key: words, onclick: (e) => { e.currentTarget.closest('[popover]')?.hidePopover?.(); onclick(); }, ...more }, icon(name), words);
+// A file that Peer answered goes to the folder where this browser puts what it is given.
+export const bytesIn = (file) => new Blob([Uint8Array.from(atob(file.data), (c) => c.charCodeAt(0))], { type: file.type });
+export const keepFile = (file) => { const link = document.createElement('a'); link.href = URL.createObjectURL(bytesIn(file)); link.download = file.name; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 60_000); };

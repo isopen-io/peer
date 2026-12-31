@@ -35,7 +35,7 @@ The cart lives in \`src/cart/store.ts\` and has no way out: people copy it by ha
 
 // The events of a conversation, by how long ago each was. `read` says which message an answer read.
 const told = (at) => { const events = []; const put = (ago, e) => { events.push({ ...e, at: new Date(at - ago).toISOString() }); return api; }; let last = -1;
-  const api = { events, said: (ago, text, person) => { last = events.length; return put(ago, { type: 'said', text, ...(person ? { person } : {}) }); }, asked: (ago, ...questions) => put(ago, { type: 'asked', questions: questions.map(([question, ...options]) => ({ question, options })), read: last + 1 }), proposed: (ago, revision, title, body) => put(ago, { type: 'proposed', revision, title, body, read: last + 1 }), accepted: (ago, revision) => put(ago, { type: 'accepted', revision }), failed: (ago, text) => put(ago, { type: 'failed', text, read: last + 1 }), cancelled: (ago) => put(ago, { type: 'cancelled' }) };
+  const api = { events, said: (ago, text, person, given) => { last = events.length; return put(ago, { type: 'said', text, ...(given ? { given } : {}), ...(person ? { person } : {}) }); }, asked: (ago, ...questions) => put(ago, { type: 'asked', questions: questions.map(([question, ...options]) => ({ question, options })), read: last + 1 }), proposed: (ago, revision, title, body) => put(ago, { type: 'proposed', revision, title, body, read: last + 1 }), accepted: (ago, revision) => put(ago, { type: 'accepted', revision }), failed: (ago, text) => put(ago, { type: 'failed', text, read: last + 1 }), cancelled: (ago) => put(ago, { type: 'cancelled' }) };
   return api; };
 const plain = (title) => `## Done when\n- [ ] ${title.toLowerCase()}, shown by a test that failed before\n- [ ] nothing else changes`;
 
@@ -50,7 +50,7 @@ export const beginning = (at) => {
   // Nobody's hub at the instance's own page; "ana@atlas" came through that hub, "@atlas" is its owner.
   const by = (who, instance) => { const [person, hub = instance === 'desk' ? null : 'desk'] = (who ?? '').split('@'); return person ? { person, hub } : { owner: true, hub }; };
   const session = (instance, project, id, who, ago, talk, more = {}) => { const events = [{ type: 'opened', key: 'demo', ...(more.kind ? { kind: more.kind } : {}), at: new Date(at - ago).toISOString() }]; const t = told(at); talk(t); return { instance, project, id, kind: 'software', by: who === null ? null : by(who, instance), opened: at - ago, issue: null, task: null, production: null, slow: true, ...more, events: [...events, ...t.events.map((e) => (e.read === undefined ? e : { ...e, read: e.read + 1 }))] }; };
-  const done = (title, who, ago, loops) => (t) => t.said(ago, `${title}${loops ? `. ${loops.said}` : ''}`, who).proposed(ago - 8 * M, 1, title, `${plain(title)}${loops ? `\n\n${loops.line}` : ''}`).accepted(ago - 15 * M, 1);
+  const done = (title, who, ago, loops) => (t) => t.said(ago, `${title}${loops?.said ? `. ${loops.said}` : ''}`, who, loops?.given).proposed(ago - 8 * M, 1, title, `${plain(title)}${loops?.line ? `\n\n${loops.line}` : ''}`).accepted(ago - 15 * M, 1);
   const task = (stage, more = {}) => ({ stage, url: null, stopped: null, ...more });
   return {
     at,
@@ -68,12 +68,12 @@ export const beginning = (at) => {
       { name: 'attic', os: null, role: null, write: false, machine: null, link: { state: 'none', seen: null, ms: null, error: null, may: [] }, projects: [], kinds: [] },
     ],
     sessions: [
-      session('desk', 'shop', 'r7', 'leo', 26 * M, (t) => t.said(26 * M, 'Tell people when something in their cart is sold out', 'leo').asked(4 * M, ['When should people learn that an item is sold out?', 'As soon as they open the cart', 'Only at the payment', 'By e-mail, at once'], ['What happens to the item?', 'It stays, greyed out', 'It leaves the cart, with a word about it'], ['Which stock counts: the shop’s own, or the warehouse’s?'])),
+      session('desk', 'shop', 'r7', 'leo', 26 * M, (t) => t.said(26 * M, 'Tell people when something in their cart is sold out', 'leo', [{ id: 'f1', name: 'What we say about stock.docx', format: 'docx' }]).asked(4 * M, ['When should people learn that an item is sold out?', 'As soon as they open the cart', 'Only at the payment', 'By e-mail, at once'], ['What happens to the item?', 'It stays, greyed out', 'It leaves the cart, with a word about it'], ['Which stock counts: the shop’s own, or the warehouse’s?'])),
       session('tower', 'storefront', 'r4', 'leo', 95 * M, (t) => t.said(95 * M, 'People want to keep their cart, or send it to someone. Can we have an export?', 'leo').asked(88 * M, ['Which file do they expect?', 'CSV', 'PDF']).said(71 * M, 'CSV', 'leo').proposed(60 * M, 1, 'The cart can be exported', '## Done when\n- [ ] a CSV of the cart can be downloaded').said(41 * M, 'No button when the cart is empty please', 'leo').proposed(9 * M, 2, 'People can export their cart as a file', EXPORT)),
       session('tower', 'api', 'r9', 'ana', 3 * M, (t) => t.said(3 * M, 'The search endpoint is slow when the words are long', 'ana')),
       session('desk', 'handbook', 'r3', undefined, 5 * H, (t) => t.said(5 * H, 'make the thing better').failed(4.8 * H, 'the model did not find what to change in this repository.')),
       session('desk', 'shop', 'r5', 'leo', 3 * H, done('Prices show the currency of the reader', 'leo', 3 * H, { said: 'At most 8 reviews of the integration', line: 'Loops: merge 8' }), { task: task('moving'), shape: { limits: { merge: 8 }, why: { merge: 'words' } } }),
-      session('desk', 'shop', 'r6', 'ana', 2 * H, done('The empty cart says what to do next', 'ana', 2 * H)),
+      session('desk', 'shop', 'r6', 'ana', 2 * H, done('The empty cart says what to do next', 'ana', 2 * H, { given: [{ id: 'd1', name: 'Offer for the new shop', format: 'document', revision: 2 }, { id: 'f2', name: 'empty-cart.png', format: 'png' }] })),
       session('tower', 'storefront', 'r2', 'leo', 9 * H, done('The product page keeps its place when one goes back', 'leo', 9 * H), { task: task('open', { url: 'https://github.com/acme/shop/pull/214' }), issue: 198 }),
       session('desk', 'handbook', 'r2', 'ana', 26 * H, done('Broken links are found before each release', 'ana', 26 * H), { task: task('review', { stopped: 'the reviewer refused three times: the new check also reads the archive, which is out of its zone' }) }),
       session('studio', 'lighthouse', 'r1', 'ana', 2 * D, done('A lighthouse keeper finds a letter', 'ana', 2 * D), { kind: 'film', made: FILM, production: { step: 'studio', stopped: null } }),
@@ -83,6 +83,7 @@ export const beginning = (at) => {
       session('desk', 'shop', 'r8', 'mia@atlas', 50 * M, (t) => t.said(50 * M, 'Gift cards should work at the payment too', 'mia').asked(44 * M, ['Can one order use several cards?', 'Yes', 'One at most']).said(12 * M, 'One at most', 'mia').proposed(6 * M, 1, 'A gift card pays for an order', plain('A gift card pays for an order'))),
       session('cabin', 'handbook', 'r1', 'ana', 20 * M, (t) => t.said(20 * M, 'List the words we never use', 'ana').asked(18 * M, ['Where is the list kept?'])),
       session('desk', 'handbook', 'r4', '@atlas', 7 * H, (t) => t.said(7 * H, 'Say how a hub is invited').asked(6.9 * H, ['Who reads it?', 'Administrators', 'Everybody'])),
+      session('desk', 'shop', 'r4', 'ana', 5 * D + H, done('A price list that the people who sell can send', 'ana', 5 * D + H, { given: [{ id: 'f3', name: 'prices-spring.csv', format: 'csv' }] }), { task: task('closed', { url: 'https://github.com/acme/shop/pull/207' }) }),
       session('desk', 'shop', 'r1', 'leo', 8 * D, (t) => t.said(8 * D, 'A dark theme for the shop', 'leo').cancelled(8 * D - H)),
     ],
     // What each repository would show of its phases, and what a session proposed for one of them.

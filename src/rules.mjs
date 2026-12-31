@@ -564,8 +564,9 @@ export const conversationOf = (events) => events.reduce((c, e, i) => {
   return e.type === 'failed' ? { ...c, status: 'failed', why: e.text } : c;
 }, { status: 'thinking', last: -1, rounds: 0, questions: [], proposal: null });
 export const listed = (questions) => questions.map((q, i) => `${i + 1}. ${q.question}${q.options.length > 0 ? `\n   ${q.options.map((o, k) => `${'abcd'[k]}) ${o}`).join('\n   ')}` : ''}`).join('\n');
+const withWhat = ({ pictures = [], given = [] }) => { const all = [...(pictures.length > 0 ? [`${pictures.length} picture(s)`] : []), ...given.map((g) => `"${g.name}"`)]; return all.length > 0 ? ` (with ${all.join(', ')})` : ''; };
 export const transcript = (events) => events.flatMap((e) => ({
-  said: [`THE PERSON${e.pictures?.length > 0 ? ` (with ${e.pictures.length} picture(s))` : ''}:\n${e.text}`], asked: [`YOU ASKED:\n${listed(e.questions ?? [])}`], proposed: [`YOU PROPOSED:\n# ${e.title}\n\n${e.body}`],
+  said: [`THE PERSON${withWhat(e)}:\n${e.text}`], asked: [`YOU ASKED:\n${listed(e.questions ?? [])}`], proposed: [`YOU PROPOSED:\n# ${e.title}\n\n${e.body}`],
 }[e.type] ?? [])).join('\n\n');
 const oneLine = (s, most) => String(s).replace(/\s+/g, ' ').trim().slice(0, most);
 // "22-7" is the night: from 22:00 to 7:00. Without hours, always.

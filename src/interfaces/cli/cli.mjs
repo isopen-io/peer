@@ -99,6 +99,7 @@ export const main = async () => {
   const choices = argv[0] === 'make' ? { name: flag('--model'), out: flag('--out'), seed: flag('--seed'), lyrics: flag('--lyrics'), image: flag('--image'), from: flag('--from') } : {};
   const pictures = [];
   while (argv[0] === 'talk' && argv.includes('--image')) pictures.push(resolve(flag('--image')));
+  const given = []; while (argv[0] === 'talk' && argv.includes('--file')) given.push(flag('--file') ?? '');
   const isKind = (k) => { const i = argv.indexOf(`--${k}`); if (argv[0] !== 'talk' || i < 0) return false; argv.splice(i, 1); return true; };
   const kinds = ['film', 'music'].filter(isKind); const apart = isKind('apart');
   const about = argv[0] === 'talk' ? taskNamed(flag('--about')) : undefined;
@@ -157,7 +158,7 @@ export const main = async () => {
     // The benches of music and of faces need no project.
     bench: () => { if (args[0] === 'faces') return benchFaces(args.slice(1)); if (args[0] !== 'music') return inProject(() => bench(args, passes))(); chooseModels(); return benchMusic(args.slice(1), { model: musicModel }); },
     // without an issue
-    talk: inProject(() => talk(args, part, pictures, kinds[0], { about, apart })), go: inProject(() => agree(args[0])), drop: inProject(() => drop(args[0])), api: () => console.log(apiHelp()),
+    talk: inProject(() => talk(args, part, pictures, kinds[0], { about, apart, given })), go: inProject(() => agree(args[0])), drop: inProject(() => drop(args[0])), api: () => console.log(apiHelp()),
     // from a phone
     remote: async () => (await import('../remote/remote.mjs')).remoteCommand(args),
     dashboard: async () => (await import('../console/dashboard.mjs')).dashboard(args),

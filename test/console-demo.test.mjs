@@ -22,8 +22,8 @@ const fit = (shape, value) => assert.deepEqual(fits(shape, value), []);
 const refused = (code) => (e) => e.code === code;
 
 test('every address answers what its shape says, in each role, or refuses what the role may not see', () => serving(async (as) => {
-  const PATHS = Object.keys(ANSWERS).filter((a) => a.startsWith('GET ') && a !== 'GET /who' && !a.includes('/terminal/')).map((a) => [a, a.slice(4).replace(':name', 'desk').replace(':project', 'handbook').replace(':number', 'r2').replace(/^\/papers\/handbook\/:id(.*)$/, (_, end) => `/papers/shop/d1${end}${end === '/file' ? '?as=docx' : ''}`)]);
-  for (const [role, sees] of [['owner', PATHS.length], ['tunnel', PATHS.length], ['admin', PATHS.length], ['user', 3]]) {
+  const PATHS = Object.keys(ANSWERS).filter((a) => a.startsWith('GET ') && a !== 'GET /who' && !a.includes('/terminal/')).map((a) => [a, a.slice(4).replace(':name', 'desk').replace(':project', 'handbook').replace(':number', 'r2').replace(/^\/files\/handbook\/:id/, '/files/shop/f1').replace(/^\/papers\/handbook\/:id(.*)$/, (_, end) => `/papers/shop/d1${end}${end === '/file' ? '?as=docx' : ''}`)]);
+  for (const [role, sees] of [['owner', PATHS.length], ['tunnel', PATHS.length], ['admin', PATHS.length], ['user', 7]]) {
     let n = 0; for (const [address, path] of PATHS) { try { fit(ANSWERS[address], await as(`demo=${role}`)(path)); n += 1; } catch (e) { if (e.code !== 403) throw e; } }
     assert.equal(n, sees, role);
   }
@@ -113,7 +113,16 @@ test('the documents are read, written and kept by the rules of the real ones, an
   for (const { id } of papers) assert.deepEqual((await owner(`/papers/shop/${id}`)).problems, [], id);
   const made = await owner('/papers/shop', { body: { kind: 'document', title: 'Minutes' } }); fit('paper', made); assert.equal(made.id, 'd4'); const body = { settings: made.open.settings, body: '# Changed\n', revision: 1 };
   const saved = await owner('/papers/shop/d4', { body }); fit('paper', saved); assert.equal(saved.text, '---\ntitle: Minutes\n---\n\n# Changed\n'); await assert.rejects(owner('/papers/shop/d4', { body }), refused(412)); await assert.rejects(owner('/papers/shop/d9'), refused(404)); await assert.rejects(owner('/papers/none', { body: {} }), refused(404));
-  await assert.rejects(as('demo=tunnel')('/papers/shop/d4', { body: { ...body, revision: 2 } }), refused(401)); fit('paper', await as('demo=admin')('/papers/shop/d4', { body: { text: '# Ana', revision: 2 } })); await assert.rejects(as('demo=user')('/papers.json'), refused(403));
+  await assert.rejects(as('demo=tunnel')('/papers/shop/d4', { body: { ...body, revision: 2 } }), refused(401)); fit('paper', await as('demo=admin')('/papers/shop/d4', { body: { text: '# Ana', revision: 2 } }));
+}));
+test('files are sent, given to a session and found from it; each one sees theirs', () => serving(async (as) => {
+  const owner = as('demo=owner'); const leo = as('demo=user'); const all = await owner('/papers.json'); assert.deepEqual([all.files.map((f) => `${f.project}/${f.id}`), all.made.map((m) => [m.id, m.session, m.url])], [['shop/f1', 'shop/f2', 'handbook/f1', 'shop/f3'], [['r4.1', 'r4', 'https://github.com/acme/shop/pull/207'], ['r4.3', 'r4', 'https://github.com/acme/shop/pull/207']]]);
+  for (const it of [...all.files, ...all.made]) { const at = `/files/${it.project}/${it.id}`; fit('either', await owner(at)); assert.equal(Buffer.from((await owner(`${at}/file`)).data, 'base64').length, it.size, it.id); const { text, problem } = await owner(`${at}/words`); assert.ok(it.kind === 'image' ? /picture/.test(problem) : text.length > 20, it.id); }
+  // Every session that has documents says which, and each of them leads back to it.
+  for (const it of [...all.papers, ...all.files]) for (const id of it.sessions) { const { events } = await owner(`/instances/desk/requests/${it.project}/${id}`); const g = events.flatMap((e) => e.given ?? []).find((x) => x.id === it.id); assert.equal(g.name, it.title ?? it.name); }
+  assert.deepEqual((({ papers, files, made }) => [papers.length, files.map((f) => f.id), made.length])(await leo('/papers.json')), [0, ['f1'], 0]); await assert.rejects(leo('/files/shop/f2'), refused(403));
+  const f = await leo('/files/shop', { bytes: Buffer.from('a,b\n1,2\n'), name: 'new.csv' }); fit('sent', f); const placed = await leo('/sessions', { body: { repo: 'acme/shop', text: 'Use these prices', given: [f.id] } }); assert.equal(placed.instance, 'desk'); assert.deepEqual((await leo(`/files/shop/${f.id}`)).sessions, [placed.session.id]);
+  await assert.rejects(leo('/sessions', { body: { repo: 'acme/shop', text: 'x', given: ['f2'] } }), refused(403)); await assert.rejects(leo('/sessions', { body: { repo: 'acme/shop', text: 'x', given: [f.id], instance: 'tower' } }), refused(409)); await assert.rejects(leo('/files/shop', { bytes: Buffer.from([0, 1]), name: 'a.exe' }), refused(409));
 }));
 
 test('an invented machine is walked, and its terminal answers and runs nothing', () => serving(async (as) => {

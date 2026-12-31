@@ -38,15 +38,16 @@ export const asking = ({ key, at, ask, clock = Date.now }) => {
     last = mine; mine.proof.catch(() => { if (last === mine) last = null; });
     return mine.proof;
   };
-  return async (path, { method, body, code, held = key(), signal = AbortSignal.timeout(20_000) } = {}) => {
-    const verb = method ?? (body ? 'POST' : 'GET');
+  // `bytes`: a file, as it is, with its `name`.
+  return async (path, { method, body, bytes, name = '', code, held = key(), signal = AbortSignal.timeout(20_000) } = {}) => {
+    const verb = method ?? (body || bytes ? 'POST' : 'GET'); const what = bytes ? { 'content-type': 'application/octet-stream', 'x-peer-name': encodeURIComponent(name.toWellFormed?.() ?? name) } : body ? { 'content-type': 'application/json' } : {};
     if (verb !== 'GET') last = null;
     await known(held, signal);
     const { scheme, value } = kindOf(held);
     let r; try {
       r = await ask(path, {
-        method: verb, signal, body: body && JSON.stringify(body), cache: 'no-store',
-        headers: { authorization: `${scheme} ${value}`, ...(body ? { 'content-type': 'application/json' } : {}), ...(code ? { 'x-peer-code': code } : {}) },
+        method: verb, signal, body: bytes ?? (body && JSON.stringify(body)), cache: 'no-store',
+        headers: { authorization: `${scheme} ${value}`, ...what, ...(code ? { 'x-peer-code': code } : {}) },
       });
     } catch (e) { last = null; throw e; }
     const read = await r.json().catch(() => ({}));

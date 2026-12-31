@@ -36,9 +36,10 @@ export const asked = (method, [head, project, id, action, ...more]) => {
 };
 
 // --- who may ----------------------------------------------------------------------------------------
-const RIGHT = { open: 'talk', answer: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', back: 'control', hold: 'control', terminal: 'terminal', change: 'control', settle: 'control', compose: 'talk', save: 'talk', rewind: 'talk', remove: 'talk', recover: 'talk' };
-// What is written is read first: a document is changed by whoever may do both.
-const READ_TOO = ['compose', 'save', 'rewind', 'remove', 'recover'];
+const RIGHT = { open: 'talk', answer: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', back: 'control', hold: 'control', terminal: 'terminal', change: 'control', settle: 'control', compose: 'talk', send: 'talk', save: 'talk', rewind: 'talk', remove: 'talk', recover: 'talk' };
+// A document follows the rule of the sessions: `talk` for one's own, and `read` for those of everybody. What is written is read
+// first, so whoever may do both changes any of them.
+const DOCUMENT = ['compose', 'send', 'save', 'rewind', 'remove', 'recover'];
 const FRESH = ['accept', 'cancel', 'pause', 'resume', 'retry', 'back', 'hold', 'terminal', 'change'];
 export const isChange = (what) => Object.hasOwn(RIGHT, what);
 export const rightFor = (what) => RIGHT[what] ?? (what === 'machine' ? 'machine' : 'read');
@@ -74,7 +75,7 @@ export const names = (projects, repo) => projects === null || projects.some((p) 
 
 export const WHOLE = 'a pause stops the whole machine, and this link names only some of its repositories: invite this hub again there, with --projects all';
 // → null when it is allowed, or { code, words }. `repo`: what the address is about; `theirs`: whether they opened the session;
-// `write`: dashboard.write of the instance.
+// `write`: dashboard.write of the instance. 'papers' is their list, 'paper' one of them.
 const REMEDY = { owner: () => '', person: (c, r) => `: the owner adds "${r}" to remote.people.${c.person}.may in peer.yaml`, link: (c, r) => `: "peer link invite ${c.hub} --may …,${r}" on this machine gives a link that does` };
 const lacks = (caller, right) => ({ code: 403, words: `${caller.kind === 'link' ? 'this link' : 'your rights'} ${caller.kind === 'link' ? 'does' : 'do'} not allow this (${right})${REMEDY[caller.kind](caller, right)}` });
 export const refusal = (caller, what, { repo, theirs = true, write = true } = {}) => {
@@ -89,12 +90,15 @@ export const refusal = (caller, what, { repo, theirs = true, write = true } = {}
     if (caller.kind === 'link' ? !may('talk') : !(may('read') || may('talk'))) return lacks(caller, 'talk');
     return what !== 'conversation' || may('read') && caller.kind !== 'link' || theirs ? null : { code: 403, words: 'this session is not one of yours' };
   }
+  if (what === 'papers') return may('read') || may('talk') ? null : lacks(caller, 'read');
+  const notOne = { code: 403, words: 'this document is not one of yours' };
+  if (what === 'paper') return may('read') || (may('talk') && theirs) ? null : may('talk') ? notOne : lacks(caller, 'read');
   const right = rightFor(what);
   if (!may(right)) return lacks(caller, right);
-  if (READ_TOO.includes(what) && !may('read')) return lacks(caller, 'read');
   if (caller.kind === 'link' && caller.projects !== null && ['pause', 'resume'].includes(what)) return { code: 403, words: WHOLE };
   if (!isChange(what)) return null;
   if (!write) return { code: 403, words: 'nothing can be changed from here: on this machine, "peer config set dashboard.write true" allows it' };
+  if (DOCUMENT.includes(what)) return theirs || may('read') ? null : notOne;
   return theirs ? null : { code: 403, words: 'this session is not one of yours: only who opened it, or the owner, goes on with it' };
 };
 // Why a conversation cannot take this change as it stands, null when it can: said before a code is asked, which serves once.

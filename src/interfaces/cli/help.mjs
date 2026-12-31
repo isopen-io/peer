@@ -36,7 +36,7 @@ export const COMMANDS = {
     lead: ['["<what matters now>"] | take <n>...', 'A session reads the project as its lead would, says where it stands, and proposes one to five next steps: code, documents, designs, films. take turns the ones you choose into requests. Alone, shows again the last ones as long as nothing moved'],
   },
   'Without an issue': {
-    talk: ['["<request>" | <issue> | <request id> ["<message>"]] [--film | --music] [--about <issue | request id>] [--apart] [--image <file>]... [--part <part>]', 'Ask for something in your own words, even vague: software, or a film or a piece of music. Peer reads the repository, your pictures and the web, asks what only you can say, then says what it will do. With the number of an issue, it makes that issue clear. When your words are about a task under way, Peer says which, and changes or stops it only once you accept; --about names it yourself, --apart answers that it is something new. Alone, it lists your requests'],
+    talk: ['["<request>" | <issue> | <request id> ["<message>"]] [--film | --music] [--about <issue | request id>] [--apart] [--image <file>]... [--file <path | f3 | d1>]... [--part <part>]', 'Ask for something in your own words, even vague: software, or a film or a piece of music. Peer reads the repository, your pictures and the web, asks what only you can say, then says what it will do. With the number of an issue, it makes that issue clear. When your words are about a task under way, Peer says which, and changes or stops it only once you accept; --about names it yourself, --apart answers that it is something new. --file gives a Word, PowerPoint, Excel, CSV, PDF or text file to start from, or one that Peer has already. Alone, it lists your requests'],
     go: ['<request id>', 'Accept what Peer proposes: it is then done like an issue, before the others; a film or a track takes turns with them'],
     drop: ['<request id>', 'Give up a request whose work has not started, or a film or a track at any time'],
     api: ['', 'The same conversation for your own programs, over HTTP on this machine: how to turn it on and use it'],
@@ -166,6 +166,11 @@ const TOPICS = {
   A diagram or a design is that text itself. A .svg or .png diagram takes Mermaid's program or PlantUML, a .pdf LibreOffice.
 
   To write one yourself in the browser, and take it away as a file: "peer dashboard", then Documents. docs/documents.md
+  The same list holds the files that you send, and what each session made, with a link to its session and its pull request.
+
+    peer talk "an offer like this one, for the bookshop" --file last-offer.docx --file prices.xlsx
+
+  Peer reads the words in what you give, in the sandbox, and starts nothing that is inside. A model gets the words, not the file.
 
   In a task, ask for them as for anything else: "peer talk", or an issue. The files, and what each is made from, come in
   the pull request. A project says where they may go: documents.paths in project.yaml, docs/** and design/** by default.

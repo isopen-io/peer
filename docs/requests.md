@@ -39,6 +39,8 @@ A task whose pull request is open can still be changed, not stopped: close that 
 
 ## Pictures, the web, and existing issues
 
+`--file <path>`, up to 8 times, gives a Word, PowerPoint, Excel, CSV, PDF or text file to start from; `--file f3` gives one that Peer has already ([documents](documents.md#give-peer-something-to-start-from)).
+
 `--image <file>`, up to 8 times, shows a PNG, JPEG or WebP picture with your message. A copy stays with the request, and every later step sees it. The model that reads your repository may also search the web ([peer.yaml](peer-yaml.md#agents) says what leaves this machine).
 
 `peer talk 42` starts from issue 42 instead: `go` then writes the clear text into that issue, and restarts it if Peer had stopped on its plan.

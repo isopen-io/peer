@@ -1,11 +1,12 @@
 // THE CHAT in the terminal. What it shows and what the API returns come from the same files.
 
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { clarify } from '../../clarify.mjs';
 import { HOME, stop } from '../../config.mjs';
 import { activity, alone, aside, gh, isAside, P, readTask, say, sleep } from '../../host.mjs';
+import { FILE_MAX, sendFile } from '../../files.mjs';
 import { retry } from '../../loop.mjs';
 import { readIssue } from '../../pipeline.mjs';
 import { accept, answer, cancel, openRequest, requestOf, requests, settled } from '../../requests.mjs';
@@ -67,18 +68,25 @@ export const agree = (id) => {
 };
 export const drop = (id) => { cancel(P.name, id ?? stop('usage: peer drop <request id>')); say(`${id} is given up`); };
 
-export const talk = async (args, part, files = [], kind, { about, apart = false } = {}) => {
+// "--file": a file of this machine, which Peer then keeps with the project, or the name of one that it has already, such as f3 or d1.
+const handed = (names) => names.map((name) => {
+  const at = resolve(name); if (!existsSync(at) && /^[fd][1-9]\d{0,8}$/.test(name)) return name; if (name === '' || !existsSync(at) || !statSync(at).isFile()) stop(`no file "${name}": give its path, or the name of a document that Peer has, such as f3 or d1`);
+  if (statSync(at).size > FILE_MAX) stop(`${basename(at)} weighs more than ${FILE_MAX / 1024 ** 2} MB`); return sendFile(P.name, { name: basename(at), bytes: readFileSync(at), by: { owner: true, hub: null } }).id;
+});
+
+export const talk = async (args, part, files = [], kind, { about, apart = false, given: names = [] } = {}) => {
   const known = isRequest(args[0]); const words = args.slice(known ? 1 : 0).join(' ');
   if (kind && (known || words === '')) stop(`usage: peer talk --${kind} "<your idea>"`);
   if (about !== undefined && (known || kind || words === '')) stop('usage: peer talk --about <issue | request id> "<what changes>"');
   if (apart && (!known || words === '')) stop('usage: peer talk <request id> --apart "<your message>"');
+  if (names.length > 0 && words === '') stop('usage: peer talk "<what to do with it>" --file <path | f3 | d1>');
   const person = process.stdin.isTTY && process.stdout.isTTY;
   if (!known && words === '') {
     const all = requests(P.name).filter((r) => r.status !== 'cancelled');
     return console.log(all.map((r) => `${r.number}  ${r.status.padEnd(8)}  ${r.kind ? `${KIND_WORDS[r.kind]}: ` : ''}${exact(r.proposal?.title ?? r.events.find((e) => e.type === 'said')?.text ?? '').replace(/\s+/g, ' ').slice(0, 100)}`).join('\n') || 'no request yet: peer talk "<what you want>"');
   }
   const issue = !known && !kind && about === undefined && args.length === 1 && /^[1-9]\d*$/.test(args[0]) ? Number(args[0]) : undefined;
-  let r = known ? (words === '' ? requestOf(P.name, args[0]) : answer(P.name, args[0], words, { files, apart })) : openRequest(P.name, issue === undefined ? words : fromIssue(issue), part, { files, issue, kind, about });
+  const given = handed(names); let r = known ? (words === '' ? requestOf(P.name, args[0]) : answer(P.name, args[0], words, { files, given, apart })) : openRequest(P.name, issue === undefined ? words : fromIssue(issue), part, { files, given, issue, kind, about });
   const { number } = r;
   if (!known) say(`${number}: received`);
   for (;;) {

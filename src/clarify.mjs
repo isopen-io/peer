@@ -38,7 +38,7 @@ const proposed = (tasks, forced, issues, words) => {
 };
 
 const reply = async (request) => {
-  const { number, events, rounds, pictures } = request; const forced = request.about !== undefined; const tasks = mayConcern(request);
+  const { number, events, rounds, pictures, given } = request; const forced = request.about !== undefined; const tasks = mayConcern(request);
   const { issues } = project();
   const { agent, model } = policy().flow[0];
   const sections = `Required sections of request.md, in this order: ${issues.required_sections.map(([n]) => `"## ${n}"`).join(', ')}.`;
@@ -48,7 +48,7 @@ const reply = async (request) => {
   let refused = '';
   for (let attempt = 1; attempt <= TRIES; attempt += 1) {
     freshNotes(); tasks.forEach((t) => giveAgent(fileOf(t), `# ${t.title}\n\n${t.body}\n`));
-    await ask({ issue: { number, title: 'what a person asks for, and the conversation so far', body: transcript(events), pictures } }, { step: 'clarify', kind: 'clarify', agent, model }, [sections, tasksWords(tasks, forced), mayAsk, refused].filter(Boolean).join('\n\n'));
+    await ask({ issue: { number, title: 'what a person asks for, and the conversation so far', body: transcript(events), pictures, given } }, { step: 'clarify', kind: 'clarify', agent, model }, [sections, tasksWords(tasks, forced), mayAsk, refused].filter(Boolean).join('\n\n'));
     const questions = readFromAgent('questions.json');
     const over = silent || rounds >= ROUNDS;
     // A question alone comes first: whoever asks has not decided what the message is about.

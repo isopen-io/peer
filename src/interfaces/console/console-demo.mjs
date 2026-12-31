@@ -11,13 +11,14 @@ import { bodyOf, Refused, refuse, same } from '../api.mjs';
 import { Stop, stop } from '../../config.mjs';
 import { PEOPLE, ROLES } from './console-demo-fleet.mjs';
 import { demoMachine } from './console-demo-machine.mjs';
-import { demoPapers } from './console-demo-papers.mjs';
+import { demoLibrary } from './console-demo-papers.mjs';
 import { world } from './console-demo-work.mjs';
 import { HEADERS, pageFile } from './console-page.mjs';
-import { papersRoute } from './console-papers.mjs';
+import { mayGive, papersRoute } from './console-papers.mjs';
 import { cameFrom, listen } from './dashboard.mjs';
 import { APP } from '../../host.mjs';
 import { addressProblem, invitationText, readInvitation } from '../links/link-rules.mjs';
+import { given as givenIn } from '../../given.mjs';
 import { conversationOf } from '../../rules.mjs';
 
 // The keys are the names of the roles, and open nothing but this: the page asks for the proof of them as of any other.
@@ -28,12 +29,12 @@ const version = () => JSON.parse(readFileSync(join(APP, 'package.json'), 'utf8')
 export const INVITATION = invitationText({ name: 'nook', hub: 'desk', addresses: ['https://nook.example.net'], secret: 'ab'.repeat(32) });
 // Wrong codes with the owner's key through a tunnel: some came today before you, so that the last ones are quickly typed.
 const A_DAY = 20; const BEFORE_YOU = 17;
-const PAPERS = ['compose', 'save', 'rewind', 'remove', 'recover'];
+const PAPERS = ['compose', 'send', 'save', 'rewind', 'remove', 'recover'];
 const RIGHT = { open: 'talk', messages: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', back: 'control', hold: 'control', admin: 'admin', terminal: 'terminal', change: 'control', ...Object.fromEntries(PAPERS.map((k) => [k, 'talk'])) };
 const DAY = 12 * 3_600_000;
 
 export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
-  const d = world({ clock, version: version() }); const { w, self } = d; const papers = demoPapers(clock); const sessions = new Map(); const used = new Set(); let wrong = BEFORE_YOU;
+  const d = world({ clock, version: version() }); const { w, self } = d; const { giving, ...documents } = demoLibrary(clock); const sessions = new Map(); const used = new Set(); let wrong = BEFORE_YOU;
 
   // --- who is asking ------------------------------------------------------------------------------------
   const who = (url) => {
@@ -56,6 +57,11 @@ export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
   };
   const allow = (caller, action, request) => { if (!caller.may.includes(RIGHT[action])) refuse(403, `your rights do not allow this (${RIGHT[action]})`); if (caller.code && (caller.as.owner || !['open', 'messages', ...PAPERS].includes(action))) codeFrom(request.headers['x-peer-code'], caller.as.owner); };
   const nameOf = (caller) => caller.as.person ?? 'owner'; const theirs = (caller, s) => caller.as.owner || (s.by?.person === caller.as.person && (s.by.hub ?? s.instance) === self.name);
+
+  // As the real server knows them: whose session it is, and what was given to it.
+  const library = { ...documents, projects: () => Object.fromEntries(self.projects.map((p) => [p.name, p])), instance: self.name, sessions: (project) => w.sessions.filter((s) => s.instance === self.name && s.project === project).map((s) => ({ id: s.id, by: s.by, given: givenIn(s.events).map((g) => g.id) })) };
+  const known = (caller) => ({ ...caller, kind: caller.as.owner ? 'owner' : 'person', person: caller.as.person ?? null, hub: null, projects: null });
+  const handed = (caller, project, ids) => { mayGive(known(caller), project, ids, library); const list = giving(project, ids); return list.length > 0 ? { given: list } : {}; };
 
   // --- the addresses --------------------------------------------------------------------------------------
   const reading = {
@@ -97,11 +103,11 @@ export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
     d.note(nameOf(caller), `followed ${as}`); return [201, { name: as }];
   };
   const openOne = async (caller, request) => {
-    const { repo, text, kind = 'software', part, instance } = await bodyOf(request); allow(caller, 'open', request);
+    const { repo, text, kind = 'software', part, instance: wanted, given } = await bodyOf(request); const gives = Array.isArray(given) && given.length > 0; if (gives && ![undefined, self.name].includes(wanted)) refuse(409, `what you give is on ${self.name}, and stays there: open the session on ${self.name}, or without it`); const instance = gives ? self.name : wanted;
     if (typeof text !== 'string' || text.trim() === '') refuse(409, 'say what you want first');
-    const place = d.placeFor({ repo, kind, instance }) ?? refuse(409, caller.may.includes('read') ? `no instance can take work for ${repo}: ${instance ?? 'none'} may do it now` : 'no instance can take it'); const { i, p } = place; const why = caller.may.includes('read') ? place.why : `it went to ${i.name}`;
+    const place = d.placeFor({ repo, kind, instance }) ?? refuse(409, caller.may.includes('read') ? `no instance can take work for ${repo}: ${instance ?? 'none'} may do it now` : 'no instance can take it'); const { i, p } = place; const docs = gives ? handed(caller, p.name, given) : {}; allow(caller, 'open', request); const why = caller.may.includes('read') ? place.why : `it went to ${i.name}`;
     const id = `r${Math.max(0, ...w.sessions.filter((s) => s.instance === i.name && s.project === p.name).map((s) => Number(s.id.slice(1)))) + 1}`; const at = d.iso(clock());
-    const s = { instance: i.name, project: p.name, id, kind, by: { ...caller.as, hub: i === self ? null : self.name }, opened: clock(), issue: null, task: null, production: null, events: [{ type: 'opened', ...(part ? { part } : {}), at }, { type: 'said', text: text.trim(), ...caller.as.person && { person: caller.as.person }, at }] };
+    const s = { instance: i.name, project: p.name, id, kind, by: { ...caller.as, hub: i === self ? null : self.name }, opened: clock(), issue: null, task: null, production: null, events: [{ type: 'opened', ...(part ? { part } : {}), at }, { type: 'said', text: text.trim(), ...docs, ...caller.as.person && { person: caller.as.person }, at }] };
     w.sessions.push(s); d.note(nameOf(caller), `opened ${id} in ${repo}`, i.name);
     return [201, { instance: i.name, project: p.name, why, session: d.sessionOf(s) }];
   };
@@ -119,8 +125,8 @@ export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
     if (['accepted', 'cancelled'].includes(status)) refuse(409, `${id} is ${status}: open another session`);
     if (action === 'messages') { if (typeof body.text !== 'string' || body.text.trim() === '') refuse(409, 'write your answer first'); }
     if (action === 'accept' && (status !== 'proposed' || proposal.revision !== body.revision)) refuse(409, `${id} has changed: read its last proposal first`);
-    allow(caller, action, request); s.slow = false;
-    s.events.push(action === 'messages' ? { type: 'said', text: body.text.trim(), ...(body.apart === true && { apart: true }), ...caller.as.person && { person: caller.as.person }, at } : action === 'accept' ? { type: 'accepted', revision: body.revision, at } : { type: 'cancelled', at });
+    const docs = action === 'messages' && body.given ? (instance === self.name ? handed(caller, project, body.given) : refuse(403, 'documents stay on their machine: give them at its own page')) : {}; allow(caller, action, request); s.slow = false;
+    s.events.push(action === 'messages' ? { type: 'said', text: body.text.trim(), ...docs, ...(body.apart === true && { apart: true }), ...caller.as.person && { person: caller.as.person }, at } : action === 'accept' ? { type: 'accepted', revision: body.revision, at } : { type: 'cancelled', at });
     if (action === 'accept' && proposal.about) {
       const o = d.find(instance, project, proposal.about.number); const stops = proposal.about.do === 'stop'; o.task = stops ? { stage: d.wayOf(d.named(instance), project, o.id).stage, url: null, stopped: 'you stopped it' } : { stage: 'plan', url: null, stopped: null }; if (!stops) o.started = clock() - 6000;
       s.events.push({ type: 'cancelled', text: `${o.id} ${stops ? 'stops' : 'takes this text'}`, at });
@@ -173,7 +179,7 @@ export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
         if (head === 'who') return [200, who(url)];
         if (head === 'signin') return signin(request);
         const caller = callerOf(request);
-        const paper = await papersRoute(request, url, { ...caller, kind: caller.as.owner ? 'owner' : 'person', person: caller.as.person ?? null, hub: null, projects: null }, { papers, projects: () => Object.fromEntries(self.projects.map((p) => [p.name, p])), instance: self.name, write: true, permit: (_, what) => { allow(caller, what, request); return (instance, words) => d.note(nameOf(caller), words, instance); } });
+        const paper = await papersRoute(request, url, known(caller), { ...library, write: true, permit: (_, what) => { allow(caller, what, request); return (instance, words) => d.note(nameOf(caller), words, instance); } });
         if (paper) return paper;
         if (head === 'links' && request.method !== 'GET') return link(caller, request, rest);
         if (head === 'sessions' && request.method === 'POST') return openOne(caller, request);

@@ -43,9 +43,9 @@ const SEEN = 'import sys, sysconfig; print("%d.%d" % sys.version_info[:2]); prin
 const look = (python) => { const r = run(python, ['-I', '-c', SEEN]); const [version, program, home] = r.text.split('\n'); return r.code === 0 && Number(version.split('.')[0]) === 3 && Number(version.split('.')[1]) >= 10 ? { version, program, home } : null; };
 let found;
 // A Python of this computer, 3.10 or later; else one that uv fetches into its own folder.
-export const python = () => {
+export const python = (all = settings()) => {
   found ??= PATH.split(':').concat((process.env.PATH ?? '').split(':')).map((d) => join(d, 'python3')).filter((f, i, l) => l.indexOf(f) === i && existsSync(f)).map(look).find(Boolean);
-  if (!found && uv() && settings().toolbox.download === 'auto') { say('no Python 3.10 or later here: uv fetches one'); run('uv', ['python', 'install', '3.12'], { timeout: 900_000 }); const at = run('uv', ['python', 'find', '3.12']).text; found = at ? look(at) : undefined; }
+  if (!found && uv() && all.toolbox.download === 'auto') { say('no Python 3.10 or later here: uv fetches one'); run('uv', ['python', 'install', '3.12'], { timeout: 900_000 }); const at = run('uv', ['python', 'find', '3.12']).text; found = at ? look(at) : undefined; }
   return found ?? null;
 };
 const folderOf = (name, all, py) => { const own = mine(all)[name]; return join(BOX, `${name}-${hash(own ?? readFileSync(join(LISTS, `${name}.txt`)))}-py${py.version}`); };
@@ -65,7 +65,7 @@ const fetchOne = (name, all, py, folder) => {
 // → { program, path, read } to run a script with, or { problem }. What is already here is used as it is, without a network.
 export const libraries = async (names, all = settings()) => {
    if (all.toolbox.download === 'never') return { problem: 'toolbox.download is "never" in peer.yaml' };
-  const py = python(); if (!py) return { problem: 'there is no Python 3.10 or later here: brew install uv, or your system\'s package' };
+  const py = python(all); if (!py) return { problem: 'there is no Python 3.10 or later here: brew install uv, or your system\'s package' };
   mkdirSync(BOX, { recursive: true }); const folders = names.map((n) => [n, folderOf(n, all, py)]); const missing = folders.filter(([, f]) => !existsSync(f));
   if (missing.length > 0 && all.toolbox.download !== 'auto') return { problem: `${missing.map(([n]) => n).join(', ')} ${missing.length > 1 ? 'are' : 'is'} not here yet, and toolbox.download is "${all.toolbox.download}" in peer.yaml: peer toolbox add ${missing.map(([n]) => n).join(' ')}` };
   for (const [name, folder] of missing) { const wrong = fetchOne(name, all, py, folder); if (wrong) return { problem: wrong }; }

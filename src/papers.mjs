@@ -7,12 +7,10 @@
 //
 // A version is never rewritten. Its number is taken by creating its file, so two people who save at once cannot both succeed.
 
-import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { randomBytes } from 'node:crypto';
-import { join } from 'node:path';
 import { Document, parse, stringify, visit } from 'yaml';
-import { HOME, Stop, stop } from './config.mjs';
+import { Stop, stop } from './config.mjs';
 import { documentProblems, DOCUMENTS, makeDocument, titleOf } from './documents.mjs';
+import { onDisk } from './kept.mjs';
 import { valuesOf } from './office/cells.mjs';
 import { settingsOf } from './office/markdown.mjs';
 import { csv } from './office/xlsx.mjs';
@@ -25,28 +23,6 @@ const MOST = 400_000; const RUN = 10 * 60_000; const KEPT = 200;
 export class Changed extends Stop {}
 
 const isId = (id) => typeof id === 'string' && /^d[1-9]\d{0,8}$/.test(id);
-const folder = (project) => join(HOME, 'projects', project, 'papers');
-const onDisk = {
-  ids: (project) => (existsSync(folder(project)) ? readdirSync(folder(project)) : []),
-  // Creating the folder takes the name.
-  open: (project, id) => { mkdirSync(folder(project), { recursive: true }); try { mkdirSync(join(folder(project), id)); return true; } catch (e) { if (e.code === 'EEXIST') return false; throw e; } },
-  names: (project, id) => (existsSync(join(folder(project), id)) ? readdirSync(join(folder(project), id)) : []),
-  read: (project, id, name) => JSON.parse(readFileSync(join(folder(project), id, name), 'utf8')),
-  // The whole file or nothing, and never in place of another one: → whether it was taken.
-  take: (project, id, name, value) => {
-    const file = join(folder(project), id, name); const part = `${file}.${randomBytes(4).toString('hex')}.new`; writeFileSync(part, `${JSON.stringify(value)}\n`);
-    try { linkSync(part, file); return true; } catch (e) { if (e.code === 'EEXIST') return false; throw e; } finally { rmSync(part, { force: true }); }
-  },
-  drop: (project, id, name) => rmSync(join(folder(project), id, name), { force: true }),
-};
-// The same, for an invented fleet: nothing is written on this computer.
-export const inMemory = () => {
-  const all = new Map(); const of = (project) => { if (!all.has(project)) all.set(project, new Map()); return all.get(project); };
-  return {
-    ids: (project) => [...of(project).keys()], open: (project, id) => !of(project).has(id) && Boolean(of(project).set(id, new Map())), names: (project, id) => [...of(project).get(id)?.keys() ?? []],
-    read: (project, id, name) => structuredClone(of(project).get(id).get(name)), take: (project, id, name, value) => !of(project).get(id).has(name) && Boolean(of(project).get(id).set(name, structuredClone(value))), drop: (project, id, name) => { of(project).get(id).delete(name); },
-  };
-};
 // Never a character that a person does not see: what is shown is what is there. The joiners of an emoji or of Persian stay.
 const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g;
 export const cleaned = (text) => text.replace(/\r\n?/g, '\n').replace(HIDDEN, '');
@@ -94,16 +70,17 @@ export const papersWith = (kept, { office = () => OFFICE.some((n) => which(n) !=
   const isGone = (project, id) => kept.names(project, id).includes('gone.json');
   // Read again when it was joined to the next one meanwhile.
   const latest = (project, id) => { for (let turn = 0; ; turn += 1) { try { return version(project, id, versions(project, id).at(-1)); } catch (e) { if (e.code !== 'ENOENT' || turn > 4) throw e; } } };
-  const said = (project, id, kind, v) => ({ id, project, kind, title: titled(kind, v.text), at: v.at, by: v.by, revision: v.revision, ai: v.ai, gone: isGone(project, id) });
-  const brief = (project, id) => said(project, id, known(project, id).kind, latest(project, id));
+  // `by`: who wrote last; `owner`: whose it is, who made it.
+  const said = (project, id, { kind, by }, v) => ({ id, project, kind, title: titled(kind, v.text), at: v.at, by: v.by, owner: by ?? null, revision: v.revision, ai: v.ai, gone: isGone(project, id) });
+  const brief = (project, id) => said(project, id, known(project, id), latest(project, id));
   const papersOf = (project) => kept.ids(project).filter(isId).flatMap((id) => { try { return [brief(project, id)]; } catch { return []; } }).sort((a, b) => b.at - a.at);
 
   // The files it can be had as. The text itself always; a .pdf where LibreOffice is.
   const filesOf = (kind) => [...DOCUMENTS[kind].files, ...(office() ? ['pdf'] : []), DOCUMENTS[kind].source].filter((f, i, all) => all.indexOf(f) === i);
   const paper = (project, id, { revision } = {}) => {
-    const { kind } = known(project, id); const all = versions(project, id); if (revision !== undefined && !all.includes(revision)) stop(`${id} has no version ${revision}`);
+    const it = known(project, id); const { kind } = it; const all = versions(project, id); if (revision !== undefined && !all.includes(revision)) stop(`${id} has no version ${revision}`);
     const v = revision === undefined ? latest(project, id) : version(project, id, revision);
-    return { ...said(project, id, kind, v), last: Math.max(v.revision, all.at(-1)), text: v.text, open: opened(kind, v.text), problems: documentProblems(kind, DOCUMENTS[kind].files[0], v.text).slice(0, 20), files: filesOf(kind) };
+    return { ...said(project, id, it, v), last: Math.max(v.revision, all.at(-1)), text: v.text, open: opened(kind, v.text), problems: documentProblems(kind, DOCUMENTS[kind].files[0], v.text).slice(0, 20), files: filesOf(kind) };
   };
   const historyOf = (project, id) => { known(project, id); return versions(project, id).reverse().slice(0, KEPT).flatMap((n) => { try { const { at, by, why, ai } = version(project, id, n); return [{ revision: n, at, by, why, ai }]; } catch { return []; } }); };
 
@@ -152,6 +129,6 @@ export const papersWith = (kept, { office = () => OFFICE.some((n) => which(n) !=
     const bytes = makeDocument(kind, base, text, { ai }); if (file !== 'pdf') return done(bytes);
     const r = await seen(bytes, base, 1); return r.pdf ? done(r.pdf) : stop(r.problem);
   };
-  return { papersOf, paper, historyOf, filesOf, openPaper, savePaper, bringBack, removePaper, restorePaper, exported };
+  return { papersOf, briefOf: brief, paper, historyOf, filesOf, openPaper, savePaper, bringBack, removePaper, restorePaper, exported };
 };
-export const { papersOf, paper, historyOf, filesOf, openPaper, savePaper, bringBack, removePaper, restorePaper, exported } = papersWith(onDisk);
+export const { papersOf, briefOf, paper, historyOf, filesOf, openPaper, savePaper, bringBack, removePaper, restorePaper, exported } = papersWith(onDisk('papers'));

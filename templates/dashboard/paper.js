@@ -3,19 +3,21 @@
 import { open, sure, toast, wrongLine } from './boxes.js';
 import { h } from './dom.js';
 import { icon } from './icons.js';
-import { age, exact, loading, note, presser, trouble } from './pieces.js';
+import { giveTo, leads } from './leads.js';
+import { age, exact, keepFile, loading, menu, note, presser, row, trouble } from './pieces.js';
 import { saver } from './saving.js';
 import { announce, call, change, GIVEN_UP, go, redraw, S, wrong } from './store.js';
-import { FILE_WORDS, hashOf, mayWrite, needsCode, PAPER_KINDS, savedLine, writtenBy } from './words.js';
+import { FILE_WORDS, mayChange, mayWrite, PAPER_KINDS, savedLine, writtenBy } from './shelf.js';
+import { needsCode } from './words.js';
 import { writeSheet } from './write-sheet.js';
 import { writeSlides } from './write-slides.js';
 import { writeText } from './write-text.js';
 
 const EDITORS = { document: writeText, slides: writeSlides, sheet: writeSheet };
 let P = null; const left = new Map(); // what was not saved yet when somebody went elsewhere stays here, and goes on trying
-const press = presser(() => redraw()); const keyOf = (p) => `${p.project}/${p.id}`; const at = (p, more = '') => `/papers/${encodeURIComponent(p.project)}/${encodeURIComponent(p.id)}${more}`;
+let home = '#/papers'; const press = presser(() => redraw()); const keyOf = (p) => `${p.project}/${p.id}`; const at = (p, more = '') => `/papers/${encodeURIComponent(p.project)}/${encodeURIComponent(p.id)}${more}`;
 const auto = () => !needsCode(S.me, 'save');
-const canWrite = (p) => mayWrite(S.me) && Boolean(p.read) && !p.read.gone && !p.past;
+const canWrite = (p) => Boolean(p.read) && mayChange(S.me, p.read) && !p.read.gone && !p.past;
 
 // --- reading and saving -----------------------------------------------------------------------------------
 const send = (p) => async (revision, apart) => {
@@ -63,12 +65,8 @@ const versionsPane = (p) => h('aside', { class: 'versions', key: 'versions', 'ar
 const take = (p, as) => press.run('file', async () => {
   p.editor?.commit?.();
   document.getElementById('files-menu')?.hidePopover?.(); if (!p.past && p.saver.dirty() && await p.saver.flush() !== 'saved') return; const file = await call(at(p, `/file?as=${as}${as === 'csv' ? `&sheet=${p.shown?.sheet?.() ?? 1}` : ''}${p.past ? `&revision=${p.past.revision}` : ''}`), { signal: AbortSignal.timeout(120_000) });
-  const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([Uint8Array.from(atob(file.data), (c) => c.charCodeAt(0))], { type: file.type })); link.download = file.name; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 60_000); toast(`${file.name} is made`);
+  keepFile(file); toast(`${file.name} is made`);
 });
-// A menu opens under its button, wherever the page is.
-const under = (e) => { if (e.newState !== 'open') return; const r = document.querySelector(`[popovertarget="${e.target.id}"]`).getBoundingClientRect(); e.target.style.top = `${r.bottom + 6}px`; e.target.style.right = `${Math.max(8, innerWidth - r.right)}px`; };
-const menu = (id, name, label, items) => [h('button', { type: 'button', class: 'quiet', popovertarget: id, 'aria-label': label, title: label, key: `${id} button` }, icon(name), h('span', { class: 'wide-only' }, label)), h('div', { id, popover: 'auto', class: 'menu under', key: id, onbeforetoggle: under }, items)];
-const row = (name, words, onclick, more = {}) => h('button', { type: 'button', class: 'quiet', key: words, onclick: (e) => { e.currentTarget.closest('[popover]')?.hidePopover?.(); onclick(); }, ...more }, icon(name), words);
 
 // --- what is said of the whole document ---------------------------------------------------------------------------------
 const SETTINGS = {
@@ -89,7 +87,9 @@ const settings = async (p) => {
 // The text itself, for who prefers it, and for one that nothing else here can read.
 const toText = (p) => press.run('text', async () => { p.editor?.commit?.(); if (await p.saver.flush() !== 'saved') return; keep(p); p.view = 'text'; p.words = p.read.text; p.turn += 1; });
 const toEdit = (p) => press.run('text', async () => { if (await p.saver.flush() !== 'saved') return; if (p.read.open.problem) { p.error = null; toast('It cannot be read as a document yet: see what is wrong above'); return; } p.view = 'edit'; shows(p, p.read); });
-const remove = async (p) => { if (!await sure({ title: 'Remove this document?', text: 'It leaves the list with all its versions. Nothing is deleted: it can be brought back from the list, whenever you want.', yes: 'Remove it' })) return; press.run('remove', async () => { if (auto()) await p.saver.flush(); const made = await change('remove', at(p, '/remove'), { what: 'Remove the document' }); if (made === GIVEN_UP) return; p.read = made; p.saver.now(p.saver.revision); go(hashOf('papers')); toast('Removed. It can be brought back, from the end of the list'); }); };
+const remove = async (p) => { if (!await sure({ title: 'Remove this document?', text: 'It leaves the list with all its versions. Nothing is deleted: it can be brought back from the list, whenever you want.', yes: 'Remove it' })) return; press.run('remove', async () => { if (auto()) await p.saver.flush(); const made = await change('remove', at(p, '/remove'), { what: 'Remove the document' }); if (made === GIVEN_UP) return; p.read = made; p.saver.now(p.saver.revision); go(home); toast('Removed. It can be brought back, from the end of the list'); }); };
+// What a session is given is what is saved: what is being written is saved first.
+const give = (p) => press.run('give', async () => { p.editor?.commit?.(); if (p.saver.dirty() && await p.saver.flush() !== 'saved') return; giveTo({ ...p.read, key: keyOf(p) }); });
 const recover = (p) => press.run('recover', async () => { const made = await change('recover', at(p, '/recover'), { what: 'Bring the document back' }); if (made === GIVEN_UP) return; p.saver.now(made.revision); shows(p, made); });
 
 // --- on the screen ---------------------------------------------------------------------------------------------------------
@@ -100,10 +100,11 @@ const born = (p) => (node) => {
 };
 const problems = (p) => { const all = (p.past ?? p.read).problems; const bad = p.view === 'text' && p.read.open.problem; if (all.length === 0) return null;
   return h('details', { class: 'to-fix', key: 'fix', open: Boolean(bad) }, h('summary', {}, icon('alert'), all.length === 1 ? 'One thing keeps it from being a file' : `${all.length === 20 ? '20 things or more' : `${all.length} things`} keep it from being a file`), h('ul', {}, all.map((x, i) => h('li', { key: i }, x)))); };
-export const drawPaper = (brief) => {
-  const p = P; if (!p) return loading(2); if (p.read && brief) follow(p, brief); const back = h('a', { class: 'back quiet button', href: hashOf('papers'), 'aria-label': 'Documents', key: 'back' }, icon('back'));
+// `list`: the address of the list that it was opened from.
+export const drawPaper = (brief, list) => {
+  home = list; const p = P; if (!p) return loading(2); if (p.read && brief) follow(p, brief); const back = h('a', { class: 'back quiet button', href: home, 'aria-label': 'Documents', key: 'back' }, icon('back'));
   if (!p.read) return h('article', { class: 'paper', key: 'none' }, h('header', { class: 'paper-head', key: 'head' }, back, h('h1', { tabindex: -1 }, brief?.title ?? 'Document')), p.error ? trouble(p.error, 'It may have been removed for good, or its project is not enabled here.') : loading(2));
-  const shown = p.past ?? p.read; const writes = canWrite(p); const saved = savedLine(p.saver, { auto: auto() }); const text = p.view === 'text' && !p.past; const named = !text && !shown.open.problem && p.read.kind !== 'document' && writes;
+  const shown = p.past ?? p.read; const writes = canWrite(p); const gives = mayWrite(S.me) && !p.read.gone; const saved = savedLine(p.saver, { auto: auto() }); const text = p.view === 'text' && !p.past; const named = !text && !shown.open.problem && p.read.kind !== 'document' && writes;
   const setTitle = (e) => { if (!p.editor) return; const pieces = p.editor.pieces(); (pieces.book ?? pieces.settings).title = e.target.value; p.saver.touched(); };
   return h('article', { class: 'paper', key: keyOf(p), 'data-kind': p.read.kind },
     h('header', { class: 'paper-head', key: 'head' }, back, h('div', { class: 'paper-name', key: 'name' }, h('h1', { tabindex: -1, class: named ? 'unseen' : '' }, shown.title), named && h('input', { type: 'text', class: 'paper-title', key: `title ${p.turn}`, 'aria-label': 'Title of the document', maxlength: 200, value: String((p.open.book ?? p.open.settings)?.title ?? shown.title), oninput: setTitle, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); p.editor?.focus(); } } }),
@@ -111,9 +112,9 @@ export const drawPaper = (brief) => {
       h('div', { class: 'paper-does', key: 'does' }, writes && !auto() && h('button', { type: 'button', class: 'main', key: 'save', disabled: !p.saver.dirty() || press.busy !== null, onclick: () => p.saver.flush() }, 'Save'),
         !p.read.gone && menu('files-menu', 'down', 'Take a file', [h('p', { class: 'soft small' }, p.past ? 'This version, as' : 'The document, as'), p.read.files.map((f) => row('doc', FILE_WORDS[f] ?? `.${f}`, () => take(p, f), { disabled: press.busy !== null })), !p.read.files.includes('pdf') && h('p', { class: 'soft small', key: 'no pdf' }, 'A PDF needs LibreOffice on the machine of Peer')]),
         h('button', { type: 'button', class: 'quiet', key: 'versions', 'aria-pressed': p.versions ? 'true' : 'false', 'aria-label': 'Versions', title: 'Versions', onclick: () => { if (p.versions) { p.versions = null; if (p.past) now(p); else redraw(); } else versions(p); } }, icon('clock'), h('span', { class: 'wide-only' }, 'Versions')),
-        writes && menu('paper-menu', 'dots', 'More', [!text && row('admin', 'Settings', () => settings(p)), text ? !p.read.open.problem && row('doc', 'Back to the page', () => toEdit(p)) : row('code', 'Its text', () => toText(p)), row('trash', 'Remove', () => remove(p))]))),
-    h('div', { class: 'paper-says', key: 'says' }, press.error && wrongLine(press.error), p.saver.state === 'conflict' && conflict(p), p.read.gone && note('calm', 'trash', h('p', {}, 'This document was removed. '), mayWrite(S.me) && h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => recover(p) }, 'Bring it back'))),
-      p.past && note('think', 'clock', h('p', {}, h('strong', {}, `As it was `, age(p.past.at, { after: ' ago' })), `, ${writtenBy(p.past, S.me)}`), h('div', { class: 'row' }, mayWrite(S.me) && !p.read.gone && h('button', { type: 'button', class: 'main', disabled: press.busy !== null || p.saver.dirty(), onclick: () => bring(p) }, 'Bring this version back'), h('button', { type: 'button', onclick: () => now(p) }, 'Back to now'))), problems(p)),
+        gives && menu('paper-menu', 'dots', 'More', [row('chat', 'Start a session with it', () => give(p)), writes && [!text && row('admin', 'Settings', () => settings(p)), text ? !p.read.open.problem && row('doc', 'Back to the page', () => toEdit(p)) : row('code', 'Its text', () => toText(p)), row('trash', 'Remove', () => remove(p))]]))),
+    h('div', { class: 'paper-says', key: 'says' }, press.error && wrongLine(press.error), p.saver.state === 'conflict' && conflict(p), p.read.gone && note('calm', 'trash', h('p', {}, 'This document was removed. '), mayChange(S.me, p.read) && h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => recover(p) }, 'Bring it back'))),
+      leads(brief ?? p.read), p.past && note('think', 'clock', h('p', {}, h('strong', {}, `As it was `, age(p.past.at, { after: ' ago' })), `, ${writtenBy(p.past, S.me)}`), h('div', { class: 'row' }, mayChange(S.me, p.read) && !p.read.gone && h('button', { type: 'button', class: 'main', disabled: press.busy !== null || p.saver.dirty(), onclick: () => bring(p) }, 'Bring this version back'), h('button', { type: 'button', onclick: () => now(p) }, 'Back to now'))), problems(p)),
     h('div', { class: 'paper-body', key: 'body' }, text || shown.open.problem ? h('div', { class: 'write as-text', key: `text ${p.turn}` }, h('label', { class: 'unseen', for: 'paper-text' }, 'Text of the document'), h('textarea', { id: 'paper-text', spellcheck: 'false', readonly: !writes, value: p.past ? shown.text : p.words, oninput: (e) => { p.words = e.target.value; p.saver.touched(); } }))
       : h('div', { class: 'write', key: `edit ${p.turn} ${writes}`, born: born(p) }), p.versions && versionsPane(p)));
 };

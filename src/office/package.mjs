@@ -49,7 +49,7 @@ export const pictureXml = (id, rel, alt, { width, height }, ns = 'pic', at = { x
 // --- reading ----------------------------------------------------------------------------------------
 // A file that a script made is as hostile as its author: its sizes are checked before anything is unpacked.
 const LARGE = 300 * 1024 ** 2;
-export const unzip = (b) => {
+export const unzip = (b, most = LARGE) => {
   const cannot = (why) => { throw new Error(`it is not an office file: ${why}`); };
   let end = -1; for (let i = b.length - 22; i >= Math.max(0, b.length - 65_557); i -= 1) if (b.readUInt32LE(i) === 0x06054b50) { end = i; break; } if (end < 0) cannot('no zip directory');
   const count = b.readUInt16LE(end + 10); let at = b.readUInt32LE(end + 16); const parts = {}; let all = 0; if (count > 5000) cannot(`${count} parts`);
@@ -57,7 +57,7 @@ export const unzip = (b) => {
     if (at + 46 > b.length || b.readUInt32LE(at) !== 0x02014b50) cannot('its directory is broken');
     const [flags, method, small, size, n, m, k, from] = [b.readUInt16LE(at + 8), b.readUInt16LE(at + 10), b.readUInt32LE(at + 20), b.readUInt32LE(at + 24), b.readUInt16LE(at + 28), b.readUInt16LE(at + 30), b.readUInt16LE(at + 32), b.readUInt32LE(at + 42)];
     const name = b.toString('utf8', at + 46, at + 46 + n); at += 46 + n + m + k; all += size;
-    if (flags & 1) cannot('it is encrypted'); if (![0, 8].includes(method)) cannot(`compression ${method}`); if (all > LARGE) cannot(`more than ${LARGE / 1024 ** 2} MB once unpacked`); if (name.endsWith('/')) continue;
+    if (flags & 1) cannot('it is encrypted'); if (![0, 8].includes(method)) cannot(`compression ${method}`); if (all > most) cannot(`more than ${most / 1024 ** 2} MB once unpacked`); if (name.endsWith('/')) continue;
     if (from + 30 > b.length || b.readUInt32LE(from) !== 0x04034b50) cannot(`${name} is missing`); if (Object.hasOwn(parts, name) || name.split('/').includes('..') || name.startsWith('/')) cannot(`the name ${name}`);
     const start = from + 30 + b.readUInt16LE(from + 26) + b.readUInt16LE(from + 28); const packed = b.subarray(start, start + small); let data; try { data = method === 0 ? Buffer.from(packed) : inflateRawSync(packed, { maxOutputLength: Math.max(1, size) }); } catch { cannot(`${name} does not unpack`); }
     if (data.length !== size) cannot(`${name} is cut`); parts[name] = data;

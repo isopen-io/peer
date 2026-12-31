@@ -32,11 +32,11 @@ export const announce = (text) => { if (text) speak(text); };
 
 // --- what a place needs, and how often ----------------------------------------------------------------
 const needs = ({ me, route }) => {
-  const reads = me.may.includes('read'); const { place, instance } = route; const s = 1000;
+  const reads = me.may.includes('read'); const { place, instance } = route; const s = 1000; const asks = reads || me.may.includes('talk');
   return [
     ['/me', 30 * s], ['/sessions.json', 2.5 * s], ...(reads ? [['/fleet.json', 2.5 * s]] : []),
     ...(place === 'sessions' || place === 'admin' ? [['/repos.json', 30 * s]] : []),
-    ...(place === 'papers' ? [['/papers.json', 3 * s], ['/repos.json', 30 * s]] : reads ? [['/papers.json', 60 * s]] : []), // elsewhere, for the search only
+    ...(place === 'papers' ? [['/papers.json', 3 * s], ['/repos.json', 30 * s]] : asks ? [['/papers.json', (place === 'sessions' ? 10 : 60) * s]] : []), // elsewhere, for the search only
     ...(place === 'instance' && mayRead(got('/fleet.json')?.instances, instance) ? [[at.state(instance), 2 * s], [at.doctor(instance), 60 * s]] : []),
     ...(place === 'admin' ? [['/links.json', 4 * s], ['/people.json', 15 * s], ['/journal.json', 5 * s]] : []),
   ];
@@ -100,11 +100,11 @@ let askCode = async () => null;
 export const codesFrom = (ask) => { askCode = ask; };
 export const GIVEN_UP = Symbol('the person closed the box where the code goes');
 // One change. Where the role needs one, it asks for a fresh code, and again after a wrong one. → the answer, or GIVEN_UP.
-export const change = async (action, path, { method, body = {}, what }) => {
+export const change = async (action, path, { method, body = {}, what, ...more }) => {
   let error = ''; let wants = needsCode(S.me, action);
   for (;;) {
     let code; if (wants) { code = await askCode({ what, error }); if (code === null) return GIVEN_UP; }
-    try { const answer = await call(path, { method: method ?? 'POST', body, code }); refresh({ all: true }); return answer; } catch (e) {
+    try { const answer = await call(path, { method: method ?? 'POST', body, code, ...more }); refresh({ all: true }); return answer; } catch (e) {
       if (e.code === 'stranger' || e.code === 'unsafe') { ended(e); draw(); }
       // Too many wrong codes: the box says what to do, and asks for no other.
       if (e.code === 429 && wants) { await askCode({ what, error: e.message, closed: true }); return GIVEN_UP; }

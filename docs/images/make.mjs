@@ -74,6 +74,8 @@ test('the pictures', { timeout: 240_000 }, async () => {
     const at = (hash) => async (p) => { await p.goto(`${demo}#/${hash}`); }; const owner = `${demo}#demo=owner`;
     await shoot(here, 'front-end', owner, at('sessions/desk/shop/r8')); await shoot(here, 'nodes', owner, at('fleet')); await shoot(here, 'graph', owner, at('fleet/desk')); await shoot(here, 'administration', owner, at('admin'));
     await shoot(here, 'phases', owner, async (p) => { await at('fleet/desk')(p); await p.getByRole('button', { name: 'Phases of shop' }).click(); }, { height: 1000 });
+    await shoot(here, 'documents', owner, at('papers/shop/f1'), { width: 1640 });
+    await shoot(here, 'given', owner, async (p) => { await at('papers/shop/f1')(p); await p.getByRole('button', { name: 'Start a session' }).click(); await p.getByRole('button', { name: 'Give another' }).click(); await p.getByText('empty-cart.png', { exact: true }).last().click(); await p.getByRole('button', { name: 'Give these' }).click(); await p.locator('#ask-text').fill('The empty cart shows what is in stock again, in the words of our guide'); });
     await shoot(here, 'document', owner, async (p) => { await at('papers/shop/d1')(p); await p.getByRole('button', { name: 'Versions' }).click(); });
     await shoot(here, 'slides', owner, async (p) => { await at('papers/shop/d2')(p); await p.locator('.thumb').nth(1).click(); });
     await shoot(here, 'workbook', owner, async (p) => { await at('papers/shop/d3')(p); await p.locator('td[data-v="1"][data-c="3"]').click(); for (const k of ['ArrowDown', 'ArrowDown']) await p.keyboard.press(`Shift+${k}`); });

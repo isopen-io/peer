@@ -28,7 +28,7 @@ test('a server that ends puts back what its page asked, and leaves to its own ti
 test('a server that ends puts back what its own page asked, never what another server\'s page did', async (t) => {
   const w = world(t); const up = async () => { let at; const before = new Set(process.listeners('SIGTERM')); const ended = serve(w.m, { port: 0, allow: ['network'], played: kernel(w.base), ...madeUp(), guard: () => {}, close: () => {}, print: (x) => { at ??= x.match(/:(\d+)\/#(.+)$/); } }); assert.ok(await until(() => process.listeners('SIGTERM').some((f) => !before.has(f)))); const end = process.listeners('SIGTERM').find((f) => !before.has(f)); return { at, end: () => { end(); return ended; } }; };
   const one = await up(); const two = await up(); const r = await fetch(`http://127.0.0.1:${one.at[1]}/api/action`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${one.at[2]}` }, body: JSON.stringify(set(9000, { apply: true })) }); assert.equal(r.status, 200);
-  assert.deepEqual([(await r.json()).held.by, actionsOf(w.m)[0].by], ['page', 'page']); await two.end(); assert.equal(w.file(CABLE), '9000'); assert.notEqual(heldOf(w.ctx), null); await one.end(); assert.equal(w.file(CABLE), '1500');
+  assert.deepEqual([(await r.json()).held.by, actionsOf(w.m)[0].by], ['page', 'page']); await two.end(); assert.equal(w.file(CABLE), '9000'); assert.notEqual(heldOf(contextOf(w.m, { guard: () => {} })), null, 'read with the clock of the machine, as the servers do'); await one.end(); assert.equal(w.file(CABLE), '1500');
 });
 
 test('the page gets an object only with the key, and with the key alone changes nothing', async (t) => {

@@ -15,6 +15,7 @@ import { demoLibrary } from './console-demo-papers.mjs';
 import { world } from './console-demo-work.mjs';
 import { HEADERS, movedTo, pageFile } from './console-page.mjs';
 import { mayGive, papersRoute, veiled } from './console-papers.mjs';
+import { effortProblem } from './console-rules.mjs';
 import { cameFrom, listen } from './dashboard.mjs';
 import { APP } from '../../host.mjs';
 import { addressProblem, invitationText, readInvitation } from '../links/link-rules.mjs';
@@ -103,11 +104,11 @@ export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
     d.note(nameOf(caller), `followed ${as}`); return [201, { name: as }];
   };
   const openOne = async (caller, request) => {
-    const { repo, text, kind = 'software', part, instance: wanted, given } = await bodyOf(request); const gives = Array.isArray(given) && given.length > 0; if (gives && ![undefined, self.name].includes(wanted)) refuse(409, `what you give is on ${self.name}, and stays there: open the session on ${self.name}, or without it`); const instance = gives ? self.name : wanted;
+    const { repo, text, kind = 'software', part, instance: wanted, given, effort } = await bodyOf(request); const wrong = effortProblem(effort, kind); if (wrong) refuse(wrong.code, wrong.words); const gives = Array.isArray(given) && given.length > 0; if (gives && ![undefined, self.name].includes(wanted)) refuse(409, `what you give is on ${self.name}, and stays there: open the session on ${self.name}, or without it`); const instance = gives ? self.name : wanted;
     if (typeof text !== 'string' || text.trim() === '') refuse(409, 'say what you want first');
     const place = d.placeFor({ repo, kind, instance }) ?? refuse(409, caller.may.includes('read') ? `no instance can take work for ${repo}: ${instance ?? 'none'} may do it now` : 'no instance can take it'); const { i, p } = place; const docs = gives ? handed(caller, p.name, given) : {}; allow(caller, 'open', request); const why = caller.may.includes('read') ? place.why : `it went to ${i.name}`;
     const id = `r${Math.max(0, ...w.sessions.filter((s) => s.instance === i.name && s.project === p.name).map((s) => Number(s.id.slice(1)))) + 1}`; const at = d.iso(clock());
-    const s = { instance: i.name, project: p.name, id, kind, by: { ...caller.as, hub: i === self ? null : self.name }, opened: clock(), issue: null, task: null, production: null, events: [{ type: 'opened', ...(part ? { part } : {}), at }, { type: 'said', text: text.trim(), ...docs, ...caller.as.person && { person: caller.as.person }, at }] };
+    const s = { instance: i.name, project: p.name, id, kind, by: { ...caller.as, hub: i === self ? null : self.name }, opened: clock(), issue: null, task: null, production: null, events: [{ type: 'opened', ...(part ? { part } : {}), ...(effort ? { effort } : {}), at }, { type: 'said', text: text.trim(), ...docs, ...caller.as.person && { person: caller.as.person }, at }] };
     w.sessions.push(s); d.note(nameOf(caller), `opened ${id} in ${repo}`, i.name);
     return [201, { instance: i.name, project: p.name, why, session: d.sessionOf(s) }];
   };

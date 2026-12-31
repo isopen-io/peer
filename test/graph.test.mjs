@@ -54,10 +54,10 @@ test('media alone has a graph of its own: no test, no code, and every refusal go
   assert.match(flowText(FLOW), /media only ready → plan → assets → review → merge → acceptance → pr → open/);
 });
 test('the ceiling is counted from the flow', () => {
-  // 2 starts, each with 1 visit and the 2 + 2 + 2 returns of its judges; then 3 from the merge and 3 from the other machines.
-  assert.deepEqual(ceilingOf(FLOW), { starts: 2, returns: 6, visits: 20, attempts: 80 });
-  assert.deepEqual(ceilingOf([{ step: 'code', tries: 2 }]), { starts: 1, returns: 0, visits: 7, attempts: 14 });
-  assert.match(flowText(FLOW), /ready → plan → test → code → hidden → review → merge → acceptance → pr → open[\s\S]*merge → code: 3 time[\s\S]*80 attempts/);
+  // 2 starts, each with 1 visit and the 2 + 2 + 2 returns of its judges; then 3 from the merge, 3 from the other machines and 4 from the specialist.
+  assert.deepEqual(ceilingOf(FLOW), { starts: 2, returns: 6, visits: 24, attempts: 96 });
+  assert.deepEqual(ceilingOf([{ step: 'code', tries: 2 }]), { starts: 1, returns: 0, visits: 11, attempts: 22 });
+  assert.match(flowText(FLOW), /ready → plan → test → code → hidden → review → merge → acceptance → pr → open[\s\S]*merge → code: 3 time[\s\S]*96 attempts/);
 });
 test('judges that join follow each other, and only those that judge one version may', () => {
   const j = (...s) => joinProblems([{ step: 'code' }, ...s]).join('\n');

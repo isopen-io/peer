@@ -4,9 +4,9 @@ import { machine, stop } from '../../config.mjs';
 import { sleep } from '../../host.mjs';
 import { picture } from '../../loop.mjs';
 import { exact, nameOf } from '../../rules.mjs';
-import { going, mergesLater, plain, productionText, redSince, spent, yours } from '../../status.mjs';
+import { going, mergesLater, plain, productionText, readNextLine, redSince, specialistLine, spent, yours } from '../../status.mjs';
 
-const pull = (t) => (t.merged ? redSince(t) : [`pull request to read: ${t.url}`, ...(t.merging?.holds ?? []).map((h) => `    not merged by itself: ${plain(h)}`), ...(t.elsewhere?.says ?? []).map((l) => `    not judged here: ${plain(l)}`)].join('\n'));
+const pull = (t) => (t.merged ? redSince(t) : [`pull request to read: ${t.url}`, ...(specialistLine(t) ? [`    ${specialistLine(t)}`] : []), ...(t.merging?.holds ?? []).map((h) => `    not merged by itself: ${plain(h)}`), ...(t.elsewhere?.says ?? []).map((l) => `    not judged here: ${plain(l)}`)].join('\n'));
 const working = (now, at) => {
   if (!now) return ['NOW', '  nothing is running'];
   if (!now.number) return ['NOW', '  a command is using the model'];
@@ -72,7 +72,7 @@ export const statusText = ({ engine, loop, paused, hindrances = [], now, project
     ...group('AT THE SAME TIME', slots.map(slotLine)),
     ...group('WAITING FOR YOU', [...those(answers), ...productions(yours), ...waiting.map((t) => line(t, t.stopped ? why(t) : pull(t)))]),
     ...group('ALREADY DELIVERED, TO CLOSE', there.map((t) => line(t, already(t)))),
-    ...group('UNDER WAY, WAITING FOR ITS TURN', [...those(later), ...productions((p, r) => !yours(p) && (p.step === 'studio' || coming(r))), ...all.filter(mergesLater).map((t) => line(t, t.merged ? `merged by itself, closes once the CI is green on ${t.merged.base}: ${t.url}` : `merges by itself once its CI is green: ${t.url}\n    waits: ${plain(t.merging.waits)}`)), ...queue.map((t) => line(t, `at ${t.stage}  ${t.branch ?? ''}${t.waits ? `\n    ${plain(t.waits)}` : ''}`))]),
+    ...group('UNDER WAY, WAITING FOR ITS TURN', [...those(later), ...productions((p, r) => !yours(p) && (p.step === 'studio' || coming(r))), ...all.filter(mergesLater).map((t) => line(t, t.merged ? `merged by itself, closes once the CI is green on ${t.merged.base}: ${t.url}` : `${readNextLine(t) ?? `merges by itself once its CI is green: ${t.url}`}\n    waits: ${plain(t.merging.waits)}`)), ...queue.map((t) => line(t, `at ${t.stage}  ${t.branch ?? ''}${t.waits ? `\n    ${plain(t.waits)}` : ''}`))]),
     ...group('DONE', [...productions((p, r) => p.step === 'approved' && !coming(r)), ...closed.map((t) => line(t, t.url ?? ''))]),
     ...projects.flatMap((p) => ['', `${p.name}  ${p.repo}@${p.base}${p.enabled ? '' : '  (disabled)'}`, `  ${p.settings}`]),
     '', 'peer logs <issue> shows a task in detail; peer status --watch stays up to date.',

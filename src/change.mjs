@@ -7,12 +7,13 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { stop } from './config.mjs';
+import { ordersKey } from './orders.mjs';
 import { conversationOf, isRequest, nameOf } from './rules.mjs';
 import { askedIn, loopsOf } from './shape.mjs';
 
 export const hashOf = (issue) => createHash('sha256').update(askedIn(issue)).digest('hex');
-// Another limit on Peer's own loops is another text too, but no work was made for the former one.
-const limitsOf = ({ body }) => JSON.stringify(Object.entries(loopsOf(body).limits).sort());
+// Another limit on Peer's own loops, or another order, is another text too, but no work was made for the former one.
+const limitsOf = ({ body }) => JSON.stringify([Object.entries(loopsOf(body).limits).sort(), ordersKey(body)]);
 export const sameText = (a, b) => hashOf(a) === hashOf(b) && limitsOf(a) === limitsOf(b);
 const read = (file) => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; } };
 const FILES = { hold: 'hold.json', change: 'change.json' };
@@ -65,7 +66,7 @@ export const change = (state, number, { title, body, hash, from }) => { const no
 // Peer writes it, above the text: the terminal, the page and a phone all show it, and it is what the person accepts.
 export const aboutLine = ({ number, title }, what) => `**${what === 'stop' ? 'Stops' : 'Changes'} ${nameOf(number)}**, under way: "${title}". ${what === 'stop'
   ? `Accepting stops it, even in the middle of a session. Its work is kept: "peer retry ${number}" goes on.`
-  : what === 'limits' ? 'Only the limits of its loops change: its work goes on.' : `Accepting stops the session at work. This text replaces ${isRequest(number) ? 'the one you accepted' : 'the one of the issue on GitHub'}, and the work starts again from it.`}`;
+  : what === 'limits' ? 'Only how it is worked on changes (its limits, its effort, its merge): its work goes on.' : `Accepting stops the session at work. This text replaces ${isRequest(number) ? 'the one you accepted' : 'the one of the issue on GitHub'}, and the work starts again from it.`}`;
 // The model may copy it from its last proposal.
 export const withoutAbout = (body) => body.replace(/^(?:> )?\*\*(Stops|Changes) (#|r)\d+\*\*, under way: [^\n]*\n*/gm, '');
 

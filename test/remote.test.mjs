@@ -265,6 +265,13 @@ test('settings that would open too much are refused', () => {
   bad('whatsapp: true', 'whatsapp: true, secret: x', /unknown setting/); bad('  notify', '  poll_seconds: 1\n  notify', /10 to 3600/); bad('approve]', 'merge]', /not one of/);
   assert.throws(() => checkText('project', 'remote: {}'), /unknown setting/, 'a repository never names who commands');
 });
+test('a phone accepts a merge without a safeguard only with the right to control', async () => {
+  for (const may of ['[read, talk]', '[read, talk, control]']) {
+    origin(`free-${may.length}`); setValue('remote.people.ana.may', may); await phone(`talk demo add the tax ${code()}`);
+    note('demo', 'r1', { type: 'proposed', revision: 1, title: 'Tax', body: 'x\n\nMerge: without ci', read: requestOf('demo', 'r1').events.length }); await heard([]); const said = await heard(`go demo r1 ${code()}`);
+    assert.match(said, may.includes('control') ? /is accepted and goes next/ : /without one of its safeguards/); assert.equal(requestOf('demo', 'r1').status, may.includes('control') ? 'accepted' : 'proposed');
+  }
+});
 test('a phone stops or changes a task only with the right to control', async () => {
   const about = (id) => note('demo', id, { type: 'proposed', revision: 1, title: 'Stop #7', body: '**Stops #7**, under way: "Tax". x', about: { number: 7, do: 'stop', hash: 'h' }, read: requestOf('demo', id).events.length }); const held = join(host.P.state, '7/hold.json');
   for (const [may, id] of [['[read, talk]', 'r1'], ['[read, talk, control]', 'r1']]) {

@@ -29,6 +29,7 @@ import {
   agentNamed, APP, baseRef, callAgent, check, cloneGit, ensureWorkTree, fetchBase, freshNotes, gh, git, gitList, giveAgent, NOTES, now, onBase, onHost, P, policy,
   prepareSandbox, project, readFromAgent, reapOrphans, readTask, remoteFailure, run, say, serve, taskFolder, tryGit, usePart, writeTask,
 } from './host.mjs';
+import { byHand, listen, ordersOf } from './remarks.mjs';
 import { baseMoved, changeOf, factsOf, flowFor, flowNow, forgetSecrets, holdsOf, owedReview, secretsOf, sentBack, settle } from './proven.mjs';
 import { note, requestIssue } from './requests.mjs';
 import {
@@ -37,7 +38,9 @@ import {
 import { sayPlace } from './places.mjs';
 import { DISCIPLINES } from './practices.mjs';
 import { practicesHere, practicesText } from './standing.mjs';
-import { foldersOf, guardedPaths, readSecurity } from './trust.mjs';
+import { orderWords } from './orders.mjs';
+import { follows, readingOwed, specialistHolds } from './specialist.mjs';
+import { foldersOf, guardedPaths, pullHolds, readSecurity } from './trust.mjs';
 
 // A step's own prompt comes from this machine (absolute path) or from the project's base branch.
 const promptOf = (step) => {
@@ -60,7 +63,7 @@ const readJournal = (number) => {
   const f = journalFile(number);
   return existsSync(f) ? readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
 };
-const appendJournal = (number, type, facts) => {
+export const appendJournal = (number, type, facts) => {
   const entries = readJournal(number);
   const entry = journalEntry(new Date().toISOString(), type, facts, entries.at(-1)?.hash ?? null);
   if (journalProblems([...entries, entry]).length > 0) hostFailure('the journal chain broke: refusing to append');
@@ -99,7 +102,7 @@ export const readIssue = (n) => {
   if (isRequest(n)) { const i = requestIssue(P.name, n); return i.kind ? { ...i, body: approvedText(P.name, n) } : i; }
   const i = JSON.parse(gh('api', `repos/${P.repo}/issues/${n}`));
   if (i.pull_request) stop(`#${n} is a pull request, not an issue`);
-  return { number: i.number, title: i.title, body: i.body ?? '', state: i.state.toUpperCase(), authorAssociation: i.author_association, milestone: i.milestone, labels: i.labels };
+  return { number: i.number, title: i.title, body: i.body ?? '', state: i.state.toUpperCase(), authorAssociation: i.author_association, author: i.user?.login, milestone: i.milestone, labels: i.labels };
 };
 
 // Everything that differs from the index, new files included, except the task's notes.
@@ -249,7 +252,7 @@ export const ask = async (task, step, more = '', holes = {}) => {
     const notesKind = ['plan', 'test', 'code', 'hidden'].includes(kindOf(step));
     const text = [
       Object.entries({ __BASE__: task.base ?? '', ...holes }).reduce((t, [k, v]) => t.replaceAll(k, v), promptOf(step)),
-      `# ${isRequest(issue.number) ? 'Request' : 'Issue'} ${nameOf(issue.number)}: ${issue.title}\n\n<issue>\n${issue.body}\n</issue>`, showPictures(seen, agent), showGiven(given), showMedia(task, agent, JUDGES.includes(kindOf(step))), more, resume,
+      `# ${isRequest(issue.number) ? 'Request' : 'Issue'} ${nameOf(issue.number)}: ${issue.title}\n\n<issue>\n${issue.body}\n</issue>`, showPictures(seen, agent), showGiven(given), showMedia(task, agent, [...JUDGES, 'specialist'].includes(kindOf(step))), more, resume,
       ...(notesKind ? ['End with up to 8 lines of the form `NOTE decided: …`, `NOTE rejected: …` or `NOTE discovered: …` — the only part of your session a later call will keep.'] : []),
     ].filter(Boolean).join('\n\n');
     say(`${stage}: ${agent.name} is working with ${agent.tool}, ${agent.entry ?? agent.model}${call > 1 ? ` (call ${call})` : ''}`);
@@ -605,7 +608,7 @@ const madeAgain = (task) => {
 const wentBack = (task, { to, words, title }) => {
   const step = flowFor(task).find((s) => s.step === to); const kind = kindOf(step);
   const said = `# ${title ?? 'From the person who follows this task'}\n${words}`;
-  const fresh = { stage: to, pending: undefined, accepted: {}, refusals: {}, hiddenRounds: 0, acceptances: 0, mergeRounds: 0, elsewhereRounds: 0, moves: 0, restarts: 0, replans: 0, passed: undefined, readied: undefined, elsewhere: undefined, merging: undefined, seen: undefined, screen: [] };
+  const fresh = { stage: to, pending: undefined, accepted: {}, refusals: {}, hiddenRounds: 0, acceptances: 0, mergeRounds: 0, elsewhereRounds: 0, moves: 0, restarts: 0, replans: 0, passed: undefined, readied: undefined, elsewhere: undefined, merging: undefined, specialist: undefined, seen: undefined, screen: [] };
   if (kind === 'code') return { ...fresh, feedback: said, told: true };
   // Its files are made again. For another text, nothing of the former plan speaks: not even that files are all it delivers.
   if (task.work && !title) return { ...fresh, reread: undefined, feedback: said };
@@ -982,7 +985,8 @@ export const kinds = {
     const surprises = unannounced(separate(workOf(task, paths)).sources, plan);
     const media = (task.assets ?? []).filter((a) => !isDocument(a.kind) && !a.of); const documents = (task.assets ?? []).filter((a) => isDocument(a.kind)); const reviewed = task.work === 'media' ? flow.filter((s) => kindOf(s) === 'review' && task.accepted?.[s.step]).map((s) => s.step) : [];
     // Read again by the loop until it merges: the CI answers later, and people may change their mind.
-    const holds = auto ? holdsOf(facts, task.issue) : [];
+    const orders = ordersOf(task.issue); const asked = orderWords(orders);
+    const holds = auto ? [...(orders.merge === 'no' ? ['its request asks for that'] : []), ...holdsOf(facts, task.issue, [], orders.without)] : [];
     if (auto && holds.length === 0) {
       fetchBase();
       const moves = (task.moves ?? 0) + 1;
@@ -1014,7 +1018,7 @@ export const kinds = {
         ...media.map((a) => `- \`${a.path}\`: ${a.kind}, ${shown(`${a.model ?? a.name}${a.license ? ` (${a.license})` : ''}`)}${a.seed === undefined ? '' : `, seed ${a.seed}`}${a.marks ? `, marked with ${a.marks.join(', ')}` : ''}, from the words ${shown(a.words)}`), ''] : []),
       ...(documents.length > 0 ? ['## Documents', `What ${documents.length > 1 ? 'each' : 'this'} document says was written by a model. Peer made the file from it, and read it before it entered this branch${documents.some((a) => a.source?.endsWith('.py')) ? ': no macro, no link to another file' : ''}.`, '', ...documents.map((a) => `- \`${a.path}\`: ${a.kind}, ${shown(a.words)}${a.source ? `. Made from \`${a.source}\`, to read or to change` : ''}`), ''] : []),
       '## Left for a human', '- Read the change, and look at the screen when it touches an interface.', ...(media.length > 0 ? ['- Look at, or listen to, each file above.'] : []), ...(documents.length > 0 ? ['- Open each document above: check its facts, its figures and its names before you send it to anyone.'] : []),
-      ...holds.map((h) => `- Peer does not merge it by itself: ${shown(h)}`),
+      ...holds.map((h) => `- Peer does not merge it by itself: ${shown(h)}`), ...(asked ? [`- Asked with the work: ${asked}.`] : []),
       ...Object.entries(task.corrected ?? {}).map(([p, c]) => `- Test corrected while writing the code, then proven again: \`${p}\`. Reason given by the model: ${shown(reasonFor(p, c.why))}`),
       ...(decided ? [`- Choices made without you, to confirm: ${shown(decided)}`] : decided === null && questions === 'decide' ? ['- The plan does not say which choices it made without you: read it.'] : []),
       ...(plan === '' || surprises.length === 0 ? [] : [`- Changed although the plan does not name them, ask why: ${surprises.slice(0, 20).map(shown).join(', ')}${surprises.length > 20 ? `, and ${surprises.length - 20} more` : ''}`]),
@@ -1286,29 +1290,45 @@ const followOthers = (number) => {
   return says;
 };
 const mergeAlone = (number) => {
-  const task = readTask(number);
-  if (!task.auto) return followOthers(number);
-  const alone = lookToMerge(number, task);
+  const task = readTask(number); const read = follows(task, policy().specialist, byHand(number).length);
+  if (!task.auto && !read) return followOthers(number);
+  const alone = lookToMerge(number, task, read);
   // Held for you, it still goes back to its code when what was not played here refuses it.
   if (!(alone?.length > 0) || readTask(number).merging?.waits) return alone;
   const said = followOthers(number);
   return said === null ? null : [...new Set([...alone, ...said])];
 };
-// One look at a pull request opened under "merge: auto". What holds it, or what it waits for, is kept for `peer status`.
-// null when it went further: merged, or sent back to be judged with what others delivered.
-const lookToMerge = (number, task) => {
+// What it does without `merge: auto`, or against it: the setting of this machine, unless somebody said it here, by hand.
+const leftToYou = (task, { grant }) => {
+  if (grant) return null;
+  if (!task.auto) return '"merge" was "draft" when it was opened, so it is yours to merge';
+  // Your setting of today counts, not the one of the day it was opened.
+  return policy().merge === 'auto' ? null : '"merge" is no longer "auto"';
+};
+// One look at a pull request that is open. What holds it, or what it waits for, is kept for `peer status`. `read`: a
+// specialist follows it (src/pulls.mjs), so nothing goes further before it has read what the pull request holds now, and
+// what people wrote there. null when it went further: merged, or sent back to be judged with what others delivered.
+const lookToMerge = (number, before, read) => {
   const keep = (merging) => {
     const says = [...(merging.holds ?? []), ...(merging.waits ? [`waits: ${merging.waits}`] : [])];
-    if (JSON.stringify(task.merging) !== JSON.stringify(merging)) say(`${nameOf(number)} is not merged by itself: ${says.join('; ')}`);
+    if (JSON.stringify(before.merging) !== JSON.stringify(merging)) say(`${nameOf(number)} is not merged by itself: ${says.join('; ')}`);
     writeTask(number, { ...readTask(number), merging });
     return says;
   };
-  // Your setting of today counts, not the one of the day it was opened.
-  if (policy().merge !== 'auto') return keep({ holds: ['"merge" is no longer "auto"'] });
+  if (!read && policy().merge !== 'auto') return keep({ holds: ['"merge" is no longer "auto"'] });
   try {
     const issue = readIssue(number);
-    const pr = JSON.parse(gh('pr', 'view', task.url, '--json', 'headRefOid,baseRefName,isCrossRepository,isDraft,reviewDecision,statusCheckRollup'));
-    const { holds = [], waits, merged, ...more } = settle(task, number, { issue, waiting: issue.kind ? [] : [...notReady(issue, project().issues), ...(task.asked && task.asked.hash !== askedOf(issue) ? [`its text was rewritten after this was judged. To have it done again: peer back ${number} code "<why>"`] : [])], pr, check: () => checkedJournal(number) });
+    const pr = JSON.parse(gh('pr', 'view', before.url, '--json', 'headRefOid,baseRefName,isCrossRepository,isDraft,reviewDecision,statusCheckRollup'));
+    const orders = read ? listen(number, issue).orders : ordersOf(issue); const task = readTask(number);
+    if (read) {
+      // Nobody reads for Peer what somebody else pushed: that one is said, and waits for a person.
+      const strange = pullHolds({ ...pr, isDraft: false, reviewDecision: '' }, { head: task.head, base: policy().base }); if (strange.length > 0) return keep({ holds: strange });
+      const owed = readingOwed(task, { change: task.specialist?.head === task.head ? task.specialist.change : changeOf(task.base, task.head), effort: orders.effort ?? policy().effort });
+      if (owed) return keep({ waits: owed, reading: true });
+    }
+    const no = [orders.merge === 'no' && `${orders.by ?? 'its request'} asked for that${orders.words ? `: "${orders.words}"${orders.condition ? ', which Peer cannot check' : ''}` : ''}`, ...specialistHolds(task), leftToYou(task, orders)].filter(Boolean);
+    if (no.length > 0) return keep({ holds: no });
+    const { holds = [], waits, merged, ...more } = settle(task, number, { issue, waiting: issue.kind ? [] : [...notReady(issue, project().issues), ...(task.asked && task.asked.hash !== askedOf(issue) ? [`its text was rewritten after this was judged. To have it done again: peer back ${number} code "<why>"`] : [])], pr, without: orders.without, check: () => checkedJournal(number) });
     if (merged) { appendJournal(number, 'auto-merge', merged); writeTask(number, { ...readTask(number), merging: undefined, merged }); return null; }
     if (more.stage) { writeTask(number, { ...readTask(number), ...more, merging: undefined }); return null; }
     return keep({ holds, ...(waits ? { waits } : {}) });

@@ -22,7 +22,7 @@ export const keepsBack = ({ lent, changing, found, answers }) => {
   return found[0]?.text ?? (answers ? null : 'the model is busy or not loaded');
 };
 // The step that lends its agent: the first one, or the review. The model of either may run on another machine.
-const reader = (kind) => { const { flow } = policy(); return flow.find((s) => kindOf(s) === kind) ?? { ...flow[0], prompt: undefined }; };
+export const reader = (kind) => { const { flow } = policy(); return flow.find((s) => kindOf(s) === kind) ?? { ...flow[0], prompt: undefined }; };
 const whyNot = async (kind) => {
   const m = machine(); const as = reader(kind); const agent = agentNamed(as.agent, as.model); const here = localEntry(agent) !== null; const name = wanted(); const there = served();
   const seen = { lent: here && name === null, changing: here && (modelChanging() || Boolean(name !== null && there && !same(there.engine, engineFor(m, name)))), found: hindrances(m.limits, { isPaused: () => false }), answers: true };
@@ -31,7 +31,7 @@ const whyNot = async (kind) => {
 };
 
 // Its own tree, on the base branch, whatever a task left in the other one.
-const fromBase = (work) => inTree('look', async () => {
+export const fromBase = (work) => inTree('look', async () => {
   rmSync(join(P.common, 'worktrees', basename(P.work), 'index.lock'), { force: true });
   ifOnline(fetchBase); ensureWorkTree();
   git('checkout', '-q', '-f', '--detach', baseRef()); git('clean', '-ffdxq');

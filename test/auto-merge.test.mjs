@@ -31,6 +31,10 @@ test('each missing proof holds the merge, in words, and nothing at all proves no
   held({ media: ['a.png'] }, /looked at the media/); held({ decided: 'one choice' }, /in your place/); held({ decided: null, questions: 'decide' }, /does not say/);
   assert.deepEqual(mergeHolds({ ...PROVEN, hidden: { wanted: false }, decided: null }), []);
   assert.ok(mergeHolds({}).length >= 8);
+  // What a person may do without, each by its own word; what nobody may, whatever is said.
+  const all = ['ci', 'tests', 'screen', 'choices', 'media']; const left = (more, without = all) => mergeHolds({ ...PROVEN, ...more, without }).length;
+  assert.deepEqual([left({ red: 'unproven' }), left({ red: 'unproven' }, ['ci']), left({ touched: ['test/a.mjs'] }), left({ touched: ['test/a.mjs'] }, ['screen'])], [0, 1, 0, 1]);
+  for (const never of [{ judged: 'another' }, { proofs: [{ name: 'suite', state: 'fails' }] }, { reviews: 0 }, { owed: 'security' }, { security: [{ text: 'x' }] }, { secrets: ['a.mjs:1'] }, { sensitive: ['payments'] }, { people: ['the label "ask"'] }]) assert.equal(left(never), 1, JSON.stringify(never));
 });
 test('what a project leaves to people is never merged alone', () => {
   const selection = { skip_titles: ['/deploy/i'], skip_labels: ['/security/i'] };

@@ -10,6 +10,7 @@ import { ifOnline } from './hindrance.mjs';
 import { answerAsks } from './draft.mjs';
 import { ask } from './pipeline.mjs';
 import { KIND_WORDS, nameOf, QUESTIONS, readProposal, readQuestions, transcript } from './rules.mjs';
+import { withOrders } from './orders.mjs';
 import { loopsOf, withLoops } from './shape.mjs';
 import { answerForStudio } from './productions.mjs';
 import { note, requestOf, unanswered } from './requests.mjs';
@@ -24,22 +25,22 @@ const mayConcern = ({ issue, about, apart }) => {
   const task = taskAt(P.state, about); return task ? [task] : stop(`${nameOf(about)} is not under way any more: ask for something new instead`);
 };
 // What the model wrote, once a program has read it. The task it names is one it was shown, and Peer writes the line that says so.
-const proposed = (tasks, forced, issues, words) => {
+const proposed = (tasks, forced, issues, words, effort) => {
   const written = readFromAgent('request.md'); const said = tasks.length > 0 ? readFromAgent('about.json') : null;
-  const plain = () => { const read = readProposal(written, issues); return read.problem ? read : { ...read, body: withLoops(withoutAbout(read.body), words) }; };
+  const plain = () => { const read = readProposal(written, issues); return read.problem ? read : { ...read, body: withOrders(withLoops(withoutAbout(read.body), words), words, { effort }) }; };
   if (said === null) return forced ? { problem: `This message is about ${nameOf(tasks[0].number)}: write \`.peer-task/about.json\`.` } : written === null ? null : plain();
   const read = readAbout(said, tasks); if (read.problem) return read;
   const { task, what, why } = read; const about = { number: task.number, do: what, hash: task.hash };
   if (what === 'stop') return { title: `Stop ${nameOf(task.number)}`, body: [aboutLine(task, what), why].filter(Boolean).join('\n\n'), about };
   if (written === null) return { problem: `Write in \`.peer-task/request.md\` the whole new text of ${nameOf(task.number)}.` };
   const text = readProposal(written, issues); if (text.problem) return text;
-  text.body = withLoops(withoutAbout(text.body), words, loopsOf(task.body).limits);
+  text.body = withOrders(withLoops(withoutAbout(text.body), words, loopsOf(task.body).limits), words, { former: task.body, effort });
   if (sameText(text, task)) return { problem: `This text of ${nameOf(task.number)} says the same as the one it has: write what the person changes, or no \`about.json\`.` };
   return { title: text.title, body: `${aboutLine(task, hashOf(text) === hashOf(task) ? 'limits' : what)}\n\n${text.body}`, about };
 };
 
 const reply = async (request) => {
-  const { number, events, rounds, pictures, given } = request; const forced = request.about !== undefined; const tasks = mayConcern(request);
+  const { number, events, rounds, pictures, given, effort } = request; const forced = request.about !== undefined; const tasks = mayConcern(request);
   const { issues } = project();
   const { agent, model } = policy().flow[0];
   const sections = `Required sections of request.md, in this order: ${issues.required_sections.map(([n]) => `"## ${n}"`).join(', ')}.`;
@@ -54,7 +55,7 @@ const reply = async (request) => {
     const over = silent || rounds >= ROUNDS;
     // A question alone comes first: whoever asks has not decided what the message is about.
     const read = questions !== null && !over && readFromAgent('request.md') === null ? readQuestions(questions)
-      : proposed(tasks, forced, issues, words) ?? { problem: questions !== null ? 'No more questions: write `.peer-task/request.md`.' : 'You wrote neither `.peer-task/questions.json` nor `.peer-task/request.md`.' };
+      : proposed(tasks, forced, issues, words, effort) ?? { problem: questions !== null ? 'No more questions: write `.peer-task/request.md`.' : 'You wrote neither `.peer-task/questions.json` nor `.peer-task/request.md`.' };
     if (!read.problem) return read.questions ? { type: 'asked', questions: read.questions } : { type: 'proposed', revision: events.filter((e) => e.type === 'proposed').length + 1, ...read };
     refused = read.problem;
     say(`${number}: ${refused.split('\n')[0]}`);

@@ -10,7 +10,7 @@ import { bodyOf, Refused, refuse, route, told } from '../api.mjs';
 import { HOME, machine, policyFor, Stop } from '../../config.mjs';
 import { mapOf, standingOf, wayOf } from './console-graph.mjs';
 import { journal, note } from './console-journal.mjs';
-import { asked, asksCode, bareSummary, both, byOf, codeRight, hasHole, isChange, isKind, isTheirs, leaving, nameOfCaller, names, notNow, nowhere, openedBy, placeFor, received, refusal, reposOf, rightFor, RIGHTS, sessionOf, rightsHere, silent, speaksOf, steers, summaryOf, unlinked, unsteered, viewFor, WHOLE, withAhead } from './console-rules.mjs';
+import { asked, asksCode, bareSummary, both, byOf, codeRight, effortProblem, hasHole, isChange, isKind, isTheirs, leaving, nameOfCaller, names, notNow, nowhere, openedBy, placeFor, received, refusal, reposOf, rightFor, RIGHTS, sessionOf, rightsHere, silent, speaksOf, steers, summaryOf, unlinked, unsteered, viewFor, WHOLE, withAhead } from './console-rules.mjs';
 import { notePause, pauseProblem } from './console-pause.mjs';
 import { fits } from './console-shapes.mjs';
 import { machineWith } from '../machine/machine.mjs';
@@ -184,10 +184,10 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
       if (what === 'accept' && caller.kind === 'link' && r.proposal && hasHole(r.proposal, { places: [HOME] })) refuse(409, 'part of this proposal was held back and did not leave its machine: accept it there');
     }
     if (what === 'conversation') { const { after, wait } = waitOf(url); const [status, body] = await waits(caller, wait, () => answer(`?after=${after}&wait=${wait}`)); return [status, veiled(caller, project, body, library())]; }
-    const { text, part, kind, revision, given } = await bodyOf(request);
+    const { text, part, kind, revision, given, effort } = await bodyOf(request);
     if (open) { no(notNow(what, id, open, { revision, issue: open.issue })); no(unsteered(what, caller, open.proposal)); }
     if (['open', 'answer'].includes(what)) { worded(text); givable(caller, project, given); }
-    if (what === 'open') openable(project, part, kind);
+    if (what === 'open') { openable(project, part, kind); no(effortProblem(effort, kind)); }
     const noted = permit(caller, what, open?.by); const [status, body] = await answer(); ground.look.forget?.();
     noted(known, inWords({ what, id: body.id }, repo));
     return [status, body];
@@ -257,7 +257,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
   };
   // A followed instance names this hub as its invitation did; the page knows it by its own name.
   const ours = (link, said) => (link.me && said?.by?.hub === link.me ? { ...said, by: { ...said.by, hub: self() } } : said);
-  const FIELDS = { open: ['text', 'part', 'kind'], answer: ['text', 'apart'], accept: ['revision'], cancel: [], pause: ['why'], resume: [], retry: [], back: ['to', 'words'], hold: ['words'] };
+  const FIELDS = { open: ['text', 'part', 'kind', 'effort'], answer: ['text', 'apart'], accept: ['revision'], cancel: [], pause: ['why'], resume: [], retry: [], back: ['to', 'words'], hold: ['words'] };
   const conversationThere = async (link, caller, { path, mine, after, wait }, ground) => {
     const until = Date.now() + wait * 1000;
     // In short pieces: a page that leaves is noticed between two of them, on both machines.
@@ -309,6 +309,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     const given = await bodyOf(request); const body = Object.fromEntries(FIELDS[what].filter((k) => given[k] !== undefined).map((k) => [k, given[k]]));
     if (['open', 'answer'].includes(what)) worded(body.text);
     if (what === 'open' && ((body.kind !== undefined && !isKind(body.kind)) || (body.part !== undefined && typeof body.part !== 'string'))) refuse(400, 'kind and part are names');
+    if (what === 'open') no(effortProblem(body.effort, body.kind));
     // A code serves once: what that instance would refuse, as far as it can be known from here, is said before one is asked.
     const coded = asksCode(caller, what); const known = coded || ['retry', 'back', 'hold'].includes(what) ? await watch.read(link, '/own/summary.json', 'summary', ground) : null;
     const by = coded ? await wouldRefuse(link, caller, { ...act, mine, path, revision: body.revision }, known) : undefined;
@@ -353,11 +354,12 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
 
   const place = async (request, caller, ground) => {
     no(refusal(caller, 'open', { write: writes(ground) }));
-    const { repo, text, kind = 'software', part, instance: wanted, given } = await bodyOf(request);
+    const { repo, text, kind = 'software', part, instance: wanted, given, effort } = await bodyOf(request);
     if (typeof repo !== 'string' || repo === '') refuse(400, 'give the "repo" this is about, such as "acme/shop"');
     if (typeof text !== 'string' || text.trim() === '') refuse(400, 'the message is empty');
     if (!isKind(kind)) refuse(400, `kind: software, ${Object.keys(KIND_WORDS).join(' or ')}`);
     if (![part, wanted].every((v) => v === undefined || typeof v === 'string')) refuse(400, 'part and instance are names');
+    no(effortProblem(effort, kind));
     const name = self(); const links = following();
     // What is given with it is here, and stays here: so does the session.
     const gives = given !== undefined && !(Array.isArray(given) && given.length === 0); if (gives && ![undefined, name].includes(wanted)) refuse(409, `what you give is on ${name}, and stays there: open the session on ${name}, or without it`); const instance = gives ? name : wanted;
@@ -374,11 +376,11 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     worded(text); if (gives) givable(caller, found.project, given);
     const noted = permit(caller, 'open'); let said; let status = 201; let others; const { project } = found;
     if (found.name === name) {
-      said = shown(told(openRequest(project, text, part, { kind: kind === 'software' ? undefined : kind, by: byOf(caller), apart: !steers(caller), given: gives ? given : undefined })));
+      said = shown(told(openRequest(project, text, part, { kind: kind === 'software' ? undefined : kind, by: byOf(caller), apart: !steers(caller), given: gives ? given : undefined, effort })));
       ground.look.forget?.(); others = sessionsHere(name, await ground.look(), projectsHere());
     } else {
       const link = linkTo(found.name);
-      const a = await question(link.name, { method: 'POST', path: `/own/requests/${enc(project)}`, body: { text, kind, ...(part === undefined ? {} : { part }) }, person: caller.person });
+      const a = await question(link.name, { method: 'POST', path: `/own/requests/${enc(project)}`, body: { text, kind, ...(part === undefined ? {} : { part }), ...(effort === undefined ? {} : { effort }) }, person: caller.person });
       // It may have been opened all the same: sent again elsewhere, the work would be done twice.
       if (a.state === 'late') refuse(504, `${link.name} did not answer in time, and may have opened it: look at its sessions before you ask again`);
       [status, said] = answered(link.name, a); said = ours(link, said); watch.forget(link); others = (await sessionsThere(link, caller, ground))?.sessions;

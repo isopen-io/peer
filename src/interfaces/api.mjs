@@ -55,7 +55,7 @@ export const route = async (request, url, gone, by, tell = told, { apart = false
   if (head !== 'requests' || project === undefined || rest.length > 0) return refuse(404, 'no such address: "peer api" lists them');
   known(project);
   if (id === undefined && method === 'GET') return [200, { requests: requests(project).map((r) => brief(tell(r))) }];
-  if (id === undefined && method === 'POST') { const { text, part, kind, about, given } = await bodyOf(request); if (about !== undefined && apart) refuse(403, 'your rights do not allow a change to a task under way (control)'); return [201, tell(openRequest(project, text, part, { kind: kind === 'software' ? undefined : kind, by, about, apart, given }))]; }
+  if (id === undefined && method === 'POST') { const { text, part, kind, about, given, effort } = await bodyOf(request); if (about !== undefined && apart) refuse(403, 'your rights do not allow a change to a task under way (control)'); return [201, tell(openRequest(project, text, part, { kind: kind === 'software' ? undefined : kind, by, about, apart, given, effort }))]; }
   if (id === undefined) return refuse(405, 'GET or POST');
   if (!requests(project).some((r) => r.number === id)) refuse(404, `no request "${id}"`);
   if (action === undefined && method === 'GET') {
@@ -130,7 +130,7 @@ export const apiHelp = () => {
 
   GET   /projects                              the projects and their parts
   GET   /requests/<project>                    the requests
-  POST  /requests/<project>                    {"text":"…","part":"…","kind":"…"}   a new one ("part" is optional; "kind": film or music, software otherwise; "about": the task it changes; "given": files and documents to start from, such as ["f3","d1"])
+  POST  /requests/<project>                    {"text":"…","part":"…","kind":"…"}   a new one ("part" is optional; "kind": film or music, software otherwise; "about": the task it changes; "effort": low, medium, high or max, how far the specialist of its pull request goes; "given": files and documents to start from, such as ["f3","d1"])
   GET   /requests/<project>/<id>               the conversation; ?after=<count>&wait=30 waits for what comes next
   POST  /requests/<project>/<id>/messages      {"text":"…"}              your answer; with "apart":true, it is not about the task Peer named; "given" as above
   POST  /requests/<project>/<id>/accept        {"revision":1}            the proposal you have read: the work starts

@@ -89,7 +89,7 @@ test('a request under way takes the new text in its own conversation', async () 
 });
 test('limits alone do not cut a session, nor throw work away', async () => {
   task(7); github(7); agents({ ...scripts, clarify: about('#7', 'change', FORMER) }); flow(PLANNED); const first = await go(7, readTask(7), ['code'], { issue: { ...issueOf(7), body: FORMER } });
-  const r = await talk('at most 5 reviews of the code for the double'); assert.match(r.proposal.body, /Only the limits of its loops change[\s\S]*Loops: review 5$/);
+  const r = await talk('at most 5 reviews of the code for the double'); assert.match(r.proposal.body, /Only how it is worked on changes[\s\S]*Loops: review 5$/);
   accept('demo', r.number, 1); assert.equal(isSteered(host.P.state, 7), false);
   const latest = () => ({ ...issueOf(7), body: JSON.parse(readFileSync(join(home, 'fake/issue.json'), 'utf8')).body }); const end = await go(7, first, ['hidden'], { issue: latest(), latest });
   assert.deepEqual([end.asked.revision, end.shape.limits.review], [1, 5]);

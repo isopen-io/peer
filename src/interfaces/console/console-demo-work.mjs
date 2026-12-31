@@ -35,8 +35,9 @@ export const world = ({ clock = Date.now, version = '0.1.0' } = {}) => {
     const put = (e) => s.events.push({ ...e, read, at: iso(at) }); const title = short(words[0].text);
     if (plans === 0 && !concerned(s) && !s.events.some((e) => e.type === 'asked')) return put({ type: 'asked', questions: [{ question: 'Who is this for first?', options: ['Everybody', 'People who are signed in', 'The team only'] }, { question: 'How will you know that it works?', options: [] }] });
     const last = short(words.at(-1).text); const about = concerned(s);
+    const effort = s.events.find((e) => e.type === 'opened')?.effort; const orders = effort ? `\n\nEffort: ${effort}` : '';
     if (about) return put({ type: 'proposed', revision: plans + 1, title: about.do === 'stop' ? `Stop ${about.number}` : sessionOf(about.session).title, about: { number: about.number, do: about.do }, body: `${aboutLine({ number: about.number, title: sessionOf(about.session).title }, about.do)}\n\n${about.do === 'stop' ? last : `## Done when\n- [ ] ${sessionOf(about.session).title}\n- [ ] ${last}`}` });
-    return put({ type: 'proposed', revision: plans + 1, title, body: `## Context\nThe repository was read. Nothing there does this yet.\n\n## Done when\n- [ ] ${title}\n- [ ] ${plans === 0 ? 'a test that failed before shows it' : `what you asked to change is there: ${last}`}\n\n## Assumptions\n- You answered: ${last}\n\n## Left out\n- Anything else that this could bring: each is another session.` });
+    return put({ type: 'proposed', revision: plans + 1, title, body: `## Context\nThe repository was read. Nothing there does this yet.\n\n## Done when\n- [ ] ${title}\n- [ ] ${plans === 0 ? 'a test that failed before shows it' : `what you asked to change is there: ${last}`}\n\n## Assumptions\n- You answered: ${last}\n\n## Left out\n- Anything else that this could bring: each is another session.${orders}` });
   };
   const settle = () => {
     const at = clock();

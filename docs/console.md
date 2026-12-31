@@ -31,6 +31,7 @@ There are two kinds of people:
 - On a hub, the key of the machine opened only what went through this hub with it: the sessions of the followed instance's own page or terminal are somebody else's.
 - Who sees only their own sessions gets one answer for somebody else's and for one that does not exist.
 - A pause stops the whole machine. A hub lifts only a pause set through its own link; the page of the instance, or its terminal, lifts any.
+- Accepting a proposal that has Peer merge without one of its safeguards ([your orders](specialist.md#your-orders)) takes `control`, as a change to a task under way does.
 - A code serves once: it is asked last, when everything else is known to be right.
 - A session opened in a terminal or by [the API](requests.md#from-another-program) belongs to the owner.
 - Nothing is approved here: neither native code, nor a film, nor a merge.
@@ -44,11 +45,11 @@ GET  /me                    who you are, what you may do, whether a change asks 
 GET  /fleet.json            this instance and each one it follows, in one summary each
 GET  /sessions.json         the sessions you may see, newest first; "missing": the instances that did not answer
 GET  /repos.json            the repositories that can be asked about, and the name each instance gives them
-POST /sessions              {"repo":"acme/shop","text":"…","kind":"film","part":"…","instance":"tower"}; "given":["f3","d1"], documents of this instance, opens it here
+POST /sessions              {"repo":"acme/shop","text":"…","kind":"film","part":"…","instance":"tower","effort":"high"}; "given":["f3","d1"], documents of this instance, opens it here
 GET  /journal.json          each change made through the page or a link: who, what, when, never the words
 ```
 
-`kind`, `part` and `instance` may be left out. The answer says where it went, under which project, and why; without `read`, only where, or that no instance can take it.
+`kind`, `part`, `instance` and `effort` may be left out; [`effort`](specialist.md#effort) is for software, and an instance that is too old to know it does not follow it. The answer says where it went, under which project, and why; without `read`, only where, or that no instance can take it.
 
 One instance, this one or a followed one:
 

@@ -4,13 +4,15 @@
 // No model reads these words: the same sentence always gives the same limits, and the graph shows them before anything runs.
 // A limit says how many times a step may be played: 8 reviews are 8 readings, so 7 corrections at most.
 
+import { simple, withoutOrders } from './orders.mjs';
 import { kindOf } from './rules.mjs';
 
 export const MOST = 20;
 // A person sees a long list of criteria coming: so does Peer, and has its plan read before any code.
 export const LARGE = { from: 8, limits: { spec: 3 } };
-// The loops that no step of the flow holds: the checks on the merged tree, the jobs of a CI, a base that moves.
-export const OURS = ['merge', 'ci', 'moves'];
+// The loops that no step of the flow holds: the checks on the merged tree, the jobs of a CI, a base that moves, and the
+// specialist who reads the pull request (src/specialist.mjs).
+export const OURS = ['merge', 'ci', 'moves', 'specialist'];
 export const STEPS = ['plan', 'spec', 'test', 'code', 'hidden', 'review', 'security', 'acceptance', ...OURS];
 export const MADE = { film: ['voices', 'sounds', 'music', 'cast', 'pictures', 'shots'], music: ['takes', 'stems'] };
 
@@ -21,14 +23,13 @@ const CAP = "(?:au (?:plus|trop|maximum|max)|maximum(?: de| of)?|max\\.?|pas plu
 const READ = '(?:re)?views?|relectures?|revues?|verifications?|controles?|validations?';
 const TRY = 'essais?|tentatives?|tries|try|attempts?|fois|times?|corrections?|boucles?|loops?|iterations?|passes?|rounds?|retakes?';
 const FORMS = [new RegExp(`${CAP}\\s+${N}\\s+(?:(${READ})|(?:${TRY}))\\b`, 'g'), new RegExp(`\\b${N}\\s+(?:(${READ})|(?:${TRY}))\\s+(?:${CAP})(?![\\w'])`, 'g')];
-const SOFTWARE = [['spec', /\bspecs?\b|specification|cahier des charges|requirements?\b/], ['plan', /\bplans?\b|planification|\bplanning\b|conception/], ['merge', /integration|\bfusion|\bmerges?\b/], ['hidden', /\bcache[es]*\b|\bhidden\b/], ['security', /securite|\bsecurity\b/],
+const SOFTWARE = [['specialist', /\bspecialist(?:e?s?)\b/], ['spec', /\bspecs?\b|specification|cahier des charges|requirements?\b/], ['plan', /\bplans?\b|planification|\bplanning\b|conception/], ['merge', /integration|\bfusion|\bmerges?\b/], ['hidden', /\bcache[es]*\b|\bhidden\b/], ['security', /securite|\bsecurity\b/],
   ['acceptance', /\brecette\b|acceptation|\bacceptance\b|\becrans?\b|\bscreens?\b/], ['ci', /\bci\b/], ['test', /\btests?\b/], ['code', /\bcode\b|implementation|developpement|\bdevelopment\b/]];
 const TARGETS = {
   software: SOFTWARE,
   film: [['voices', /\bvoix\b|\bvoices?\b|dialogues?/], ['sounds', /\bsons?\b|bruitages?|\bsounds?\b/], ['music', /musiques?|\bmusic\b/], ['cast', /personnages?|characters?/], ['pictures', /\bimages?\b|\bpictures?\b/], ['shots', /\bplans?\b|\bshots?\b|videos?\b|sequences?/]],
   music: [['takes', /\bprises?\b|\btakes?\b|\bversions?\b|chansons?|\bsongs?\b|morceaux?/], ['stems', /\bstems?\b|pistes? separees?/]],
 };
-const simple = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’`]/g, "'").toLowerCase();
 const named = (text, domain) => TARGETS[domain].filter(([, like]) => like.test(text)).map(([name]) => name);
 // → { limits, unclear }: the last word wins. `unclear`: a limit whose step nobody can tell, never guessed. `every`: the same
 // for a film or music, whose words are about what is made: it counts for all of it.
@@ -57,9 +58,9 @@ const LINE = /^[ \t>*_-]*(?:loops|boucles)[*_]*[ \t]*:[*_]*[ \t]*(.+)$/gim;
 export const loopsLine = (limits) => `Loops: ${Object.entries(limits).map(([n, k]) => `${n} ${k}`).join(', ')}`;
 const DOUBT = '> Not read as a limit of Peer\'s own loops: ';
 export const withoutLoops = (body) => body.replace(LINE, '').split('\n').filter((l) => !l.startsWith(DOUBT)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
-// What an issue asks for, whatever its layout. A box that is ticked and a limit on the loops ask for nothing else: neither
-// may throw work away.
-export const askedIn = ({ title, body }) => withoutLoops(`${title}\n${body ?? ''}`).replace(/^([ \t]*[-*+][ \t]+)\[[xX]\]/gm, '$1[ ]').replace(/\s+/g, ' ').trim();
+// What an issue asks for, whatever its layout. A box that is ticked, a limit on the loops and an order (src/orders.mjs) ask
+// for nothing else: none of them may throw work away.
+export const askedIn = ({ title, body }) => withoutOrders(withoutLoops(`${title}\n${body ?? ''}`)).replace(/^([ \t]*[-*+][ \t]+)\[[xX]\]/gm, '$1[ ]').replace(/\s+/g, ' ').trim();
 // What a person will accept, with the limits they asked for. A line that the model wrote itself is taken out: it sets none.
 // `former`: those of the text that this one replaces, which stay unless the words say otherwise.
 export const withLoops = (body, words, former = {}) => {

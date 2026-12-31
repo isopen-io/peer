@@ -1,7 +1,7 @@
 // The console's rules, alone: who may do what, what a link shows, whose turn it is, and where a session goes.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { asked, asksCode, both, byOf, hasHole, isTheirs, leaving, notNow, nowhere, openedBy, placeFor, received, refusal, reposOf, sessionOf, silent, summaryOf, turnOf, unlinked, viewFor, withAhead } from '../src/interfaces/console/console-rules.mjs';
+import { asked, asksCode, both, byOf, effortProblem, hasHole, isTheirs, leaving, notNow, nowhere, openedBy, placeFor, received, refusal, reposOf, sessionOf, silent, summaryOf, turnOf, unlinked, unsteered, viewFor, withAhead } from '../src/interfaces/console/console-rules.mjs';
 import { fits } from '../src/interfaces/console/console-shapes.mjs';
 
 const owner = { kind: 'owner', from: 'here', person: null, hub: null, may: ['read', 'talk', 'control', 'admin'], projects: null };
@@ -27,6 +27,12 @@ test('each right gives what the plan says, and no more', () => {
   assert.ok(!may(link(['read', 'talk', 'control', 'admin'])).includes('journal'));
   assert.deepEqual(may(owner, { write: false }), ['state', 'doctor', 'summary', 'sessions', 'repos', 'conversation', 'journal'], 'dashboard.write off: nothing changes');
   assert.match(refusal(person('read'), 'open').words, /remote\.people\.ana\.may/);
+});
+test('a merge without a safeguard is accepted only by who may change work under way; an effort is one of four words', () => {
+  const free = { body: 'x\n\nMerge: without ci, tests' }; const no = { body: 'x\n\nMerge: no\nEffort: max' };
+  assert.deepEqual([owner, person('read', 'control'), person('talk'), link(['talk'])].map((c) => unsteered('accept', c, free)?.code ?? null), [null, null, 403, 403]); assert.match(unsteered('accept', person('talk'), free).words, /without one of its safeguards.*\(control\)/);
+  assert.equal(unsteered('accept', person('talk'), no), null, 'to hold back takes nothing'); assert.equal(unsteered('cancel', person('talk'), free), null); assert.equal(unsteered('accept', person('talk'), null), null);
+  assert.deepEqual([effortProblem(undefined), effortProblem('max'), effortProblem('max', 'software'), effortProblem('huge')?.code, effortProblem(['max'])?.code, effortProblem('low', 'film')?.code], [null, null, null, 400, 400, 400]);
 });
 test('somebody else\'s session is read with "read", and goes on with nobody but who opened it or the owner', () => {
   const others = { theirs: false };

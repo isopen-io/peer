@@ -42,7 +42,7 @@ export const hashFor = (r) => ({
 export const sameRoute = (a, b) => ['place', 'instance', 'project', 'id', 'session', 'compose'].every((k) => a?.[k] === b?.[k]);
 
 // A session reads, opens, answers and writes documents. The machine's key through a tunnel asks for a code at each change.
-const FREELY = ['open', 'answer', 'compose', 'send', 'save', 'rewind', 'remove', 'recover'];
+const FREELY = ['open', 'answer', 'compose', 'send', 'save', 'rewind', 'remove', 'recover', 'share', 'unshare', 'ask'];
 export const needsCode = (me, action) => me.code && (Boolean(me.as.owner) || !FREELY.includes(action));
 
 // --- sessions ---------------------------------------------------------------------------------------

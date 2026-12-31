@@ -1,5 +1,6 @@
 // One document that is open: its editor, when it was saved, the versions it had, and the files it leaves as. What is written
 // goes to Peer by itself after a pause; where each change needs a code, a button sends it.
+import { access, askBar, askReady, askSays, isReady } from './ask.js';
 import { open, sure, toast, wrongLine } from './boxes.js';
 import { h } from './dom.js';
 import { icon } from './icons.js';
@@ -92,6 +93,10 @@ const remove = async (p) => { if (!await sure({ title: 'Remove this document?', 
 const give = (p) => press.run('give', async () => { p.editor?.commit?.(); if (p.saver.dirty() && await p.saver.flush() !== 'saved') return; giveTo({ ...p.read, key: keyOf(p) }); });
 const recover = (p) => press.run('recover', async () => { const made = await change('recover', at(p, '/recover'), { what: 'Bring the document back' }); if (made === GIVEN_UP) return; p.saver.now(made.revision); shows(p, made); });
 
+// What is being written is saved before the model reads it, or takes its place. → the version it then is, or false
+const settled = (p) => async () => { p.editor?.commit?.(); if (p.saver.dirty() && await p.saver.flush() !== 'saved') return false; return p.saver.revision; };
+const taking = (p) => (made) => { p.view = 'edit'; p.saver.now(made.revision); shows(p, made); };
+
 // --- on the screen ---------------------------------------------------------------------------------------------------------
 const born = (p) => (node) => {
   const still = !canWrite(p); const from = structuredClone(p.past ? p.past.open : p.open); let made = null;
@@ -114,7 +119,7 @@ export const drawPaper = (brief, list) => {
         h('button', { type: 'button', class: 'quiet', key: 'versions', 'aria-pressed': p.versions ? 'true' : 'false', 'aria-label': 'Versions', title: 'Versions', onclick: () => { if (p.versions) { p.versions = null; if (p.past) now(p); else redraw(); } else versions(p); } }, icon('clock'), h('span', { class: 'wide-only' }, 'Versions')),
         gives && menu('paper-menu', 'dots', 'More', [row('chat', 'Start a session with it', () => give(p)), writes && [!text && row('admin', 'Settings', () => settings(p)), text ? !p.read.open.problem && row('doc', 'Back to the page', () => toEdit(p)) : row('code', 'Its text', () => toText(p)), row('trash', 'Remove', () => remove(p))]]))),
     h('div', { class: 'paper-says', key: 'says' }, press.error && wrongLine(press.error), p.saver.state === 'conflict' && conflict(p), p.read.gone && note('calm', 'trash', h('p', {}, 'This document was removed. '), mayChange(S.me, p.read) && h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => recover(p) }, 'Bring it back'))),
-      leads(brief ?? p.read), p.past && note('think', 'clock', h('p', {}, h('strong', {}, `As it was `, age(p.past.at, { after: ' ago' })), `, ${writtenBy(p.past, S.me)}`), h('div', { class: 'row' }, mayChange(S.me, p.read) && !p.read.gone && h('button', { type: 'button', class: 'main', disabled: press.busy !== null || p.saver.dirty(), onclick: () => bring(p) }, 'Bring this version back'), h('button', { type: 'button', onclick: () => now(p) }, 'Back to now'))), problems(p)),
-    h('div', { class: 'paper-body', key: 'body' }, text || shown.open.problem ? h('div', { class: 'write as-text', key: `text ${p.turn}` }, h('label', { class: 'unseen', for: 'paper-text' }, 'Text of the document'), h('textarea', { id: 'paper-text', spellcheck: 'false', readonly: !writes, value: p.past ? shown.text : p.words, oninput: (e) => { p.words = e.target.value; p.saver.touched(); } }))
-      : h('div', { class: 'write', key: `edit ${p.turn} ${writes}`, born: born(p) }), p.versions && versionsPane(p)));
+      access(brief ?? p.read, at(p)), !p.past && askSays(p.read), leads(brief ?? p.read), p.past && note('think', 'clock', h('p', {}, h('strong', {}, `As it was `, age(p.past.at, { after: ' ago' })), `, ${writtenBy(p.past, S.me)}`), h('div', { class: 'row' }, mayChange(S.me, p.read) && !p.read.gone && h('button', { type: 'button', class: 'main', disabled: press.busy !== null || p.saver.dirty(), onclick: () => bring(p) }, 'Bring this version back'), h('button', { type: 'button', onclick: () => now(p) }, 'Back to now'))), problems(p)),
+    !p.past && isReady(p.read) ? askReady(p.read, { now: { text: p.read.text, revision: p.saver.revision }, settle: settled(p), kept: taking(p) }) : h('div', { class: 'paper-body', key: 'body' }, text || shown.open.problem ? h('div', { class: 'write as-text', key: `text ${p.turn}` }, h('label', { class: 'unseen', for: 'paper-text' }, 'Text of the document'), h('textarea', { id: 'paper-text', spellcheck: 'false', readonly: !writes, value: p.past ? shown.text : p.words, oninput: (e) => { p.words = e.target.value; p.saver.touched(); } }))
+      : h('div', { class: 'write', key: `edit ${p.turn} ${writes}`, born: born(p) }), p.versions && versionsPane(p)), !p.past && askBar(p.read, settled(p)));
 };

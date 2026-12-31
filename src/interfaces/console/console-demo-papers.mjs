@@ -3,6 +3,7 @@
 
 import { stop } from '../../config.mjs';
 import { makeDocument } from '../../documents.mjs';
+import { asksWith } from '../../asks.mjs';
 import { filesWith } from '../../files.mjs';
 import { givingWith } from '../../given.mjs';
 import { inMemory } from '../../kept.mjs';
@@ -157,8 +158,9 @@ const WORDS = { 'r4.1': 'Prices, spring\n\n| Item | Price |\n| Teapot | 24.50 EU
 const madeHere = (clock) => {
   const start = clock(); const of = (project) => MADE[project] ?? []; const size = new Map(of('shop').map((m) => [m[2], m[6]().length]));
   const find = (project, id) => of(project).find(([n, i]) => `${n}.${i}` === id) ?? stop(`no file "${id}" in ${project}`);
-  return {
-    madeOf: (project) => of(project).map(([number, i, path, kind, words, source]) => ({ id: `${number}.${i}`, number, session: number, path, name: path.split('/').at(-1), kind, words, source, at: start - 5 * DAY, url: 'https://github.com/acme/shop/pull/207', size: size.get(path) })),
+  const open = new Set(); return {
+    shareMade: (project, id, on) => { find(project, id); if (on) open.add(id); else open.delete(id); },
+    madeOf: (project) => of(project).map(([number, i, path, kind, words, source]) => ({ id: `${number}.${i}`, number, session: number, path, name: path.split('/').at(-1), kind, words, source, at: start - 5 * DAY, url: 'https://github.com/acme/shop/pull/207', shared: open.has(`${number}.${i}`), size: size.get(path) })),
     madeBytes: (project, id) => find(project, id)[6](), madeWords: (project, id) => { find(project, id); return { text: WORDS[id] }; },
   };
 };
@@ -171,5 +173,18 @@ export const demoLibrary = (clock) => {
   // The libraries that read an Office file stay out of a demo: Peer's own reading is enough here.
   const files = filesWith(inMemory(), { clock: then, outline: async () => ({ problem: 'nothing is started in a demo' }) }); const sent = (project, name, bytes, by, ago) => { late = ago; files.sendFile(project, { name, bytes: Buffer.from(bytes), by }); late = 0; };
   sent('shop', 'What we say about stock.docx', makeDocument('document', 'docx', STOCK), leo, 28 * MINUTE); sent('shop', 'empty-cart.png', screen(), ana, 130 * MINUTE); sent('shop', 'prices-spring.csv', PRICES, ana, 5 * DAY + 60 * MINUTE); sent('handbook', 'words-to-avoid.md', AVOID, owner, 8 * 60 * MINUTE);
-  return { papers, files, made: madeHere(clock), giving: givingWith({ paper: papers.paper, file: files.file }) };
+  papers.sharePaper('shop', first.id, true, { by: ana }); const made = madeHere(clock);
+  // No model is asked in a demo: after a few seconds, a line stands for what it would write.
+  const asks = asksWith(inMemory(), { clock }); const line = (words) => `In this demo no model is asked. Here would stand what it writes for: "${words.replace(/\s+/g, ' ')}"`;
+  const changed = { document: (t, w) => `${t.trimEnd()}\n\n${line(w)}\n`, slides: (t, w) => `${t.trimEnd()}\n\n---\n\n# What was asked\n\n- ${line(w)}\n`, sheet: (t) => t.replace(/^title: .*$/m, 'title: What the shop costs, as asked') };
+  const answered = (a) => {
+    if (a.state !== 'waits' || clock() - a.at < 4000) return a; const { project, of, words, by } = a;
+    if (!/^d\d/.test(of)) return asks.answerAsk(project, a.id, { made: papers.openPaper(project, 'document', { text: `# ${line(words)}\n`, by, ai: true, why: 'written by the model' }).id, note: 'Its words became a document of the page, without its first look: nothing is started in a demo' });
+    const p = papers.paper(project, of); const text = changed[p.kind](a.first ? `# ${p.title}` : p.text, words);
+    if (a.copy) return asks.answerAsk(project, a.id, { made: papers.openPaper(project, p.kind, { text, by, ai: true, why: 'written by the model' }).id });
+    if (a.first && p.kind !== 'sheet') { papers.savePaper(project, of, { text, revision: p.revision, by, ai: true, why: 'written by the model' }); return asks.answerAsk(project, a.id, { made: of }); }
+    return asks.answerAsk(project, a.id, { text });
+  };
+  const alive = { ...asks, askOf: (project, id) => answered(asks.askOf(project, id)), asksOf: (project) => asks.asksOf(project).map(answered) };
+  return { papers, files, made, asks: alive, loop: async () => 'running', giving: givingWith({ paper: papers.paper, file: files.file }) };
 };

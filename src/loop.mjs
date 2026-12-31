@@ -16,12 +16,13 @@ import {
 import { choosing, keepWaiting, lanes, leave, letGo, records, reserve, runHere, Waits, writersNow } from './lanes.mjs';
 import { keepAll } from './seams.mjs';
 import { dropNote } from './change.mjs';
+import { someoneWaits } from './asks.mjs';
 import { answerAll } from './clarify.mjs';
 import { freed, hindered, hindrances, missed, modelRemedy, modelRestarted, networkDown, noted, observed, paused } from './hindrance.mjs';
 import { keepTold, notices, reminderFile, tell, waitingFor } from './notify.mjs';
 import { toPhones } from './outbox.mjs';
 import { closeTask, reopened, tidy } from './pipeline.mjs';
-import { requests, unanswered } from './requests.mjs';
+import { requests } from './requests.mjs';
 import { advanceProduction, nextProduction, productionOf, toDeliver } from './productions.mjs';
 import { latestEngine, refreshEngine, restart, serviceState } from './services.mjs';
 import { issueGraph } from './graph.mjs';
@@ -137,7 +138,7 @@ const share = async () => {
   if (SLOT > 0) return crowdTurn();
   const made = nextProduction(P.name);
   // A film needs neither GitHub nor the text model. Whoever sent a message is answered first.
-  if (made && unanswered(P.name).length === 0 && !(existsSync(LAST()) && readFileSync(LAST(), 'utf8') === 'studio')) return studioTurn(made);
+  if (made && !someoneWaits(P.name) && !(existsSync(LAST()) && readFileSync(LAST(), 'utf8') === 'studio')) return studioTurn(made);
   let code; try { code = await softwareTurn(); } catch (e) {
     const cut = e instanceof Offline && networkDown();
     if (!made && !cut) throw e;
@@ -177,7 +178,7 @@ const softwareTurn = async () => {
   if (!connected) say(noted().network?.text ?? 'network down');
   const { limits } = policy();
   if (!(await modelAnswers())) return NO_MODEL;
-  if (unanswered(P.name).length > 0) await alone(answerAll, { wait: true });
+  if (someoneWaits(P.name)) await alone(answerAll, { wait: true });
   heardAll();
   const known = tasks();
   if (connected) followPulls(known);

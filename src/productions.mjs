@@ -10,7 +10,8 @@ import { HOME, policyFor, stop } from './config.mjs';
 import { now, P, PAUSE_FILE, project as projectFile, readTask, say, usePart, useProject } from './host.mjs';
 import { wordsGiven } from './given.mjs';
 import { KIND_WORDS, protectedPaths, withinHours } from './rules.mjs';
-import { note, requestOf, requests, unanswered, wake } from './requests.mjs';
+import { note, requestOf, requests, wake } from './requests.mjs';
+import { someoneWaits } from './asks.mjs';
 import { adoptPlan, approve, finishedParts, planRequest, produce, progress } from './studio.mjs';
 import { assetProblems } from './studio-rules.mjs';
 
@@ -63,7 +64,7 @@ export const advanceProduction = async (id, { minutes } = {}) => {
   const { studio_minutes: most, studio_hours: hours } = policyFor(P.name).limits;
   const end = Date.now() + (minutes ?? most) * 60_000;
   now({ project: P.name, number: id, title: r.proposal.title, stage: 'studio', doing: 'starting' });
-  const leave = () => minutes !== Infinity && (Date.now() >= end || existsSync(PAUSE_FILE) || !withinHours(hours, new Date().getHours()) || requestOf(P.name, id).status === 'cancelled' || unanswered(P.name).length > 0);
+  const leave = () => minutes !== Infinity && (Date.now() >= end || existsSync(PAUSE_FILE) || !withinHours(hours, new Date().getHours()) || requestOf(P.name, id).status === 'cancelled' || someoneWaits(P.name));
   const done = await produce(productionFolder(P.name, id), { leave });
   say(done === 'storyboard' ? `${id}: approve its key pictures with its plan: peer approve ${id} -p ${P.name}` : done ? `${id} is finished and waits for you: peer approve ${id} -p ${P.name}` : `${id}: the machine goes to other work, the rest at the next turn`);
   return done;

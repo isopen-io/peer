@@ -32,10 +32,10 @@ export const asked = (method, [head, project, id, action, ...more]) => {
 };
 
 // --- who may ----------------------------------------------------------------------------------------
-const RIGHT = { open: 'talk', answer: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', back: 'control', hold: 'control', compose: 'talk', send: 'talk', save: 'talk', rewind: 'talk', remove: 'talk', recover: 'talk' };
-// A document follows the rule of the sessions: `talk` for one's own, and `read` for those of everybody. What is written is read
-// first, so whoever may do both changes any of them.
-const DOCUMENT = ['compose', 'send', 'save', 'rewind', 'remove', 'recover'];
+const RIGHT = { open: 'talk', answer: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', back: 'control', hold: 'control', compose: 'talk', send: 'talk', save: 'talk', rewind: 'talk', remove: 'talk', recover: 'talk', share: 'talk', unshare: 'talk', ask: 'talk' };
+// A document is private: whoever made it sees and changes it, and so does who administers. Opened, everybody of this instance
+// reads it, and nobody else changes it.
+const DOCUMENT = ['compose', 'send', 'save', 'rewind', 'remove', 'recover', 'share', 'unshare'];
 const FRESH = ['accept', 'cancel', 'pause', 'resume', 'retry', 'back', 'hold'];
 export const isChange = (what) => Object.hasOwn(RIGHT, what);
 export const rightFor = (what) => RIGHT[what] ?? 'read';
@@ -85,15 +85,15 @@ export const refusal = (caller, what, { repo, theirs = true, write = true } = {}
     if (caller.kind === 'link' ? !may('talk') : !(may('read') || may('talk'))) return lacks(caller, 'talk');
     return what !== 'conversation' || may('read') && caller.kind !== 'link' || theirs ? null : { code: 403, words: 'this session is not one of yours' };
   }
-  if (what === 'papers') return may('read') || may('talk') ? null : lacks(caller, 'read');
+  if (what === 'papers') return may('read') || may('talk') || may('admin') ? null : lacks(caller, 'read');
   const notOne = { code: 403, words: 'this document is not one of yours' };
-  if (what === 'paper') return may('read') || (may('talk') && theirs) ? null : may('talk') ? notOne : lacks(caller, 'read');
+  if (what === 'paper') return !may('read') && !may('talk') && !may('admin') ? lacks(caller, 'read') : theirs || may('admin') ? null : notOne;
   const right = rightFor(what);
   if (!may(right)) return lacks(caller, right);
   if (caller.kind === 'link' && caller.projects !== null && ['pause', 'resume'].includes(what)) return { code: 403, words: WHOLE };
   if (!isChange(what)) return null;
   if (!write) return { code: 403, words: 'nothing can be changed from here: on this machine, "peer config set dashboard.write true" allows it' };
-  if (DOCUMENT.includes(what)) return theirs || may('read') ? null : notOne;
+  if (DOCUMENT.includes(what)) return theirs || may('admin') ? null : notOne;
   return theirs ? null : { code: 403, words: 'this session is not one of yours: only who opened it, or the owner, goes on with it' };
 };
 // Why a conversation cannot take this change as it stands, null when it can: said before a code is asked, which serves once.

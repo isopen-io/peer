@@ -3,6 +3,7 @@
 // with an editor all write the same one.
 //
 //   projects/<project>/papers/d1/paper.json   what it is, who made it
+//                               /shared.json  it is open to everybody of this instance; without it, it is private
 //                               /3.json       a version: { revision, since, at, by, why, ai, text }
 //
 // A version is never rewritten. Its number is taken by creating its file, so two people who save at once cannot both succeed.
@@ -71,7 +72,7 @@ export const papersWith = (kept, { office = () => OFFICE.some((n) => which(n) !=
   // Read again when it was joined to the next one meanwhile.
   const latest = (project, id) => { for (let turn = 0; ; turn += 1) { try { return version(project, id, versions(project, id).at(-1)); } catch (e) { if (e.code !== 'ENOENT' || turn > 4) throw e; } } };
   // `by`: who wrote last; `owner`: whose it is, who made it.
-  const said = (project, id, { kind, by }, v) => ({ id, project, kind, title: titled(kind, v.text), at: v.at, by: v.by, owner: by ?? null, revision: v.revision, ai: v.ai, gone: isGone(project, id) });
+  const said = (project, id, { kind, by }, v) => ({ id, project, kind, title: titled(kind, v.text), at: v.at, by: v.by, owner: by ?? null, revision: v.revision, ai: v.ai, gone: isGone(project, id), shared: kept.names(project, id).includes('shared.json') });
   const brief = (project, id) => said(project, id, known(project, id), latest(project, id));
   const papersOf = (project) => kept.ids(project).filter(isId).flatMap((id) => { try { return [brief(project, id)]; } catch { return []; } }).sort((a, b) => b.at - a.at);
 
@@ -111,6 +112,8 @@ export const papersWith = (kept, { office = () => OFFICE.some((n) => which(n) !=
   // Nothing is deleted: it leaves the list, and comes back as it was.
   const removePaper = (project, id, { by = null } = {}) => { known(project, id); kept.take(project, id, 'gone.json', { at: clock(), by }); return paper(project, id); };
   const restorePaper = (project, id) => { known(project, id); kept.drop(project, id, 'gone.json'); return paper(project, id); };
+  // Private until whoever made it opens it, and private again when they close it.
+  const sharePaper = (project, id, on, { by = null } = {}) => { known(project, id); if (on) kept.take(project, id, 'shared.json', { at: clock(), by }); else kept.drop(project, id, 'shared.json'); return paper(project, id); };
 
   // → { name, type, bytes }: the file, made now from the version that is asked. `sheet`: which one, from 1, for a .csv.
   const exported = async (project, id, file, { revision, sheet } = {}) => {
@@ -129,6 +132,6 @@ export const papersWith = (kept, { office = () => OFFICE.some((n) => which(n) !=
     const bytes = makeDocument(kind, base, text, { ai }); if (file !== 'pdf') return done(bytes);
     const r = await seen(bytes, base, 1); return r.pdf ? done(r.pdf) : stop(r.problem);
   };
-  return { papersOf, briefOf: brief, paper, historyOf, filesOf, openPaper, savePaper, bringBack, removePaper, restorePaper, exported };
+  return { papersOf, briefOf: brief, paper, historyOf, filesOf, openPaper, savePaper, bringBack, removePaper, restorePaper, sharePaper, exported };
 };
-export const { papersOf, briefOf, paper, historyOf, filesOf, openPaper, savePaper, bringBack, removePaper, restorePaper, exported } = papersWith(onDisk('papers'));
+export const { papersOf, briefOf, paper, historyOf, filesOf, openPaper, savePaper, bringBack, removePaper, restorePaper, sharePaper, exported } = papersWith(onDisk('papers'));

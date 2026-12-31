@@ -77,7 +77,7 @@ before(async () => {
 });
 
 test('the desk sees its three instances, every answer has its shape, and what a link does not name is never told', async () => {
-  for (const [address, shape] of Object.entries(ANSWERS)) if (address.startsWith('GET ') && !/\/(papers|files)\/:/.test(address) && !['GET /who', 'GET /instances/:name/graphs/:project/:number'].includes(address)) for (const [name, project] of [['desk', 'shop'], ['tower', 'storefront'], ['mini', null]]) if (project || !address.includes(':project')) fit(shape, await owner(address.slice(4).replace(':name', name).replace(':project', project)));
+  for (const [address, shape] of Object.entries(ANSWERS)) if (address.startsWith('GET ') && !/\/(papers|files|asks)\/:/.test(address) && !['GET /who', 'GET /instances/:name/graphs/:project/:number'].includes(address)) for (const [name, project] of [['desk', 'shop'], ['tower', 'storefront'], ['mini', null]]) if (project || !address.includes(':project')) fit(shape, await owner(address.slice(4).replace(':name', name).replace(':project', project)));
   for (const path of ['/instances/tower/graphs/vault', '/instances/mini/graphs/api', '/instances/tower/graphs/vault/7', '/instances/tower/standing/vault', '/instances/mini/standing/api']) await assert.rejects(owner(path), refused(403), path);
   const { instances } = await owner('/fleet.json');
   assert.deepEqual(instances.map((i) => [i.name, i.self, i.link?.state ?? null, i.may]), [['desk', true, null, ['read', 'talk', 'control', 'admin']], ['tower', false, 'ok', ['read', 'talk', 'control']], ['mini', false, 'ok', ['read']]]);

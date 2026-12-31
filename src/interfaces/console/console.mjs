@@ -17,8 +17,9 @@ import { waiting, waitOf, waits as ofServer } from './console-waits.mjs';
 import { me } from '../../fleet.mjs';
 import { APP, P, readTask, say, sleep, useProject } from '../../host.mjs';
 import { ask, followed, linksRoute, selfName } from '../links/links.mjs';
-import { mayGive, papersRoute } from './console-papers.mjs';
+import { mayGive, papersRoute, veiled } from './console-papers.mjs';
 import { peopleRoute } from './people.mjs';
+import * as asks from '../../asks.mjs';
 import * as papers from '../../papers.mjs';
 import * as files from '../../files.mjs';
 import { giving } from '../../given.mjs';
@@ -149,7 +150,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
   const permit = (caller, what, by, me) => {
     const person = asksCode(caller, what) ? caller.code(codeRight(caller, what, by, me)) : null;
     // Questions and answers are counted together: asking is what costs the model its time.
-    caller.spend?.(['open', 'answer'].includes(what) ? 'talk' : what);
+    caller.spend?.(['open', 'answer', 'ask'].includes(what) ? 'talk' : what);
     return (instance, words) => note({ who: person ?? nameOfCaller(caller), hub: caller.hub, what: words, instance });
   };
 
@@ -157,7 +158,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
   const summaryHere = async (caller, ground) => { const view = await ground.look(); const projects = projectsHere(); return summarised(caller, ground, { view, projects, sessions: sessionsHere(self(), view, projects) }); };
 
   // Every document of this instance, and the sessions it was given to.
-  const library = () => ({ papers, files, made, projects: () => machine().projects, instance: self(), sessions: (project) => requests(project).map((r) => ({ id: r.number, by: openedBy(r.events.find((e) => e.type === 'opened'), self()), given: r.given.map((g) => g.id) })) });
+  const library = () => ({ papers, files, made, asks, projects: () => machine().projects, instance: self(), sessions: (project) => requests(project).map((r) => ({ id: r.number, by: openedBy(r.events.find((e) => e.type === 'opened'), self()), given: r.given.map((g) => g.id) })) });
   const givable = (caller, project, given) => { mayGive(caller, project, given, library()); giving(project, given); };
 
   // --- this instance, for whoever asks: → [status, body] ---
@@ -181,7 +182,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
       open = { ...telling(known)(r), issue: r.issue ?? null };
       if (what === 'accept' && caller.kind === 'link' && r.proposal && hasHole(r.proposal, { places: [HOME] })) refuse(409, 'part of this proposal was held back and did not leave its machine: accept it there');
     }
-    if (what === 'conversation') { const { after, wait } = waitOf(url); return waits(caller, wait, () => answer(`?after=${after}&wait=${wait}`)); }
+    if (what === 'conversation') { const { after, wait } = waitOf(url); const [status, body] = await waits(caller, wait, () => answer(`?after=${after}&wait=${wait}`)); return [status, veiled(caller, project, body, library())]; }
     const { text, part, kind, revision, given } = await bodyOf(request);
     if (open) { no(notNow(what, id, open, { revision, issue: open.issue })); no(unsteered(what, caller, open.proposal)); }
     if (['open', 'answer'].includes(what)) { worded(text); givable(caller, project, given); }
@@ -408,7 +409,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     if (head === 'sessions') return request.method === 'POST' ? place(request, caller, ground) : refuse(405, 'POST');
     return null;
   };
-  return async (request, url, caller, ground) => await links(request, url, caller, ground) ?? await people(request, url, caller, ground) ?? await papersRoute(request, url, caller, { ...library(), write: writes(ground), permit }) ?? await mine(request, url, caller, ground) ?? null;
+  return async (request, url, caller, ground) => await links(request, url, caller, ground) ?? await people(request, url, caller, ground) ?? await papersRoute(request, url, caller, { ...library(), write: writes(ground), permit, loop: async () => { const { loop, paused } = await ground.look(); return loop !== 'running' ? 'off' : paused ? 'paused' : 'running'; } }) ?? await mine(request, url, caller, ground) ?? null;
 };
 
 // → [status, body] for an address of the console, null for any other: the dashboard then answers as it did before.

@@ -24,6 +24,7 @@ Products developed with Peer get the same thing without doing anything: see `pee
 
 - `src/rules.mjs` decides, without input or output: test it there. `src/pipeline.mjs` holds the steps, `src/checks.mjs` the checks, `src/host.mjs` the sandbox, `src/platform/` what each system does its own way (nothing else asks which one it is), `src/loop.mjs` the loop, `src/requests.mjs` and `src/clarify.mjs` the work asked for without an issue, `src/sync.mjs` the synchronisation.
 - What people and programs use is in `src/interfaces/` (command line, page, phone, links, API); the rest of `src/` is the backend, which runs on every node and never imports an interface ([architecture](docs/architecture.md)).
+- What a machine says of itself, and how it is changed, is in `tools/sonde/`, once. Peer's page of it is `templates/dashboard/sonde/`; the application of `examples/sonde/` evolves by itself, and neither page takes from the other ([three parts](docs/sonde.md#three-parts-that-evolve-apart)).
 - Nothing about one product belongs here: it goes in that product's `.peer/project.yaml`.
 - What the model writes is hostile until proven otherwise. Peer never runs it outside the sandbox without the native approval, never follows a link it left, and never reads a setting from its branch.
 - A new setting has a default, a check in `src/config.mjs`, a line in `docs/` and one in `peer help`.

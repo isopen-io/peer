@@ -89,6 +89,8 @@ const graphOfTask = (n) => {
 };
 const taskNamed = (n) => (n === undefined || isRequest(n) ? n : /^#?[1-9]\d*$/.test(n) ? Number(n.replace('#', '')) : stop(`--about: the number of an issue, or a request such as r3, not "${n}"`));
 export const main = async () => {
+  // All its words are those of the tool: none is read here.
+  if (argv[0] === 'sonde') { process.exitCode = await (await import('../../../tools/sonde/index.mjs')).main(argv.slice(1)); return; }
   const named = flag('-p') ?? flag('--project');
   const approved = flag('--native');
   const listed = flag('--assets');

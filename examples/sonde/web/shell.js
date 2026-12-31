@@ -5,7 +5,7 @@ import { button, empty, note, tile } from './parts.js';
 import { openSearch } from './palette.js';
 import { answer, ask, at, chooseTheme, drop, hrefOf } from './store.js';
 import { heldNow, wants } from './watch.js';
-import { inside, TELLS } from './wire.js';
+import { TELLS } from './wire.js';
 import { actionOf } from './words.js';
 
 const link = (state, d, close) => { const n = wants(state, d.id); return h('li', { key: d.id }, h('a', { href: hrefOf(d.id), class: 'place', title: d.name, 'aria-current': at.place === d.id ? 'page' : undefined, onclick: close }, tile(d.id), h('span', { class: 'place-name' }, d.name), n > 0 && h('span', { class: 'badge' }, n, h('span', { class: 'unseen' }, ', worth a look')))); };
@@ -14,9 +14,9 @@ const pulse = () => h('p', { class: 'pulse', 'data-lost': at.lost }, h('i', {}),
 const mac = /Mac|iP(hone|ad)/.test(globalThis.navigator?.platform ?? '');
 
 export const rail = (state) => [
-  !inside && h('a', { class: 'brand', href: '#/overview' }, h('img', { src: 'icon.svg', alt: '', width: 32, height: 32 }), h('span', {}, 'Sonde')),
+  h('a', { class: 'brand', href: '#/overview' }, h('img', { src: 'icon.svg', alt: '', width: 32, height: 32 }), h('span', {}, 'Sonde')),
   h('button', { type: 'button', class: 'to-find', 'aria-keyshortcuts': 'Control+K Meta+K', 'aria-label': 'Search', onclick: openSearch }, icon('search'), h('span', {}, 'Search'), h('kbd', {}, mac ? '⌘ K' : 'Ctrl K')),
-  h('ul', { role: 'list', onkeydown: (e) => arrows(e, 'a') }, state.domains.map((d) => link(state, d))), !inside && h('div', { class: 'rail-foot' }, pulse(), themes()),
+  h('ul', { role: 'list', onkeydown: (e) => arrows(e, 'a') }, state.domains.map((d) => link(state, d))), h('div', { class: 'rail-foot' }, pulse(), themes()),
 ];
 const browse = () => document.getElementById('browse');
 export const bar = (state) => {

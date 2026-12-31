@@ -48,17 +48,17 @@ const thing = (key) => {
 
 const SAYS = { help: 'Invented commands: help, ls, whoami, uname, exit', ls: '\x1b[1;34mmodels\x1b[0m  \x1b[1;34mwork\x1b[0m  notes.txt', uname: 'Invented' };
 const EVERY = ['devices', 'kernel', 'power', 'storage', 'network', 'services'];
-const made = new Map();
+const made = new Map(); const tool = () => import(new URL('tools/sonde/index.mjs', `file://${APP}/`).href);
 const laptopOf = (name) => {
   if (!made.has(name)) made.set(name, (async () => {
-    const from = (f) => import(new URL(`examples/sonde/src/${f}`, `file://${APP}/`).href); const [{ alive, kernel, madeUp, makeDemo }, { deskOf }, { machineAt }, { LINUX }] = await Promise.all(['demo.mjs', 'desk.mjs', 'root.mjs', 'systems.mjs'].map((f) => from(f)));
+     const { alive, deskOf, kernel, LINUX, machineAt, madeUp, makeDemo } = await tool();
     const demo = makeDemo(); process.on('exit', demo.leave); const m = machineAt(demo.root); setInterval(alive(m.base), 2000).unref();
     return deskOf(m, { system: LINUX, demo: true, played: kernel(m.base), ...madeUp(), words: WORDS, explores: true, more: { command: 'sonde' } });
   })());
   return made.get(name);
 };
 export const demoMachine = ({ clock, wait, may, allow, note, linkOf }) => {
-  const terms = new Map(); const holds = answering(clock); let explore = null; const sleep = (ms) => new Promise((done) => { setTimeout(done, ms); });
+  const terms = new Map(); const holds = answering(clock); const sleep = (ms) => new Promise((done) => { setTimeout(done, ms); });
   const say = (t, text) => { t.out = Buffer.concat([t.out, Buffer.from(text)]); }; const ask = (t) => say(t, `\x1b[32m${t.user}@${t.on}\x1b[0m ~ ${t.admin ? '#' : '$'} `);
   const line = (t) => { const typed = t.typed.trim(); t.typed = ''; say(t, '\r\n'); if (typed === 'exit') { t.ended = 0; return; } if (typed) say(t, `${typed === 'whoami' ? t.user : SAYS[typed] ?? `${typed.split(' ')[0]}: this terminal is invented, and runs nothing. Try "help"`}\r\n`); ask(t); };
   const typed = (t, text) => { for (const c of text) { if (c === '\r') line(t); else if (c === '\x7f') { if (t.typed) { t.typed = t.typed.slice(0, -1); say(t, '\b \b'); } } else if (c === '\x03') { t.typed = ''; say(t, '^C\r\n'); ask(t); } else if (c >= ' ') { t.typed += c; say(t, c); } if (t.ended !== null) return; } };
@@ -69,8 +69,8 @@ export const demoMachine = ({ clock, wait, may, allow, note, linkOf }) => {
       if (end !== undefined || !['state', 'plan', 'change'].includes(id)) refuse(404, 'no such address'); const wanted = id === 'state' ? 'GET' : 'POST'; if (request.method !== wanted) refuse(405, wanted);
       const s = await laptopOf(i.name); const parts = partsFor(caller, { change: EVERY, write: i.write && (!link || link.may.includes('control')) }); s.tick();
       if (id === 'state') { const state = s.state(parts); const named = { ...state, machine: { ...state.machine, name: i.name } };
-        // Explore does not read Windows: the other invented machines have it, with the objects of the list above.
-        if (i.os !== 'windows') { explore ??= (await import(new URL('examples/sonde/src/domains/explore.mjs', `file://${APP}/`).href)).default; const [first, ...rest] = named.domains; named.domains = [first, { id: 'explore', name: explore.name, summary: explore.summary, groups: [], attention: [], may: false }, ...rest]; } return [200, parts.length > 0 ? named : onlyRead(named)]; }
+        // A made-up machine of Sonde has nothing to explore: these have the objects of the list above.
+        { const { EXPLORE: explore } = await tool(); const [first, ...rest] = named.domains; named.domains = [first, { id: 'explore', name: explore.name, summary: explore.summary, groups: [], attention: [], may: false }, ...rest]; } return [200, parts.length > 0 ? named : onlyRead(named)]; }
       const given = await bodyOf(request); if (id === 'plan') return [200, s.act(given, { allow: parts, does: false })[1]]; if (parts.length === 0) refuse(403, WORDS.closed);
       if (!holds.may(caller, given)) allow(caller, 'change', request); const [, r] = s.act(given, { allow: parts, does: true }); if (r.refused) return [200, r]; holds.over(given); note(caller, `changed on the machine: ${r.name ?? given.setting ?? given.unit ?? given.verb}`, i.name); return [200, holds.asked(caller, r)];
     }

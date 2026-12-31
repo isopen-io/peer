@@ -1,4 +1,4 @@
-# How Peer prepares, checks and tries Sonde. Every path is seen from the folder that holds .peer.
+# How Peer prepares, checks and tries the application. What reads and changes the machine is tools/sonde, with its own file. Every path is seen from the folder that holds .peer.
 # A check says where it can be played: `on` names the systems, `needs` the programs, `ci` the job that plays it otherwise.
 
 language: English
@@ -12,19 +12,18 @@ zones:
     affects: [web]
     tests: { run: "node --test {files}", files: ["test/**/*.test.mjs"] }
     checks:
-      # Its made-up machines hold links and names with colons, as /sys does: Windows cannot store them.
+      # The made-up machines of the tool hold links and names with colons, as /sys does: Windows cannot store them.
       - { name: suite, run: 'node --test "test/*.test.mjs"', on: [linux, macos], ci: linux }
       - { name: command line answers, run: node bin/sonde.mjs scan --demo, on: [linux, macos], ci: linux }
-  # What decides that a write is allowed gets a second pair of eyes.
-  control:
-    paths: ["src/control.mjs", "src/critical.mjs", "src/serve.mjs", "src/settings.mjs", "src/domains.mjs", "src/domains/**", "src/facts.mjs", "src/journal.mjs", "src/keep.mjs", "src/run.mjs", "src/hold.mjs", "src/minute.mjs", "src/root.mjs", "src/systems.mjs", "src/asked.mjs", "src/telling.mjs", "src/mac/**", "src/windows/**", "bin/minute.mjs"]
+  # Who may read and change through the page, and what its icon may start.
+  server:
+    paths: ["src/serve.mjs", "src/app.mjs", "app/**"]
     affects: [core]
     security: true
   web:
     paths: ["web/**"]
     checks:
       - { name: page app, run: node --check web/app.js }
-      - { name: page atlas, run: node --check web/atlas.js }
       - { name: page devices, run: node --check web/devices.js }
       - { name: page dom, run: node --check web/dom.js }
       - { name: page explore, run: node --check web/explore.js }

@@ -1,0 +1,23 @@
+# How Peer checks the tool that reads and changes a machine. Every path is seen from the folder that holds .peer.
+
+language: English
+max_file_lines: 400
+
+issues: { priority_label: peer }
+
+zones:
+  tool:
+    paths: ["bin/**", "src/**", "test/**", "index.mjs"]
+    tests: { run: "node --test {files}", files: ["test/**/*.test.mjs"] }
+    checks:
+      # Its made-up machines hold links and names with colons, as /sys does: Windows cannot store them.
+      - { name: suite, run: 'node --test "test/*.test.mjs"', on: [linux, macos], ci: linux }
+      - { name: command line answers, run: node bin/sonde.mjs scan --demo, on: [linux, macos], ci: linux }
+      - { name: script for small devices, run: node bin/sonde.mjs collect | sh -n, on: [linux, macos], ci: linux }
+  # What decides that a write is allowed gets a second pair of eyes.
+  control:
+    paths: ["src/control.mjs", "src/critical.mjs", "src/desk.mjs", "src/settings.mjs", "src/domains.mjs", "src/domains/**", "src/facts.mjs", "src/journal.mjs", "src/keep.mjs", "src/run.mjs", "src/hold.mjs", "src/minute.mjs", "src/root.mjs", "src/systems.mjs", "src/asked.mjs", "src/telling.mjs", "src/mac/**", "src/windows/**", "bin/minute.mjs"]
+    affects: [tool]
+    security: true
+
+ci: { workflow: ci.yml }

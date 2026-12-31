@@ -1,0 +1,11 @@
+{
+  "name": "sonde-tool",
+  "version": "0.1.0",
+  "description": "Everything a machine says of itself, on Linux, macOS, Windows and small devices, and one careful way to change it. A command line, and a module for programs.",
+  "private": true,
+  "type": "module",
+  "bin": { "sonde": "bin/sonde.mjs" },
+  "exports": { ".": "./index.mjs" },
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node --test \"test/*.test.mjs\"" }
+}

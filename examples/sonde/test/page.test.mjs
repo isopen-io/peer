@@ -3,11 +3,11 @@ import { writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { main } from '../src/cli.mjs';
-import { kernel, madeUp } from '../src/demo.mjs';
+import { main } from '../src/tool.mjs';
+import { kernel, madeUp } from '../src/tool.mjs';
 import { handler, serve } from '../src/serve.mjs';
-import { savedState } from '../src/state.mjs';
-import { world } from './help.mjs';
+import { savedState } from '../src/tool.mjs';
+import { world } from '../../../tools/sonde/test/help.mjs';
 
 const TOKEN = 'a-token-of-the-right-size'; const SWAP = 'proc/sys/vm/swappiness'; const CABLE = 'sys/class/net/enp0s31f6/mtu';
 const open = async (t, given = {}, more) => {
@@ -64,7 +64,7 @@ test('a state saved by "scan --json" is shown read-only, and what is not one is 
   const saved = savedState(said[0]); const { state, act } = await open(t, { saved }); const s = await state(); assert.deepEqual([s.saved, s.machine.name, s.settings['kernel.swappiness'].value, s.settings['kernel.swappiness'].writable, s.may], [true, 'demo-laptop', 10, false, false]);
   assert.equal((await act(set('kernel.swappiness', 30, { apply: true }))).code, 403); assert.deepEqual(savedState('{"machine":{},"devices":[]}').domains, [], 'one of the first Sonde has no domains');
   for (const text of ['', '[]', 'null', '{}', '{"machine":null,"devices":[]}']) assert.throws(() => savedState(text), text);
-  writeFileSync(join(w.root, 'bad.json'), 'x'); const run = (...a) => main(a, { print: () => {}, env: {} }); assert.equal(await run('serve', '--state', join(w.root, 'bad.json')), 1); assert.equal(await run('serve', '--state', join(w.root, 'none')), 1); assert.equal(await run('serve', '--state', 'x', '--allow', 'kernel'), 2);
+  writeFileSync(join(w.root, 'bad.json'), 'x'); const run = (...a) => main(a, { print: () => {}, env: {}, page: serve }); assert.equal(await run('serve', '--state', join(w.root, 'bad.json')), 1); assert.equal(await run('serve', '--state', join(w.root, 'none')), 1); assert.equal(await run('serve', '--state', 'x', '--allow', 'kernel'), 2);
 });
 
 test('whoever ends the server gets back what waited for an answer', async (t) => {

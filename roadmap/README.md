@@ -51,7 +51,7 @@ run for real, on the machine it is meant for.
 | Large models with colibri | yes, offered where it helps | no | 21 |
 | `peer update` and `peer upgrade` | yes | not on a Mac | 15 |
 
-`examples/sonde/` is the example product: a tool that reads how the machine
+`examples/sonde/` is the example product, on the tool of `tools/sonde/`: it reads how the machine
 it runs on is set, on Linux, macOS and Windows, by domain (devices and drivers, kernel, power and heat,
 storage, network, services, identity), and changes it through one way to
 change: a plan, a write that is noted, an undo, "Keep it?" for what can cut

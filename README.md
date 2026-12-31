@@ -21,7 +21,7 @@ Peer is developed on a real product, [Meeshy](https://github.com/isopen-io/meesh
 
 The console shows its invented fleet: `peer dashboard --demo` opens the same on your machine. The two terminals show a real run on a small project, where scripts answer in place of a model.
 
-**[Sonde](examples/sonde/)** is the example product, in this repository: it reads how the machine it runs on is set, and changes it with a way back. It is also in Peer's page, where it shows and steers [each machine of your fleet](#see-and-control-your-machines).
+**[Sonde](examples/sonde/)** is the example product, in this repository: an application, with an icon and a widget, that shows how a machine is set and changes it with a way back. [The tool under it](tools/sonde/) reads Linux, macOS, Windows and small devices from the command line. Peer has its own page on the same tool, where it shows and steers [each machine of your fleet](#see-and-control-your-machines).
 
 ![Sonde, on the Linux virtual machine where this picture was taken: its processor, memory, load and disk](examples/sonde/docs/images/this-machine.png)
 
@@ -121,7 +121,7 @@ By default Peer only takes issues that carry the `peer` label, and only opens dr
 
 ## See and control your machines
 
-The page has two views of each machine, and they do not repeat each other: **Fleet** shows the work Peer does on it, **Sonde** the machine itself. Sonde shows its devices, memory, disks, heat, network and services, and, on Linux and macOS, its processes and files as a map one goes into. It says what to look at first, and changes a setting with a way back.
+The page has two views of each machine, and they do not repeat each other: **Fleet** shows the work Peer does on it, **Sonde** the machine itself. Sonde shows its devices, memory, disks, heat, network and services, and its processes and files as a map one goes into. It says what to look at first, and changes a setting with a way back.
 
 ![Sonde of a machine of the fleet, inside the page of Peer: the machine and its three views, the parts, what to look at first and the gauges](docs/images/sonde.png)
 

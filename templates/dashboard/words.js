@@ -32,9 +32,9 @@ export const hashOf = (...parts) => `#/${parts.map(encodeURIComponent).join('/')
 // What one looks at of an instance, beside its work: each is a right of its own.
 export const VIEWS = { sonde: 'machine', terminal: 'terminal' };
 // The machine under an instance, in Sonde: one of its parts, and what is looked at there. The overview is where one arrives,
-// and has one address. `framed`: the same place in the page of Sonde, which this one holds.
+// and has one address. `partOf`: what a route asks of Sonde.
 export const sondeOf = (name, part = null, row = null) => hashOf('fleet', name, 'sonde', ...(part && (part !== 'overview' || row) ? [part, ...(row ? [row] : [])] : []));
-export const framed = (r) => `/sonde/?node=${encodeURIComponent(r.instance)}${hashOf(r.part ?? 'overview', ...(r.row ? [r.row] : []))}`;
+export const partOf = (r) => ({ place: r.part ?? 'overview', aim: r.row ?? null });
 const viewOf = (view, part, row) => (view !== 'sonde' ? { view } : { view, ...(/^[a-z]+$/.test(part ?? '') && (part !== 'overview' || row) && { part, ...(row && { row }) }) });
 // The address says the place; one that this caller does not have becomes their first.
 export const routeOf = (hash, me) => {

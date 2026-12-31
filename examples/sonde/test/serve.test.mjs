@@ -3,8 +3,8 @@ import { readFileSync, rmSync } from 'node:fs';
 import { createServer, request } from 'node:http';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { kernel, laptop, tree } from '../src/demo.mjs';
-import { machineAt } from '../src/root.mjs';
+import { kernel, laptop, tree } from '../src/tool.mjs';
+import { machineAt } from '../src/tool.mjs';
 import { handler } from '../src/serve.mjs';
 
 const TOKEN = 'a-token-of-the-right-size'; const READER = '0000:08:00.0'; const DISK = '0000:04:00.0';

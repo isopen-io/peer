@@ -29,6 +29,7 @@ flowchart LR
 | `src/interfaces/links/` | the right of one instance to read and instruct another |
 | `src/interfaces/api.mjs` | the local API for your own programs |
 | `src/` | the backend: the loop, the graph, the steps, the checks, the sandbox, the models, the studio, the documents |
+| `tools/sonde/` | what reads and changes a machine, for that page and for the [application](../examples/sonde/) of its own: [three parts](sonde.md#three-parts-that-evolve-apart) |
 | `src/node.mjs` | what the services start on a node: the model server, the loop, a turn of work, the checks played for others |
 
 **An interface may use the backend; the backend never imports an interface.** Two files name one: `src/cli.mjs`, the entry of every process, which loads the command line only when the words are not those of a node; and `src/seams.mjs`, the list of what lives beside the loop. `test/architecture.test.mjs` checks it, then removes the folder and starts a node without it.

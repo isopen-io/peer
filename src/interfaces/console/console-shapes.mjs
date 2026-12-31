@@ -95,7 +95,7 @@ export const SHAPES = {
   version: { revision: 'number', at: 'number', by: 'by?', why: 'string', ai: 'boolean' },
   file: { name: 'string', type: 'string', data: 'string' },
 
-  // One object of a machine, as the atlas of examples/sonde gives it, and what leads out of it.
+  // One object of a machine, as the atlas of tools/sonde gives it, and what leads out of it.
   thing: { key: 'string', name: 'string', kind: 'string', what: 'string', road: '[object]', measures: '[object]', parts: '[object]', rest: 'object?', count: 'number', doors: '[door]', facts: '[object]', notes: '[string]', counting: 'boolean', live: 'boolean' },
   door: { name: 'string', why: 'string?', count: 'number', items: '[object]' },
   // A shell of that machine; then what it has shown since the last look, in base 64: `count` is where that ends.

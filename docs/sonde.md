@@ -61,7 +61,7 @@ A link made before cannot gain a right: remove it and invite the hub again.
 ## Look
 
 - **Overview**: what to look at first, then the gauges.
-- **Explore**, on Linux and macOS: the processes, the memory, the files, the devices and the network, as a map one goes into, from a process to the file it has open, then to the disk that holds it. In a folder, a button opens a terminal there. On Windows this part is absent; all the others are there.
+- **Explore**: the processes, the memory, the files, the devices and the network, as a map one goes into, from a process to the file it has open, then to the disk that holds it. In a folder, a button opens a terminal there. On Windows, which files a program has open is not told.
 - **Devices, kernel, power, storage, network, services, identity**: the facts of each part and its settings.
 - **History**: each change, who made it, and the way back.
 
@@ -75,7 +75,7 @@ The first look at a machine takes a second or two; the next ones are immediate.
 
 Sonde runs as the user who runs Peer. Most settings belong to the administrator: Sonde then says so, and **Do it in a terminal** opens one with the command already typed. Read it, press Enter, and `sudo` asks for the password, on that machine, in that terminal: Peer neither sees nor keeps a password.
 
-What [Sonde refuses](../examples/sonde/README.md#what-it-refuses), it refuses here too.
+What [Sonde refuses](../tools/sonde/README.md#what-it-refuses), it refuses here too.
 
 ## The terminal
 
@@ -89,3 +89,25 @@ It is a real one, on that machine, as the user who runs Peer. It has the rights 
 ## What leaves the machine
 
 To whoever may see it, and to nobody while no page looks: what Sonde shows. That is the devices, the settings and the services and, in Explore, the names of files, programs and connections. Never what a file holds, the words a program was started with, a serial number or a hardware address. What looks like a secret is hidden, as everywhere in the console.
+
+## Three parts that evolve apart
+
+| Part | Where | What it is | Who changes it |
+|---|---|---|---|
+| **The tool** | [`tools/sonde/`](../tools/sonde/) | the command line and the module that read a machine whole, and change it: Linux, macOS, Windows, small devices. No page | everything about a system goes here, once: both others have it at once |
+| **The application** | [`examples/sonde/`](../examples/sonde/) | Sonde alone on one machine: an icon in the bar of the system, a widget, a page of its own. It uses the tool, and nothing of Peer | it may take its own look, its own places and its own repository. Nothing here waits for it |
+| **Sonde in Peer** | `templates/dashboard/sonde/` for the page, `src/interfaces/machine/` for the server | the machines of a fleet, with the people, the rights, the codes and the terminals of Peer. It uses the tool, and nothing of the application | it evolves with Peer's page, and is a part of it |
+
+```mermaid
+flowchart TD
+  T[tools/sonde: reads and changes a machine] --> A[examples/sonde: icon, widget, own page]
+  T --> P[Peer: page, fleet, rights, terminals]
+```
+
+- **The two pages were one, and are now two.** They began with the same files on 31 December 2026. An idea of one is taken to the other by hand when it is worth it, never by a link: neither imports the other, and a test checks that Peer serves nothing from `examples/`.
+- **The contract is `tools/sonde/index.mjs`.** What it gives, and the form of a state, of a plan and of an object of the atlas, is what both pages draw. A new fact, setting or object appears in both without touching them. A change of form goes with both pages, in the same commit.
+- **Next for the tool**: more of what small devices have, seen on real ones; the files that a program has open on Windows.
+- **Next for the application**: an installer, starting with the session, notices from the widget.
+- **Next in Peer**: the search of the page finding what Sonde shows, and what to look at on every machine of a fleet at once.
+
+`peer sonde <command>` is the tool, on the machine where it is typed: `peer sonde scan`, `peer sonde report --json`.

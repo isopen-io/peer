@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { handler } from '../src/serve.mjs';
-import { world } from './help.mjs';
+import { world } from '../../../tools/sonde/test/help.mjs';
 
 const WEB = new URL('../web/', import.meta.url); const names = readdirSync(WEB); const read = (f) => readFileSync(new URL(f, WEB), 'utf8'); const scripts = names.filter((f) => f.endsWith('.js'));
 

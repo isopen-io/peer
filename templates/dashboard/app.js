@@ -12,7 +12,7 @@ import { drawSessions, routeChanged } from './sessions.js';
 import { closeTalk } from './talk.js';
 import { drawPapers, papersChanged } from './papers.js';
 import { forgetTerminals, restoreTerminals, terminalAsked } from './terminal.js';
-import { followSonde } from './sonde.js';
+import { followSonde } from './sonde/view.js';
 import { drawnBy, got, refresh, S, signOut, steer, take } from './store.js';
 import { hashOf, placeName, placesFor, sameRoute, spent } from './words.js';
 

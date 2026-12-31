@@ -1,0 +1,23 @@
+/* SONDE INSIDE PEER: the colours of Peer (colors.css), and one place for each thing. Peer has the name, the choice of the machine
+   and the bar at the bottom of a phone: here, the parts are on the left, or in a row at the top of a narrow window. */
+:root {
+  --main-tint: var(--work-tint); --warn: var(--you); --warn-tint: var(--you-tint); --t-title: clamp(1.25rem, 1.15rem + .5vw, 1.5rem);
+}
+#place { padding-top: var(--s5); padding-bottom: calc(var(--s12) + 3rem); }
+.shell > .tabs { display: none; }
+#code-wrong { color: var(--bad); } .code-box input { font-size: 1.5rem; letter-spacing: .3em; width: 11ch; max-width: 100%; }
+.switch[aria-checked=true] i { background: var(--main); }
+
+@media (width < 45rem) {
+  html { scroll-padding-block: 4.5rem 6rem; }
+  .rail { position: sticky; z-index: 2; top: 0; display: flex; align-items: center; gap: var(--s1); padding: var(--s1) var(--s3); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; border-bottom: 1px solid var(--line); background: var(--page); & ul { display: flex; gap: var(--s1); } }
+  .rail .place { white-space: nowrap; font-size: var(--t-small); padding-inline: var(--s2) var(--s3); gap: var(--s2); } .rail .tile { width: 1.5rem; height: 1.5rem; } .to-find { position: sticky; z-index: 1; left: calc(-1 * var(--s3)); flex: none; width: var(--target); padding: 0; border-color: transparent; background: var(--page); & :is(span, kbd) { display: none; } }
+  .floor { inset-block-end: var(--s3); }
+}
+@media (width >= 45rem) { .rail { grid-template-rows: auto 1fr; } }
+@media (56rem <= width < 70rem) {
+  .rail { width: 12.5rem; } .rail .place { justify-content: start; } .rail .place-name { position: static; width: auto; height: auto; overflow: visible; clip-path: none; } .rail .badge { position: static; min-width: 1.375rem; padding: 0 .4rem; line-height: 1.375rem; font-size: var(--t-tiny); }
+  .to-find { justify-content: start; padding: 0 var(--s2) 0 var(--s3); background: var(--sunk); border-color: transparent; color: var(--soft); font-weight: 450; & :is(span, kbd) { display: inline-block; } & kbd { margin-left: auto; background: var(--card); } }
+  .floor { left: 12.5rem; }
+}
+@media (width >= 70rem) { .rail { width: 15rem; } .floor { left: 15rem; } }

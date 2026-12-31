@@ -170,10 +170,10 @@ export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
   };
 
   return createServer(async (request, response) => {
-    const send = (code, type, body) => { if (response.destroyed) return; response.writeHead(code, { ...HEADERS, 'content-type': `${type}; charset=utf-8` }); response.end(body); };
+    const send = (code, type, body, more = {}) => { if (response.destroyed) return; response.writeHead(code, { ...HEADERS, 'content-type': `${type}; charset=utf-8`, ...more }); response.end(body); };
     try {
       if (cameFrom(request.headers, []) !== 'here') refuse(403, 'the demo is for this machine only');
-      const url = new URL(request.url, 'http://localhost'); const file = request.method === 'GET' ? pageFile(url.pathname) : null; if (file) return send(200, file.type, file.bytes);
+      const url = new URL(request.url, 'http://localhost'); const file = request.method === 'GET' ? pageFile(url.pathname) : null; if (file) return send(200, file.type, file.bytes, file.headers);
       const answer = async () => {
         d.settle(); const [head, ...rest] = url.pathname.split('/').slice(1).map(decodeURIComponent);
         if (head === 'who') return [200, who(url)];

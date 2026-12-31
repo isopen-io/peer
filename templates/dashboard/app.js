@@ -12,6 +12,7 @@ import { drawSessions, routeChanged } from './sessions.js';
 import { closeTalk } from './talk.js';
 import { drawPapers, papersChanged } from './papers.js';
 import { forgetTerminals, restoreTerminals, terminalAsked } from './terminal.js';
+import { followSonde } from './sonde.js';
 import { drawnBy, got, refresh, S, signOut, steer, take } from './store.js';
 import { hashOf, placesFor, sameRoute, spent } from './words.js';
 
@@ -63,7 +64,7 @@ const render = () => {
   $('content').dataset.place = S.route.place; $('content').dataset.look = S.route.view ?? '';
   patch($('content'), [h('div', { class: 'banners', key: 'banners' }, banners()), h('div', { class: `place-body in-${S.route.place}`, key: S.route.place === 'instance' ? `instance ${S.route.instance}` : S.route.place }, PLACES[S.route.place]())]);
   const yours = (got('/sessions.json')?.sessions ?? []).filter((s) => s.turn === 'yours').length;
-  document.title = `${yours > 0 ? `(${yours}) ` : ''}${S.route.place === 'instance' ? S.route.instance : NAMES[S.route.place]} · Peer`;
+  document.title = `${yours > 0 ? `(${yours}) ` : ''}${S.route.place === 'instance' ? `${S.route.view === 'sonde' ? 'Sonde of ' : ''}${S.route.instance}` : NAMES[S.route.place]} · Peer`; followSonde();
 };
 drawnBy(render, (text) => { $('announce').textContent = text; });
 
@@ -74,7 +75,7 @@ const moved = async () => {
   if (!S.me) return;
   const before = S.route; steer(); if (sameRoute(before, S.route)) return;
   const other = before.place !== S.route.place || before.instance !== S.route.instance && S.route.place === 'instance';
-  const turn = () => { routeChanged(); papersChanged(true); render(); if (other) $('content').scrollTop = 0; };
+  const turn = () => { routeChanged(); papersChanged(true); render(); if (other) $('content').scrollTop = 0; if (S.route.view === 'terminal') terminalAsked(); };
   if (other && document.startViewTransition && !still.matches && !document.hidden) await document.startViewTransition(turn).updateCallbackDone; else turn();
   // Whoever moves with the keyboard or a screen reader starts at the title of the place they asked for.
   const wide = matchMedia('(min-width: 60rem)').matches;

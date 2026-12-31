@@ -38,5 +38,5 @@ export const openPalette = async () => {
       h('div', { class: 'palette-list', id: 'go-list', role: 'listbox', 'aria-label': 'Where to go' }, byGroup.map(([name, items]) => h('div', { role: 'group', key: name, 'aria-label': name }, h('p', { class: 'palette-group', 'aria-hidden': 'true' }, name), items.map((i) => { const n = flat.indexOf(i); return h('div', { id: `go-${n}`, key: i.to, role: 'option', class: 'palette-item', 'aria-selected': n === at ? 'true' : 'false', onclick: () => box.close(i.to) }, icon(i.icon), h('span', { class: 'palette-label' }, i.label), i.state ? pill(i.state) : i.hint && h('span', { class: 'soft' }, i.hint)); })))),
       h('p', { class: 'palette-foot', 'aria-hidden': 'true' }, h('kbd', {}, '↑'), h('kbd', {}, '↓'), ' choose ', h('kbd', {}, '↵'), ' open ', h('kbd', {}, 'esc'), ' close'));
   }, { title: 'Search or jump to', bare: true });
-  up = false; if (to?.startsWith('#')) go(to); else if (to) location.href = to;
+  up = false; if (to) go(to);
 };

@@ -1,29 +1,10 @@
-/* The language of the page: its sizes, its colours, its plain elements, then the shell. Steps of 4 px everywhere. */
+/* The language of the page: its sizes, its plain elements, then the shell; its colours are in colors.css. Steps of 4 px everywhere. */
 :root {
   color-scheme: light dark;
   --s1: .25rem; --s2: .5rem; --s3: .75rem; --s4: 1rem; --s5: 1.25rem; --s6: 1.5rem; --s8: 2rem; --s10: 2.5rem; --s12: 3rem;
   --t-small: .8125rem; --t-body: .9375rem; --t-lead: 1.0625rem; --t-title: 1.375rem; --t-big: clamp(1.5rem, 1.1rem + 1.6vw, 2.125rem);
   --r1: .5rem; --r2: .75rem; --r3: 1.125rem; --round: 99rem;
   --sans: system-ui, -apple-system, "Segoe UI Variable", "Segoe UI", Roboto, "Noto Sans", sans-serif; --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
-  --page: light-dark(oklch(97.4% .005 175), oklch(17.5% .009 185));
-  --card: light-dark(oklch(100% 0 0), oklch(21.5% .011 185));
-  --lift: light-dark(oklch(100% 0 0), oklch(25.5% .013 185));
-  --sunk: light-dark(oklch(95.2% .007 175), oklch(19% .009 185));
-  --ink: light-dark(oklch(24% .018 190), oklch(94.5% .006 175));
-  --soft: light-dark(oklch(46% .018 190), oklch(74% .014 180));
-  --line: light-dark(oklch(90.5% .009 175), oklch(30% .013 185));
-  --edge: light-dark(oklch(62% .02 185), oklch(56% .02 185));
-  --main: light-dark(oklch(47.5% .092 178), oklch(82% .105 178));
-  --main-deep: light-dark(oklch(41% .082 178), oklch(87% .095 178));
-  --on-main: light-dark(oklch(100% 0 0), oklch(21% .045 180));
-  --work: light-dark(oklch(43% .085 178), oklch(83% .1 178)); --work-tint: light-dark(oklch(94.5% .03 175), oklch(29% .04 180));
-  --you: light-dark(oklch(45% .1 62), oklch(84% .115 80)); --you-tint: light-dark(oklch(95% .045 85), oklch(30% .045 75));
-  --think: light-dark(oklch(45% .13 285), oklch(82% .085 290)); --think-tint: light-dark(oklch(95% .024 290), oklch(29% .045 288));
-  --bad: light-dark(oklch(47% .155 27), oklch(80% .11 25)); --bad-tint: light-dark(oklch(95% .028 25), oklch(29% .055 25));
-  --good: light-dark(oklch(43% .1 148), oklch(83% .12 150)); --good-tint: light-dark(oklch(95% .035 150), oklch(28% .04 152));
-  --calm: var(--soft); --calm-tint: light-dark(oklch(94.5% .007 180), oklch(26.5% .011 185));
-  --shade: 0 1px 2px light-dark(oklch(30% .03 190 / .06), oklch(0% 0 0 / .3)), 0 4px 16px -6px light-dark(oklch(30% .03 190 / .08), oklch(0% 0 0 / .35));
-  --shade-high: 0 2px 6px light-dark(oklch(30% .03 190 / .08), oklch(0% 0 0 / .4)), 0 24px 64px -16px light-dark(oklch(30% .03 190 / .28), oklch(0% 0 0 / .7));
   --target: 2.25rem; accent-color: var(--main); scrollbar-color: var(--edge) transparent;
 }
 @media (pointer: coarse), (width < 45rem) { :root { --target: 2.75rem; } }

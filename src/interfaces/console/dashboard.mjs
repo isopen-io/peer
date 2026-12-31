@@ -187,7 +187,7 @@ export const dashboardServer = ({ settings = () => machine().dashboard, state = 
       if (from === null) refuse(403, 'this name is not in dashboard.hosts');
       const url = new URL(request.url, 'http://localhost'); const reading = request.method === 'GET';
       const file = reading ? pageFile(url.pathname) : null;
-      if (file) return send(200, file.type, file.bytes);
+      if (file) return send(200, file.type, file.bytes, file.headers);
       // Proves to the page and to `peer dashboard` that Peer holds the port, before anybody shows a key there.
       if (reading && url.pathname === '/who') return json(200, who(url, request.socket.localPort));
       if (url.pathname === '/signin') return json(...await signin(request, url, { from, clock }));

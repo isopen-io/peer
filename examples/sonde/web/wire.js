@@ -23,6 +23,8 @@ export const TELLS = {
   // What opens a part of the machine to changes, from this page: `parts` are those already open, and this one.
   allow: (parts) => ['start it again with ', `sonde serve --allow ${parts}`],
 };
-// What Peer adds to the rail, and the way to a terminal of the machine. Alone, Sonde has neither.
-export const around = () => null;
+// Inside the page of Peer, what that page already has is not shown twice, and it is the one that keeps the way walked. Alone,
+// Sonde has its own name, its own colours and its own address, and no way to a terminal.
+export const inside = false;
+export const turnTo = (hash) => { location.hash = hash; };
 export const toTerminal = null;

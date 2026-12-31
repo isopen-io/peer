@@ -2,7 +2,7 @@
 // here, and nothing else is remembered.
 import { closedOf, doneOf, isClosed, sheetOf } from './plan.js';
 import { aheadOf, heldEnded } from './watch.js';
-import { readState, send } from './wire.js';
+import { inside, readState, send, turnTo } from './wire.js';
 import { actionOf } from './words.js';
 
 // A browser may keep no storage: what is kept then lasts as long as the page.
@@ -11,7 +11,7 @@ const local = kept(() => localStorage);
 
 export const at = {
   state: null, heard: null, lost: false, door: false, ahead: 0, place: 'overview', aim: null,
-  drafts: new Map(), open: new Set(), filters: {}, past: new Map(), nets: new Map(), sheet: null, notices: [], theme: local.get('sonde-theme') ?? 'system',
+  drafts: new Map(), open: new Set(), filters: {}, past: new Map(), nets: new Map(), sheet: null, notices: [], theme: (inside ? null : local.get('sonde-theme')) ?? 'system',
 };
 let draws = () => {}; export const redraw = () => draws(); export const drawsWith = (f) => { draws = f; };
 export const say = (text) => { const box = document.getElementById('say'); box.textContent = ''; setTimeout(() => { box.textContent = text; }, 60); };
@@ -38,7 +38,7 @@ export const refresh = async () => {
 // --- where the person is ---
 export const hrefOf = (domain, row = null) => `#/${domain}${row ? `/${encodeURIComponent(row)}` : ''}`;
 export const readPlace = () => { const [, place, row] = location.hash.match(/^#\/([a-z]+)(?:\/(.+))?$/) ?? []; let aim = null; try { aim = row ? decodeURIComponent(row) : null; } catch { /* an address cut in two */ } return { place: place ?? 'overview', aim }; };
-export const go = (domain, row = null) => { const to = hrefOf(domain, row); if (location.hash === to) dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = to; };
+export const go = (domain, row = null) => { const to = hrefOf(domain, row); if (location.hash === to) dispatchEvent(new HashChangeEvent('hashchange')); else turnTo(to); };
 
 // --- what was done, said once, with the way back ---
 let count = 0;

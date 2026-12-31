@@ -4,7 +4,7 @@ import { h } from './dom.js';
 const kept = (f) => { try { return f(); } catch { return null; } };
 // The key is taken out of the address, so that it is not shown nor copied with it.
 let token = kept(() => sessionStorage.getItem('token')) ?? '';
-export const takeKey = () => { if (!/^#[\w-]{20,}$/.test(location.hash)) return false; token = location.hash.slice(1); kept(() => sessionStorage.setItem('token', token)); history.replaceState(null, '', `${location.pathname}#/overview`); return true; };
+export const takeKey = () => { if (!/^#[\w-]{20,}$/.test(location.hash)) return false; token = location.hash.slice(1); kept(() => sessionStorage.setItem('token', token)); const part = new URLSearchParams(location.search).get('part'); history.replaceState(null, '', `${location.pathname}#/${/^[a-z]+$/.test(part ?? '') ? part : 'overview'}`); return true; };
 const headers = () => (token ? { authorization: `Bearer ${token}` } : {});
 
 // → the state, or null when the page needs its key. It throws when nothing answers.

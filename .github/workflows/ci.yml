@@ -34,6 +34,9 @@ jobs:
       - run: node --test "tools/sonde/test/*.test.mjs"
       - if: hashFiles('examples/sonde/package.json') != ''
         run: node --test "examples/sonde/test/*.test.mjs"
+      - run: |
+          sudo apt-get install -y -q python3-gi gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1 xvfb
+          SONDE_SHOW=1 xvfb-run -a dbus-run-session node --test examples/sonde/test/app.test.mjs
       # What it says of this machine, next to what other programs say of it; a value changed and taken back.
       - run: sudo "$(which node)" tools/sonde/test/machines/prove.mjs --change
       - run: node src/cli.mjs ci --job linux --file tools/sonde/.peer/project.yaml
@@ -63,8 +66,10 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: node --test test/platform.test.mjs test/config.test.mjs test/rules.test.mjs test/seams.test.mjs test/studio-rules.test.mjs
       # The example product reads this machine through its own programs, changes a value and takes it back.
-      - run: node --test tools/sonde/test/systems.test.mjs tools/sonde/test/windows.test.mjs tools/sonde/test/mac.test.mjs tools/sonde/test/asked.test.mjs
+      - run: node --test tools/sonde/test/systems.test.mjs tools/sonde/test/windows.test.mjs tools/sonde/test/atlas-windows.test.mjs tools/sonde/test/mac.test.mjs tools/sonde/test/asked.test.mjs
       - run: node tools/sonde/test/machines/prove.mjs --change
+      # Its icon beside the clock is really shown here, told what to show, and ended.
+      - run: node --test --test-name-pattern="the icon of this system" examples/sonde/test/app.test.mjs
       - shell: pwsh
         run: |
           $errors = $null

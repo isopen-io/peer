@@ -3,7 +3,10 @@
 // A program's words after its name are never asked for (`ps` gives them): people type passwords there.
 
 import { accessSync, constants } from 'node:fs';
+import { masked } from '../../atlas/object.mjs';
 import { linesIn, words } from '../../telling.mjs';
+
+export { masked };
 
 const WHERE = { ps: '/bin', top: '/usr/bin', lsof: '/usr/sbin', ioreg: '/usr/sbin', footprint: '/usr/bin', vm_stat: '/usr/bin', sysctl: '/usr/sbin', mount: '/sbin', netstat: '/usr/sbin', df: '/bin' };
 const find = (name) => { const f = `${WHERE[name]}/${name}`; try { accessSync(f, constants.X_OK); return f; } catch { return undefined; } };
@@ -52,8 +55,6 @@ const sized = (t) => bytesIn(t.replace(/ ([KMGT]?)B$/, (_, u) => u || 'B'));
 export const printIn = (text) => text.split('\n').flatMap((l) => { const x = l.match(LINE); return x && x[5] !== 'TOTAL' ? [{ bytes: sized(x[1]), clean: sized(x[2]), regions: Number(x[4]), name: x[5] }] : []; });
 
 // --- the registry of the hardware ---
-// A name may hold an address or a serial number: what looks like one is never shown.
-export const masked = (text) => text.replace(/\b(?:[0-9a-f]{2}[-:]){5}[0-9a-f]{2}\b/gi, '•••').replace(/\b(?=[A-Z0-9]*\d[A-Z0-9]*\d[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{10,}\b/g, '•••').replace(/[0-9a-f]{16,}/gi, '•••');
 const ENTRY = /^([\s|]*)\+-o (.*?)\s+<class ([\w:<>, ]+?), id (0x[0-9a-f]+)/;
 const tidy = (name) => masked(name).replace(/[\p{C}\s]+/gu, ' ').trim();
 export const treeIn = (text) => {

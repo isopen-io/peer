@@ -26,3 +26,5 @@ export const BYTES = { id: 'bytes', name: 'Memory', unit: 'memory' }; export con
 export const sum = (list, f) => list.reduce((s, x) => s + (f(x) ?? 0), 0);
 export const countOf = (n, one, many = `${one}s`) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
 export const nothing = (key, why) => object({ key, name: 'It is not there', kind: 'none', what: why });
+// A name may hold an address or a serial number: what looks like one is never shown.
+export const masked = (text) => text.replace(/\b(?:[0-9a-f]{2}[-:]){5}[0-9a-f]{2}\b/gi, '•••').replace(/\b(?=[A-Z0-9]*\d[A-Z0-9]*\d[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{10,}\b/g, '•••').replace(/[0-9a-f]{16,}/gi, '•••');

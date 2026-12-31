@@ -8,12 +8,13 @@ import { lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statf
 import { homedir } from 'node:os';
 import { basename, dirname, join, normalize } from 'node:path';
 import { entriesIn, MOUNTS, mountsIn, ofClass, ROOM, roomIn } from './asks.mjs';
-import { COUNT, countOf, door, known, nothing, object, part, SPACE, thing } from './object.mjs';
+import { COUNT, countOf, door, known, nothing, object, part, SPACE, thing } from '../../atlas/object.mjs';
+import { counter, factsOf, KIND, quietly, WORD } from '../../atlas/folder.mjs';
 import { openedOf, processesOf, thingOf } from './processes.mjs';
 
-const quietly = (read, otherwise = null) => { try { return read(); } catch { return otherwise; } };
 // The same folder has two names on a Mac: the one people know is kept.
 export const plain = (path) => { const p = normalize(path).replace(/(.)\/+$/, '$1'); return p.replace(/^\/System\/Volumes\/Data(?=\/(Users|Applications|Library|private|opt|usr)(\/|$))/, ''); };
+export { counter };
 const GUARDED = ['Desktop', 'Documents', 'Downloads', 'Movies', 'Music', 'Pictures', 'Library', '.Trash'];
 const INSIDE = /^(Containers|Group Containers|Daemon Containers|Mail|Messages|Safari|Mobile Documents|CloudStorage|Calendars|Reminders|Photos|Cookies|HomeKit|Suggestions|IdentityServices|Metadata|PersonalizationPortrait|Sharing|Biome|StatusKit|Accounts|Assistant|Autosave Information|DuetExpertCenter|Shortcuts|Trial|IntelligencePlatform)$/;
 const OTHERS = /^(AddressBook|CallHistory.*|MobileSync|com\.apple\..*|Knowledge|FileProvider|DifferentialPrivacy|CloudDocs|Dock|iCloud)$/;
@@ -23,33 +24,6 @@ export const guards = (home) => (path) => {
   if (!path.startsWith(`${home}/`)) return /^\/Users\/[^/]+$/.test(path) && path !== home && path !== '/Users/Shared';
   const way = path.slice(home.length + 1).split('/'); if (way.length === 1) return GUARDED.includes(way[0]);
   return way[0] === 'Library' && ((way.length === 2 && INSIDE.test(way[1])) || (way.length === 3 && way[1] === 'Application Support' && OTHERS.test(way[2])));
-};
-
-// --- how much a folder holds ---
-const SLICE = 12; const pause = () => new Promise((done) => { setImmediate(done); });
-export const counter = ({ guarded, now = () => performance.now(), most = 400 } = {}) => {
-  const jobs = new Map();
-  const start = (path) => ({ stack: [path], bytes: 0, files: 0, closed: 0, seen: new Set() });
-  const step = (job) => {
-    const folder = job.stack.pop(); const list = quietly(() => readdirSync(folder, { withFileTypes: true })); if (!list) { job.closed += 1; return; }
-    for (const e of list) {
-      const path = join(folder, e.name); if (e.isDirectory()) { if (guarded(path)) job.closed += 1; else job.stack.push(path); }
-      // A file with several names takes its room once.
-      const s = quietly(() => lstatSync(path)); if (!s) continue; if (s.nlink > 1 && !s.isDirectory()) { if (job.seen.has(s.ino)) continue; job.seen.add(s.ino); } job.bytes += s.blocks * 512; if (!e.isDirectory()) job.files += 1;
-    }
-    if (job.stack.length === 0) job.seen.clear();
-  };
-  return {
-    of: (path) => { const j = jobs.get(path); return j ? { bytes: j.bytes, files: j.files, closed: j.closed, done: j.stack.length === 0 } : null; },
-    // Each folder gets its turn, so that all of them take shape together. The server goes on answering in between.
-    work: async (paths, time) => {
-      for (const p of paths) { const had = jobs.get(p); jobs.delete(p); jobs.set(p, had ?? start(p)); } for (const k of jobs.keys()) { if (jobs.size <= most) break; jobs.delete(k); }
-      const until = now() + time; let left = paths.map((p) => jobs.get(p)).filter((j) => j.stack.length > 0);
-      while (left.length > 0 && now() < until) { const stop = now() + SLICE; for (let i = 0; now() < stop && left.length > 0; i += 1) { const j = left[i % left.length]; step(j); if (j.stack.length === 0) left = left.filter((x) => x !== j); } await pause(); }
-      return left.length === 0;
-    },
-    forget: (path) => { for (const k of jobs.keys()) if (k === path || k.startsWith(`${path}/`)) jobs.delete(k); },
-  };
 };
 
 // --- the volumes ---
@@ -80,11 +54,7 @@ export const files = async ({ ask, home = homedir() }) => {
 };
 
 // --- a folder, a file ---
-const KIND = (s) => (s.isDirectory() ? 'folder' : s.isSymbolicLink() ? 'link' : s.isFile() ? 'file' : 'device-file'); const WORD = { folder: 'Folder', link: 'Link', file: 'File', 'device-file': 'Not a file: a way to a device or a program' };
 const roadTo = (path, home) => { const list = []; for (let p = dirname(path); p !== path; path = p, p = dirname(p)) list.unshift({ key: `path:${p}`, name: p === home ? 'Your home' : basename(p) || 'macOS disk' }); return [...ROAD, ...list]; };
-const bits = (mode) => 'rwxrwxrwx'.replace(/./g, (c, i) => ((mode >> (8 - i)) & 1 ? c : '-'));
-const factsOf = (s) => [known('modified', 'Changed', s.mtime.toISOString(), 'date'), known('made', 'Made', s.birthtime.toISOString(), 'date'), known('mode', 'Rights', bits(s.mode)), known('owner', 'Owner', s.uid === 0 ? 'root' : s.uid === process.getuid?.() ? 'you' : `user ${s.uid}`)];
-
 export const path = async ({ ask, count, guarded, home = homedir(), time }, asked) => {
   if (!asked.startsWith('/') || asked.includes('\0')) return nothing(`path:${asked}`, 'A path starts with a slash');
   const at = plain(asked); const s = quietly(() => lstatSync(at)); if (!s) return nothing(`path:${at}`, 'There is no such file, or macOS does not let this program see it');

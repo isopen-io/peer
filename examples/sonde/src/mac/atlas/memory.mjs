@@ -1,7 +1,7 @@
 // MEMORY: every byte of it, by what it is used for. What macOS counts nowhere is said to be so.
 
 import { MOUNTS, mountsIn, ROOM, roomIn, SWAP, swapIn, VM, vmIn } from './asks.mjs';
-import { BYTES, CPU, door, known, nothing, object, part, sum, thing } from './object.mjs';
+import { BYTES, CPU, door, known, nothing, object, part, sum, thing } from '../../atlas/object.mjs';
 import { deviceName } from './names.mjs';
 import { familiesOf, processesOf, thingOf } from './processes.mjs';
 

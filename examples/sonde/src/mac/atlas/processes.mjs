@@ -2,7 +2,7 @@
 
 import { basename } from 'node:path';
 import { endsIn, HOLDERS, holdersIn, OPENED, openedIn, PEOPLE, peopleIn, printIn, printOf, WEIGHTS, weightsIn } from './asks.mjs';
-import { BYTES, countOf, CPU, door, known, nothing, object, part, sum, thing } from './object.mjs';
+import { BYTES, countOf, CPU, door, known, nothing, object, part, sum, thing } from '../../atlas/object.mjs';
 
 const OWN = /^\/(System|usr\/(libexec|sbin|bin)|sbin|bin|Library\/Apple)\//;
 // The application is the outermost one: the helpers of a browser are the browser.

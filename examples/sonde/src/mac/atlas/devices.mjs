@@ -3,7 +3,7 @@
 // Of the hundreds of properties an entry has, only those named here are shown: others hold serial numbers and addresses.
 
 import { entriesIn, HOLDERS, holdersIn, masked, ofClass, ROOM, roomIn, TREE, treeIn } from './asks.mjs';
-import { COUNT, countOf, door, known, nothing, object, part, thing } from './object.mjs';
+import { COUNT, countOf, door, known, nothing, object, part, thing } from '../../atlas/object.mjs';
 import { mountsOf } from './files.mjs';
 import { deviceName as nameOf } from './names.mjs';
 import { processesOf, thingOf } from './processes.mjs';

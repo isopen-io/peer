@@ -2,7 +2,7 @@
 
 import { networkInterfaces } from 'node:os';
 import { COUNTS, endsIn, entriesIn, ofClass, trafficIn } from './asks.mjs';
-import { COUNT, countOf, door, known, nothing, object, part, thing } from './object.mjs';
+import { COUNT, countOf, door, known, nothing, object, part, thing } from '../../atlas/object.mjs';
 import { openedOf, processesOf, thingOf } from './processes.mjs';
 
 const ROAD = [{ key: 'machine', name: 'This Mac' }, { key: 'network', name: 'Network' }]; const NOTE = 'Only the connections of your own processes are told; an administrator sees them all.';

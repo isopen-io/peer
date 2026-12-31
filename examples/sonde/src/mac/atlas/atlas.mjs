@@ -11,7 +11,7 @@ import { counter, diskUse, files, guards, path } from './files.mjs';
 import { memory, usedOf, zone } from './memory.mjs';
 import { host, link, network, port, talksOf } from './network.mjs';
 import { deviceName } from './names.mjs';
-import { countOf, door, known, nothing, object, part, thing } from './object.mjs';
+import { countOf, door, known, nothing, object, part, thing } from '../../atlas/object.mjs';
 import { familiesOf, family, nameOf, one, processes, processesOf, thingOf } from './processes.mjs';
 
 // The way in: five worlds, each drawn small with its own content.

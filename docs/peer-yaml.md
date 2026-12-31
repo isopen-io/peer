@@ -225,9 +225,10 @@ With `merge: auto`, a pull request merges by itself only if all of this is true 
 - it is not sensitive, brings no media, corrects no proven test, changes no existing one, made no choice in your place, adds nothing that looks like a secret;
 - nothing in it needed your approval to run outside the sandbox;
 - neither the title nor a label of its issue is one the project [leaves to people](project.md#issues), and the issue is still open and ready;
+- [its specialist](specialist.md) has read this very version, with all that the team wrote there, and accepts it; nobody said not to merge it;
 - the project's CI workflow (`ci.workflow`) ended with success on that commit, from a `pull_request` or `push` event, and no other check of the pull request is red or still running. A run that is missing, skipped or cancelled is not a pass: a project without CI never merges by itself.
 
-Peer does not wait in front of the CI: it goes on with other tasks and looks again at each turn. When the first conditions hold, it marks the pull request ready, since some projects only then start their CI. If others changed the same zones meanwhile, the base is joined and everything is judged again, three times at most. GitHub is given the proven commit and refuses the merge if the branch has moved. Turning the pull request back into a draft, or asking for changes, holds it.
+Peer does not wait in front of the CI: it goes on with other tasks and looks again at each turn. When the first conditions hold, it marks the pull request ready, since some projects only then start their CI. If others changed the same zones meanwhile, the base is joined and everything is judged again, three times at most. GitHub is given the proven commit and refuses the merge if the branch has moved. Turning the pull request back into a draft, or asking for changes, holds it. Your words may take some of these conditions away, never all: [your orders](specialist.md#your-orders).
 
 `peer status` gives each reason that holds a merge. `peer close <issue>` looks at once. The task's journal records the merge, with its commit and its CI run. If the CI of the base is red after it, you are told, until a later run is green. Between Peer's last look at the base and GitHub's merge a few seconds remain, during which someone else may push to the base.
 
@@ -256,6 +257,8 @@ Hooks belong to the machine only: a repository cannot grant itself one, and `hoo
 | `questions` | `ask`: a product choice stops the task until you answer, for example with `peer talk <issue>` · `decide`: Peer takes the option that is easiest to undo, says so in the pull request, and leaves you the merge. It still stops for security, personal data, money, or what cannot be undone |
 | `lead` | `ask`: next steps when you say `peer lead` · `idle`: with nothing left to do, the loop reads the project and proposes its next step, one at a time. You accept, change or drop it: [following a project](hub.md) |
 | `merge` | `draft`: you merge · `auto`: it merges what is proven here and green on your CI, under [these conditions](#the-automatic-merge) |
+| `specialist` | `auto`: each open pull request is read by [a specialist made for it](specialist.md) · `ask`: only those you name with `peer review <issue>` |
+| `effort` | `low`, `medium`, `high` or `max`: [how far that specialist goes](specialist.md#effort) |
 | `native` | `ask`: you approve each native build, once everything else passes · `auto`: they run outside the sandbox without asking |
 | `assets` | `ask`: you approve the [media](project.md#media) a task asks for, before anything is made · `auto`: Peer makes them; the pull request still waits for you |
 

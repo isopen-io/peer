@@ -20,11 +20,12 @@ import { byHand, listen, sayByHand } from './remarks.mjs';
 import { isTest, kindOf, nameOf, partOf, sensitiveReasons, visible, writerOf } from './rules.mjs';
 import { digestOf, HOW, mineOf, newIn, readingsFor, readSpecialist, REMARKS, remarksText, reportOf, returnsFor, stateText, together, tradesOf, tradeText, whoIs } from './specialist.mjs';
 import { practicesText } from './standing.mjs';
-import { ciVerdict, guardedPaths } from './trust.mjs';
+import { ciVerdict, guardedPaths, secretIn } from './trust.mjs';
 
 const TWICE = 2; const FAILS = 3;
-// Words of a model on GitHub: on one line and as code, so that they mention nobody and close nothing.
-const code = (text) => { const line = String(text).replace(/[`\s]+/g, ' ').trim(); return `\`${line.slice(0, 600)}\`${line.length > 600 ? ' (cut)' : ''}`; };
+// Words of a model on GitHub: on one line and as code, so that they mention nobody and close nothing. A finding about a secret
+// may quote it: it is not written once more.
+const code = (text) => { const line = String(text).replace(/[`\s]+/g, ' ').trim(); if (secretIn(line)) return '`(hidden: it looks like a secret)`'; return `\`${line.slice(0, 600)}\`${line.length > 600 ? ' (cut)' : ''}`; };
 
 // The very commit, without a trace of the session before. `installs`: with its dependencies, so that it may be run.
 const freshTree = async (number, head, installs) => {

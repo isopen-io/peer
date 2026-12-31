@@ -54,6 +54,7 @@ A failure is corrected at the lowest level that can, and climbs only when that l
 | **Back** | the code, with what a judge found | `tries` of that judge, minus one | `tries` |
 | **Back to the plan** | the plan, with what its reader refuses, before any test | 2 when the plan is read | `loops.limits.spec` |
 | **Back after the merge** | the code, or the hidden checks | 3 in the life of a task | `loops.limits.merge` |
+| **Back from its specialist** | the code, with what it found and what the team wrote on the pull request | 1 to 4, by [effort](specialist.md#effort) | `effort`, `loops.limits.specialist` |
 | **Start again** | the code, from its proven tests, another way | 1 | `restarts` on `code` |
 | **Plan again** | the plan, told what every start ran into | 0 | `restarts` on `plan` |
 | **Sent back by you** | the plan, the tests or the code, with your words | as often as you like | `peer back`, or the dashboard |
@@ -71,7 +72,7 @@ What others deliver may also have a task judged again. Peer does not choose that
 
 No model reads or writes that line: the same words always give the same limits. 8 reviews are 8 readings, so 7 corrections at most. In an issue, write the line yourself; the rest of its text is about your product and is not read as a limit. With `peer back`, the same words change the limits of a task under way. A number whose step is not clear is said, not guessed.
 
-Names: `plan`, `spec` (the reading of the plan), `test`, `code`, `hidden`, `review`, `security`, `acceptance`, `merge` (the checks after the merge), `ci`, `moves` (others deliver in the same zones), and the steps of your flow. For a film: `voices`, `sounds`, `music`, `cast`, `pictures`, `shots`. For music: `takes`, `stems`.
+Names: `plan`, `spec` (the reading of the plan), `test`, `code`, `hidden`, `review`, `security`, `acceptance`, `merge` (the checks after the merge), `ci`, `specialist` (who reads the pull request), `moves` (others deliver in the same zones), and the steps of your flow. For a film: `voices`, `sounds`, `music`, `cast`, `pictures`, `shots`. For music: `takes`, `stems`.
 
 **In general.** The [`loops`](peer-yaml.md#loops) section of `peer.yaml`, for the machine or for one project.
 

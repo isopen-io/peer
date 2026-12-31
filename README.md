@@ -113,6 +113,8 @@ peer lead take 1          # that one becomes a request; nothing starts before yo
 
 With `lead: idle`, the loop proposes the next step by itself once it has nothing left to do: [following a project](docs/hub.md).
 
+Once the pull request is open, Peer makes a specialist for it from what it changes. The specialist reads the change and what your team wrote there, sends it back or takes it out of its draft, and Peer merges it when you allow it. `peer review 42 "merge it if the logic holds, do not wait for the unit tests"` gives it your orders, and `--effort` (low, medium, high, max) says how far it goes: [the specialist](docs/specialist.md).
+
 `peer review <branch>` has a fresh session look for what is wrong in a branch that anybody pushed. `design`, `draft` and `review` only read: on a machine of 48 GB and more, they go on beside the task under way.
 
 An issue that says `Depends on: #12` waits until #12 is closed.
@@ -228,7 +230,7 @@ peer approve keeper                                         # you have watched t
 
 `peer new music` does the same for a track. In a project, `peer talk --film "…"` or `--music "…"` asks for one as you ask for a feature, and the loop makes it between two software tasks. `peer approve r1 --to public/media/intro.mp4` then opens a pull request with the approved file. An issue that only wants images, videos or sounds goes [to its pull request too](docs/project.md#when-media-is-all-that-is-asked), without a test or code. [The studio](docs/studio.md) says what is checked and what is not. It needs `brew install ffmpeg`.
 
-Reference: [requests](docs/requests.md), [from a phone](docs/remote.md), [peer.yaml](docs/peer-yaml.md) and [project.yaml](docs/project.md). A complete example is [Meeshy's](https://github.com/isopen-io/meeshy/blob/dev/.peer/project.yaml).
+Reference: [requests](docs/requests.md), [the specialist](docs/specialist.md), [from a phone](docs/remote.md), [peer.yaml](docs/peer-yaml.md) and [project.yaml](docs/project.md). A complete example is [Meeshy's](https://github.com/isopen-io/meeshy/blob/dev/.peer/project.yaml).
 
 ## What keeps it honest
 

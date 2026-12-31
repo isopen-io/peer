@@ -253,6 +253,18 @@ test('to stop or change a task from a session takes the right to steer it, here 
     for (const about of ['../7', '..', '9', {}]) assert.equal((await send('POST', '/instances/desk/requests/demo', OWNER, { text: 'x', about })).code, 409); assert.equal((await send('POST', '/instances/desk/requests/demo', ana, { text: 'x', about: 7 })).code, 403);
   });
 });
+test('an effort goes with the session wherever it is opened, and a merge without a safeguard is accepted only with "control"', async () => {
+  fresh(); const ana = person('ana', 'talk', 'read'); const eve = person('eve', 'talk', 'read', 'control'); const free = (id) => note('demo', id, { type: 'proposed', revision: 1, title: 'Tax', body: 'x\n\nMerge: without ci, tests', read: 9 });
+  await both({}, async (send) => {
+    for (const at of ['desk', 'tower']) {
+      const open = (who, more) => send('POST', '/sessions', who, { repo: 'me/demo', text: 'add the tax', instance: at, ...more }); const accept = (who, id) => send('POST', `/instances/${at}/requests/demo/${id}/accept`, who, { revision: 1 }, CODE);
+      const one = (await open(ana, { effort: 'max' })).body.session.id; assert.equal(requestOf('demo', one).effort, 'max', at); assert.equal((await open(ana, { effort: 'huge' })).code, 400); assert.equal((await open(ana, { effort: ['max'] })).code, 400);
+      free(one); const no = await accept(ana, one); assert.equal(no.code, 403, no.text); assert.match(no.body.error, /without one of its safeguards/); assert.equal(requestOf('demo', one).status, 'proposed');
+      const two = (await open(eve)).body.session.id; free(two); const yes = await accept(eve, two); assert.deepEqual([yes.code, yes.body.status], [200, 'accepted'], yes.text);
+    }
+    assert.equal((await send('POST', '/instances/desk/requests/demo', OWNER, { text: 'x', effort: 'low' })).code, 201); assert.equal((await send('POST', '/instances/tower/requests/demo', OWNER, { text: 'x', effort: 'huge' })).code, 400);
+  });
+});
 test('a code is asked only for what would be done with it, here and through the hub', async () => {
   fresh(); let codes = 0; const ana = person('ana', 'talk', 'control'); const bob = person('bob', 'talk', 'control'); const away = { ...OWNER, from: 'tunnel' }; const off = [];
   await both({ asks: () => { codes += 1; } }, async (send) => {

@@ -39,6 +39,7 @@ run for real, on the machine it is meant for.
 | Checks on a CI without a model | yes, `peer ci` | Peer's own CI; not the generated workflow | 22 |
 | Follow and control it from a browser, WhatsApp or SMS | yes | the page in a browser; no phone, no Twilio | 07, 14 |
 | Any work as a graph (software, film, music), with counted loops, limits set by words, seen and steered from the page | yes | the page in a browser; no gain measured with a real model | 25 |
+| Peer reviews its own pull requests: a specialist made for each, an effort, the team's comments heard, the owner's orders followed ([the specialist](../docs/specialist.md)) | yes, with scripted agents and an imitated GitHub | no: no real model has read one, no real pull request was merged this way | - |
 | One page for one instance or a fleet: an administrator links instances and reads their state, a person asks and the fleet places the request | yes; read by an independent reviewer, 16 defects closed | three servers linked on one machine, in Chromium; no real tunnel, no second machine, no authenticator app | 23 |
 | Several tasks, several machines | yes, one writer by default | two real processes; no gain measured, no second machine | 03, 04 |
 | Music from an idea | yes | no | 15, 18 |

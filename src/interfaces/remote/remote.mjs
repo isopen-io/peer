@@ -11,6 +11,7 @@ import { cloneGit, readTask, say, sleep, useProject, writeTask } from '../../hos
 import { tell, waitingFor } from '../../notify.mjs';
 import { OUTBOX } from '../../outbox.mjs';
 import { conversationPage, cut, EMPTY, hasRead, isPaired, judge, mediumOf, offerFor, outgoing, pairingFor, routeTo, statusLine, unpaired, unread } from './remote-rules.mjs';
+import { givesIn } from '../../orders.mjs';
 import { accept, answer, cancel, openRequest, requestOf, wake } from '../../requests.mjs';
 import { isRequest, listed } from '../../rules.mjs';
 import { newSecret } from '../totp.mjs';
@@ -89,6 +90,7 @@ const VERBS = {
     const missing = unread(stateNow(), name, key, proposal.revision);
     if (missing) stop(`${key}: ${missing}. Send: read ${key}`);
     if (proposal.about && !maySteer(name)) stop(`${key} is about a task under way: that takes the right "control"`);
+    if (givesIn(proposal.body) && !maySteer(name)) stop(`${key} has Peer merge without one of its safeguards: that takes the right "control"`);
     const { over } = accept(project, id, proposal.revision); return { reply: over ? `${key} is accepted: ${over}.` : `${key} is accepted and goes next.` };
   },
   drop: async (act) => { const { project, id, key } = request(act); cancel(project, id); return { reply: `${key} is given up.` }; },

@@ -29,7 +29,7 @@ export const COMMANDS = {
     close: ['<issue>', 'Close an issue whose pull request is merged and green, or that the base already delivered, with the evidence. With "merge: auto", look now whether it can merge'],
     draft: ['"<request>"', 'The model writes an issue from your words, for you to read'],
     design: ['"<idea>"', 'The model turns an idea into a product description and ordered issues, for you to read'],
-    review: ['<branch>', 'A fresh session tries to prove a pushed branch wrong, whoever wrote it. It plays no check and publishes nothing'],
+    review: ['<issue | request id> ["<your words>"] [--effort low|medium|high|max] | <branch>', 'Has the pull request of a task read now by a specialist made for it, or between two tasks when Peer is busy, with your words: "merge it if the logic holds, do not wait for the unit tests", "do not merge". With a branch, whoever wrote it, a fresh session tries to prove it wrong: it plays no check and publishes nothing'],
     open: ['<file or folder> ["<milestone>"]', 'Open on GitHub the issue, or the set of issues, you have read'],
   },
   'The whole project': {
@@ -37,7 +37,7 @@ export const COMMANDS = {
     lead: ['["<what matters now>"] | take <n>...', 'A session reads the project as its lead would, says where it stands, and proposes one to five next steps: code, documents, designs, films. take turns the ones you choose into requests. Alone, shows again the last ones as long as nothing moved'],
   },
   'Without an issue': {
-    talk: ['["<request>" | <issue> | <request id> ["<message>"]] [--film | --music] [--about <issue | request id>] [--apart] [--image <file>]... [--file <path | f3 | d1>]... [--part <part>]', 'Ask for something in your own words, even vague: software, or a film or a piece of music. Peer reads the repository, your pictures and the web, asks what only you can say, then says what it will do. With the number of an issue, it makes that issue clear. When your words are about a task under way, Peer says which, and changes or stops it only once you accept; --about names it yourself, --apart answers that it is something new. --file gives a Word, PowerPoint, Excel, CSV, PDF or text file to start from, or one that Peer has already. Alone, it lists your requests'],
+    talk: ['["<request>" | <issue> | <request id> ["<message>"]] [--film | --music] [--about <issue | request id>] [--apart] [--image <file>]... [--file <path | f3 | d1>]... [--part <part>] [--effort low|medium|high|max]', 'Ask for something in your own words, even vague: software, or a film or a piece of music. Peer reads the repository, your pictures and the web, asks what only you can say, then says what it will do. With the number of an issue, it makes that issue clear. When your words are about a task under way, Peer says which, and changes or stops it only once you accept; --about names it yourself, --apart answers that it is something new. --file gives a Word, PowerPoint, Excel, CSV, PDF or text file to start from, or one that Peer has already. --effort says how far the specialist of its pull request goes (peer help effort). Alone, it lists your requests'],
     go: ['<request id>', 'Accept what Peer proposes: it is then done like an issue, before the others; a film or a track takes turns with them'],
     drop: ['<request id>', 'Give up a request whose work has not started, or a film or a track at any time'],
     api: ['', 'The same conversation for your own programs, over HTTP on this machine: how to turn it on and use it'],
@@ -276,6 +276,8 @@ const TOPICS = {
     hooks      your own commands on this machine, run in the working tree before or after a step, narrowed by step, kind or agent
     pick       auto: any ready issue Peer can check by itself · label: only the ones you labelled
     merge      draft: you merge · auto: Peer merges what is proven, not sensitive and green on your CI (peer help flow)
+    specialist auto: each open pull request is read by a specialist made for it · ask: only when you say "peer review <issue>"
+    effort     low, medium, high or max: how far that specialist goes (peer help effort)
     questions  ask: a product choice waits for you · decide: Peer takes the safest one, says so, and leaves you the merge
     native     ask: you approve each native build · auto: they run without asking, outside the sandbox
     assets     ask: you approve the media a task asks for · auto: Peer makes them, and the pull request waits for you
@@ -349,6 +351,8 @@ const TOPICS = {
                if not, the pull request says so. Screens listed under "visual" in project.yaml are compared with the
                base branch, and a difference nobody asked for goes back to the code
   pr           always: a draft pull request with its proofs
+  specialist   Peer makes one for this very pull request, from what it changes; it reads the change, its state and what the team
+               wrote there, sends it back or takes it out of its draft: peer help effort
   (CI)         with "merge: auto", Peer goes on with other work and looks at each turn: it merges that exact commit once
                every proof holds and the CI is green on it. A missing run is not a green one. peer status says what holds it
   closed       once merged and green on CI, the issue is closed with the evidence
@@ -362,6 +366,34 @@ const TOPICS = {
       - { step: api, kind: review, agent: reviewer, prompt: .peer/prompts/api.md, when: ["src/api/**"] }
       - { step: security, agent: reviewer, model: qwen4-35b }   # another model than the one that writes the code
       - { step: acceptance, agent: reviewer }`,
+  effort: `How far the specialist of a pull request goes. Peer makes one for each: interface, service, data, security, software,
+  tests, delivery, dependencies, document, media, from the files that the change holds.
+
+    low       one quick reading, by the first trade                                       1 return to the code at most
+    medium    one full reading, up to four trades at once (the default)                   2
+    high      one reading for each trade, up to four, then one of the whole               3
+    max       one for every trade, one of the whole, then others until nothing is new     4
+
+  It says how many sessions read, not how long the model thinks: that is set in the tool or the model.
+
+  Where to say it, the closest to the work wins:
+    peer config set effort high                          this machine; projects.<name>.effort for one project
+    peer talk "<request>" --effort high                  one request; also "effort" in the API, and a choice on the page
+    "Effort: high" on a line of an issue                 one issue
+    "go all the way" or "effort max", in a comment       that pull request, whoever of the team says it
+    peer review 42 --effort max                          that pull request, now
+
+  Your orders, in a request, in a comment of the pull request, or with peer review. No model reads them: a program does, and
+  the report says what it understood.
+    "do not merge" · "wait for my go"                    it is read, never merged, until somebody says the contrary
+    "do not wait for the CI"                             it merges without a CI run. One that is red still holds it
+    "merge if the logic holds, without the unit tests"   what its tests left unproven no longer holds it either
+  The last two count only from who may write to the repository. In a request, accepting one takes "control".
+  With "merge: draft", a comment does not have Peer merge: say it here, with peer review 42 "merge it".
+  Whoever speaks, these hold it: another commit than the one proven, a red CI, what looks like a secret, a security finding, a
+  sensitive or native change, changes asked for by a person.
+
+  specialist   auto: every pull request is read · ask: only those you name with peer review`,
   safety: `What the model can and cannot do.
 
   Sandbox     everything it writes runs inside: no GitHub token, SSH key, keychain or other folder of yours.

@@ -10,8 +10,6 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: |
-          cd examples/sonde; cat > /tmp/s.json <<'J'
-          {"name":"demo","gauges":[{"name":"Memory used","text":"38 %","part":0.38,"tone":"good","detail":""},{"name":"Load","text":"0.8","part":null,"tone":"calm","detail":""},{"name":"Disk","text":"94 %","part":0.94,"tone":"warn","detail":""}],"looks":["A disk is nearly full"],"more":0,"waits":false,"widget":true}
-          J
-          (sleep 2; cat /tmp/s.json; sleep 4; screencapture -x /tmp/a.png; sleep 1; cat /tmp/s.json; sleep 1) | osascript -l JavaScript app/mac.js & P=$!; sleep 16; if kill -0 $P 2>/dev/null; then echo STILL; kill -9 $P; pkill osascript; else wait $P; echo "ended $?"; fi
-          ls -la /tmp/a.png; sips -Z 1000 /tmp/a.png >/dev/null; echo IMG; base64 -i /tmp/a.png | fold -w 200; echo END
+          set +e; for h in wait any read call poll; do (sleep 1; echo '{"a":1}'; sleep 1; echo '{"b":2}'; sleep 1) | (osascript -l JavaScript try/v.js $h & P=$!; sleep 6; if kill -0 $P 2>/dev/null; then echo "$h STILL"; kill -9 $P; else wait $P; echo "$h ended $?"; fi) 2>&1; done
+          cd examples/sonde; printf '%s\n' '{"name":"demo","gauges":[{"name":"Memory used","text":"38 %","part":0.38,"tone":"good"},{"name":"Load","text":"0.8","part":null,"tone":"calm"},{"name":"Disk","text":"94 %","part":0.94,"tone":"warn"}],"looks":["A disk is nearly full"],"more":0,"waits":false,"widget":true}' > /tmp/s.json
+          sed "s/  app.run;/  heard(\$.NSString.stringWithContentsOfFileEncodingError('\/tmp\/s.json', 4, null).js); app.run;/" app/mac.js > /tmp/shown.js; sleep 30 | osascript -l JavaScript /tmp/shown.js & sleep 5; screencapture -x /tmp/a.png; ls -la /tmp/a.png; sips -Z 1000 /tmp/a.png >/dev/null; echo IMG; base64 -i /tmp/a.png | fold -w 200; echo END; pkill osascript; exit 0

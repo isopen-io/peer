@@ -4,12 +4,15 @@
 // No model reads these words: the same sentence always gives the same limits, and the graph shows them before anything runs.
 // A limit says how many times a step may be played: 8 reviews are 8 readings, so 7 corrections at most.
 
-import { simple, withoutOrders } from './orders.mjs';
+import { simple, WHOLE, withoutOrders } from './orders.mjs';
 import { kindOf } from './rules.mjs';
 
 export const MOST = 20;
 // A person sees a long list of criteria coming: so does Peer, and has its plan read before any code.
 export const LARGE = { from: 8, limits: { spec: 3 } };
+// What the effort "sama" adds to one task (docs/sama.md): another session reads its plan before any code, and an idea that has
+// failed is left for another one, twice from the tests and twice from the plan. Counted like any other loop: the graph is proved with it.
+export const SAMA = { limits: { spec: 3 }, ways: { code: 2, plan: 2 } };
 // The loops that no step of the flow holds: the checks on the merged tree, the jobs of a CI, a base that moves, and the
 // specialist who reads the pull request (src/specialist.mjs).
 export const OURS = ['merge', 'ci', 'moves', 'specialist'];
@@ -80,28 +83,28 @@ export const loopsOf = (body, { known = STEPS } = {}) => {
 // --- one shape --------------------------------------------------------------------------------------
 export const sizeOf = (body) => (String(body ?? '').match(/^\s*[-*+]\s+\[[ xX]\]\s/gm) ?? []).length;
 // Each layer speaks over the one before: the settings, the size, the words of the issue, what was said since.
-// → { limits: { step: times }, why: { step: 'settings' | 'size' | 'words' }, size, cut }. `cut`: asked for more than `most`.
-export const shapeOf = ({ loops = {}, body = '', said = {}, known = STEPS }) => {
+// → { limits: { step: times }, why: { step: 'settings' | 'size' | 'effort' | 'words' }, size, cut }. `cut`: asked for more than `most`.
+export const shapeOf = ({ loops = {}, body = '', said = {}, known = STEPS, effort }) => {
   const most = loops.most ?? MOST; const large = { ...LARGE, ...loops.large }; const size = sizeOf(body); const limits = {}; const why = {}; const cut = {};
   const layer = (all, from) => Object.entries(all ?? {}).filter(([n]) => known.includes(n)).forEach(([n, count]) => { limits[n] = Math.min(count, most); why[n] = from; if (count > most) cut[n] = count; else delete cut[n]; });
-  layer(loops.limits, 'settings'); if (large.from > 0 && size >= large.from) layer(large.limits, 'size');
+  layer(loops.limits, 'settings'); if (large.from > 0 && size >= large.from) layer(large.limits, 'size'); if (effort === WHOLE) layer(SAMA.limits, 'effort');
   layer(loopsOf(body, { known }).limits, 'words'); layer(said, 'words');
-  return { limits, why, size, cut };
+  return { limits, why, size, cut, ...(effort === WHOLE ? { ways: SAMA.ways } : {}) };
 };
 // The shape of a task under way changes only through a person: the settings are those of the day it started, and a limit
 // that was set never disappears, so no step is taken away under it. Each change is a new revision. → the same one if nothing moved.
-export const reshaped = (before, { loops, body, words = {}, known }) => {
-  const settings = before?.settings ?? loops; const said = { ...before?.said, ...words }; const { cut, size, ...now } = shapeOf({ loops: settings, body, said, known });
+export const reshaped = (before, { loops, body, words = {}, known, effort }) => {
+  const settings = before?.settings ?? loops; const said = { ...before?.said, ...words }; const { cut, size, ...now } = shapeOf({ loops: settings, body, said, known, effort }); const ways = now.ways ?? before?.ways;
   const limits = { ...before?.limits, ...now.limits }; const why = { ...before?.why, ...now.why }; const entries = (o) => JSON.stringify(Object.entries(o ?? {}).sort());
-  if (before && entries(limits) === entries(before.limits) && entries(why) === entries(before.why)) return before;
-  return { revision: (before?.revision ?? 0) + 1, settings, said, limits, why, size, cut };
+  if (before && entries(limits) === entries(before.limits) && entries(why) === entries(before.why) && entries(ways) === entries(before.ways)) return before;
+  return { revision: (before?.revision ?? 0) + 1, settings, said, limits, why, size, cut, ...(ways && { ways }) };
 };
-export const shapeText = ({ limits = {}, why = {}, cut = {} } = {}) => Object.entries(limits).map(([n, k]) => `${n} ${k}${{ words: ' (asked)', size: ' (long list of criteria)' }[why[n]] ?? ''}${cut[n] ? `, not ${cut[n]}: loops.most in peer.yaml` : ''}`).join(', ');
+export const shapeText = ({ limits = {}, why = {}, cut = {}, ways } = {}) => [...Object.entries(limits).map(([n, k]) => `${n} ${k}${{ words: ' (asked)', size: ' (long list of criteria)', effort: ` (${WHOLE})` }[why[n]] ?? ''}${cut[n] ? `, not ${cut[n]}: loops.most in peer.yaml` : ''}`), ...(ways ? [`another way ${ways.code} time(s) from the tests and ${ways.plan} from the plan (${WHOLE})`] : [])].join(', ');
 
 // The flow that this work follows: its steps with their limits, and a reading of the plan when somebody asked for it.
-export const shapedFlow = (flow, { limits = {}, why = {} } = {}) => {
+export const shapedFlow = (flow, { limits = {}, why = {}, ways = {} } = {}) => {
   const plan = flow.findIndex((s) => kindOf(s) === 'plan'); const reader = flow.find((s) => kindOf(s) === 'review') ?? flow.find((s) => kindOf(s) === 'code');
   const whole = limits.spec === undefined || plan < 0 || flow.some((s) => kindOf(s) === 'spec' || s.step === 'spec') ? flow
     : flow.toSpliced(plan + 1, 0, { step: 'spec', kind: 'spec', agent: reader.agent, ...(reader.model && { model: reader.model }), ...(reader.minutes && { minutes: reader.minutes }) });
-  return whole.map((s) => { const n = limits[s.step] !== undefined ? s.step : kindOf(s); return limits[n] === undefined ? s : { ...s, tries: limits[n], asked: why[n] ?? 'words' }; });
+  return whole.map((s) => { const n = limits[s.step] !== undefined ? s.step : kindOf(s); const more = Object.hasOwn(ways, kindOf(s)) ? { ...s, restarts: Math.max(s.restarts ?? 0, ways[kindOf(s)]) } : s; return limits[n] === undefined ? more : { ...more, tries: limits[n], asked: why[n] ?? 'words' }; });
 };

@@ -31,6 +31,15 @@ test('a task that fails again after its second start stops for a person', async 
   await assert.rejects(go(5, world(5)), /hidden checks still fail after 2 rounds:\n- any number is doubled[\s\S]*peer retry 5/);
   assert.equal(readTask(5).restarts, 1);
 });
+test('with the effort sama, the same failure twice ends an idea before its tries do, and the next one is told all of them', async () => {
+  // Three ways: 5, then 6, then the right one. Each correction changes nothing that a check sees.
+  const code = `n=$(cat ${home}/fake/way 2>/dev/null || echo 5); echo $((n+1)) > ${home}/fake/way\nif [ $n -ge 7 ]; then ${file('src/double.mjs', RIGHT)}else echo "export const double = () => $n;" > src/double.mjs; fi`;
+  agents({ code, fix: "echo '// again' >> src/double.mjs", examiner }, { tries: 6 });
+  const issue = { number: 9, title: 'Double', body: 'double(x) is twice x\n\nEffort: sama', labels: [], state: 'OPEN' }; const r = await go(9, world(9), ['review'], { issue });
+  assert.equal(r.stage, 'review'); assert.deepEqual([r.restarts, r.ways.length], [2, 2], 'the flow of this machine gives none: the effort does');
+  const asked = seen('.prompt').filter((p) => /THE CODE\.|THE FIX/.test(p)); assert.equal(asked.length, 5, 'two calls for each way that failed, not six');
+  assert.match(asked[4], /src\/double\.mjs[\s\S]*Abandoned before it too[\s\S]*1\. a version of the code[\s\S]*in common/); rmSync(join(home, 'fake/way'));
+});
 const T = 'test/double.test.mjs';
 test('the second start keeps tests that could not be played alone, and those that were corrected', async () => {
   agents(failing, { restarts: 1 });

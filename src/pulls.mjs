@@ -59,11 +59,13 @@ const read = async ({ task, issue, effort, trades, remarks, state }, again) => {
   };
   const all = [];
   for (const reading of readingsFor(effort, trades)) { const said = await session({ ...reading, answers: reading.whole }); if (said.silent) return { silent: said.silent, readings }; all.push(said); }
-  // As long as one finds what the others missed, another one looks.
-  for (let more = 0; more < how.again; more += 1) {
-    const known = together(all).findings; const said = await session({ name: 'what the others missed', trades: [], whole: true }, known);
-    if (said.silent || newIn(known, said.findings).length === 0) break;
-    all.push(said);
+  // As long as one finds what the others missed, another one looks. After one that found nothing, the next does not look the same
+  // way: it takes every trade at once.
+  for (let more = 0, quiet = 0; more < how.again && quiet < (how.quiet ?? 1); more += 1) {
+    const known = together(all).findings; const said = await session({ name: 'what the others missed', trades: quiet > 0 ? trades : [], whole: true }, known);
+    if (said.silent) break;
+    if (newIn(known, said.findings).length === 0) { quiet += 1; continue; }
+    quiet = 0; all.push(said);
   }
   return { verdict: together(all), readings };
 };

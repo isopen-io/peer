@@ -126,7 +126,13 @@ test('the more effort, the more sessions: one for each trade, the whole, then as
   await opened(8, `n=$(cat ${home}/fake/n 2>/dev/null || echo 0); echo $((n+1)) > ${home}/fake/n\ncase $n in 2) f='{"severity":"minor","where":"src/double.mjs:1","text":"a name"}';; *) f=;; esac\necho "VERDICT: {\\"accepted\\":true,\\"findings\\":[$f],\\"answers\\":[]}"`, { effort: 'max' });
   const read = await turn(8); assert.equal(read.specialist.readings, 4); const texts = readings(); assert.equal(texts.length, 4);
   assert.match(texts[0], /stay in your trade/); assert.match(texts[1], /The whole/); assert.match(texts[3], /Already found[\s\S]*a name/); assert.match(reports()[0], /minor: `src\/double\.mjs:1` `a name`/);
-  assert.throws(() => noteReview(8, { effort: 'huge' }), /low, medium, high, max/);
+  assert.throws(() => noteReview(8, { effort: 'huge' }), /low, medium, high, max, sama/);
+});
+test('with the effort sama, two sessions in a row must find nothing, and the second does not look the same way', async () => {
+  rmSync(join(home, 'fake/n'), { force: true });
+  await opened(12, `n=$(cat ${home}/fake/n 2>/dev/null || echo 0); echo $((n+1)) > ${home}/fake/n\ncase $n in 3) f='{"severity":"minor","where":"src/double.mjs:1","text":"a name"}';; *) f=;; esac\necho "VERDICT: {\\"accepted\\":true,\\"findings\\":[$f],\\"answers\\":[]}"`, { effort: 'sama' });
+  // Its trade, the whole, one that finds nothing, one that does, then two that find nothing.
+  const read = await turn(12); assert.equal(read.specialist.readings, 6); const texts = readings(); assert.doesNotMatch(texts[2], /What you look for/); assert.match(texts[3], /What you look for[\s\S]*The whole/); assert.match(texts[5], /What you look for[\s\S]*Already found[\s\S]*a name/);
 });
 test('a secret that a finding quotes is not written on GitHub', async () => {
   const key = `ghp_${'a1B2'.repeat(9)}`; await opened(10, `echo 'VERDICT: {"accepted":true,"findings":[{"severity":"minor","where":"src/double.mjs:1","text":"the key ${key} is here"}],"answers":[]}'`);

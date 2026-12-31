@@ -9,13 +9,14 @@ import { lastVerdict, readReview } from './rules.mjs';
 
 // --- how far it goes --------------------------------------------------------------------------------
 // `trades`: how many of its trades it reads with. `apart`: one fresh session for each, then one for the whole. `again`: how many
-// more sessions look for what the others missed, as long as one still finds something. `installs`: it may play what it doubts.
+// more sessions look for what the others missed, until `quiet` of them in a row find nothing. `installs`: it may play what it doubts.
 // `returns`: how often it may send the work back before a person decides.
 export const HOW = {
   low: { trades: 1, apart: false, again: 0, returns: 1, installs: false, says: 'one reading, for what is wrong or dangerous' },
   medium: { trades: 4, apart: false, again: 0, returns: 2, installs: false, says: 'one reading, with every trade it touches' },
   high: { trades: 4, apart: true, again: 0, returns: 3, installs: true, says: 'one reading for each trade, then one of the whole' },
   max: { trades: Infinity, apart: true, again: 3, returns: 4, installs: true, says: 'one reading for every trade, one of the whole, then others until one finds nothing that was missed' },
+  sama: { trades: Infinity, apart: true, again: 6, quiet: 2, returns: 6, installs: true, says: 'one reading for every trade, one of the whole, then others until two in a row find nothing that was missed' },
 };
 // A limit that a person gave speaks over the effort (src/shape.mjs): "specialist 3" is read three times, so it sends back twice.
 export const returnsFor = (effort, { limits = {} } = {}) => (limits.specialist ? limits.specialist - 1 : HOW[effort].returns);

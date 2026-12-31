@@ -4,7 +4,9 @@
 // No model reads these words: the same sentence always gives the same order, and it is shown before anything follows it. A
 // sentence that Peer cannot be sure of gives no right: at worst, it waits for a person.
 
-export const EFFORTS = ['low', 'medium', 'high', 'max'];
+// The last one is more than a longer review: src/shape.mjs, src/pieces.mjs and docs/sama.md say what it adds to the work itself.
+export const EFFORTS = ['low', 'medium', 'high', 'max', 'sama'];
+export const WHOLE = 'sama';
 export const rankOf = (effort) => EFFORTS.indexOf(effort);
 // What a person may do without, and how it is said. A red CI, a secret, a security finding, a sensitive file, a native suite and
 // a change asked by a person are not in this list: whoever wants those merged presses the button.
@@ -18,11 +20,11 @@ export const simple = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g
 const spoken = (text) => String(text ?? '').replace(/```[\s\S]*?(```|$)/g, '\n').replace(/`[^`\n]*`/g, ' ').split('\n').filter((l) => !/^\s*>/.test(l)).join('\n');
 const sentences = (text) => spoken(text).split(/(?<=[.;!?…])\s|\n/).map((s) => s.trim()).filter(Boolean);
 
-const LEVELS = { max: 'max(?:imal|imale|imum)?', high: 'high|eleve|haut', medium: 'medium|moyen|normal|standard', low: 'low|light|bas|faible|leger|minimal|minimum' };
+const LEVELS = { sama: 'sama', max: 'max(?:imal|imale|imum)?', high: 'high|eleve|haut', medium: 'medium|moyen|normal|standard', low: 'low|light|bas|faible|leger|minimal|minimum' };
 const LEVEL = Object.values(LEVELS).join('|');
 const levelOf = (word) => EFFORTS.find((e) => new RegExp(`^(?:${LEVELS[e]})$`).test(word));
-const EFFORT = new RegExp(`\\beffort\\s*(?:[:=]|est|is|au|at|a|to|level|de niveau)?\\s*(${LEVEL})\\b|\\b(${LEVEL})(?:\\s+(?:level of\\s+)?|\\s+d')effort\\b`, 'g');
-const efforts = (plain) => [...plain.matchAll(EFFORT)].filter((m) => !/\b(?:pas|not|no|sans|without|jamais|never)\b[^,]{0,25}$/.test(plain.slice(0, m.index))).map((m) => ({ effort: levelOf(m[1] ?? m[2]) }));
+const EFFORT = new RegExp(`\\beffort\\s*(?:[:=]|est|is|au|at|a|to|level|de niveau)?\\s*(${LEVEL})\\b|\\b(${LEVEL})(?:\\s+(?:level of\\s+)?|\\s+d')effort\\b|\\bmode (${WHOLE})\\b|\\b(${WHOLE}) mode\\b`, 'g');
+const efforts = (plain) => [...plain.matchAll(EFFORT)].filter((m) => !/\b(?:pas|not|no|sans|without|jamais|never)\b[^,]{0,25}$/.test(plain.slice(0, m.index))).map((m) => ({ effort: levelOf(m.slice(1).find(Boolean)) }));
 
 // "TU" are unit tests, and "tu" is whoever reads.
 const read = (said) => simple(said.replace(/\bTUs?\b(?! [A-Z])/g, 'tests unitaires')).replace(/\b(les|des|aux) tus?\b/g, '$1 tests unitaires');

@@ -9,7 +9,7 @@ import { dependsOn, kindOf, nextStep, partFor, sequence, writerOf } from './rule
 
 // How often a step may be played when nobody says otherwise. For what Peer plays itself, `merge`, `ci` and `moves`, it is
 // how often it may send a task back, over its whole life. `specialist`: at most, since its effort says how far it goes.
-export const LIMITS = { merge: 3, elsewhere: 3, moves: 3, specialist: 4, plan: 3, test: 4, code: 4, judge: 3 };
+export const LIMITS = { merge: 3, elsewhere: 3, moves: 3, specialist: 6, plan: 3, test: 4, code: 4, judge: 3 };
 // The same, for one task: "merge 8" is read eight times, so it sends back seven times at most (src/shape.mjs).
 export const returnsOf = ({ limits = {} } = {}) => ({ merge: limits.merge ? limits.merge - 1 : LIMITS.merge, elsewhere: limits.ci ? limits.ci - 1 : LIMITS.elsewhere, moves: limits.moves ? limits.moves - 1 : LIMITS.moves, specialist: limits.specialist ? limits.specialist - 1 : LIMITS.specialist });
 export const JUDGES = ['hidden', 'review', 'security', 'acceptance'];

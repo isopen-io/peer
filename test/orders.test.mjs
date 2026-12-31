@@ -9,10 +9,10 @@ const says = (read, all) => Object.entries(all).forEach(([text, wanted]) => asse
 
 test('the level of effort is read in both languages, the last word wins, and nothing else is one', () => {
   says(request, {
-    'Ajoute un filtre, effort maximal.': '||max', "Niveau d'effort : élevé": '||high', 'Do it with maximum effort': '||max', 'effort: low please': '||low', 'Effort moyen, non : effort max': '||max', 'low effort is fine': '||low',
+    'Ajoute un filtre, effort maximal.': '||max', "Niveau d'effort : élevé": '||high', 'Do it with maximum effort': '||max', 'effort: low please': '||low', 'Effort moyen, non : effort max': '||max', 'low effort is fine': '||low', 'Refais tout le site, effort sama': '||sama', 'Fais-le en mode Sama': '||sama', 'Sama effort, please': '||sama', 'pas en mode sama': '||', 'Sama is the name of the client': '||',
     'A page that costs little effort': '||', 'sans effort maximal': '||', 'It takes 3 days of effort': '||', '`effort max` is a flag of the tool': '||', '> effort max': '||',
   });
-  assert.deepEqual(EFFORTS, ['low', 'medium', 'high', 'max']);
+  assert.deepEqual(EFFORTS, ['low', 'medium', 'high', 'max', 'sama']);
 });
 test('on a pull request, what the merge may do without is what the person said, and no more', () => {
   says(pull, {

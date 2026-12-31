@@ -38,7 +38,8 @@ import {
 import { sayPlace } from './places.mjs';
 import { DISCIPLINES } from './practices.mjs';
 import { practicesHere, practicesText } from './standing.mjs';
-import { orderWords } from './orders.mjs';
+import { linesIn, ordersFrom, orderWords } from './orders.mjs';
+import { lessonOf, sameFailure, withWay } from './ways.mjs';
 import { follows, readingOwed, specialistHolds } from './specialist.mjs';
 import { foldersOf, guardedPaths, pullHolds, readSecurity } from './trust.mjs';
 
@@ -538,7 +539,7 @@ const unfair = async (task, step, files) => {
 const startOver = (task, why) => {
   // It has no tests to start from: its judges have already sent it back to its plan.
   if (task.work) return null;
-  const step = flowNow().find((s) => kindOf(s) === 'code');
+  const step = flowFor(task).find((s) => kindOf(s) === 'code');
   const restarts = (task.restarts ?? 0) + 1;
   if (restarts > (step.restarts ?? 0)) return planAgain(task, why);
   const { number } = task.issue;
@@ -558,6 +559,7 @@ const startOver = (task, why) => {
     if (joined.code !== 0) { say(`no second start: ${p} changed on both sides`); return null; }
     tests.set(p, { text: joined.raw });
   }
+  const ways = withWay(task.ways, { what: 'code', why, did: task.shape?.ways && tryGit('diff', '--stat=100', `${task.base}...HEAD`).text });
   git('diff', '--binary', `--output=${join(taskFolder(number), `abandoned-${restarts}.patch`)}`, `${task.base}...HEAD`);
   workOf(task, since(task.base)).forEach((p) => {
     sameFolder(p);
@@ -569,8 +571,7 @@ const startOver = (task, why) => {
   git('add', '-A', '--', '.', `:!${NOTES}`);
   git('commit', '-q', '--allow-empty', '-m', `chore(peer): start ${nameOf(number)} again from its tests\n\n${trailer(number)}`);
   say(`starting again from the tests, another way (${restarts} of ${step.restarts})`);
-  const lesson = `A first version of this code was abandoned. Do not write it again: take another way. What it could not solve:\n${why.slice(0, 4000)}`;
-  return { ...UNJUDGED, stage: codeStep(task), restarts, lesson, corrected: task.corrected, disputes: task.disputes };
+  return { ...UNJUDGED, stage: codeStep(task), restarts, ways, lesson: lessonOf(ways), corrected: task.corrected, disputes: task.disputes };
 };
 // What was said of a version of the code does not hold for the next one.
 const UNJUDGED = { feedback: '', told: undefined, pending: undefined, accepted: {}, rounds: {}, refusals: {}, findings: {}, hiddenRounds: 0, vetted: [], acceptances: 0, seen: undefined, screen: [], judged: undefined, proofs: [], passed: undefined };
@@ -590,10 +591,11 @@ const emptied = (task, name, keep = () => false) => {
 };
 // When every start has failed too, the plan itself may be the bad idea: `restarts` on the plan has it written again.
 const planAgain = (task, why) => {
-  const plan = flowNow().find((s) => kindOf(s) === 'plan'); const replans = (task.replans ?? 0) + 1;
+  const plan = flowFor(task).find((s) => kindOf(s) === 'plan'); const replans = (task.replans ?? 0) + 1;
   if (!plan || replans > (plan.restarts ?? 0)) return null;
+  const file = join(taskFolder(task.issue.number), 'plan.md'); const ways = withWay(task.ways, { what: 'plan', why, did: task.shape?.ways && existsSync(file) && stripJournalSection(readFileSync(file, 'utf8')) });
   say(`planning again, another way (${replans} of ${plan.restarts})`);
-  return { ...emptied(task, `plan-${replans}`), stage: plan.step, assets: undefined, reread: undefined, replans, lesson: `A first plan was followed to its end and abandoned. Do not write it again: look for what it misunderstood. What its code could not solve:\n${why.slice(0, 4000)}` };
+  return { ...emptied(task, `plan-${replans}`), stage: plan.step, assets: undefined, reread: undefined, replans, ways, lesson: lessonOf(ways) };
 };
 // The files of a task of media were refused. Its plan is written again, told why, and the takes that were named are not
 // proposed twice. What was counted stays counted.
@@ -608,7 +610,7 @@ const madeAgain = (task) => {
 const wentBack = (task, { to, words, title }) => {
   const step = flowFor(task).find((s) => s.step === to); const kind = kindOf(step);
   const said = `# ${title ?? 'From the person who follows this task'}\n${words}`;
-  const fresh = { stage: to, pending: undefined, accepted: {}, refusals: {}, hiddenRounds: 0, acceptances: 0, mergeRounds: 0, elsewhereRounds: 0, moves: 0, restarts: 0, replans: 0, passed: undefined, readied: undefined, elsewhere: undefined, merging: undefined, specialist: undefined, seen: undefined, screen: [] };
+  const fresh = { stage: to, pending: undefined, accepted: {}, refusals: {}, hiddenRounds: 0, acceptances: 0, mergeRounds: 0, elsewhereRounds: 0, moves: 0, restarts: 0, replans: 0, ways: undefined, passed: undefined, readied: undefined, elsewhere: undefined, merging: undefined, specialist: undefined, seen: undefined, screen: [] };
   if (kind === 'code') return { ...fresh, feedback: said, told: true };
   // Its files are made again. For another text, nothing of the former plan speaks: not even that files are all it delivers.
   if (task.work && !title) return { ...fresh, reread: undefined, feedback: said };
@@ -838,7 +840,7 @@ export const kinds = {
       restore(changes().filter((p) => mediaOf(task).includes(p)));
       await regenerate(task.base, changes());
       const changed = changes();
-      if (changed.length === 0 && contested.size === 0 && feedback !== '' && !written) stop(`the model changes nothing more while failures remain:\n${feedback.slice(0, 1200)}`);
+      if (changed.length === 0 && contested.size === 0 && feedback !== '' && !written) return (task.shape?.ways ? startOver(task, feedback) : null) ?? stop(`the model changes nothing more while failures remain:\n${feedback.slice(0, 1200)}`);
       if (changed.length > 0) {
         checkShape(task.base, changed);
         commit(`${feedback === '' ? 'feat' : 'fix'}(${zonesTouched(changed)[0] ?? 'docs'}): ${task.issue.title}\n\n${trailer(number)}`);
@@ -869,7 +871,9 @@ export const kinds = {
       // Shown the last failure only, a model undoes what the one before had asked for, and turns in circles.
       const before = [...new Set(earlier)].filter((e) => e !== found).map((e) => e.slice(0, 3000));
       feedback = [notes, found, before.length > 0 ? `# Already seen in earlier attempts\nDo not bring these back. If one asks for the opposite of a failure above, find what satisfies both.\n\n${before.join('\n\n')}` : ''].filter(Boolean).join('\n\n');
-      earlier.push(found);
+      const again = task.shape?.ways && earlier.some((e) => sameFailure(e, found)); earlier.push(found);
+      // The same failure twice: this idea has given what it had. The tries it has left would go around it.
+      if (again) { const other = startOver(task, feedback); if (other) return other; }
     }
     return startOver(task, feedback) ?? stop(`the checks still fail after ${attempts} attempts:\n${feedback.slice(0, 1200)}`);
   },
@@ -1186,12 +1190,12 @@ const shaped = (task, issue, words = {}) => {
   const loops = task.shape || task.stage === 'ready' ? policy().loops : { large: { from: 0 } };
   // Only the loops that this flow has: a limit on a step that nobody plays would be a promise without effect.
   const kinds = flow.map(kindOf); const known = [...OURS, ...kinds, ...(kinds.includes('plan') ? ['spec'] : []), ...flow.map((s) => s.step)];
-  const shape = reshaped(task.shape, { loops, body: issue.body, words, known });
+  const shape = reshaped(task.shape, { loops, body: issue.body, words, known, effort: ordersFrom(linesIn(issue.body)).effort ?? (task.shape ? undefined : policy().effort) });
   if (shape === task.shape) return task;
   const bad = [undefined, 'media'].flatMap((work) => (work && !kinds.includes('plan') ? [] : graphProblems(graphOf(flowFor({ shape, work }), { shape })))); if (bad.length > 0) stop(`these limits give a graph that cannot be proved:\n- ${bad.join('\n- ')}`);
-  if (Object.keys(shape.limits).length > 0) say(`${nameOf(number)} loops: ${shapeText(shape)}`);
+  const own = shapeText(shape); if (own) say(`${nameOf(number)} loops: ${own}`);
   const { unclear } = loopsOf(issue.body, { known }); if (unclear.length > 0) say(`its "Loops" line asks for what this flow does not have, or Peer cannot read: ${unclear.join(', ')}`);
-  appendJournal(number, 'shaped', { revision: shape.revision, limits: shape.limits, why: shape.why });
+  appendJournal(number, 'shaped', { revision: shape.revision, limits: shape.limits, why: shape.why, ...(shape.ways && { ways: shape.ways }) });
   return writeTask(number, { ...task, shape });
 };
 // Between two steps, what a person asked for from the command line or the page.

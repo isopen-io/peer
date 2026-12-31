@@ -89,3 +89,10 @@ test('a state saved on another system is shown in the words of that system', asy
   // Its words are Sonde's own, whatever the file says.
   assert.equal(savedState(JSON.stringify({ ...s, system: { id: 'windows', system: 'Something else' } })).system.system, 'Windows');
 });
+
+test('whoever has a machine explores it with what goes with it, on each system', async (t) => {
+  // As Peer, the application and the command line ask: what the domains are read through is given, and is never what the atlas runs.
+  const run = () => { throw new Error('the atlas asked through the domains'); }; run.warm = async () => {}; const said = async () => ({ code: 0, out: 'x', why: null }); said.later = said;
+  const mac = MACOS.atlas({ m: {}, run, home: '/none', time: 1 }); assert.equal((await mac('other:x')).kind, 'none'); const o = await mac('files').catch((e) => e); assert.doesNotMatch(String(o.message ?? ''), /later|through the domains/);
+  for (const file of ['mac-laptop.txt', 'windows-laptop.txt']) { const { m, ctx } = await play(t, file); const look = ctx.system.atlas({ m, run: ctx.run }); assert.equal((await look('nothing')).kind, 'none'); const w = await look('processes').catch((e) => e); assert.doesNotMatch(String(w.message ?? ''), /is not a function|through the domains/, file); }
+});

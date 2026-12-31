@@ -27,7 +27,9 @@ const values = {
 };
 
 export const system = {
-  id: 'mac', name: 'macOS', programs: PROGRAMS, scan, atlas,
+  id: 'mac', name: 'macOS', programs: PROGRAMS, scan,
+  // It asks its own programs, by itself: `m` and `run` are those of the domains.
+  atlas: ({ m: _, run: __, ...more } = {}) => atlas(more),
   words: {
     system: 'macOS', buses: { display: 'Graphics and screens', usb: 'USB', thunderbolt: 'Thunderbolt', bluetooth: 'Bluetooth', camera: 'Cameras', sound: 'Sound', disk: 'Disks', network: 'Network cards', pci: 'PCI' }, short: { display: 'Screens', network: 'Network' },
     manager: 'launchd', taker: 'macOS', parameters: 'All that "sysctl -a" says', modules: 'What is loaded in the kernel of macOS', root: ['Only root may change this: start it with ', 'sudo node bin/sonde.mjs serve'], driverless: 'Connected', failed: 'launchctl print system/{unit}', starts: { static: 'launchd starts it when it is needed', enabled: 'launchd starts it with the machine' }, binds: false,

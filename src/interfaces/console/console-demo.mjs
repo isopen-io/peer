@@ -13,7 +13,7 @@ import { PEOPLE, ROLES } from './console-demo-fleet.mjs';
 import { demoMachine } from './console-demo-machine.mjs';
 import { demoLibrary } from './console-demo-papers.mjs';
 import { world } from './console-demo-work.mjs';
-import { HEADERS, pageFile } from './console-page.mjs';
+import { HEADERS, movedTo, pageFile } from './console-page.mjs';
 import { mayGive, papersRoute, veiled } from './console-papers.mjs';
 import { cameFrom, listen } from './dashboard.mjs';
 import { APP } from '../../host.mjs';
@@ -173,7 +173,7 @@ export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
     const send = (code, type, body, more = {}) => { if (response.destroyed) return; response.writeHead(code, { ...HEADERS, 'content-type': `${type}; charset=utf-8`, ...more }); response.end(body); };
     try {
       if (cameFrom(request.headers, []) !== 'here') refuse(403, 'the demo is for this machine only');
-      const url = new URL(request.url, 'http://localhost'); const file = request.method === 'GET' ? pageFile(url.pathname) : null; if (file) return send(200, file.type, file.bytes, file.headers);
+      const url = new URL(request.url, 'http://localhost'); const file = request.method === 'GET' ? pageFile(url.pathname) : null; if (file) return send(200, file.type, file.bytes); if (movedTo(url)) return send(302, 'text/plain', '', { location: movedTo(url) });
       const answer = async () => {
         d.settle(); const [head, ...rest] = url.pathname.split('/').slice(1).map(decodeURIComponent);
         if (head === 'who') return [200, who(url)];

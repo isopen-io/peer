@@ -64,7 +64,7 @@ test('a state saved by "scan --json" is shown read-only, and what is not one is 
   const saved = savedState(said[0]); const { state, act } = await open(t, { saved }); const s = await state(); assert.deepEqual([s.saved, s.machine.name, s.settings['kernel.swappiness'].value, s.settings['kernel.swappiness'].writable, s.may], [true, 'demo-laptop', 10, false, false]);
   assert.equal((await act(set('kernel.swappiness', 30, { apply: true }))).code, 403); assert.deepEqual(savedState('{"machine":{},"devices":[]}').domains, [], 'one of the first Sonde has no domains');
   for (const text of ['', '[]', 'null', '{}', '{"machine":null,"devices":[]}']) assert.throws(() => savedState(text), text);
-  writeFileSync(join(w.root, 'bad.json'), 'x'); const run = (...a) => main(a, { print: () => {}, env: {} }); assert.equal(await run('serve', '--state', join(w.root, 'bad.json')), 1); assert.equal(await run('serve', '--state', join(w.root, 'none')), 1); assert.equal(await run('serve', '--state', 'x', '--allow', 'kernel'), 2);
+  writeFileSync(join(w.root, 'bad.json'), 'x'); const run = (...a) => main(a, { print: () => {}, env: {}, page: serve }); assert.equal(await run('serve', '--state', join(w.root, 'bad.json')), 1); assert.equal(await run('serve', '--state', join(w.root, 'none')), 1); assert.equal(await run('serve', '--state', 'x', '--allow', 'kernel'), 2);
 });
 
 test('whoever ends the server gets back what waited for an answer', async (t) => {

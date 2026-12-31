@@ -2,22 +2,20 @@
 // here, and nothing else is remembered.
 import { closedOf, doneOf, isClosed, sheetOf } from './plan.js';
 import { aheadOf, heldEnded } from './watch.js';
-import { inside, readState, send, turnTo } from './wire.js';
+import { announce } from '../store.js';
+import { hrefOf, readState, send, turnTo } from './wire.js';
 import { actionOf } from './words.js';
+import { $, find } from './root.js';
 
-// A browser may keep no storage: what is kept then lasts as long as the page.
-const kept = (where) => ({ get: (k) => { try { return where().getItem(k); } catch { return null; } }, set: (k, v) => { try { if (v === null) where().removeItem(k); else where().setItem(k, v); } catch { /* in memory only */ } } });
-const local = kept(() => localStorage);
-
-export const at = {
-  state: null, heard: null, lost: false, door: false, ahead: 0, place: 'overview', aim: null,
-  drafts: new Map(), open: new Set(), filters: {}, past: new Map(), nets: new Map(), sheet: null, notices: [], theme: (inside ? null : local.get('sonde-theme')) ?? 'system',
-};
+const empty = () => ({
+  state: null, heard: null, lost: false, ahead: 0, place: 'overview', aim: null, asked: null, answering: false,
+  drafts: new Map(), open: new Set(), filters: {}, past: new Map(), nets: new Map(), sheet: null, notices: [],
+});
+export const at = empty();
+// Another machine: nothing of the one before stays.
+export const fresh = () => { Object.assign(at, empty()); };
 let draws = () => {}; export const redraw = () => draws(); export const drawsWith = (f) => { draws = f; };
-export const say = (text) => { const box = document.getElementById('say'); box.textContent = ''; setTimeout(() => { box.textContent = text; }, 60); };
-
-export const showTheme = () => { document.querySelector('meta[name="color-scheme"]').content = at.theme === 'system' ? 'light dark' : at.theme; };
-export const chooseTheme = (theme) => { at.theme = theme; local.set('sonde-theme', theme === 'system' ? null : theme); showTheme(); redraw(); };
+export const say = announce;
 
 // --- the beat ---
 const SAMPLES = 60;
@@ -27,39 +25,39 @@ const remember = (state) => {
 };
 export const refresh = async () => {
   try {
-    const state = await readState(); if (!state) { at.door = true; at.state = null; redraw(); return; }
+    const asked = at.nets; const state = await readState(); if (!state || at.nets !== asked) return;
     const ended = at.state && heldEnded(at.state, state); if (at.lost) say('Sonde answers again');
-    Object.assign(at, { state, heard: new Date(), lost: false, door: false, ahead: aheadOf(state) }); remember(state);
+    Object.assign(at, { state, heard: new Date(), lost: false, ahead: aheadOf(state) }); remember(state);
     if (ended) { const a = actionOf(ended.entry, state); notify(ended.entry.state === 'failed' ? `${a.name} could not be put back: ${ended.entry.why ?? 'look at History'}` : `Nobody answered: ${a.name} is as it was`, null); }
   } catch { if (!at.lost) say('Sonde does not answer'); at.lost = true; }
   redraw();
 };
 
 // --- where the person is ---
-export const hrefOf = (domain, row = null) => `#/${domain}${row ? `/${encodeURIComponent(row)}` : ''}`;
-export const readPlace = () => { const [, place, row] = location.hash.match(/^#\/([a-z]+)(?:\/(.+))?$/) ?? []; let aim = null; try { aim = row ? decodeURIComponent(row) : null; } catch { /* an address cut in two */ } return { place: place ?? 'overview', aim }; };
-export const go = (domain, row = null) => { const to = hrefOf(domain, row); if (location.hash === to) dispatchEvent(new HashChangeEvent('hashchange')); else turnTo(to); };
+export { hrefOf };
+// Asked for again where one is already: it is only shown again.
+export const go = (domain, row = null) => { const to = hrefOf(domain, row); if (location.hash === to) at.aim = row; else turnTo(to); };
 
 // --- what was done, said once, with the way back ---
 let count = 0;
 export const notify = (text, undo, tone = 'good') => {
   const id = `n${count += 1}`; at.notices = [...at.notices.slice(-2), { id, text, undo, tone }]; say(undo ? `${text}. It can be undone.` : text); redraw();
-  const leave = () => { const box = document.querySelector(`[data-notice="${id}"]`); if (box?.matches(':hover, :focus-within')) setTimeout(leave, 4000); else drop(id); };
+  const leave = () => { const box = find(`[data-notice="${id}"]`); if (box?.matches(':hover, :focus-within')) setTimeout(leave, 4000); else drop(id); };
   setTimeout(leave, undo ? 14_000 : 9000);
 };
 export const drop = (id) => { at.notices = at.notices.filter((n) => n.id !== id); redraw(); };
 
 // --- a change: first the plan, then, asked again, the write ---
-const sheet = () => document.getElementById('sheet');
+const sheet = () => $('sheet');
 export const ask = async (asked) => {
   const closed = isClosed(asked, at.state); const mine = { asked, model: closed ? closedOf(asked, at.state) : null, name: '', busy: false, failed: null }; at.sheet = mine; redraw();
   if (!sheet().open) sheet().showModal();
-  document.getElementById('sheet-title')?.focus();
+  $('sheet-title')?.focus();
   if (!closed) await plan(mine);
 };
 const plan = async (mine) => { const r = await send({ ...mine.asked, apply: false }); if (at.sheet !== mine) return; mine.model = sheetOf(mine.asked, r, at.state); mine.busy = false; redraw(); };
 export const keepIt = (keep) => { const mine = at.sheet; mine.asked = { ...mine.asked, keep }; if (mine.model.keep) mine.model = { ...mine.model, keep: { ...mine.model.keep, on: keep } }; redraw(); };
-export const goOn = async () => { const mine = at.sheet; const knows = mine.name.trim(); if (knows !== mine.model.confirm) return; mine.asked = { ...mine.asked, knows }; mine.busy = true; redraw(); await plan(mine); document.getElementById('sheet-title')?.focus(); };
+export const goOn = async () => { const mine = at.sheet; const knows = mine.name.trim(); if (knows !== mine.model.confirm) return; mine.asked = { ...mine.asked, knows }; mine.busy = true; redraw(); await plan(mine); $('sheet-title')?.focus(); };
 export const shut = () => { if (sheet().open) sheet().close(); at.sheet = null; redraw(); };
 export const applyIt = async () => {
   const mine = at.sheet; if (mine.busy) return; mine.busy = true; redraw(); const { asked } = mine; at.notices = [];
@@ -68,7 +66,7 @@ export const applyIt = async () => {
   if (r.refused) { if (at.sheet === mine) Object.assign(mine, { busy: false, failed: r.refused }); else notify(`Not done: ${r.refused[0]}`, null, 'bad'); await refresh(); return; }
   if (at.sheet === mine) shut();
   const text = doneOf(asked, r, at.state); await refresh();
-  if (at.state?.held) { say(`${text}. Keep it? Without an answer in a minute, what was there comes back.`); document.getElementById('keep')?.focus(); return; }
+  if (at.state?.held) { say(`${text}. Keep it? Without an answer in a minute, what was there comes back.`); $('keep')?.focus(); return; }
   notify(text, asked.verb === 'undo' || r.undoable === false ? null : r.action);
 };
 // The answer to "Keep it?" is one press: the question was the sheet.

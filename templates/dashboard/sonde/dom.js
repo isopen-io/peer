@@ -1,5 +1,6 @@
 // Each refresh describes the page again, and only what differs is changed on the screen: an element keeps its place, its
 // focus and its scroll for as long as its key is there. What the hardware says only ever becomes text.
+import { focused } from './root.js';
 const SVG = 'http://www.w3.org/2000/svg';
 const flat = (list) => list.flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false && c !== '').map((c) => (typeof c === 'object' ? c : { text: String(c) }));
 
@@ -37,10 +38,10 @@ export const patch = (parent, wanted, inSvg = false) => {
   const left = new Map(); for (const b of seen.get(parent) ?? []) { const n = nameOf(b.v); if (!left.has(n)) left.set(n, []); left.get(n).push(b); }
   const now = flat([wanted]).map((v) => { const b = left.get(nameOf(v))?.shift(); if (b) update(b.node, v, b.v, inSvg); return { v, node: b?.node ?? make(v, inSvg) }; });
   for (const rest of left.values()) for (const { node } of rest) node.remove();
-  const focus = parent.contains(document.activeElement) ? document.activeElement : null;
+  const focus = parent.contains(focused()) ? focused() : null;
   now.forEach(({ node }, i) => { const there = parent.childNodes[i]; if (there !== node) parent.insertBefore(node, there ?? null); });
   // An element that changed place among its neighbours lost the focus on the way.
-  if (focus && focus !== document.activeElement && focus.isConnected) focus.focus({ preventScroll: true });
+  if (focus && focus !== focused() && focus.isConnected) focus.focus({ preventScroll: true });
   seen.set(parent, now);
 };
 

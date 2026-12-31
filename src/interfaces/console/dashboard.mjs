@@ -17,7 +17,7 @@ import { flowOf, link, oneLine, productionWay, taskGraph } from './console-graph
 import { note } from './console-journal.mjs';
 import { asked, codeRight } from './console-rules.mjs';
 import { waits } from './console-waits.mjs';
-import { HEADERS, pageFile } from './console-page.mjs';
+import { HEADERS, movedTo, pageFile } from './console-page.mjs';
 import { graphOf, moveWords } from '../../graph.mjs';
 import { P, readTask, say } from '../../host.mjs';
 import { doctorLines as linkLines, hello, linkCaller } from '../links/links.mjs';
@@ -187,7 +187,8 @@ export const dashboardServer = ({ settings = () => machine().dashboard, state = 
       if (from === null) refuse(403, 'this name is not in dashboard.hosts');
       const url = new URL(request.url, 'http://localhost'); const reading = request.method === 'GET';
       const file = reading ? pageFile(url.pathname) : null;
-      if (file) return send(200, file.type, file.bytes, file.headers);
+      if (file) return send(200, file.type, file.bytes);
+      if (reading && movedTo(url)) return send(302, 'text/plain', '', { location: movedTo(url) });
       // Proves to the page and to `peer dashboard` that Peer holds the port, before anybody shows a key there.
       if (reading && url.pathname === '/who') return json(200, who(url, request.socket.localPort));
       if (url.pathname === '/signin') return json(...await signin(request, url, { from, clock }));

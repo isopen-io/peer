@@ -3,6 +3,7 @@
 import { ATLAS_ICONS } from './atlas-icons.js';
 import { beside, layOut, readable } from './territory.js';
 import { trail } from './trail.js';
+import { $ } from './root.js';
 
 const LOOKS = { machine: ['explore', 'device'], world: ['explore', 'device'], process: ['process', 'process'], family: ['process', 'process'], memory: ['memory', 'memory'], folder: ['folder', 'file'], file: ['file', 'file'], link: ['file', 'file'], volume: ['storage', 'file'], free: ['storage', 'none'], 'device-file': ['devices', 'device'], device: ['devices', 'device'], host: ['host', 'net'], port: ['port', 'net'], interface: ['network', 'net'], find: ['search', 'device'], none: ['search', 'none'] };
 const WORLD = { processes: ['process', 'process'], memory: ['memory', 'memory'], files: ['folder', 'file'], devices: ['devices', 'device'], network: ['network', 'net'] };
@@ -19,7 +20,7 @@ export const atlasView = ({ h, redraw, measured, href, go }, w) => {
   // --- the territory ---
   const box = { w: 960, h: 520 }; let boxes = [];
   const watch = new ResizeObserver(([e]) => { const { width: w, height } = e.contentRect; if (w > 0 && (Math.abs(w - box.w) > 1 || Math.abs(height - box.h) > 1)) { Object.assign(box, { w, h: height }); redraw(); } });
-  let watched = null; const settle = () => { const node = document.getElementById('territory'); if (node === watched) return; if (watched) watch.unobserve(watched); watched = node; if (node) watch.observe(node); };
+  let watched = null; const settle = () => { const node = $('territory'); if (node === watched) return; if (watched) watch.unobserve(watched); watched = node; if (node) watch.observe(node); };
   const place = (r) => ({ x: `${((r.x / box.w) * 100).toFixed(3)}%`, y: `${((r.y / box.h) * 100).toFixed(3)}%`, w: `${((r.w / box.w) * 100).toFixed(3)}%`, high: `${((r.h / box.h) * 100).toFixed(3)}%` });
   const move = (e) => {
     const all = [...e.currentTarget.querySelectorAll('.plot')]; const i = all.indexOf(e.target.closest('.plot')); if (i < 0 || !/^Arrow/.test(e.key) || e.altKey || e.metaKey || e.ctrlKey) return;

@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 import { button, code, note, path } from './parts.js';
 import { applyIt, at, goOn, keepIt, redraw, shut } from './store.js';
 import { wordsTyped } from './plan.js';
-import { TELLS, toTerminal } from './wire.js';
+import { mayTerminal, TELLS, toTerminal } from './wire.js';
 import { ended, upper, tongue } from './words.js';
 
 const part = (drawing, title, ...children) => h('section', { class: 'part', key: title }, icon(drawing), h('div', {}, h('h3', {}, title), ...children));
@@ -34,7 +34,7 @@ const planned = (m) => {
     !m.command && !m.into && !m.by && m.writes.length === 0 && part('file', 'It writes nothing now', h('p', { class: 'soft' }, 'The value is already this one. Keeping it adds the line below.')),
     m.leans.length > 0 && note('warn', 'leans', h('p', {}, h('strong', {}, m.leansTitle)), m.leans.map((l) => h('p', { key: l }, ended(upper(l))))),
     m.holds && part('clock', 'It asks “Keep it?”', h('p', { class: 'soft' }, `Without an answer in ${m.holds} seconds, Sonde puts back what was there.`)),
-    keepPart(m, closed), undoPart(m), m.root && !closed && note('warn', 'lock', h('p', {}, tongue(at.state).root[0], code(tongue(at.state).root[1]), '. Here it will be refused.'), toTerminal && h('p', {}, button('Do it in a terminal', () => toTerminal(at.state, { words: wordsTyped(at.sheet.asked) })))),
+    keepPart(m, closed), undoPart(m), m.root && !closed && note('warn', 'lock', h('p', {}, tongue(at.state).root[0], code(tongue(at.state).root[1]), '. Here it will be refused.'), mayTerminal() && h('p', {}, button('Do it in a terminal', () => toTerminal(at.state, { words: wordsTyped(at.sheet.asked) })))),
     closed && note('main', 'lock', h('p', {}, closed.why), closed.allow && h('p', {}, 'To change it from here, ', TELLS.allow(closed.allow)[0], code(TELLS.allow(closed.allow)[1])), h('p', {}, 'In a terminal, this shows the whole plan, and ', code('--apply'), ' does it: ', code(closed.command))),
   ];
 };

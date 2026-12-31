@@ -9,7 +9,7 @@ import { servicesPlace } from './services.js';
 import { ask, at, hrefOf, redraw } from './store.js';
 import { holds } from './find.js';
 import { allowing, pace, pressing } from './watch.js';
-import { inside, TELLS } from './wire.js';
+import { TELLS } from './wire.js';
 import { actionOf, byWhom, canUndo, clock, dayName, lasting, memory, size, tongue } from './words.js';
 
 const FEW = 6;
@@ -22,7 +22,7 @@ const overview = (state, domain) => {
   const about = [m.model, m.processor && `${m.processor}${m.cores ? `, ${m.cores} threads` : ''}`, m.memory && `${memory(m.memory.total)} of memory`, m.kernel && `${tongue(state).system} ${m.kernel}`, m.up !== null && `up ${lasting(m.up)}`].filter(Boolean);
   const may = state.domains.some((d) => d.may);
   return [
-    h('header', { class: 'head machine' }, h('div', {}, h('h1', { id: 'title', tabindex: -1 }, inside ? domain.name : m.name ?? 'This machine'), h('p', { class: 'about' }, about.map((x) => h('span', { key: x }, x)))),
+    h('header', { class: 'head machine' }, h('div', {}, h('h1', { id: 'title', tabindex: -1 }, domain.name), h('p', { class: 'about' }, about.map((x) => h('span', { key: x }, x)))),
       h('div', { class: 'chips' }, state.demo && pill('calm', 'Made-up machine', 'note'), state.saved ? pill('calm', `Saved ${state.at ? dayName(state.at).toLowerCase() : 'earlier'}`, 'file') : pill(may ? 'main' : 'calm', may ? (state.domains.some((d) => !d.may && d.groups.some((g) => g.settings.length > 0)) ? 'Some parts can be changed' : 'Can be changed') : 'Read-only', may ? 'open' : 'lock'))),
     h('div', { class: 'over' },
       h('section', { 'aria-labelledby': 'look-title' }, h('div', { class: 'title' }, h('h2', { id: 'look-title' }, 'To look at'), lines.length > 0 && h('span', { class: 'count' }, urgent > 0 ? `${lines.length}, ${urgent} now` : lines.length)),
@@ -68,7 +68,7 @@ const history = (state, domain) => {
 
 export const placeOf = (state, id) => {
   const domain = state.domains.find((d) => d.id === id);
-  if (!domain) return [h('div', { class: 'card' }, empty('search', 'There is no such place', 'The address speaks of a part this Sonde does not have.', h('a', { class: 'button', href: '#/overview' }, 'Go to the overview')))];
+  if (!domain) return [h('div', { class: 'card' }, empty('search', 'There is no such place', 'The address speaks of a part this Sonde does not have.', h('a', { class: 'button', href: hrefOf('overview') }, 'Go to the overview')))];
   if (id === 'overview') return overview(state, domain);
   if (id === 'history') return history(state, domain);
   if (id === 'explore') return explorePlace(state, domain);

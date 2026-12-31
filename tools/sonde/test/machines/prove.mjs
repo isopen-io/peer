@@ -72,6 +72,12 @@ const differs = ([, own, others, agree]) => !agree(own, others);
 let looked = LINES[process.platform]();
 // A machine changes while it is looked at: a device comes, a service ends. Only what still differs the second time counts.
 if (looked.some(differs)) { console.log('Looked at again:', looked.filter(differs).map(([what, own, others]) => `${what}: Sonde ${own}, other ${others}`).join('; ')); await wait(3000); s = scan(); looked = LINES[process.platform](); }
-const lines = [...looked, ...(process.argv.includes('--change') ? [...changes(), ...await lost()] : [])]; let wrong = 0;
+// What the atlas says, with what others count of the same. Programs come and go: a few more or less is the same.
+const explored = () => {
+  const said = sonde('report', '--json'); let all = null; try { all = JSON.parse(said.stdout).explored; } catch { console.log(said.stdout.slice(0, 2000), said.stderr); return [['the report', 'it cannot be read', '', same]]; }
+  const refused = Object.entries(all).filter(([, o]) => o.refused); const many = { linux: () => n(other('sh', '-c', 'ls -d /proc/[0-9]* | wc -l')), darwin: () => other('ps', '-axo', 'pid=').split('\n').length, win32: () => n(shell('@(Get-Process).Count')) }[process.platform]();
+  const memory = all.memory.parts?.reduce((t, p) => t + p.weights.bytes, 0) ?? 0; return [['parts of the atlas that could not be read', refused.map(([k, o]) => `${k}: ${o.refused}`).join('; ') || 'none', 'none', same], ['processes', all.processes.facts?.find((f) => f.id === 'count')?.value ?? null, many, near(0.15)], ['the memory, zone by zone', memory, s.machine.memory.total, near(0.1)], ['devices of the atlas', (all.devices.parts?.length ?? 0) > 1, true, same]];
+};
+const lines = [...looked, ...explored(), ...(process.argv.includes('--change') ? [...changes(), ...await lost()] : [])]; let wrong = 0;
 for (const line of lines) { const [what, own, others] = line; const ok = !differs(line); wrong += ok ? 0 : 1; console.log(`${ok ? 'same ' : 'DIFFERS'}  ${what}: Sonde ${own}, other ${others}`); }
 process.exitCode = wrong > 0 ? 1 : 0;

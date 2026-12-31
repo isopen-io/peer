@@ -1,17 +1,18 @@
-// THE SEARCH, from anywhere with Ctrl or Cmd and K. The arrows move, Enter goes there, and the row shows itself.
+// THE SEARCH, in what this machine says of itself. That of Peer, with Ctrl or Cmd and K, goes from place to place. The arrows move, Enter goes there, and the row shows itself.
 import { h } from './dom.js';
 import { icon } from './icons.js';
 import { tile } from './parts.js';
 import { at, go, redraw } from './store.js';
 import { entriesOf, KINDS, search } from './find.js';
+import { $ } from './root.js';
 
-const box = () => document.getElementById('find');
+const box = () => $('find');
 let mine = { text: '', on: 0 };
-export const openSearch = () => { mine = { text: '', on: 0, entries: entriesOf(at.state) }; redraw(); if (!box().open) box().showModal(); document.getElementById('find-text').focus(); };
+export const openSearch = () => { mine = { text: '', on: 0, entries: entriesOf(at.state) }; redraw(); if (!box().open) box().showModal(); $('find-text').focus(); };
 const pick = (e) => { box().close(); go(e.domain, e.row); };
 export const searchBody = () => {
   if (!at.state || !mine.entries) return null;
-  const list = search(mine.entries, mine.text, { each: 7 }); const on = Math.min(mine.on, Math.max(0, list.length - 1)); const move = (n) => { mine.on = (n + list.length) % Math.max(1, list.length); redraw(); document.getElementById(`found-${mine.on}`)?.scrollIntoView({ block: 'nearest' }); };
+  const list = search(mine.entries, mine.text, { each: 7 }); const on = Math.min(mine.on, Math.max(0, list.length - 1)); const move = (n) => { mine.on = (n + list.length) % Math.max(1, list.length); redraw(); $(`found-${mine.on}`)?.scrollIntoView({ block: 'nearest' }); };
   const keys = (e) => { const to = { ArrowDown: on + 1, ArrowUp: on - 1 }[e.key]; if (to !== undefined) { e.preventDefault(); move(to); } else if (e.key === 'Enter' && list[on]) { e.preventDefault(); pick(list[on]); } };
   const kinds = [...new Set(list.map((e) => e.kind))];
   return [

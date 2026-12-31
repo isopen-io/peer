@@ -1,5 +1,4 @@
-// HOW THE PAGE REACHES ITS MACHINE. Here, through the server of "sonde serve" and its key. Peer gives its own file under
-// this name (templates/dashboard/sonde-wire.js), and every other file of the page is the same.
+// HOW THE PAGE REACHES ITS MACHINE: through the server of "sonde serve" and its key.
 import { h } from './dom.js';
 
 const kept = (f) => { try { return f(); } catch { return null; } };
@@ -23,8 +22,3 @@ export const TELLS = {
   // What opens a part of the machine to changes, from this page: `parts` are those already open, and this one.
   allow: (parts) => ['start it again with ', `sonde serve --allow ${parts}`],
 };
-// Inside the page of Peer, what that page already has is not shown twice, and it is the one that keeps the way walked. Alone,
-// Sonde has its own name, its own colours and its own address, and no way to a terminal.
-export const inside = false;
-export const turnTo = (hash) => { location.hash = hash; };
-export const toTerminal = null;

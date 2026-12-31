@@ -3,6 +3,7 @@
 //
 // The room is what the window gives, and the steps are measured as the screen draws them: another window, another size of
 // text or a screen with other points per inch, and the count is made again.
+import { $ } from './root.js';
 
 // widths of the steps, the room there is → [from, to[, the steps that are shown. `tail`: a "…" stays at the end whatever is
 // shown. `hold`: the step that must be seen, and the side that is unfolded first from it.
@@ -29,7 +30,7 @@ export const trail = ({ h, redraw, sign, to }, id) => {
   const s = { of: '', steps: [], tail: false, widths: [], room: 0, dots: 0, hold: null, cut: [0, 0], open: null, shut: null };
   const fold = () => foldedTo(s.widths, s.room, { dots: s.dots, tail: s.tail, hold: s.hold });
   const measure = () => {
-    const node = document.getElementById(id); if (!node) return; const wide = (n) => n.getBoundingClientRect().width;
+    const node = $(id); if (!node) return; const wide = (n) => n.getBoundingClientRect().width;
     const all = [...node.querySelectorAll('.trail-ruler > li')].map(wide); s.dots = all.pop() ?? 0; s.widths = all; s.room = node.querySelector('.trail-steps').getBoundingClientRect().width;
     const cut = fold(); if (cut[0] !== s.cut[0] || cut[1] !== s.cut[1]) { s.cut = cut; redraw(); }
     // A list opens under its "…", and never out of the trail.
@@ -37,11 +38,11 @@ export const trail = ({ h, redraw, sign, to }, id) => {
   };
   let watch = null; let watched = null;
   const settled = () => {
-    const node = document.getElementById(id); if (node !== watched) { watch ??= new ResizeObserver(measure); if (watched) watch.unobserve(watched); watched = node; if (node) watch.observe(node); } measure();
+    const node = $(id); if (node !== watched) { watch ??= new ResizeObserver(measure); if (watched) watch.unobserve(watched); watched = node; if (node) watch.observe(node); } measure();
   };
   // Moved to a screen with other points per inch, a window may keep its size: its text is drawn anew all the same.
   const dense = () => { matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => { measure(); dense(); }, { once: true }); };
-  if (typeof document !== 'undefined') { dense(); document.addEventListener('pointerdown', (e) => { if (s.open && !e.target.closest?.('.trail-more')) { s.open = null; redraw(); } }); }
+  if (typeof document !== 'undefined') { dense(); document.addEventListener('pointerdown', (e) => { if (s.open && !e.composedPath()[0].closest?.('.trail-more')) { s.open = null; redraw(); } }); }
 
   const inside = (step) => [sign(step), h('span', {}, step.name)];
   const list = (items) => h('ul', { role: 'list' }, items.map((i) => h('li', { key: i.key }, h('a', { ...to(i.key), title: i.name }, inside(i)))));

@@ -4,6 +4,17 @@
 
 A mistake is refused with the exact key. If you break the file by hand, Peer waits and says why; it never falls back to a default.
 
+## mode
+
+What Peer is on this machine. `peer setup` asks the first time; `peer setup companion` and `peer setup backend` choose it, or change it later.
+
+| Mode | Peer | The settings it writes |
+|---|---|---|
+| `companion` | works by itself, day and night; you follow and steer it from its page | `dashboard.port` (8012, or the one you had), `dashboard.write: true`, `dashboard.machine: true`; the loop starts at the end of the setup |
+| `backend` | does nothing by itself, and no page listens; you or your scripts give each command: `peer talk`, `peer run`, `peer make` | `dashboard.port: 0`; a loop that runs is left to you: `peer stop` |
+
+These are ordinary settings: change any of them after, and `mode` does not put them back. Without a terminal to ask on, `PEER_MODE=companion` or `PEER_MODE=backend` answers the installer; with neither, nothing is chosen and `peer setup` says so.
+
 ## engine
 
 The server that runs the model.
@@ -337,6 +348,9 @@ What `peer status` says, in a page. `peer dashboard` serves it until Ctrl-C and 
 |---|---|
 | `port` | the loop serves it there while it runs, on 127.0.0.1 only. `0`, the default: only with `peer dashboard` |
 | `write` | `true`: also pause, resume, ask, answer, accept, send a task back and retry it from the page (`false`) |
+| `machine` | `true`: [Sonde](sonde.md) shows this machine whole, to whoever has the right `machine` (`false`) |
+| `change` | the parts that Sonde may change here, for whoever also has `control`: `devices`, `kernel`, `power`, `storage`, `network`, `services`, `identity`. `[]`, the default: none. Needs `write` |
+| `terminal` | `true`: a terminal of this machine in the page, as the user who runs Peer, for whoever has the right `terminal` (`false`). Needs `write` |
 | `hosts` | the names under which your own tunnel shows it, such as `[mac.example.ts.net]` |
 
 The page draws the way of each task: its steps, the time each took, and each loop with its count. "Details" also lets you send the task back to its plan, its tests or its code with your words, as `peer back` does, or retry a stopped task. A step ahead cannot be reached. "What holds what" shows the open issues in the order their dependencies allow, and those that wait for each other.

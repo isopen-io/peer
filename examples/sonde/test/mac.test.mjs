@@ -14,7 +14,7 @@ test('a real Mac answered every question, and Sonde shows that machine', async (
   assert.deepEqual(ASKS.map((a) => a.words.join(' ')).filter((w) => !answers('mac-intel.txt').has(w)), []);
   const { ctx } = await play(t, 'mac-intel.txt'); const s = stateOf(ctx); const { machine: x } = s;
   assert.deepEqual([x.name, x.kernel, x.model, x.processor, x.cores, x.memory.total], ['studio-mac', '15.8.3 (24H241)', 'Mac mini (Macmini6,2)', 'Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz', 4, 15_032_385_536]);
-  assert.ok(x.memory.free > 0 && x.memory.free < x.memory.total); assert.deepEqual([s.demo, s.system.system, s.domains.map((d) => d.id).join()], [false, 'macOS', 'overview,devices,kernel,power,storage,network,services,identity,history']);
+  assert.ok(x.memory.free > 0 && x.memory.free < x.memory.total); assert.deepEqual([s.demo, s.system.system, s.domains.map((d) => d.id).join()], [false, 'macOS', 'overview,explore,devices,kernel,power,storage,network,services,identity,history']);
   assert.deepEqual(s.disks.map((d) => [d.id, d.name, d.bytes, d.road]), [['disk0', 'VEERTU ANKA', 348_966_092_800, 'SATA']]); assert.deepEqual(s.networks.map((n) => [n.id, n.about, n.state]), [['en0', 'Ethernet', 'up']]);
   assert.deepEqual(s.devices.filter((d) => d.bus === 'usb').map((d) => [d.name, d.numbers]).at(-1), ['vCommunicator', '1d9e:0003']); assert.equal(new Set(s.devices.map((d) => `${d.bus} ${d.id}`)).size, s.devices.length);
   assert.ok(s.services.some((u) => u.unit === 'com.apple.runningboardd' && u.runs === 'active')); assert.ok(!s.services.some((u) => u.unit === 'not.a.service'));

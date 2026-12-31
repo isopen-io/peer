@@ -10,9 +10,10 @@ import { bodyOf, Refused, refuse, route, told } from '../api.mjs';
 import { HOME, machine, policyFor, Stop } from '../../config.mjs';
 import { mapOf, standingOf, wayOf } from './console-graph.mjs';
 import { journal, note } from './console-journal.mjs';
-import { asked, asksCode, bareSummary, both, byOf, codeRight, hasHole, isChange, isKind, isTheirs, leaving, nameOfCaller, names, notNow, nowhere, openedBy, placeFor, received, refusal, reposOf, rightFor, RIGHTS, sessionOf, silent, speaksOf, steers, summaryOf, unlinked, unsteered, viewFor, WHOLE, withAhead } from './console-rules.mjs';
+import { asked, asksCode, bareSummary, both, byOf, codeRight, hasHole, isChange, isKind, isTheirs, leaving, nameOfCaller, names, notNow, nowhere, openedBy, placeFor, received, refusal, reposOf, rightFor, RIGHTS, sessionOf, rightsHere, silent, speaksOf, steers, summaryOf, unlinked, unsteered, viewFor, WHOLE, withAhead } from './console-rules.mjs';
 import { notePause, pauseProblem } from './console-pause.mjs';
 import { fits } from './console-shapes.mjs';
+import { machineWith } from '../machine/machine.mjs';
 import { waiting, waitOf, waits as ofServer } from './console-waits.mjs';
 import { me } from '../../fleet.mjs';
 import { APP, P, readTask, say, sleep, useProject } from '../../host.mjs';
@@ -154,7 +155,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     return (instance, words) => note({ who: person ?? nameOfCaller(caller), hub: caller.hub, what: words, instance });
   };
 
-  const summarised = (caller, ground, { view, sessions, projects }) => summaryOf({ name: self(), view, sessions, projects, os: OS, version: VERSION, role: me(machine())?.role ?? null, write: writes(ground), may: RIGHTS.filter((r) => caller.may.includes(r)) });
+  const summarised = (caller, ground, { view, sessions, projects }) => summaryOf({ name: self(), view, sessions, projects, os: OS, version: VERSION, role: me(machine())?.role ?? null, write: writes(ground), may: rightsHere(caller.may, ground.settings()) });
   const summaryHere = async (caller, ground) => { const view = await ground.look(); const projects = projectsHere(); return summarised(caller, ground, { view, projects, sessions: sessionsHere(self(), view, projects) }); };
 
   // Every document of this instance, and the sessions it was given to.
@@ -388,15 +389,17 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     return [status, { instance: found.name, project, why: reads ? shown(found.why) : `it went to ${found.name}`, session }];
   };
 
+  const inside = machineWith({ question, linkTo, answered, permit, self, known: (link, ground) => watch.read(link, '/own/summary.json', 'summary', ground) });
   const get = (request, work) => (request.method === 'GET' ? work() : refuse(405, 'GET'));
   const mine = async (request, url, caller, ground) => {
     const [head, ...rest] = url.pathname.split('/').slice(1).map((s) => { try { return decodeURIComponent(s); } catch { return refuse(400, 'unreadable address'); } });
     const what = (parts) => { const act = asked(request.method, parts); return act?.method ? refuse(405, act.method) : act; };
+    if (head === 'own' && ['machine', 'terminal'].includes(rest[0])) return inside(request, url, caller, ground, null, rest);
     if (head === 'own') { const act = what(rest); return act && here(request, url, caller, ground, act); }
     // One hop: a hub is answered for this instance, never for the ones it follows.
     if (caller.kind === 'link') return null;
     if (head === 'instances') {
-      const [name, ...parts] = rest; const act = name === undefined ? null : what(parts);
+      const [name, ...parts] = rest; if (['machine', 'terminal'].includes(parts[0])) return inside(request, url, caller, ground, name === self() ? null : name, parts); const act = name === undefined ? null : what(parts);
       if (!act || ['summary', 'sessions', 'repos'].includes(act.what)) return null;
       return name === self() ? here(request, url, caller, ground, act) : there(request, url, caller, ground, linkTo(name), act);
     }

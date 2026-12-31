@@ -9,6 +9,7 @@ import { viewOf } from './dashboard.mjs';
 import { standingOf as phasesOf } from '../../practices.mjs';
 import { conversationOf, nameOf } from '../../rules.mjs';
 import { productionGraph, productionWalk, standing } from '../../studio-graph.mjs';
+import { rightsHere } from './console-rules.mjs';
 
 const THINKS = 4000; const STEP = 6000;
 const iso = (at) => new Date(at).toISOString();
@@ -114,7 +115,7 @@ export const world = ({ clock = Date.now, version = '0.1.0' } = {}) => {
     if (!well(i)) return { ...base, at: null, version: null, may: [], machine: null, loop: null, paused: false, now: [], held: [], waiting: 0, stopped: 0, sessions: { yours: 0, thinking: 0, accepted: 0 }, projects: [] };
     const v = stateOf(i); const mine = w.sessions.filter((s) => s.instance === i.name).map(sessionOf); const count = (turn) => mine.filter((s) => s.turn === turn).length;
     return {
-      ...base, at: v.at, version, may: i.link ? may.filter((r) => i.link.may.includes(r)) : may, machine: i.machine, loop: v.loop === 'off' ? 'off' : i.paused ? 'paused' : v.now.length > 0 ? 'working' : 'idle', paused: v.paused,
+      ...base, at: v.at, version, may: rightsHere(i.link ? may.filter((r) => i.link.may.includes(r)) : may, { ...i.opens, write: i.write }), machine: i.machine, loop: v.loop === 'off' ? 'off' : i.paused ? 'paused' : v.now.length > 0 ? 'working' : 'idle', paused: v.paused,
       now: v.now.map(({ project, name, title, stage, stages, stageSince }) => ({ project, name, title, stage, stages, stageSince })), held: v.held, waiting: v.waiting.filter((x) => !x.quiet).length, stopped: v.projects.flatMap((p) => p.tasks).filter((t) => t.stopped).length,
       sessions: { yours: count('yours'), thinking: count('peer'), accepted: count('work') }, projects: i.projects.map(({ name, repo, enabled, parts }) => ({ name, repo, enabled, parts })),
     };

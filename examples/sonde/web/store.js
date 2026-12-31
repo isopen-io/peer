@@ -2,29 +2,22 @@
 // here, and nothing else is remembered.
 import { closedOf, doneOf, isClosed, sheetOf } from './plan.js';
 import { aheadOf, heldEnded } from './watch.js';
+import { inside, readState, send, turnTo } from './wire.js';
 import { actionOf } from './words.js';
 
 // A browser may keep no storage: what is kept then lasts as long as the page.
 const kept = (where) => ({ get: (k) => { try { return where().getItem(k); } catch { return null; } }, set: (k, v) => { try { if (v === null) where().removeItem(k); else where().setItem(k, v); } catch { /* in memory only */ } } });
-const session = kept(() => sessionStorage); const local = kept(() => localStorage);
+const local = kept(() => localStorage);
 
 export const at = {
   state: null, heard: null, lost: false, door: false, ahead: 0, place: 'overview', aim: null,
-  drafts: new Map(), open: new Set(), filters: {}, past: new Map(), nets: new Map(), sheet: null, notices: [], theme: local.get('sonde-theme') ?? 'system',
+  drafts: new Map(), open: new Set(), filters: {}, past: new Map(), nets: new Map(), sheet: null, notices: [], theme: (inside ? null : local.get('sonde-theme')) ?? 'system',
 };
 let draws = () => {}; export const redraw = () => draws(); export const drawsWith = (f) => { draws = f; };
 export const say = (text) => { const box = document.getElementById('say'); box.textContent = ''; setTimeout(() => { box.textContent = text; }, 60); };
 
 export const showTheme = () => { document.querySelector('meta[name="color-scheme"]').content = at.theme === 'system' ? 'light dark' : at.theme; };
 export const chooseTheme = (theme) => { at.theme = theme; local.set('sonde-theme', theme === 'system' ? null : theme); showTheme(); redraw(); };
-
-// --- the token, taken out of the address so that it is not shown nor copied with it ---
-let token = session.get('token') ?? '';
-export const takeToken = () => { if (!/^#[\w-]{20,}$/.test(location.hash)) return false; token = location.hash.slice(1); session.set('token', token); history.replaceState(null, '', `${location.pathname}#/overview`); return true; };
-const headers = () => (token ? { authorization: `Bearer ${token}` } : {});
-const post = async (body) => {
-  try { const r = await fetch('/api/action', { method: 'POST', headers: { 'content-type': 'application/json', ...headers() }, body: JSON.stringify(body), signal: AbortSignal.timeout(40_000) }); return await r.json(); } catch { return { refused: ['Sonde does not answer: is it still running?'] }; }
-};
 
 // --- the beat ---
 const SAMPLES = 60;
@@ -34,10 +27,8 @@ const remember = (state) => {
 };
 export const refresh = async () => {
   try {
-    const r = await fetch('/api/state', { headers: headers(), signal: AbortSignal.timeout(8000) });
-    if (r.status === 401) { at.door = true; at.state = null; redraw(); return; }
-    if (!r.ok) throw new Error(String(r.status));
-    const state = await r.json(); const ended = at.state && heldEnded(at.state, state); if (at.lost) say('Sonde answers again');
+    const state = await readState(); if (!state) { at.door = true; at.state = null; redraw(); return; }
+    const ended = at.state && heldEnded(at.state, state); if (at.lost) say('Sonde answers again');
     Object.assign(at, { state, heard: new Date(), lost: false, door: false, ahead: aheadOf(state) }); remember(state);
     if (ended) { const a = actionOf(ended.entry, state); notify(ended.entry.state === 'failed' ? `${a.name} could not be put back: ${ended.entry.why ?? 'look at History'}` : `Nobody answered: ${a.name} is as it was`, null); }
   } catch { if (!at.lost) say('Sonde does not answer'); at.lost = true; }
@@ -47,7 +38,7 @@ export const refresh = async () => {
 // --- where the person is ---
 export const hrefOf = (domain, row = null) => `#/${domain}${row ? `/${encodeURIComponent(row)}` : ''}`;
 export const readPlace = () => { const [, place, row] = location.hash.match(/^#\/([a-z]+)(?:\/(.+))?$/) ?? []; let aim = null; try { aim = row ? decodeURIComponent(row) : null; } catch { /* an address cut in two */ } return { place: place ?? 'overview', aim }; };
-export const go = (domain, row = null) => { const to = hrefOf(domain, row); if (location.hash === to) dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = to; };
+export const go = (domain, row = null) => { const to = hrefOf(domain, row); if (location.hash === to) dispatchEvent(new HashChangeEvent('hashchange')); else turnTo(to); };
 
 // --- what was done, said once, with the way back ---
 let count = 0;
@@ -66,13 +57,14 @@ export const ask = async (asked) => {
   document.getElementById('sheet-title')?.focus();
   if (!closed) await plan(mine);
 };
-const plan = async (mine) => { const r = await post({ ...mine.asked, apply: false }); if (at.sheet !== mine) return; mine.model = sheetOf(mine.asked, r, at.state); mine.busy = false; redraw(); };
+const plan = async (mine) => { const r = await send({ ...mine.asked, apply: false }); if (at.sheet !== mine) return; mine.model = sheetOf(mine.asked, r, at.state); mine.busy = false; redraw(); };
 export const keepIt = (keep) => { const mine = at.sheet; mine.asked = { ...mine.asked, keep }; if (mine.model.keep) mine.model = { ...mine.model, keep: { ...mine.model.keep, on: keep } }; redraw(); };
 export const goOn = async () => { const mine = at.sheet; const knows = mine.name.trim(); if (knows !== mine.model.confirm) return; mine.asked = { ...mine.asked, knows }; mine.busy = true; redraw(); await plan(mine); document.getElementById('sheet-title')?.focus(); };
 export const shut = () => { if (sheet().open) sheet().close(); at.sheet = null; redraw(); };
 export const applyIt = async () => {
   const mine = at.sheet; if (mine.busy) return; mine.busy = true; redraw(); const { asked } = mine; at.notices = [];
-  const r = await post({ ...asked, apply: true }); if (asked.verb === 'set') at.drafts.delete(asked.setting);
+  const r = await send({ ...asked, apply: true }, `${mine.model.name}${mine.model.to !== undefined ? `, to ${mine.model.to}` : ''}`); if (asked.verb === 'set') at.drafts.delete(asked.setting);
+  if (r.given === false) { mine.busy = false; redraw(); return; }
   if (r.refused) { if (at.sheet === mine) Object.assign(mine, { busy: false, failed: r.refused }); else notify(`Not done: ${r.refused[0]}`, null, 'bad'); await refresh(); return; }
   if (at.sheet === mine) shut();
   const text = doneOf(asked, r, at.state); await refresh();
@@ -82,6 +74,6 @@ export const applyIt = async () => {
 // The answer to "Keep it?" is one press: the question was the sheet.
 export const answer = async (yes) => {
   const { held } = at.state; if (!held || at.answering) return; at.answering = true; redraw(); const a = actionOf(at.state.actions.find((x) => x.id === held.action) ?? {}, at.state);
-  const r = await post({ verb: yes ? 'keep' : 'undo', action: held.action, apply: true }); at.answering = false; await refresh();
+  const r = await send({ verb: yes ? 'keep' : 'undo', action: held.action, apply: true }, yes ? `Keep ${a.name}` : `Put back ${a.name}`); at.answering = false; await refresh(); if (r.given === false) return;
   notify(r.refused ? `Not done: ${r.refused[0]}` : yes ? `${a.name}: it stays${r.kept ? ', and is kept after a restart' : r.keptWhy ? `, and is not kept after a restart: ${r.keptWhy}` : ''}` : `${a.name} is as it was`, yes && !r.refused ? held.action : null, r.refused ? 'bad' : 'good');
 };

@@ -1,6 +1,10 @@
 # Peer on this machine. Save the file: it applies at the next step, without a restart.
 # "peer help config" explains it; "peer config" shows every value in use, defaults included.
 
+# What Peer is here: companion (works by itself, with its page) or backend (waits for commands). "peer setup" asks;
+# "peer setup companion" and "peer setup backend" change it, with the settings that go with it.
+# mode: companion
+
 # It sees pictures. Adding --language-only to "serve" saves about 4 GB, and it no longer does.
 # The model server. Any server with an OpenAI-compatible API works: change "serve".
 engine:
@@ -89,6 +93,9 @@ native: ask                   # ask: you approve each native build · auto: they
 dashboard:
   port: 0                     # a number such as 8012: there while the loop runs
   write: false                # true: also pause, talk and accept from the page
+  machine: false              # true: Sonde, the whole view of this machine, for those who may
+  change: []                  # what Sonde may change here: devices, kernel, power, storage, network, services, identity
+  terminal: false             # true: a terminal of this machine in the page, as the user who runs Peer
   hosts: []                   # the names of your own tunnel, such as [mac.example.ts.net]; from there each change asks for a code
 
 notify:

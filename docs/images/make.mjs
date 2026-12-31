@@ -79,10 +79,13 @@ test('the pictures', { timeout: 240_000 }, async () => {
     await shoot(here, 'document', owner, async (p) => { await at('papers/shop/d1')(p); await p.getByRole('button', { name: 'Versions' }).click(); });
     await shoot(here, 'slides', owner, async (p) => { await at('papers/shop/d2')(p); await p.locator('.thumb').nth(1).click(); });
     await shoot(here, 'workbook', owner, async (p) => { await at('papers/shop/d3')(p); await p.locator('td[data-v="1"][data-c="3"]').click(); for (const k of ['ArrowDown', 'ArrowDown']) await p.keyboard.press(`Shift+${k}`); });
+    await shoot(here, 'sonde', owner, async (p) => { await at('fleet/tower/sonde')(p); await wait(1500); });
     await shoot(here, 'asked', owner, async (p) => { await at('papers/shop/d1')(p); await p.fill('#ask-change', 'Add that the first step is free for three months'); await p.keyboard.press('Enter'); await p.waitForSelector('.difference', { timeout: 15_000 }); });
     const real = /(http\S+)/.exec(await serve(sonde, ['bin/sonde.mjs', 'serve', '--port', '7341']))[1]; const laptop = /(http\S+)/.exec(await serve(sonde, ['bin/sonde.mjs', 'serve', '--demo', '--allow', 'power,kernel', '--port', '7342']))[1];
+    // Explore names what runs on this machine: a folder of the system, then the very program that shows it.
+    const walked = await serve(sonde, ['bin/sonde.mjs', 'serve', '--explore', '--port', '7343']); const explored = /(http\S+)/.exec(walked)[1]; const itself = programs.at(-1).pid;
     const place = (hash) => async (p) => { await p.evaluate((h) => { location.hash = h; }, `#/${hash}`); };
-    await shoot(there, 'this-machine', real); await shoot(there, 'devices', real, place('devices')); await shoot(there, 'laptop', laptop);
+    await shoot(there, 'this-machine', real); await shoot(there, 'devices', real, place('devices')); await shoot(there, 'explore', explored, async (p) => { await place(`explore/${encodeURIComponent('path:/usr')}`)(p); await wait(6000); }, { height: 760 }); await shoot(there, 'explore-process', explored, place(`explore/process:${itself}`), { height: 1000 }); await shoot(there, 'laptop', laptop);
     await shoot(there, 'power', laptop, place('power')); await shoot(there, 'services', laptop, place('services')); await shoot(there, 'network', laptop, place('network'));
     await shoot(there, 'change', laptop, async (p) => { await place('power')(p); await wait(700); await p.getByText('performance', { exact: true }).last().click(); });
     await shoot(there, 'phone', laptop, async () => {}, { width: 390, height: 844, dark: true, touch: true });

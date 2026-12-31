@@ -11,7 +11,8 @@ const nameOf = (asked, state) => {
   return deviceOf(asked, state)?.name ?? asked.device;
 };
 // The same in a terminal, where a person can always look without changing anything.
-export const typed = (asked) => (asked.verb === 'set' ? `sonde set ${asked.setting} ${{ true: 'on', false: 'off' }[asked.value] ?? asked.value}` : asked.verb === 'service' ? `sonde service ${asked.do} ${asked.unit}` : asked.verb === 'undo' ? `sonde undo ${asked.action ?? ''}`.trim() : ['sonde', asked.verb, asked.bus, asked.device, asked.driver].filter(Boolean).join(' '));
+export const wordsTyped = (asked) => (asked.verb === 'set' ? ['set', asked.setting, String({ true: 'on', false: 'off' }[asked.value] ?? asked.value), asked.keep && '--keep'] : asked.verb === 'service' ? ['service', asked.do, asked.unit] : asked.verb === 'undo' ? ['undo', asked.action] : [asked.verb, asked.bus, asked.device, asked.driver]).concat(asked.knows && ['--i-know', asked.knows]).flat().filter(Boolean);
+export const typed = (asked) => ['sonde', ...wordsTyped({ ...asked, keep: false, knows: null })].join(' ');
 
 // The same text in twelve files is said once, with its twelve files.
 export const together = (writes = []) => { const by = new Map(); for (const w of writes) { if (!by.has(w.text)) by.set(w.text, []); by.get(w.text).push(w.file); } return [...by].map(([text, files]) => ({ text, files })); };
@@ -41,7 +42,7 @@ export const closedOf = (asked, state) => {
   const domain = domainAsked(asked, state); const s = state.settings[asked.setting]; const u = state.services.find((x) => x.unit === asked.unit); const d = deviceOf(asked, state);
   const base = { name: nameOf(asked, state), undo: asked.verb === 'undo', ...heading(asked, state), leans: [], leansTitle: 'The machine leans on it', keep: null, holds: null, undoable: true, undoWhy: null, refused: null, lasts: 'until restart', writes: [], command: null };
   const closed = {
-    domain, saved: Boolean(state.saved), command: typed(asked), allow: state.saved || !domain ? null : `sonde serve --allow ${allowing(state, domain)}`,
+    domain, saved: Boolean(state.saved), command: typed(asked), allow: state.saved || !domain ? null : allowing(state, domain),
     why: state.saved ? 'This is a saved state: it can only be read. Change it on the machine itself.' : state.domains.some((x) => x.may) ? 'This page was not given the right to change this part.' : 'This page only reads.',
   };
   if (asked.verb === 'set' && s) return { ...base, closed, from: valueOf(s), to: valueOf(s, asked.value), ...(s.runs ? { by: s.source } : { into: s.source }), holds: s.holds ? 60 : null, leans: s.risk ? ['It could cut the way to this machine'] : [] };

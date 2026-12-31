@@ -5,6 +5,7 @@ import { keeping } from '../asked.mjs';
 import { runner } from '../run.mjs';
 import { telling } from '../telling.mjs';
 import { ASKS, LINKS, linksIn, POWER, powerIn, RADIOS, radioIn, SYSCTL, sysctlsIn, WALL } from './asks.mjs';
+import { atlas } from './atlas/atlas.mjs';
 import { scan } from './scan.mjs';
 
 const WHERE = { sysctl: '/usr/sbin', vm_stat: '/usr/bin', system_profiler: '/usr/sbin', pmset: '/usr/bin', ifconfig: '/sbin', netstat: '/usr/sbin', scutil: '/usr/sbin', route: '/sbin', networksetup: '/usr/sbin', mount: '/sbin', csrutil: '/usr/bin', fdesetup: '/usr/bin', spctl: '/usr/sbin', socketfilterfw: '/usr/libexec/ApplicationFirewall', kmutil: '/usr/bin', launchctl: '/bin', diskutil: '/usr/sbin' };
@@ -26,7 +27,7 @@ const values = {
 };
 
 export const system = {
-  id: 'mac', name: 'macOS', programs: PROGRAMS, scan,
+  id: 'mac', name: 'macOS', programs: PROGRAMS, scan, atlas,
   words: {
     system: 'macOS', buses: { display: 'Graphics and screens', usb: 'USB', thunderbolt: 'Thunderbolt', bluetooth: 'Bluetooth', camera: 'Cameras', sound: 'Sound', disk: 'Disks', network: 'Network cards', pci: 'PCI' }, short: { display: 'Screens', network: 'Network' },
     manager: 'launchd', taker: 'macOS', parameters: 'All that "sysctl -a" says', modules: 'What is loaded in the kernel of macOS', root: ['Only root may change this: start it with ', 'sudo node bin/sonde.mjs serve'], driverless: 'Connected', failed: 'launchctl print system/{unit}', starts: { static: 'launchd starts it when it is needed', enabled: 'launchd starts it with the machine' }, binds: false,

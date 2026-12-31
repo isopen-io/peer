@@ -138,7 +138,7 @@ const who = (url, port) => {
 
 // Who is calling: the owner with the machine's key, a person with their session, or a hub with its link.
 // → the caller that src/interfaces/console/console.mjs describes.
-const OWNER = ['read', 'talk', 'control', 'admin'];
+const OWNER = ['read', 'talk', 'control', 'admin', 'machine', 'terminal'];
 const callerOf = async (request, url, { from, allowed, clock, settings }) => {
   const [, scheme, given] = /^(\w+) (.+)$/.exec(request.headers.authorization ?? '') ?? [];
   if (scheme === 'PeerLink') return linkCaller(request, url, given, { write: settings().write });
@@ -187,7 +187,7 @@ export const dashboardServer = ({ settings = () => machine().dashboard, state = 
       if (from === null) refuse(403, 'this name is not in dashboard.hosts');
       const url = new URL(request.url, 'http://localhost'); const reading = request.method === 'GET';
       const file = reading ? pageFile(url.pathname) : null;
-      if (file) return send(200, file.type, file.bytes);
+      if (file) return send(200, file.type, file.bytes, file.headers);
       // Proves to the page and to `peer dashboard` that Peer holds the port, before anybody shows a key there.
       if (reading && url.pathname === '/who') return json(200, who(url, request.socket.localPort));
       if (url.pathname === '/signin') return json(...await signin(request, url, { from, clock }));

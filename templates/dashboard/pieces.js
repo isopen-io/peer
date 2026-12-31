@@ -41,3 +41,5 @@ export const row = (name, words, onclick, more = {}) => h('button', { type: 'but
 // A file that Peer answered goes to the folder where this browser puts what it is given.
 export const bytesIn = (file) => new Blob([Uint8Array.from(atob(file.data), (c) => c.charCodeAt(0))], { type: file.type });
 export const keepFile = (file) => { const link = document.createElement('a'); link.href = URL.createObjectURL(bytesIn(file)); link.download = file.name; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 60_000); };
+// The ways into a machine that are open: Sonde, and a terminal (waysOf, in words.js).
+export const ways = (list, name) => list.some((w) => w.to) && h('p', { class: 'card-ways', key: 'ways' }, list.filter((w) => w.to).map((w) => h('a', { key: w.word, href: w.to, 'aria-label': w.word === 'Sonde' ? `Sonde, the machine of ${name}` : `Terminal of ${name}` }, icon(w.icon), w.word)));

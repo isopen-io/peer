@@ -2,6 +2,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline/promises';
 import { ensureAccount, simulatorNames } from './acceptance.mjs';
 import { BUILT_IN } from './agents.mjs';
 import { starterIn, workflowFor } from './ci.mjs';
@@ -49,16 +50,49 @@ const setupProject = async (name) => {
   say(`${name}: ready`);
 };
 
-export const setup = async () => {
+// WHAT PEER IS HERE, chosen when it is installed. A companion works by itself and has its page; a backend waits for commands.
+// The choice writes ordinary settings, each of which may be changed after. Only this file reads `mode`.
+export const MODES = { companion: 'an AI companion: it works by itself, day and night, and you follow and steer it from its page', backend: 'a backend: nothing runs by itself and no page listens, you or your scripts give each command' };
+const PAGE = 8012;
+export const chooseMode = (mode) => {
+  if (!Object.hasOwn(MODES, mode)) stop(`usage: peer setup [${Object.keys(MODES).join('|')}]`);
+  const { api, dashboard, engine } = machine(); const port = [PAGE, PAGE + 1, PAGE + 2].find((p) => p !== api.port && p !== engine.port);
+  const wanted = mode === 'companion' ? { 'dashboard.port': dashboard.port || port, 'dashboard.write': true, 'dashboard.machine': true } : { 'dashboard.port': 0 };
+  setValue('mode', mode); Object.entries(wanted).forEach(([key, value]) => setValue(key, String(value)));
+  say(`this machine is ${MODES[mode]}`);
+};
+const askMode = async ({ input = process.stdin, output = process.stdout } = {}) => {
+  if (!input.isTTY) return say('not chosen yet, what Peer is here: "peer setup companion" or "peer setup backend"');
+  const line = createInterface({ input, output });
+  try {
+    console.log(`\nWhat is Peer on this machine?\n  1  ${MODES.companion}\n  2  ${MODES.backend}\n"peer setup companion" and "peer setup backend" change it later.\n`);
+    for (;;) { const said = (await line.question('1 or 2: ')).trim().toLowerCase(); const mode = { 1: 'companion', 2: 'backend' }[said] ?? said; if (Object.hasOwn(MODES, mode)) return chooseMode(mode); }
+  } finally { line.close(); }
+};
+export const nextSteps = ({ mode, projects }) => {
+  const add = Object.keys(projects).length === 0 ? ['peer init owner/name     add a project'] : [];
+  if (mode === 'companion') return [...add, 'peer start               work day and night, with its page', 'peer dashboard           the address of the page: your work, and Sonde for the machine'];
+  if (mode === 'backend') return [...add, 'peer talk "<request>"    ask for something', 'peer run <issue>         do one issue now', 'peer make <kind> "<…>"   make one file', 'peer help                every command'];
+  return [...add, 'peer start               work day and night', 'peer help                the rest'];
+};
+
+export const setup = async (mode) => {
   if (platform().refuses) stop(platform().refuses);
   ensureMachineFile();
   machine();
+  // Asked first: the model takes a while to come.
+  if (mode !== undefined) chooseMode(mode); else if (!machine().mode) await askMode();
   for (const name of Object.keys(machine().projects)) await setupProject(name);
   installServices();
   await startService('engine');
   say('waiting for the model (the first time, it downloads several GB)');
   for (let i = 0; !(await engineReady({ seconds: 20 })); i += 1) { if (i > 240) stop(`the model does not start: ${join(LOGS, 'engine.log')}`); await sleep(15_000); }
   say('the model answers');
+  const now = machine();
+  // Chosen as a companion, it starts to work: nobody has to know one more command. A backend waits.
+  if (now.mode === 'companion') { await startService('loop'); say('it works from now on: "peer pause" makes it wait, "peer stop" stops it'); }
+  if (now.mode === 'backend' && serviceState('loop') === 'running') say('it still works by itself: "peer stop" ends that');
+  console.log(`\n  peer doctor              check everything\n${nextSteps(now).map((l) => `  ${l}`).join('\n')}\n`);
 };
 
 export const init = async (repo, base) => {

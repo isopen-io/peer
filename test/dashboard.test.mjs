@@ -57,10 +57,10 @@ test('a request comes from here, from a named tunnel, or is refused', () => {
 });
 test('without the key nothing is said, a foreign name gets not even the page, and the page brings nothing from outside', () => serving({}, async (send) => {
   const page = await send('GET', '/', { key: null });
-  assert.equal(page.code, 200); assert.match(page.headers['content-security-policy'], /default-src 'none'.*frame-ancestors 'none'.*trusted-types 'none'/); assert.equal(page.headers['cache-control'], 'no-store');
+  assert.equal(page.code, 200); assert.match(page.headers['content-security-policy'], /default-src 'none'.*frame-ancestors 'none'.*trusted-types 'none'; frame-src 'self'$/); assert.equal(page.headers['cache-control'], 'no-store');
   const files = await Promise.all(Object.keys(FILES).filter((f) => f !== '/').map((f) => send('GET', f, { key: null }))); assert.ok(files.every((f) => f.code === 200));
   const all = page.text + files.map((f) => f.text).join('');
-  assert.doesNotMatch(all.replaceAll('xmlns="http://www.w3.org/2000/svg"', ''), /https?:\/\/|innerHTML|outerHTML|insertAdjacentHTML|\beval\(/); assert.ok(!all.includes(token()));
+  assert.doesNotMatch(all.replaceAll(/(xmlns="|')http:\/\/www\.w3\.org\/2000\/svg["']/g, ''), /https?:\/\/|innerHTML|outerHTML|insertAdjacentHTML|\beval\(/); assert.ok(!all.includes(token()));
   assert.equal((await send('GET', '/state.json', { key: null })).code, 401); assert.equal((await send('GET', '/state.json', { key: 'x'.repeat(64) })).code, 401);
   assert.equal((await send('GET', '/', { host: 'evil.example' })).code, 403); assert.equal((await send('GET', '/state.json', { host: 'evil.example' })).code, 403);
   assert.equal((await send('GET', '/state.json')).engine, 'running'); assert.equal((await send('GET', `/state.json?key=${token()}`, { key: null })).code, 401);

@@ -25,6 +25,7 @@ flowchart LR
 | `src/interfaces/cli/` | the commands you type, their help, the chat and the state in the terminal |
 | `src/interfaces/console/` | the server of the page, the console of a fleet, the people who have their own address |
 | `src/interfaces/remote/` | a phone: the channels, who speaks, what they may ask |
+| `src/interfaces/machine/` | [the machine](sonde.md) an instance runs on: Sonde, and the terminals |
 | `src/interfaces/links/` | the right of one instance to read and instruct another |
 | `src/interfaces/api.mjs` | the local API for your own programs |
 | `src/` | the backend: the loop, the graph, the steps, the checks, the sandbox, the models, the studio, the documents |

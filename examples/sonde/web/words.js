@@ -1,19 +1,13 @@
 // HOW THINGS ARE SAID: a value and its unit, a time, a change. No page here: the tests read it without a browser.
 
-const NARROW = '\u00a0';
-const number = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
-// The kernel's way to say that there is no limit.
-const ENDLESS = '9223372036854775807';
+import { lasting, measured, size, spoken } from './atlas-words.js';
+
+export { lasting, measured, size, spoken };
+const NARROW = '\u00a0'; const number = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
 // The name of a thing, such as wlan0, keeps its own letters.
 export const upper = (t) => (t && !/^\S*(\d|[./_]\S)/.test(t) ? t[0].toUpperCase() + t.slice(1) : t ?? '');
 export const ended = (t) => (/[.!?]$/.test(t) ? t : `${t}.`);
 
-export const spoken = (v, unit = null) => {
-  if (v === true) return 'on'; if (v === false) return 'off'; if (v === null || v === undefined || v === '') return 'several values';
-  if (String(v) === ENDLESS) return 'no limit';
-  const text = typeof v === 'number' ? number.format(v) : String(v);
-  return unit ? `${text}${NARROW}${unit}` : text;
-};
 export const unitOf = (setting) => (Array.isArray(setting?.values) ? null : setting?.values?.unit ?? null);
 export const valueOf = (setting, v = setting.value) => spoken(v, unitOf(setting));
 export const rangeOf = ({ values: { min, max, step = 1, unit } }) => {
@@ -40,9 +34,7 @@ export const controlOf = (s) => {
 };
 export const choicesOf = (s) => (Array.isArray(s.values) ? s.values : Array.from({ length: s.values.max - s.values.min + 1 }, (_, i) => s.values.min + i));
 
-export const size = (bytes) => { const units = ['B', 'kB', 'MB', 'GB', 'TB']; let n = bytes ?? 0; let i = 0; while (n >= 1000 && i < 4) { n /= 1000; i += 1; } return `${n >= 100 || i === 0 ? n.toFixed(0) : n.toFixed(1)}${NARROW}${units[i]}`; };
 export const memory = (bytes) => `${(bytes / 1024 ** 3).toFixed(1)}${NARROW}GiB`;
-export const lasting = (t) => { const d = Math.floor(t / 86400); const o = Math.floor((t % 86400) / 3600); const m = Math.floor((t % 3600) / 60); return d ? `${d} d ${o} h` : o ? `${o} h ${m} min` : `${m} min`; };
 
 const dayOf = (d) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 export const dayName = (iso, now = new Date()) => {

@@ -38,7 +38,11 @@ A hub cannot have the name of the instance it follows: its people would pass for
 |---|---|
 | `read` (the default) | the state and the check-up |
 | `talk` | the sessions: open, read, answer, accept, give up |
-| `control` | pause, resume, retry, stop a task or send it back to a step |
+| `control` | pause, resume, retry, stop a task or send it back to a step; with `machine`, change what `dashboard.change` opens |
+| `machine` | [Sonde](sonde.md): the whole machine, its processes and the names of its files included |
+| `terminal` | a terminal on it, as the user who runs Peer there |
+
+`machine` and `terminal` reach past the repositories: they take `--projects all`, and stay closed until the instance itself sets `dashboard.machine` and `dashboard.terminal`.
 
 `--projects` names the repositories it may see and talk about; none by default. `--projects all` gives every repository, the ones you add later too, and the link is shown as such. `talk` and `control` also need `dashboard.write: true` on the instance. A link makes 60 changes an hour at most; the count is kept in memory, and a restart of the instance empties it.
 
@@ -71,7 +75,9 @@ The name of an instance is chosen once, from `fleet.name` or the host name at th
 
 To the hub, then to whoever reads its page: the names of projects, issue numbers and titles, the step under way, what holds Peer back, your pause reasons, the first line of why a task stopped, the addresses of pull requests, the lines of the check-up; with `talk`, what was asked, the questions and the proposals in full, for the projects you named.
 
-Never sent: code, a diff, a log, a folder of this machine. A line that looks like it holds a secret is hidden. That search knows usual shapes; it is not a proof.
+With `machine`, also what Sonde shows: its devices, settings and services and, on Linux and macOS, its processes, its connections and the names of its files, never what a file holds. With `terminal`, whatever that terminal shows.
+
+Never sent otherwise: code, a diff, a log, a folder of this machine. A line that looks like it holds a secret is hidden. That search knows usual shapes; it is not a proof.
 
 Nothing leaves while no page of the hub looks.
 

@@ -12,6 +12,11 @@ const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 export { many };
 
 // --- where the page is -------------------------------------------------------------------------------
+// Who runs the platform sees all of it. Who uses Peer to create sees neither its machines nor its administration: what they ask
+// goes to Peer, whichever machine takes it.
+export const runsIt = (me) => me.may.includes('read') || me.may.includes('admin');
+export const placeName = (name, me) => (me.may.includes('read') ? name : 'Peer');
+export const missingLine = (names, me) => (me.may.includes('read') ? `${names.join(', ')} ${names.length === 1 ? 'does not answer: its' : 'do not answer: their'} sessions are not in this list.` : 'A part of Peer does not answer: some of your sessions may not be in this list.');
 // What a caller sees. An instance that follows nobody has no fleet: it opens on itself.
 export const placesFor = (me) => {
   const may = (r) => me.may.includes(r);
@@ -24,22 +29,29 @@ export const placesFor = (me) => {
 };
 const safe = (s) => { try { return decodeURIComponent(s); } catch { return ''; } };
 export const hashOf = (...parts) => `#/${parts.map(encodeURIComponent).join('/')}`;
+// What one looks at of an instance, beside its work: each is a right of its own.
+export const VIEWS = { sonde: 'machine', terminal: 'terminal' };
+// The machine under an instance, in Sonde: one of its parts, and what is looked at there. The overview is where one arrives,
+// and has one address. `framed`: the same place in the page of Sonde, which this one holds.
+export const sondeOf = (name, part = null, row = null) => hashOf('fleet', name, 'sonde', ...(part && (part !== 'overview' || row) ? [part, ...(row ? [row] : [])] : []));
+export const framed = (r) => `/sonde/?node=${encodeURIComponent(r.instance)}${hashOf(r.part ?? 'overview', ...(r.row ? [r.row] : []))}`;
+const viewOf = (view, part, row) => (view !== 'sonde' ? { view } : { view, ...(/^[a-z]+$/.test(part ?? '') && (part !== 'overview' || row) && { part, ...(row && { row }) }) });
 // The address says the place; one that this caller does not have becomes their first.
 export const routeOf = (hash, me) => {
-  const [place, a, b, c] = hash.replace(/^#\/?/, '').split('/').map(safe); const has = placesFor(me).map((p) => p.id);
+  const [place, a, b, c, d] = hash.replace(/^#\/?/, '').split('/').map(safe); const has = placesFor(me).map((p) => p.id);
   if (place === 'sessions' && has.includes('sessions')) return a === 'new' ? { place, compose: true } : a && b && c ? { place, instance: a, project: b, id: c } : { place };
   // "shop" lists one project, "shop/r7" one of its sessions, and "shop/d3" is a document.
   if (place === 'papers' && has.includes('papers')) return a === 'new' && !b ? { place, compose: true } : a && /^r?[1-9]\d*$/.test(b ?? '') ? { place, project: a, session: b } : a && b ? { place, project: a, id: b } : a ? { place, project: a } : { place };
-  if (place === 'fleet' && a && me.may.includes('read')) return { place: 'instance', instance: a };
+  if (place === 'fleet' && a && me.may.includes('read')) return { place: 'instance', instance: a, ...(Object.hasOwn(VIEWS, b ?? '') && me.may.includes(VIEWS[b]) && viewOf(b, c, d)) };
   if (place === 'admin' && has.includes('admin')) return { place };
   const home = me.may.includes('read') ? (me.links > 0 ? 'fleet' : 'instance') : has[0] ?? 'none';
   return home === 'instance' ? { place: home, instance: me.instance.name } : { place: home };
 };
 // What the address bar says of a route: whoever is led elsewhere than they asked reads where they are.
 export const hashFor = (r) => ({
-  sessions: () => (r.compose ? hashOf('sessions', 'new') : r.id ? hashOf('sessions', r.instance, r.project, r.id) : hashOf('sessions')), instance: () => hashOf('fleet', r.instance), fleet: () => hashOf('fleet'), papers: () => (r.compose ? hashOf('papers', 'new') : hashOf('papers', ...[r.project, r.id ?? r.session].filter(Boolean))), admin: () => hashOf('admin'),
+  sessions: () => (r.compose ? hashOf('sessions', 'new') : r.id ? hashOf('sessions', r.instance, r.project, r.id) : hashOf('sessions')), instance: () => (r.view === 'sonde' ? sondeOf(r.instance, r.part, r.row) : hashOf('fleet', r.instance, ...(r.view ? [r.view] : []))), fleet: () => hashOf('fleet'), papers: () => (r.compose ? hashOf('papers', 'new') : hashOf('papers', ...[r.project, r.id ?? r.session].filter(Boolean))), admin: () => hashOf('admin'),
 }[r.place]?.() ?? '#/');
-export const sameRoute = (a, b) => ['place', 'instance', 'project', 'id', 'session', 'compose'].every((k) => a?.[k] === b?.[k]);
+export const sameRoute = (a, b) => ['place', 'instance', 'project', 'id', 'session', 'compose', 'view', 'part', 'row'].every((k) => a?.[k] === b?.[k]);
 
 // A session reads, opens, answers and writes documents. The machine's key through a tunnel asks for a code at each change.
 const FREELY = ['open', 'answer', 'compose', 'send', 'save', 'rewind', 'remove', 'recover', 'share', 'unshare', 'ask'];
@@ -174,7 +186,7 @@ export const fleetLine = (instances) => {
 };
 // The first to look at comes first; the order holds between two refreshes that say the same.
 export const inOrder = (instances) => { const rank = (s) => (s.self ? 0 : needsYou(s) ? 1 : answers(s) ? 2 : s.link.state === 'none' ? 4 : 3); return [...instances].sort((a, b) => rank(a) - rank(b) || (a.name < b.name ? -1 : 1)); };
-export const machineLine = (s) => [({ macos: 'macOS', linux: 'Linux', windows: 'Windows' })[s.os] ?? s.os, s.machine?.memory && `${s.machine.memory} GB`, s.version && `Peer ${s.version}`].filter(Boolean).join(' · ');
+export const machineLine = (s) => [({ macos: 'macOS', linux: 'Linux', windows: 'Windows' })[s.os] ?? s.os, !s.may?.includes('machine') && s.machine?.memory && `${s.machine.memory} GB`, s.version && `Peer ${s.version}`].filter(Boolean).join(' · ');
 
 // Under its name on the fleet's page. One that was seen before says when at the bottom of its card, so nothing here denies it.
 export const underName = (s) => machineLine(s) || (s.link?.state === 'none' ? 'Named in "fleet"' : s.link?.seen ? '' : 'Nothing known yet');
@@ -193,6 +205,16 @@ export const restLine = (s) => {
 // An invitation is made by the owner, on the machine, and by nobody else.
 export const ownerHere = (me) => Boolean(me.as.owner) && me.from === 'here';
 export const mayInvite = (me) => ownerHere(me) && me.write;
+// Why an instance does not show its machine, or gives no terminal: null when it does, or when it is not known yet.
+export const whyClosed = (right, about, me) => {
+  if (!about || about.may.includes(right) || (about.link && about.link.state !== 'ok')) return null;
+  if (me.as.person && !me.may.includes(right)) return `Your address does not give "${right}". The owner of ${me.instance.name} adds it on that machine, in remote.people.${me.as.person}.may.`;
+  if (right === 'terminal' && !me.write) return 'This page is read-only, and a terminal changes things. On the machine that serves it: peer config set dashboard.write true.';
+  if (about.link && !about.link.may.includes(right)) return `The link to ${about.name} does not give this. On that machine, invite this instance again: peer link invite ${me.instance.name} --may ${[...new Set([...about.link.may, right])].join(',')} --projects all.`;
+  return `Only the owner of ${about.name} opens it, on that machine: peer config set dashboard.${right} true${right === 'terminal' && !about.write ? ', and peer config set dashboard.write true' : ''}.`;
+};
+// Sonde and the terminal of an instance → [{ word, icon, to } or { word, icon, why }], nothing for one that does not answer.
+export const waysOf = (about, me) => (!about || (about.link && about.link.state !== 'ok') ? [] : [['Sonde', 'machine', 'machine', sondeOf(about.name)], ['Terminal', 'terminal', 'terminal', hashOf('fleet', about.name, 'terminal')]].map(([word, icon, right, to]) => { const why = whyClosed(right, about, me); return { word, icon, ...(why ? { why } : { to }) }; }));
 export const reposLine = (projects) => (projects.includes('all') ? 'every repository' : projects.length > 0 ? projects.join(', ') : 'no repository');
 // What a hub could do with this invitation, one sentence for each thing it opens or leaves closed. `which`: none, some or all.
 export const inviteSays = (may, which) => {
@@ -201,6 +223,7 @@ export const inviteSays = (may, which) => {
     ...(has('read') ? [which === 'none' ? 'It sees whether this machine works, and the name of no repository.' : `It sees the state of ${these}.`] : []),
     ...(has('talk') ? [which === 'none' ? 'It can ask for nothing: that takes a repository.' : `It asks for work in ${which === 'all' ? 'every repository' : 'these repositories'}, and goes on with the sessions it opened.`] : []),
     ...(which === 'all' && has('control') ? ['It can pause and resume this whole machine, retry any task and send it back to a step.'] : has('control') ? [`It cannot pause or resume this machine: that takes every repository.${which === 'some' ? ' It can retry a task of these.' : ''}`] : ['It cannot pause, resume or retry anything.']),
+    ...(has('machine') || has('terminal') ? [which !== 'all' ? 'It sees nothing inside this machine and opens no terminal: that takes every repository.' : [has('machine') && `It sees this machine whole, in Sonde: its settings, its services, its processes, its files, its devices.${has('control') ? ' It changes the parts that dashboard.change names here.' : ''}`, has('terminal') && 'It opens a terminal here, and runs any command you could run yourself.'].filter(Boolean).join(' ')] : []),
   ];
 };
 

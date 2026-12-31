@@ -1,9 +1,9 @@
 // Every instance this one follows, itself first: what each does, what holds it back, what waits there for a person.
 import { h, arrows } from './dom.js';
 import { icon } from './icons.js';
-import { age, empty, loading, pill, steps, stepWord, title, trouble } from './pieces.js';
+import { age, empty, loading, pill, steps, stepWord, title, trouble, ways } from './pieces.js';
 import { got, redraw, S, troubleWith } from './store.js';
-import { answers, counted, figuresOf, FILTERS, fleetLine, hashOf, inOrder, LINK_HELP, many, restLine, sentence, stateOf, underName } from './words.js';
+import { answers, counted, figuresOf, FILTERS, fleetLine, hashOf, inOrder, LINK_HELP, many, restLine, sentence, stateOf, underName, waysOf } from './words.js';
 
 let filter = 'all';
 const figure = (n, word, tone) => h('li', { 'data-tone': n > 0 ? tone : undefined }, h('strong', {}, n), h('span', {}, word));
@@ -28,7 +28,7 @@ const card = (s) => {
   return h('li', { key: s.name }, h('article', { class: 'card', 'data-state': stateOf(s).key },
     h('header', {}, h('h2', {}, linked ? h('a', { href: hashOf('fleet', s.name), class: 'card-link', 'data-entry': '' }, s.name) : s.name), pill(stateOf(s)), underName(s) && h('p', { class: 'soft small' }, underName(s))),
     h('div', { class: 'card-body' }, !there ? quiet(s) : [s.now.length > 0 && doing(s), held(s), s.now.length === 0 && !held(s) && h('p', { class: 'soft' }, restLine(s))]),
-    h('footer', {}, there && h('ul', { class: 'figures', role: 'list', 'aria-label': 'What waits' }, figuresOf(s).map((f) => figure(...f))), h('p', { class: 'health soft small' }, health(s)))));
+    h('footer', {}, there && h('ul', { class: 'figures', role: 'list', 'aria-label': 'What waits' }, figuresOf(s).map((f) => figure(...f))), there && ways(waysOf(s, S.me), s.name), h('p', { class: 'health soft small' }, health(s)))));
 };
 
 export const drawFleet = () => {

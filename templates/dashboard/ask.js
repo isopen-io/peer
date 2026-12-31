@@ -5,7 +5,7 @@ import { h } from './dom.js';
 import { icon } from './icons.js';
 import { loading, note, presser, trouble } from './pieces.js';
 import { call, change, GIVEN_UP, got, redraw, S, wrong } from './store.js';
-import { changesIn, inWords, mayWrite, ownsIt, WAITS } from './shelf.js';
+import { changesIn, inWords, isOwn, mayWrite, ownsIt, WAITS } from './shelf.js';
 import { hashOf, many } from './words.js';
 
 const words = new Map(); const read = new Map(); const press = presser(() => redraw());
@@ -61,6 +61,6 @@ export const askBar = (it, before) => {
 export const access = (it, where) => {
   const own = ownsIt(S.me, it) && S.me.write && S.me.may.includes('talk') && !(it.from === 'made' && !it.session); const open = it.shared;
   const turn = () => press.run('access', async () => { const done = await change(open ? 'unshare' : 'share', `${where}/${open ? 'unshare' : 'share'}`, { what: open ? 'Make it private' : 'Open it to everyone' }); if (done !== GIVEN_UP) { it.shared = done.shared; toast(done.shared ? 'Open: everyone on this Peer can read it' : 'Private again'); } });
-  return h('div', { class: 'access', key: 'access' }, icon(open ? 'person' : 'lock'), h('span', { class: 'soft small' }, open ? 'Everyone on this Peer can read it' : 'Private: its owner and the administrators'),
+  return h('div', { class: 'access', key: 'access' }, icon(open ? 'person' : 'lock'), h('span', { class: 'soft small' }, open ? 'Everyone on this Peer can read it' : isOwn(it.owner, S.me) ? 'Private: you and who runs this Peer' : 'Private: its owner and who runs this Peer'),
     own && h('button', { type: 'button', class: 'switch', role: 'switch', 'aria-checked': open ? 'true' : 'false', disabled: press.busy !== null, onclick: turn }, h('span', { class: 'knob', 'aria-hidden': 'true' }), 'Open to everyone'));
 };

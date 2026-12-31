@@ -26,7 +26,7 @@ Each person sees only the places their rights open.
 | Fleet | each instance: what it does, what holds it back, what waits for you, and which one does not answer and why |
 | An instance | its task step by step, what waits, its projects, its check-up; pause, resume, retry; the [graph](graph.md) of each task, which sends it back to a step, and what holds what among the issues |
 | Documents | what is written here, the files that are sent and what the sessions made, each with its session and its pull request; a text, a presentation or a workbook leaves as a Word, PowerPoint, Excel, CSV or PDF file: [documents](documents.md). Each is private until it is opened, and is changed in words as well as by hand |
-| Administration | the instances it follows, the hubs that follow it, the people, the journal |
+| Administration | the instances it follows and this one, with the way to the machine of each; the hubs that follow it, the people, the journal |
 
 A new session needs only words. The fleet chooses the machine and says why, or you choose.
 
@@ -36,6 +36,8 @@ A new session needs only words. The fleet chooses the machine and says why, or y
 
 **Following an instance.** An invitation never holds an address of a machine itself. With a tunnel, the owner types its end, `http://127.0.0.1:<port>`; for anybody else, only the https addresses of the invitation are tried.
 
+**The machine.** Each instance that shows its machine has two more views, reached from its card, its head and Administration: **Sonde**, its machine whole, inside this page, and **Terminal**. For one that is closed, Administration says what opens it. The fleet keeps to the work of Peer, and Sonde to the machine: neither repeats the other. [Sonde in Peer](sonde.md)
+
 The page reads again by itself, and less often when its tab is hidden. An instance that stops answering keeps its last state, marked as old.
 
 ## Keyboard
@@ -44,7 +46,7 @@ The page reads again by itself, and less often when its tab is hidden. An instan
 
 ## What it keeps and what it loads
 
-- No framework and no build: the files of `templates/dashboard/` are served as they are, with five of `src/office/` that the page and the backend share, so that both read a text and count a sheet the same way. Nothing comes from another server, and the page may talk only to the one that served it. No text ever becomes HTML.
+- No framework and no build: the files of `templates/dashboard/` are served as they are, with five of `src/office/` that the page and the backend share, so that both read a text and count a sheet the same way. Under `/sonde/` are those of `examples/sonde/web/`, where one is replaced: `sonde-wire.js`, how it reaches a machine through Peer. That page is held in a frame of this one, with its colours (`colors.css`, `sonde-inside.css`): only `/` may hold a frame, only `/sonde/` may be held, and both by the same server alone. `sonde.js` keeps the address of the two in step. Nothing comes from another server, and the page may talk only to the one that served it. No text ever becomes HTML.
 - The key is in the part of the address after `#`, which a browser never sends. It leaves the address bar at once and stays in this tab only.
 - Before each change, and before each group of reads, the page asks the server to prove that it knows the key. A program that took the port receives nothing.
 - A person signs in with a code for 12 hours. Accepting, giving up, pausing, resuming, retrying, sending back and administering ask for a new code each time. When too many were wrong, the box says what to do and stops asking.

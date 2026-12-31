@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { bodyOf, Refused, refuse, same } from '../api.mjs';
 import { Stop, stop } from '../../config.mjs';
 import { PEOPLE, ROLES } from './console-demo-fleet.mjs';
+import { demoMachine } from './console-demo-machine.mjs';
 import { demoLibrary } from './console-demo-papers.mjs';
 import { world } from './console-demo-work.mjs';
 import { HEADERS, pageFile } from './console-page.mjs';
@@ -29,7 +30,7 @@ export const INVITATION = invitationText({ name: 'nook', hub: 'desk', addresses:
 // Wrong codes with the owner's key through a tunnel: some came today before you, so that the last ones are quickly typed.
 const A_DAY = 20; const BEFORE_YOU = 17;
 const PAPERS = ['compose', 'send', 'save', 'rewind', 'remove', 'recover', 'share', 'unshare', 'ask'];
-const RIGHT = { open: 'talk', messages: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', back: 'control', hold: 'control', admin: 'admin', ...Object.fromEntries(PAPERS.map((k) => [k, 'talk'])) };
+const RIGHT = { open: 'talk', messages: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', back: 'control', hold: 'control', admin: 'admin', terminal: 'terminal', change: 'control', ...Object.fromEntries(PAPERS.map((k) => [k, 'talk'])) };
 const DAY = 12 * 3_600_000;
 
 export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
@@ -137,9 +138,11 @@ export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
     if (!w.links.out.find((l) => l.name === i.name)?.projects.includes('all')) refuse(403, `${i.name}: a pause stops the whole machine, and this link names only some of its repositories: invite this hub again there, with --projects all`);
     if (i.paused && i.pausedBy !== self.name) refuse(409, `${i.name}: ${head === 'pause' ? 'it is already paused, and not through this link' : 'this pause was not set through this link: lift it on that machine, or at its own page'}`);
   };
+  const inside = demoMachine({ clock, wait, may: needs, allow, note: (caller, words, name) => d.note(nameOf(caller), words, name), linkOf: (i) => i.link });
   const one = async (caller, request, url, gone, [name, head, ...rest]) => {
     const i = d.named(name) ?? refuse(404, `no instance is called "${name}"`); if (!d.well(i)) refuse(502, `${name}: ${i.link.error ?? 'no link reaches it'}`);
     if (head === 'requests') return talk(caller, request, url, gone, [name, ...rest]);
+    if (['machine', 'terminal'].includes(head)) return inside(caller, request, url, gone, i, [head, ...rest]);
     if (request.method === 'GET') {
       needs(caller, 'read'); if (i.link && !i.link.may.includes('read')) refuse(403, `the link to ${name} does not allow this (read)`); if (head === 'state.json') return [200, { ...d.stateOf(i), write: i.write, code: caller.code }];
       if (head === 'doctor.json') return [200, { at: clock(), lines: [{ ok: true, text: 'git and gh answer, and gh is signed in' }, { ok: true, text: `the sandbox works (${i.machine.sandbox})` }, { ok: true, text: `the model fits in ${i.machine.memory} GB` }, { ok: true, text: 'the page listens on this machine only' }, ...(i.held.length > 0 ? [{ ok: false, text: '9 GB free on the disk, 20 are needed' }] : []), ...(name === 'desk' ? [{ ok: false, text: 'noor is not paired: "peer dashboard invite noor"' }] : [])] }];
@@ -167,10 +170,10 @@ export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
   };
 
   return createServer(async (request, response) => {
-    const send = (code, type, body) => { if (response.destroyed) return; response.writeHead(code, { ...HEADERS, 'content-type': `${type}; charset=utf-8` }); response.end(body); };
+    const send = (code, type, body, more = {}) => { if (response.destroyed) return; response.writeHead(code, { ...HEADERS, 'content-type': `${type}; charset=utf-8`, ...more }); response.end(body); };
     try {
       if (cameFrom(request.headers, []) !== 'here') refuse(403, 'the demo is for this machine only');
-      const url = new URL(request.url, 'http://localhost'); const file = request.method === 'GET' ? pageFile(url.pathname) : null; if (file) return send(200, file.type, file.bytes);
+      const url = new URL(request.url, 'http://localhost'); const file = request.method === 'GET' ? pageFile(url.pathname) : null; if (file) return send(200, file.type, file.bytes, file.headers);
       const answer = async () => {
         d.settle(); const [head, ...rest] = url.pathname.split('/').slice(1).map(decodeURIComponent);
         if (head === 'who') return [200, who(url)];

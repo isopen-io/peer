@@ -6,7 +6,11 @@ import { KIND_WORDS, shown } from '../../rules.mjs';
 import { plain } from '../../status.mjs';
 import { secretIn } from '../../trust.mjs';
 
-export const RIGHTS = ['read', 'talk', 'control', 'admin'];
+export const RIGHTS = ['read', 'talk', 'control', 'admin', 'machine', 'terminal'];
+// What is inside the machine and a shell on it are another matter than Peer's own work: whatever a caller may, they stay
+// closed until the owner of that machine opens them there. A terminal changes things: it takes `write` too.
+export const openHere = (right, { machine = false, terminal = false, write = false }) => (right === 'machine' ? machine === true : right === 'terminal' ? terminal === true && write === true : true);
+export const rightsHere = (may, settings) => RIGHTS.filter((r) => may.includes(r) && openHere(r, settings));
 const isMap = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 const and = (list) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`);
@@ -32,16 +36,20 @@ export const asked = (method, [head, project, id, action, ...more]) => {
 };
 
 // --- who may ----------------------------------------------------------------------------------------
-const RIGHT = { open: 'talk', answer: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', back: 'control', hold: 'control', compose: 'talk', send: 'talk', save: 'talk', rewind: 'talk', remove: 'talk', recover: 'talk', share: 'talk', unshare: 'talk', ask: 'talk' };
-// A document is private: whoever made it sees and changes it, and so does who administers. Opened, everybody of this instance
-// reads it, and nobody else changes it.
+const RIGHT = { open: 'talk', answer: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', back: 'control', hold: 'control', terminal: 'terminal', change: 'control', settle: 'control', compose: 'talk', send: 'talk', save: 'talk', rewind: 'talk', remove: 'talk', recover: 'talk', share: 'talk', unshare: 'talk', ask: 'talk' };
+// Two kinds of people. Who uses Peer to create has "talk": their own sessions and documents, and what is open to everyone. Who
+// runs the platform has "read" or "admin": all of the instance and its fleet, documents of others included. A link is neither.
+export const runsIt = (caller) => caller.kind !== 'link' && (caller.may.includes('read') || caller.may.includes('admin'));
+// A document is private: whoever made it sees and changes it, and so does who runs the platform and may write. Opened, everybody
+// of this instance reads it, and nobody else changes it.
 const DOCUMENT = ['compose', 'send', 'save', 'rewind', 'remove', 'recover', 'share', 'unshare'];
-const FRESH = ['accept', 'cancel', 'pause', 'resume', 'retry', 'back', 'hold'];
+const FRESH = ['accept', 'cancel', 'pause', 'resume', 'retry', 'back', 'hold', 'terminal', 'change'];
 export const isChange = (what) => Object.hasOwn(RIGHT, what);
-export const rightFor = (what) => RIGHT[what] ?? 'read';
+export const rightFor = (what) => RIGHT[what] ?? (what === 'machine' ? 'machine' : 'read');
 // Through a tunnel the owner's key only reads: each change takes a code. A person gave one to sign in, and gives another to
 // start or stop work. A hub has asked for it on its own side.
-export const asksCode = (caller, what) => isChange(what) && (caller.kind === 'owner' ? caller.from === 'tunnel' : caller.kind === 'person' && FRESH.includes(what));
+// To "settle" is to answer "Keep it?", for whoever has just given a code for that very change.
+export const asksCode = (caller, what) => isChange(what) && what !== 'settle' && (caller.kind === 'owner' ? caller.from === 'tunnel' : caller.kind === 'person' && FRESH.includes(what));
 
 // Through a tunnel the key of the machine is not yet its owner: the code says who is there. What somebody else opened goes on
 // with the code of a person who administers; what the key itself opened, with the code of anybody who has the right.
@@ -87,13 +95,13 @@ export const refusal = (caller, what, { repo, theirs = true, write = true } = {}
   }
   if (what === 'papers') return may('read') || may('talk') || may('admin') ? null : lacks(caller, 'read');
   const notOne = { code: 403, words: 'this document is not one of yours' };
-  if (what === 'paper') return !may('read') && !may('talk') && !may('admin') ? lacks(caller, 'read') : theirs || may('admin') ? null : notOne;
+  if (what === 'paper') return !may('read') && !may('talk') && !may('admin') ? lacks(caller, 'read') : theirs || runsIt(caller) ? null : notOne;
   const right = rightFor(what);
   if (!may(right)) return lacks(caller, right);
   if (caller.kind === 'link' && caller.projects !== null && ['pause', 'resume'].includes(what)) return { code: 403, words: WHOLE };
   if (!isChange(what)) return null;
   if (!write) return { code: 403, words: 'nothing can be changed from here: on this machine, "peer config set dashboard.write true" allows it' };
-  if (DOCUMENT.includes(what)) return theirs || may('admin') ? null : notOne;
+  if (DOCUMENT.includes(what)) return theirs || runsIt(caller) ? null : notOne;
   return theirs ? null : { code: 403, words: 'this session is not one of yours: only who opened it, or the owner, goes on with it' };
 };
 // Why a conversation cannot take this change as it stands, null when it can: said before a code is asked, which serves once.

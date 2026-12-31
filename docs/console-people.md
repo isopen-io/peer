@@ -11,7 +11,8 @@ The address that `peer dashboard` prints holds the key of the machine: it is the
    ```bash
    peer config set dashboard.port 8012
    peer config set dashboard.write true          # to ask, answer and accept from the page
-   peer config set remote.people.ana '{ may: [read, talk] }'
+   peer config set remote.people.ana '{ may: [talk] }'         # creates with Peer: sees what is theirs, or open to everyone
+   peer config set remote.people.zoe '{ may: [read, talk] }'   # runs the platform: sees everything
    ```
 2. In a terminal of the machine, with ana beside you: `peer dashboard invite ana`. If she is not paired yet, it shows a secret to put in her authenticator app, and asks for the six digits the app then shows.
 3. It prints her address, once for this machine and once for each name of `dashboard.hosts`. Give it to her only, and clear the screen.
@@ -22,12 +23,12 @@ Peer keeps the SHA-256 of the key that is in this address, never the key. A lost
 
 | `may` holds | Gives |
 |---|---|
-| `talk` | ask, read and answer their own requests |
-| `read` | see the instances and everybody's requests |
+| `talk` | ask, read and answer their own requests; write and send their own documents, and read those open to everyone |
+| `read` | see the instances, and everybody's requests and documents: it is for who runs the platform; with `talk`, change those documents |
 | `control` | pause, resume, retry, stop a task or send it back to a step; with `read`, a message may also change or stop work under way |
 | `admin` | the links (read, end, follow an instance; [only the owner invites](links.md#make-one)), the people and the journal. By SMS or WhatsApp it gives nothing |
 
-Without `may`: read only. `approve` belongs to the [phone](remote.md), and gives nothing here. A change in `peer.yaml` counts at the next request.
+Without `may`: `read`. Somebody who only creates with Peer has `[talk]`: they see no machine and nothing of others. `approve` belongs to the [phone](remote.md), and gives nothing here. A change in `peer.yaml` counts at the next request.
 
 ## Sign in
 

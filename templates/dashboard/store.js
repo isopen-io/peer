@@ -15,7 +15,7 @@ export const take = (words) => {
   if (given.startsWith('/') || !(given.length >= 32 || /^demo=[a-z]+$/.test(given))) return false;
   forget(); keep('key', given); return true;
 };
-export const forget = () => { for (const k of Object.keys(PLACES)) keep(k, null); S.got = {}; S.me = null; };
+export const forget = () => { for (const k of Object.keys(PLACES)) keep(k, null); for (const k of ['peer-asked', 'peer-typed']) sessionStorage.removeItem(k); S.got = {}; S.me = null; };
 
 export const S = { me: null, route: { place: 'none' }, got: {}, skew: 0, lost: null, locked: null, said: '' };
 export const call = asking({ key: holdings, at: location.host, ask: (...a) => fetch(...a) });

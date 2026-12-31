@@ -5,7 +5,7 @@ import { verify } from '../totp.mjs';
 
 const MINUTE = 60_000; const HOUR = 60 * MINUTE; const DAY = 24 * HOUR;
 export const SESSION = 12 * HOUR; export const REST = 15 * MINUTE; export const WRONG = 5; export const WRONG_A_DAY = 20; export const PER_HOUR = 20;
-const RIGHTS = ['read', 'talk', 'control', 'admin'];
+const RIGHTS = ['read', 'talk', 'control', 'admin', 'machine', 'terminal'];
 
 // What the server keeps of a key: its SHA-256, in lower-case hex. Written that way, it is also the key of the proof.
 export const hashOf = (key) => createHash('sha256').update(key).digest('hex');

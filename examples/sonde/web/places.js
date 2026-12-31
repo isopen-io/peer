@@ -1,6 +1,7 @@
 // THE PLACES: the overview, a domain drawn from its groups, and history. Devices and services have a file of their own.
 import { h } from './dom.js';
 import { devicesPlace } from './devices.js';
+import { explorePlace } from './explore.js';
 import { icon } from './icons.js';
 import { button, code, dial, empty, field, folds, looks, note, pill, tile } from './parts.js';
 import { factRow, settingRow } from './rows.js';
@@ -8,6 +9,7 @@ import { servicesPlace } from './services.js';
 import { ask, at, hrefOf, redraw } from './store.js';
 import { holds } from './find.js';
 import { allowing, pace, pressing } from './watch.js';
+import { inside, TELLS } from './wire.js';
 import { actionOf, byWhom, canUndo, clock, dayName, lasting, memory, size, tongue } from './words.js';
 
 const FEW = 6;
@@ -20,7 +22,7 @@ const overview = (state, domain) => {
   const about = [m.model, m.processor && `${m.processor}${m.cores ? `, ${m.cores} threads` : ''}`, m.memory && `${memory(m.memory.total)} of memory`, m.kernel && `${tongue(state).system} ${m.kernel}`, m.up !== null && `up ${lasting(m.up)}`].filter(Boolean);
   const may = state.domains.some((d) => d.may);
   return [
-    h('header', { class: 'head machine' }, h('div', {}, h('h1', { id: 'title', tabindex: -1 }, m.name ?? 'This machine'), h('p', { class: 'about' }, about.map((x) => h('span', { key: x }, x)))),
+    h('header', { class: 'head machine' }, h('div', {}, h('h1', { id: 'title', tabindex: -1 }, inside ? domain.name : m.name ?? 'This machine'), h('p', { class: 'about' }, about.map((x) => h('span', { key: x }, x)))),
       h('div', { class: 'chips' }, state.demo && pill('calm', 'Made-up machine', 'note'), state.saved ? pill('calm', `Saved ${state.at ? dayName(state.at).toLowerCase() : 'earlier'}`, 'file') : pill(may ? 'main' : 'calm', may ? (state.domains.some((d) => !d.may && d.groups.some((g) => g.settings.length > 0)) ? 'Some parts can be changed' : 'Can be changed') : 'Read-only', may ? 'open' : 'lock'))),
     h('div', { class: 'over' },
       h('section', { 'aria-labelledby': 'look-title' }, h('div', { class: 'title' }, h('h2', { id: 'look-title' }, 'To look at'), lines.length > 0 && h('span', { class: 'count' }, urgent > 0 ? `${lines.length}, ${urgent} now` : lines.length)),
@@ -33,7 +35,7 @@ const overview = (state, domain) => {
 
 const closedNote = (state, domain) => (domain.may || !domain.groups.some((g) => g.settings.length > 0) && !(tongue(state).binds && ['devices', 'services'].includes(domain.id)) ? null
   : state.saved ? note('calm', 'file', h('p', {}, 'This is a saved state. Each control still says what it would take, and changes nothing.'))
-    : note('calm', 'lock', h('p', {}, 'Read-only: each control still shows what it would write. To change things here, start it again with ', code(`sonde serve --allow ${allowing(state, domain.id)}`))));
+    : note('calm', 'lock', h('p', {}, 'Read-only: each control still shows what it would write. To change things here, ', TELLS.allow(allowing(state, domain.id))[0], code(TELLS.allow(allowing(state, domain.id))[1]))));
 
 const speed = (id) => { const n = at.nets.get(id); if (!n?.before) return null; const s = (n.now.at - n.before.at) / 1000; const [i, o] = ['received', 'sent'].map((k) => pace(n.before[k], n.now[k], s)); return i === null || o === null ? null : `Now ${size(i)}/s in, ${size(o)}/s out`; };
 const deep = (g) => g.facts.length > 0 && g.settings.length === 0 && ['modules', 'parameters'].includes(g.id);
@@ -69,6 +71,7 @@ export const placeOf = (state, id) => {
   if (!domain) return [h('div', { class: 'card' }, empty('search', 'There is no such place', 'The address speaks of a part this Sonde does not have.', h('a', { class: 'button', href: '#/overview' }, 'Go to the overview')))];
   if (id === 'overview') return overview(state, domain);
   if (id === 'history') return history(state, domain);
+  if (id === 'explore') return explorePlace(state, domain);
   const own = { devices: devicesPlace, services: servicesPlace }[id];
   return own ? [heading(domain, { chips: domain.may ? pill('main', 'Can be changed', 'open') : null }), closedNote(state, domain), own(state, domain, lookCard(state, domain))] : plain(state, domain);
 };

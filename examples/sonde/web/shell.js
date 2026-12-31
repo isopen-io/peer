@@ -1,10 +1,11 @@
 // AROUND THE PLACES: the rail, the bar of a phone, what is said about the connection, the notices and "Keep it?".
 import { arrows, h } from './dom.js';
 import { icon } from './icons.js';
-import { button, code, empty, note, tile } from './parts.js';
+import { button, empty, note, tile } from './parts.js';
 import { openSearch } from './palette.js';
 import { answer, ask, at, chooseTheme, drop, hrefOf } from './store.js';
 import { heldNow, wants } from './watch.js';
+import { inside, TELLS } from './wire.js';
 import { actionOf } from './words.js';
 
 const link = (state, d, close) => { const n = wants(state, d.id); return h('li', { key: d.id }, h('a', { href: hrefOf(d.id), class: 'place', title: d.name, 'aria-current': at.place === d.id ? 'page' : undefined, onclick: close }, tile(d.id), h('span', { class: 'place-name' }, d.name), n > 0 && h('span', { class: 'badge' }, n, h('span', { class: 'unseen' }, ', worth a look')))); };
@@ -13,9 +14,9 @@ const pulse = () => h('p', { class: 'pulse', 'data-lost': at.lost }, h('i', {}),
 const mac = /Mac|iP(hone|ad)/.test(globalThis.navigator?.platform ?? '');
 
 export const rail = (state) => [
-  h('a', { class: 'brand', href: '#/overview' }, h('img', { src: '/icon.svg', alt: '', width: 32, height: 32 }), h('span', {}, 'Sonde')),
+  !inside && h('a', { class: 'brand', href: '#/overview' }, h('img', { src: 'icon.svg', alt: '', width: 32, height: 32 }), h('span', {}, 'Sonde')),
   h('button', { type: 'button', class: 'to-find', 'aria-keyshortcuts': 'Control+K Meta+K', 'aria-label': 'Search', onclick: openSearch }, icon('search'), h('span', {}, 'Search'), h('kbd', {}, mac ? '⌘ K' : 'Ctrl K')),
-  h('ul', { role: 'list', onkeydown: (e) => arrows(e, 'a') }, state.domains.map((d) => link(state, d))), h('div', { class: 'rail-foot' }, pulse(), themes()),
+  h('ul', { role: 'list', onkeydown: (e) => arrows(e, 'a') }, state.domains.map((d) => link(state, d))), !inside && h('div', { class: 'rail-foot' }, pulse(), themes()),
 ];
 const browse = () => document.getElementById('browse');
 export const bar = (state) => {
@@ -25,8 +26,8 @@ export const bar = (state) => {
 export const browseBody = (state) => { const close = () => browse().close(); return [h('header', { class: 'sheet-head' }, h('h2', { id: 'browse-title' }, 'All parts'), h('button', { type: 'button', class: 'quiet round', 'aria-label': 'Close', onclick: close }, icon('close'))), h('ul', { class: 'browse-list', role: 'list' }, state.domains.map((d) => link(state, d, close))), h('footer', { class: 'browse-foot' }, pulse(), themes())]; };
 
 export const lostNote = () => at.lost && at.state && note('bad', 'bad', h('p', {}, h('strong', {}, 'Sonde does not answer'), ` since ${at.heard.toLocaleTimeString('en', { hour12: false })}. What you see is what it last said. It tries again by itself.`));
-export const door = () => h('div', { class: 'door' }, empty('lock', 'This page needs its key', 'Open the whole address that “sonde serve” printed in the terminal: what follows the # is the key, and nobody reads this machine without it.', h('p', {}, code('http://127.0.0.1:7333/#…'))));
-export const absent = () => h('div', { class: 'door' }, empty('bad', 'Sonde does not answer', 'Is it still running in its terminal? This page tries again by itself.', h('p', {}, code('sonde serve'))));
+export const door = () => { const [title, words, how] = TELLS.door; return h('div', { class: 'door' }, empty('lock', title, words, h('p', {}, how()))); };
+export const absent = () => { const [title, words, how] = TELLS.absent; return h('div', { class: 'door' }, empty('bad', title, words, h('p', {}, how()))); };
 
 // The question stays on the screen, whatever the place, and after the page is loaded again.
 const TURN = 100;

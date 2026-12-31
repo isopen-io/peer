@@ -22,7 +22,7 @@ const fit = (shape, value) => assert.deepEqual(fits(shape, value), []);
 const refused = (code) => (e) => e.code === code;
 
 test('every address answers what its shape says, in each role, or refuses what the role may not see', () => serving(async (as) => {
-  const PATHS = Object.keys(ANSWERS).filter((a) => a.startsWith('GET ') && a !== 'GET /who' && !a.includes('/asks/')).map((a) => [a, a.slice(4).replace(':name', 'desk').replace(':project', 'handbook').replace(':number', 'r2').replace(/^\/files\/handbook\/:id/, '/files/shop/f1').replace(/^\/papers\/handbook\/:id(.*)$/, (_, end) => `/papers/shop/d1${end}${end === '/file' ? '?as=docx' : ''}`)]);
+  const PATHS = Object.keys(ANSWERS).filter((a) => a.startsWith('GET ') && a !== 'GET /who' && !a.includes('/asks/') && !a.includes('/terminal/')).map((a) => [a, a.slice(4).replace(':name', 'desk').replace(':project', 'handbook').replace(':number', 'r2').replace(/^\/files\/handbook\/:id/, '/files/shop/f1').replace(/^\/papers\/handbook\/:id(.*)$/, (_, end) => `/papers/shop/d1${end}${end === '/file' ? '?as=docx' : ''}`)]);
   for (const [role, sees] of [['owner', PATHS.length], ['tunnel', PATHS.length], ['admin', PATHS.length], ['user', 10]]) {
     let n = 0; for (const [address, path] of PATHS) { try { fit(ANSWERS[address], await as(`demo=${role}`)(path)); n += 1; } catch (e) { if (e.code !== 403) throw e; } }
     assert.equal(n, sees, role);
@@ -128,4 +128,11 @@ test('files are sent, given to a session and found from it; each one sees theirs
   assert.deepEqual((({ papers, files, made }) => [papers.length, files.map((f) => f.id), made.length])(await leo('/papers.json')), [1, ['f1'], 0]); await assert.rejects(leo('/files/shop/f2'), refused(403));
   const f = await leo('/files/shop', { bytes: Buffer.from('a,b\n1,2\n'), name: 'new.csv' }); fit('sent', f); const placed = await leo('/sessions', { body: { repo: 'acme/shop', text: 'Use these prices', given: [f.id] } }); assert.equal(placed.instance, 'desk'); assert.deepEqual((await leo(`/files/shop/${f.id}`)).sessions, [placed.session.id]);
   await assert.rejects(leo('/sessions', { body: { repo: 'acme/shop', text: 'x', given: ['f2'] } }), refused(403)); await assert.rejects(leo('/sessions', { body: { repo: 'acme/shop', text: 'x', given: [f.id], instance: 'tower' } }), refused(409)); await assert.rejects(leo('/files/shop', { bytes: Buffer.from([0, 1]), name: 'a.exe' }), refused(409));
+}));
+
+test('an invented machine is walked, and its terminal answers and runs nothing', () => serving(async (as) => {
+  const call = as('demo=owner'); const seen = new Set(); const walk = async (key) => { if (seen.has(key)) return; seen.add(key); const o = await call(`/instances/tower/machine?key=${encodeURIComponent(key)}`); fit('thing', o); assert.notEqual(o.kind, 'none', key); for (const n of [...o.road, ...o.parts, ...o.doors.flatMap((x) => x.items)]) await walk(n.key); }; await walk('machine'); assert.ok(seen.size > 15); assert.equal((await call('/instances/tower/machine')).name, 'tower');
+  const t = await call('/instances/tower/terminal', { body: { admin: true } }); fit('terminal', t); assert.deepEqual([t.user, t.admin], ['root', true]); const at = `/instances/tower/terminal/${t.id}`; const first = await call(`${at}?after=0`); fit('screen', first);
+  fit('done', await call(at, { body: { text: 'whoami\rexit\r' } })); const then = await call(`${at}?after=${first.count}&wait=5`); assert.match(Buffer.from(then.data, 'base64').toString(), /root/); assert.equal(then.ended, 0); await call(`${at}/end`, { body: {} }); await assert.rejects(call(at), refused(404));
+  await assert.rejects(call('/instances/studio/terminal', { body: {} }), (e) => e.code === 403 && /--may read,talk,control,machine,terminal --projects all/.test(e.message)); await assert.rejects(as('demo=user')('/instances/tower/machine'), refused(403)); await assert.rejects(as('demo=admin')('/instances/tower/terminal', { body: {} }), refused(401), 'a code each time');
 }));

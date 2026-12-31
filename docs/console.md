@@ -14,7 +14,7 @@ A **session** is one [request](requests.md) of one instance, with who opened it 
 | … with `read` | the fleet, each instance, everybody's sessions and documents | nothing |
 | … with `read` and `talk` | | changes any document of this instance, without a code |
 | … with `control` | | pauses, resumes, retries, each with a fresh code |
-| … with `machine` | [Sonde](sonde.md) of each machine that shows itself | with `control` too, the parts that `dashboard.change` names on that machine, each with a fresh code; the answer to "Keep it?" takes no other |
+| … with `machine` | [Sonde](sonde.md) of each machine that shows itself; its page also takes `read` | with `control` too, the parts that `dashboard.change` names on that machine, each with a fresh code; the answer to "Keep it?" takes no other |
 | … with `terminal` | | opens terminals, each with a fresh code. A terminal belongs to who opened it and to the way they came in |
 | … with `admin` | links, people, the journal | follows an instance, removes a link, each with a fresh code. Invites no hub: only the owner does, on the machine |
 | a hub, through its link | what its link says, for the repositories it names | the same; the hub has asked for the code. Pause and resume: only through a link for every repository |

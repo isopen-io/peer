@@ -63,8 +63,8 @@ export const lookAtAll = async (p, before) => {
 };
 
 // --- what each one has open ---
-// → Map(pid → [the names, as the kernel gives them], or null when that is refused).
-export const openedBy = async (p, pids) => new Map((await each(pids, (pid) => { const list = p.list(`proc/${pid}/fd`); return [pid, list && list.map((n) => p.points(`proc/${pid}/fd/${n}`)).filter(Boolean)]; })));
+// → Map(pid → [the names, as the kernel gives them], or null when that is refused). What Sonde itself opens there to answer is not shown.
+export const openedBy = async (p, pids) => new Map((await each(pids, (pid) => { const list = p.list(`proc/${pid}/fd`); return [pid, list && list.map((n) => p.points(`proc/${pid}/fd/${n}`)).filter((n) => n && !(pid === process.pid && /^\/proc(\/|$)/.test(n)))]; })));
 export const gone = (name) => name.replace(/ \(deleted\)$/, ''); export const isPath = (name) => name.startsWith('/') && !name.startsWith('/memfd:') && !name.startsWith('/dev/');
 
 // How the memory of one is laid out → [{ name, bytes, regions, file }]. Each page that several share counts for its part.

@@ -1,13 +1,13 @@
 # Sonde in Peer
 
-Sonde is the view of a **machine**: what it is made of, how it is set, what needs a look, and the changes you may make to it. The fleet is the view of the **work** that Peer does on it. In the console, each instance has both, and goes from one to the other in one press.
+Sonde is the view of a **machine**: what it is made of, how it is set, what needs a look, and the changes you may make to it. The fleet is the view of the **work** that Peer does on it. In the console, each instance has both, side by side: Sonde opens inside the page, under the name of the instance.
 
-![Sonde of a machine of the fleet, opened from Peer: the machines to choose from, the parts, what to look at first and the gauges](images/sonde.png)
+![Sonde of a machine of the fleet, inside the page of Peer: the machine and its three views, the parts, what to look at first and the gauges](images/sonde.png)
 
 | You want to | Go to |
 |---|---|
 | know what Peer does, answer it, pause it | Fleet, then the instance |
-| know how the machine is: memory, heat, disks, network, services, processes, files | **Sonde**, on the card of the instance or at its head |
+| know how the machine is: memory, heat, disks, network, services, processes, files | **Sonde**, on the card of the instance, at its head, or in Administration |
 | type a command on it | **Terminal**, beside it, or from Sonde |
 
 `peer dashboard --demo` shows all of it on invented machines.
@@ -30,8 +30,8 @@ It applies at once, without a restart. `peer setup companion` has already done t
 You are its owner, and there is no fleet to set up:
 
 1. `peer dashboard` prints the address of the page. A companion that runs also keeps it at `dashboard.port`.
-2. Open it, go to **Fleet**: your machine is the only card. Press **Sonde**.
-3. The parts are on the left. **Peer** goes back to the work, **Terminal** opens one on this machine.
+2. Open it, go to **Instance**, and press **Sonde** at its head.
+3. The parts are on the left, or in a row at the top on a phone. **Work** goes back to what Peer does, **Terminal** opens one on this machine.
 
 ### A fleet
 
@@ -44,7 +44,13 @@ peer link invite <hub> --may read,talk,control,machine,terminal --projects all
 
 Leave out what the hub must not do: `read,machine` is enough to look. `machine` and `terminal` need `--projects all`, because a machine does not stop at a repository. Then, on the hub, `peer link add`, and paste the invitation.
 
-Each card of the fleet that shows its machine now has **Sonde** and **Terminal**. Inside Sonde, the list at the top left goes from one machine to the next, and stays on the same part: compare the network of two machines without going back.
+Each card of the fleet that shows its machine now has **Sonde** and **Terminal**. In Sonde, the list at the top right goes from one machine to the next, and stays on the same part: compare the network of two machines without going back.
+
+**Administration** has the same two ways for this instance and for each one it follows. Where one is closed, it says what opens it: a setting on that machine, or an invitation that gives the right.
+
+### An address for each thing
+
+`#/fleet/<instance>/sonde/<part>` is one part of one machine, and `#/fleet/<instance>/sonde/explore/<object>` one object of its map. Back, forward, a reload and a copied link lead to the same place; whoever opens the link still needs their own address and their rights. The older `/sonde/?node=<instance>` leads there too.
 
 A link made before cannot gain a right: remove it and invite the hub again.
 

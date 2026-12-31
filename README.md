@@ -121,11 +121,11 @@ By default Peer only takes issues that carry the `peer` label, and only opens dr
 
 ## See and control your machines
 
-The page has two views of each machine, and they do not repeat each other: **Fleet** shows the work Peer does on it, **Sonde** the machine itself. Sonde shows its devices, memory, disks, heat, network and services, and on a Mac its processes and files. It says what to look at first, and changes a setting with a way back.
+The page has two views of each machine, and they do not repeat each other: **Fleet** shows the work Peer does on it, **Sonde** the machine itself. Sonde shows its devices, memory, disks, heat, network and services, and, on Linux and macOS, its processes and files as a map one goes into. It says what to look at first, and changes a setting with a way back.
 
-![Sonde of a machine of the fleet, opened from Peer: the machines to choose from, the parts, what to look at first and the gauges](docs/images/sonde.png)
+![Sonde of a machine of the fleet, inside the page of Peer: the machine and its three views, the parts, what to look at first and the gauges](docs/images/sonde.png)
 
-On **one machine**, a companion shows it already: open the page, then **Fleet**, then **Sonde** on its card. On a backend, open it first:
+On **one machine**, a companion shows it already: open the page, then **Instance**, then **Sonde** at its head. On a backend, open it first:
 
 ```bash
 peer config set dashboard.machine true                 # Sonde shows this machine
@@ -140,7 +140,7 @@ peer link invite desk --may read,talk,control,machine,terminal --projects all   
 peer link add                                                                   # on the hub: paste the invitation
 ```
 
-Each machine then has **Sonde** and **Terminal** on its card, and the list at the top of Sonde goes from one to the next. The path between two machines is a tunnel you bring: [links](docs/links.md).
+Each machine then has **Sonde** and **Terminal** on its card in **Fleet**, at its head, and in **Administration**, which says what is missing for those that are closed. A list goes from the Sonde of one machine to the next, on the same part. The path between two machines is a tunnel you bring: [links](docs/links.md).
 
 Looking changes nothing. What may be changed is opened on the machine itself, part by part:
 

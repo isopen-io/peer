@@ -50,11 +50,11 @@ macOS gives no temperature to a program that is not its own: Sonde then says whe
 
 ## In Peer: one machine or a fleet
 
-Peer's page has a **Sonde** on each machine it knows. It is this same dashboard, read and steered through Peer: its key, its rights, its codes, its links. Nothing more is to be installed or started.
+Peer's page has a **Sonde** on each machine it knows. It is this same dashboard, inside the page, read and steered through Peer: its key, its rights, its codes, its links. Nothing more is to be installed or started.
 
 1. **[Install Peer](../../README.md#install)** on the machine and choose `companion`: it shows the machine and keeps the page. Already installed? `peer config set dashboard.machine true`.
-2. **Open the page**: `peer dashboard` prints its address. Go to **Fleet**, then press **Sonde** on the card of the machine. With a single machine, it is the only card.
-3. **For other machines**, on each of them: `peer link invite <hub> --may read,talk,control,machine,terminal --projects all`, then `peer link add` on the hub. The list at the top of Sonde then goes from one to the next.
+2. **Open the page**: `peer dashboard` prints its address. With a single machine, go to **Instance** and press **Sonde** at its head. With a fleet, press **Sonde** on the card of a machine, in **Fleet** or **Administration**.
+3. **For other machines**, on each of them: `peer link invite <hub> --may read,talk,control,machine,terminal --projects all`, then `peer link add` on the hub. A list then goes from the Sonde of one to the next, on the same part.
 4. **To change something**, name the parts on the machine itself: `peer config set dashboard.write true`, then `peer config set dashboard.change '[power, network]'`. By default Sonde only looks.
 5. **For what only an administrator may change**, `peer config set dashboard.terminal true`: a button opens a terminal of that machine with the command typed. You press Enter, and `sudo` asks for the password there.
 
@@ -81,7 +81,7 @@ Peer's page has a **Sonde** on each machine it knows. It is this same dashboard,
 
 <img src="docs/images/phone.png" width="260" alt="The same page on a phone, in the dark">
 
-The first picture, the terminal and the devices are those of a real Linux virtual machine; the others are the made-up laptop of `--demo`, because a virtual machine has no battery, no Wi-Fi and no heat. `node docs/images/make.mjs`, at the root of the repository, takes them all again.
+The first picture, the terminal, the devices and those of Explore are of a real Linux virtual machine; the others are the made-up laptop of `--demo`, because a virtual machine has no battery, no Wi-Fi and no heat. `node docs/images/make.mjs`, at the root of the repository, takes them all again.
 
 ## Explore a machine
 
@@ -90,6 +90,10 @@ The first picture, the terminal and the devices are those of a real Linux virtua
 - **At its size.** An object is drawn by what it holds, each part as big as it is: the memory by use, a folder by the room it takes, a program by what it keeps in memory. A press goes in.
 - **With its doors.** Below are the objects it touches, whatever their kind: the processes that have a file open, the devices a process uses, the volume a folder lives on.
 - **With the way back.** The way walked stays at the top. When it is longer than the window, it folds: `…` at its start opens the parents, `…` at its end the children, and passing over either lists them. The search takes a name, the number of a process or a path.
+
+![Explore, on the folder /usr of the virtual machine: each folder at its size, what is known of it, and the programs that run from there](docs/images/explore.png)
+
+![Explore, on the process that shows this page: its memory by use, then its program, its folder and its files, each a press away](docs/images/explore-process.png)
 
 On Linux it reads the files of `/proc` and `/sys` and runs no program; on macOS it reads `ps`, `top`, `lsof`, `ioreg`, `vm_stat`, `footprint` and a few others. It needs no right on either. It is off until asked for, and the page then has a key, because it names your files, your programs and your connections. Some things are never read nor shown: what a file holds, the words a program was started with, serial numbers and hardware addresses: a name made from one, such as that of some network cards, shows a short mark in its place. Some folders are not counted until you open them: those of other people, other volumes and, on Linux, what the kernel makes up (`/proc`, `/sys`, `/dev`); on macOS, those it guards (Documents, Photos, the data of other applications), and it may then ask you.
 

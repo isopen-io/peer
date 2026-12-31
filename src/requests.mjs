@@ -9,6 +9,7 @@ import { basename, join } from 'node:path';
 import { HOME, machine, policyFor, stop } from './config.mjs';
 import { change, hold, mayChange, mayHold, withoutAbout } from './change.mjs';
 import { given, giving, isPicture, picturesIn } from './given.mjs';
+import { EFFORTS } from './orders.mjs';
 import { conversationOf, formatOf, isMedia, isRequest, KIND_WORDS, nameOf } from './rules.mjs';
 
 const stateOf = (project) => join(HOME, 'projects', Object.hasOwn(machine().projects, project) ? project : stop(`unknown project "${project}"`), 'state');
@@ -54,10 +55,12 @@ export const unanswered = (project) => requests(project).filter((r) => r.status 
 const noPicture = (kind, files, list) => { if (kind === 'music' && (files.length > 0 || list.some(isPicture))) stop('a picture says nothing to a music model: describe what it makes you hear'); };
 // `apart`: whoever asks may not stop or change the work of others, so it is not looked for, and they are not told of it.
 // `by`: who asks and through which instance, for a request opened from the console. In a terminal, nobody is named.
-// `given`: the names of what is given with it, such as f3 or d1 (given.mjs).
-export const openRequest = (project, text, part, { files = [], given: ids, issue, kind, by, about, apart } = {}) => {
+// `given`: the names of what is given with it, such as f3 or d1 (given.mjs). `effort`: how far its specialist goes (orders.mjs).
+export const openRequest = (project, text, part, { files = [], given: ids, issue, kind, by, about, apart, effort } = {}) => {
   // A list of one word would pass for that word as a key, and be written as a list.
   if (kind !== undefined && (typeof kind !== 'string' || !Object.hasOwn(KIND_WORDS, kind))) stop(`kind: ${Object.keys(KIND_WORDS).join(' or ')}, or nothing for software`);
+  if (effort !== undefined && !EFFORTS.includes(effort)) stop(`effort: ${EFFORTS.join(', ')}`);
+  if (effort !== undefined && kind !== undefined) stop('a film or a piece of music has no specialist: only software takes an effort');
   stateOf(project); const list = giving(project, ids); noPicture(kind, files, list);
   if (about !== undefined) { if (kind !== undefined) stop('a film or a piece of music is not a change to a task'); mayChange(stateOf(project), about); }
   const words = worded(text); const pictures = readPictures(files); const state = stateOf(project);
@@ -68,7 +71,7 @@ export const openRequest = (project, text, part, { files = [], given: ids, issue
   const last = Math.max(0, ...readdirSync(state).filter(isRequest).map((n) => Number(n.slice(1))));
   for (let n = last + 1; ; n += 1) {
     try { mkdirSync(join(state, `r${n}`)); } catch (e) { if (e.code === 'EEXIST') continue; throw e; }
-    note(project, `r${n}`, { type: 'opened', key: randomBytes(3).toString('hex'), ...(part === undefined ? {} : { part }), ...(issue === undefined ? {} : { issue }), ...(about === undefined ? {} : { about }), ...(apart ? { apart: true } : {}), ...(kind === undefined ? {} : { kind }), ...(by ? { by, ...(by.hub ? { link: true } : {}) } : {}) });
+    note(project, `r${n}`, { type: 'opened', key: randomBytes(3).toString('hex'), ...(part === undefined ? {} : { part }), ...(issue === undefined ? {} : { issue }), ...(about === undefined ? {} : { about }), ...(apart ? { apart: true } : {}), ...(effort === undefined ? {} : { effort }), ...(kind === undefined ? {} : { kind }), ...(by ? { by, ...(by.hub ? { link: true } : {}) } : {}) });
     note(project, `r${n}`, { type: 'said', text: words, pictures: keepPictures(project, `r${n}`, pictures), ...(list.length > 0 ? { given: list } : {}) });
     wake();
     return requestOf(project, `r${n}`);

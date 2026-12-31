@@ -1,112 +1,17 @@
-name: CI
-# No model anywhere: agents are scripts, generators and devices are small programs written by the tests.
-on:
-  push: { branches: [main, sonde-three-parts] }
-  pull_request:
-  schedule: [{ cron: '17 3 * * 1' }]
+name: try
+on: { push: { branches: [claude/sonde-mac-icon-try] } }
 permissions: { contents: read }
-# A newer push of a pull request replaces the run of the one before. On main each run ends: it is the only judge of that commit.
-concurrency:
-  group: ci-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  linux:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    # A sandbox that is missing here is a failure, not a skipped test.
-    env: { PEER_REAL_SANDBOX: 1 }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: sudo apt-get update -q && sudo apt-get install -y -q bubblewrap ffmpeg
-      # The remedy that "peer doctor" prints where only named programs may make a sandbox.
-      - name: allow bubblewrap to make a sandbox
-        run: |
-          if ! bwrap --unshare-user --ro-bind / / true; then
-            printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile bwrap /usr/bin/bwrap flags=(unconfined) {\n  userns,\n}\n' | sudo tee /etc/apparmor.d/bwrap
-            sudo apparmor_parser -r /etc/apparmor.d/bwrap
-          fi
-      - run: npm ci --ignore-scripts
-      - run: npm test
-      - run: bash -n installer-peer.sh bin/peer
-      # The tool that reads a machine, then the application made of it: by themselves, then through "peer ci" as in anyone's repository.
-      - run: node --test "tools/sonde/test/*.test.mjs"
-      - if: hashFiles('examples/sonde/package.json') != ''
-        run: node --test "examples/sonde/test/*.test.mjs"
-      - run: |
-          sudo apt-get install -y -q python3-gi gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1 xvfb
-          SONDE_SHOW=1 xvfb-run -a dbus-run-session node --test examples/sonde/test/app.test.mjs
-      # What it says of this machine, next to what other programs say of it; a value changed and taken back.
-      - run: sudo "$(which node)" tools/sonde/test/machines/prove.mjs --change
-      - run: node src/cli.mjs ci --job linux --file tools/sonde/.peer/project.yaml
-      - if: hashFiles('src/ci.mjs') != '' && hashFiles('examples/sonde/.peer/project.yaml') != ''
-        run: node src/cli.mjs ci --job linux --file examples/sonde/.peer/project.yaml
-
-  # The kernel module of the example, built against the headers of this runner, and never loaded.
-  module:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: test -d "/lib/modules/$(uname -r)/build" || { sudo apt-get update -q && sudo apt-get install -y -q "linux-headers-$(uname -r)"; }
-      - run: npm ci --ignore-scripts
-      - run: node src/cli.mjs ci --job module --file examples/sonde/.peer/project.yaml
-
-  # Native Windows reads, controls and refuses. The other tests play shell scripts: they are those of Linux, as in WSL2.
-  windows:
-    runs-on: windows-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: npm ci --ignore-scripts
-      - run: node --test test/platform.test.mjs test/config.test.mjs test/rules.test.mjs test/seams.test.mjs test/studio-rules.test.mjs
-      # The example product reads this machine through its own programs, changes a value and takes it back.
-      - run: node --test tools/sonde/test/systems.test.mjs tools/sonde/test/windows.test.mjs tools/sonde/test/atlas-windows.test.mjs tools/sonde/test/mac.test.mjs tools/sonde/test/asked.test.mjs
-      - run: node tools/sonde/test/machines/prove.mjs --change
-      # Its icon beside the clock is really shown here, told what to show, and ended.
-      - run: node --test --test-name-pattern="the icon of this system" examples/sonde/test/app.test.mjs
-      - shell: pwsh
-        run: |
-          $errors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/installer-peer.ps1", [ref]$null, [ref]$errors) | Out-Null
-          if ($errors) { $errors; exit 1 }
-
-  # Mac runners are few and slow to come: a pull request asks for one only when it touches what a Mac does by itself.
-  changes:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs: { mac: "${{ steps.look.outputs.mac }}" }
-    steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - id: look
-        env: { BASE: "${{ github.event.pull_request.base.sha }}" }
-        run: |
-          mac=true
-          # Without a base to compare with, or if the comparison fails, the Mac is asked.
-          if [ -n "$BASE" ] && files="$(git diff --name-only "$BASE...HEAD")"; then
-            grep -qE '^(src/platform/(darwin|common)\.mjs|src/(platform|host|services|acceptance)\.mjs|src/sandboxed\.py|templates/sandbox\.json|installer-peer\.sh|bin/|tools/|test/(host|dispute|real-sandbox)|examples/sonde/(bin|src|app)/|\.github/workflows/ci\.yml)' <<<"$files" || mac=false
-          fi
-          echo "mac=$mac" >> "$GITHUB_OUTPUT"
-
-  macos:
-    needs: changes
-    if: needs.changes.outputs.mac == 'true'
+  icon:
     runs-on: macos-latest
-    timeout-minutes: 25
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: npm ci --ignore-scripts
-      # What the example product says of this Mac, next to what other programs say of it; a value changed and taken back.
-      - run: sudo "$(which node)" tools/sonde/test/machines/prove.mjs --change
-      - run: node --test "tools/sonde/test/*.test.mjs"
-      - run: node --test "examples/sonde/test/*.test.mjs"
-      - run: npm test
-      - run: bash -n installer-peer.sh bin/peer
+      - run: |
+          cd examples/sonde; cat > /tmp/s.json <<'J'
+          {"name":"demo","gauges":[{"name":"Memory used","text":"38 %","part":0.38,"tone":"good","detail":""},{"name":"Load","text":"0.8","part":null,"tone":"calm","detail":""},{"name":"Disk","text":"94 %","part":0.94,"tone":"warn","detail":""}],"looks":["A disk is nearly full"],"more":0,"waits":false,"widget":true}
+          J
+          (sleep 2; cat /tmp/s.json; sleep 4; screencapture -x /tmp/a.png; sleep 1; cat /tmp/s.json; sleep 1) | osascript -l JavaScript app/mac.js & P=$!; sleep 16; if kill -0 $P 2>/dev/null; then echo STILL; kill -9 $P; pkill osascript; else wait $P; echo "ended $?"; fi
+          ls -la /tmp/a.png; sips -Z 1000 /tmp/a.png >/dev/null; echo IMG; base64 -i /tmp/a.png | fold -w 200; echo END

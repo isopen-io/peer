@@ -143,6 +143,8 @@ class Icon:
             return True
         self.fill(state)
         self.widget.show_state(state)
+        if state.get('widget') and not self.widget.get_visible():
+            self.toggle()
         if self.icon and hasattr(self.icon, 'set_label'):
             self.icon.set_label('!' if state['waits'] else '', '!')
         return True

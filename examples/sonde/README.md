@@ -23,7 +23,7 @@ This folder holds the application: its icons, its widget and its page. What read
 | macOS | the menu bar | `osascript`, which every Mac has |
 | Windows | beside the clock | Windows PowerShell, which every Windows has |
 
-The menu opens the page or Explore, shows and hides the widget, then says the gauges and what to look at first. The widget stays above the other windows and moves where you drag it. `sonde app` takes the words of `sonde serve`, such as `--allow power` or `--demo`. "Quit", or Ctrl+C where it was started, ends all of it.
+The menu opens the page or Explore, shows and hides the widget, then says the gauges and what to look at first. The widget stays above the other windows and moves where you drag it. `sonde app --widget` shows it from the start; the other words are those of `sonde serve`, such as `--allow power` or `--demo`. "Quit", or Ctrl+C where it was started, ends all of it.
 
 <img src="docs/images/widget.png" width="250" alt="The widget: memory, load, heat, disks and battery of the made-up laptop, each with its bar">
 

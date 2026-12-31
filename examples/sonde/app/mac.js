@@ -4,6 +4,8 @@ ObjC.import('Cocoa');
 
 function run() {
   const say = (word) => $.NSFileHandle.fileHandleWithStandardOutput.writeData($(`${word}\n`).dataUsingEncoding($.NSUTF8StringEncoding));
+  // What goes wrong is said to who started it, and what comes next is still heard.
+  const wrong = (e) => $.NSFileHandle.fileHandleWithStandardError.writeData($(`${e}\n`).dataUsingEncoding($.NSUTF8StringEncoding));
   const app = $.NSApplication.sharedApplication; app.setActivationPolicy($.NSApplicationActivationPolicyAccessory);
   const item = $.NSStatusBar.systemStatusBar.statusItemWithLength($.NSVariableStatusItemLength); item.button.title = $('◔ Sonde'); item.button.toolTip = $('Sonde');
   const menu = $.NSMenu.alloc.init; item.menu = menu; const input = $.NSFileHandle.fileHandleWithStandardInput; let kept = '';
@@ -33,13 +35,13 @@ function run() {
   const heard = (text) => {
     kept += text; const all = kept.split('\n'); kept = all.pop();
     const last = all.filter(Boolean).at(-1); if (!last) return; let s; try { s = JSON.parse(last); } catch (e) { return; }
-    const first = s.gauges[0]; item.button.title = $(`${s.waits ? '!' : '◔'}${first ? ` ${first.text}` : ''}`); item.button.toolTip = $(s.name); fill(s); drawWidget(s);
+    const first = s.gauges[0]; item.button.title = $(`${s.waits ? '!' : '◔'}${first ? ` ${first.text}` : ''}`); item.button.toolTip = $(s.name); fill(s); drawWidget(s); if (s.widget) panel.orderFrontRegardless;
   };
   ObjC.registerSubclass({
     name: 'SondeHands', methods: {
       'open:': { types: ['void', ['id']], implementation: () => say('open') }, 'explore:': { types: ['void', ['id']], implementation: () => say('explore') }, 'quit:': { types: ['void', ['id']], implementation: () => say('quit') },
       'widget:': { types: ['void', ['id']], implementation: () => { if (panel.isVisible) panel.orderOut(null); else panel.orderFrontRegardless; } },
-      'heard:': { types: ['void', ['id']], implementation: () => { const data = input.availableData; if (data.length === 0) { app.terminate(null); return; } heard($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js ?? ''); input.waitForDataInBackgroundAndNotify; } },
+      'heard:': { types: ['void', ['id']], implementation: () => { const data = input.availableData; if (data.length === 0) { app.terminate(null); return; } input.waitForDataInBackgroundAndNotify; try { heard($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js ?? ''); } catch (e) { wrong(e); } } },
     },
   });
   const hands = $.SondeHands.alloc.init; fill({ gauges: [], looks: [], more: 0 }); panel.center;

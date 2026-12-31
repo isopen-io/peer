@@ -35,10 +35,10 @@ const started = (words, options) => new Promise((done) => { const p = spawn(word
 // of this machine could read it.
 const show = async (host, { ticket, print, start }, part) => { const p = await start(host.browser(ticket(part)), { stdio: 'ignore', detached: true }); if (p) p.unref(); else print('No browser could be opened.'); };
 
-const withIcon = (host, { print, start }) => (m, given) => {
-  const desk = deskOf(m, given); let icon = null; let timer; let over = false; const leave = () => { over = true; clearTimeout(timer); icon?.stdin.end(); icon?.kill(); };
+const withIcon = (host, { print, start, widget }) => (m, given) => {
+  const desk = deskOf(m, given); let icon = null; let timer; let over = false; let first = widget; const leave = () => { over = true; clearTimeout(timer); icon?.stdin.end(); icon?.kill(); };
   // The first look at some systems takes seconds: the icon is there before.
-  const say = async () => { if (over) return; try { await desk.warm(); icon.stdin.write(`${JSON.stringify(glanceOf(desk.state([])))}\n`); } catch { /* the next look */ } if (!over) timer = setTimeout(say, BEAT); };
+  const say = async () => { if (over) return; try { await desk.warm(); icon.stdin.write(`${JSON.stringify({ ...glanceOf(desk.state([])), ...(first && { widget: true }) })}\n`); first = false; } catch { /* the next look */ } if (!over) timer = setTimeout(say, BEAT); };
   const ready = async ({ ticket, end }) => {
     icon = await start(host.icon(), { stdio: ['pipe', 'pipe', 'pipe'] }); if (!icon) { print('The icon cannot be shown here: its program is not installed. The page works without it: sonde serve'); end(); return; }
     let why = ''; icon.stderr.on('data', (d) => { why = `${why}${d}`.slice(-2000); }); icon.stdin.on('error', () => { /* it is gone: "exit" says so */ });
@@ -48,8 +48,8 @@ const withIcon = (host, { print, start }) => (m, given) => {
   };
   return serve(m, { ...given, print: (line) => { if (!/^http|^Ctrl|^Whoever/.test(line)) print(line); }, ready }).finally(leave);
 };
-// "sonde app [--demo] [--allow …]": the words of "sonde serve".
+// "sonde app [--widget] [--demo] [--allow …]": the words of "sonde serve", and the widget shown from the start.
 export const app = async (words, { print = console.log, platform = process.platform, hosts = HOSTS, start = started } = {}) => {
   const host = hosts[platform]; if (!host || (hosts === HOSTS && !there(host.icon()[0]))) { print('The icon cannot be shown on this system. The page works without it: sonde serve'); return 1; }
-  return main(['serve', ...(words.includes('--demo') ? [] : ['--explore']), '--port', '0', ...words], { page: withIcon(host, { print, start }), print });
+  return main(['serve', ...(words.includes('--demo') ? [] : ['--explore']), '--port', '0', ...words.filter((w) => w !== '--widget')], { page: withIcon(host, { print, start, widget: words.includes('--widget') }), print });
 };

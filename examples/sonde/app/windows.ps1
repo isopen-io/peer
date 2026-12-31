@@ -56,7 +56,7 @@ $timer.add_Tick({
   $text = $script:line.Result; if ($null -eq $text) { [Windows.Forms.Application]::Exit(); return }
   $script:line = $reader.ReadLineAsync(); try { $s = $text | ConvertFrom-Json } catch { return }
   $first = @($s.gauges)[0]; if ($first -and $null -ne $first.part) { $old = $script:handle; $script:handle = New-Dial $first.part $first.tone; $icon.Icon = [Drawing.Icon]::FromHandle($script:handle); [void][Sonde.Icons]::DestroyIcon($old) }
-  $tip = "$($s.name)$(if ($first) { ": $($first.name) $($first.text)" })"; $icon.Text = $tip.Substring(0, [Math]::Min(63, $tip.Length)); Show-Menu $s; Show-Widget $s
+  $tip = "$($s.name)$(if ($first) { ": $($first.name) $($first.text)" })"; $icon.Text = $tip.Substring(0, [Math]::Min(63, $tip.Length)); Show-Menu $s; Show-Widget $s; if ($s.widget) { $widget.Show() }
 })
 $timer.Start()
 try { [Windows.Forms.Application]::Run() } finally { $icon.Visible = $false; $icon.Dispose(); $widget.Dispose() }

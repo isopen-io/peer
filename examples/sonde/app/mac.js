@@ -15,7 +15,7 @@ function run() {
   const WIDE = 240; const panel = $.NSPanel.alloc.initWithContentRectStyleMaskBackingDefer($.NSMakeRect(0, 0, WIDE, 80), $.NSWindowStyleMaskTitled | $.NSWindowStyleMaskClosable | $.NSWindowStyleMaskUtilityWindow | $.NSWindowStyleMaskNonactivatingPanel, $.NSBackingStoreBuffered, false);
   panel.title = $('Sonde'); panel.level = $.NSFloatingWindowLevel; panel.hidesOnDeactivate = false; panel.releasedWhenClosed = false; panel.movableByWindowBackground = true; panel.collectionBehavior = $.NSWindowCollectionBehaviorCanJoinAllSpaces; panel.setFrameAutosaveName($('SondeWidget'));
   const TONES = { good: $.NSColor.systemGreenColor, warn: $.NSColor.systemOrangeColor, bad: $.NSColor.systemRedColor };
-  const words = (text, x, y, wide, right) => { const t = $.NSTextField.labelWithString($(text)); t.frame = $.NSMakeRect(x, y, wide, 17); if (right) t.alignment = $.NSTextAlignmentRight; return t; };
+  const words = (text, x, y, wide, right) => { const t = $.NSTextField.labelWithString($(text)); t.frame = $.NSMakeRect(x, y, wide, 17); if (right) { t.sizeToFit; t.setFrameOrigin($.NSMakePoint(x + wide - t.frame.size.width, y)); } return t; };
   const drawWidget = (s) => {
     const high = 14 + s.gauges.reduce((n, g) => n + (g.part === null ? 24 : 36), 0); const view = $.NSView.alloc.initWithFrame($.NSMakeRect(0, 0, WIDE, high)); let y = high - 24;
     for (const g of s.gauges) {

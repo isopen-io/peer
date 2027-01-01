@@ -10,7 +10,7 @@ const ask = { text: '', repo: '', instance: '', kind: 'software', part: '', effo
 export const placed = { key: null }; // where the last one went, said at the top of its conversation
 const KINDS = { software: ['code', 'Software or documents', 'Code, a study, slides: anything kept in a repository'], film: ['film', 'A film', 'A plan first, then pictures and shots'], music: ['music', 'Music', 'A plan first, then takes to listen to'] };
 // How far Peer goes for it, as src/orders.mjs names it (docs/efforts/README.md). Left alone, the machine decides.
-const EFFORTS = { low: 'Low: one quick pass', medium: 'Medium: the whole process once', high: 'High: each trade reads on its own', max: 'Max: the state of the art at each step', sama: 'Sama: by itself, in pieces, until your goal is reached' };
+const EFFORTS = { low: 'Low: one quick pass', medium: 'Medium: the whole process once', high: 'High: each trade reads on its own', max: 'Max: the state of the art at each step, until it is solved', sama: 'Sama: by itself, in pieces, until your goal is reached' };
 // Documents are given on the machine that has them, to one of its own projects: → that project, or undefined.
 const projectHere = (repo) => repo?.instances.find((p) => p.name === S.me.instance.name)?.project;
 const set = (k, v) => { ask[k] = v; press.error = ''; redraw(); };

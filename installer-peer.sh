@@ -140,9 +140,9 @@ ok "$(uname -m), memory, disk"
 
 step 'Tools (your password may be asked, to install packages)'
 if ! { have git && have gh && have bwrap && have flock && have curl && have xz && [ -x /usr/bin/python3 ]; }; then
-  if have apt-get; then root apt-get update -q && root apt-get install -y -q git gh bubblewrap util-linux curl ca-certificates xz-utils python3
-  elif have dnf; then root dnf install -y git gh bubblewrap util-linux curl xz python3
-  elif have pacman; then root pacman -S --needed --noconfirm git github-cli bubblewrap util-linux curl xz python
+  if have apt-get; then root apt-get update -q && root apt-get install -y -q git gh bubblewrap strace util-linux curl ca-certificates xz-utils python3
+  elif have dnf; then root dnf install -y git gh bubblewrap strace util-linux curl xz python3
+  elif have pacman; then root pacman -S --needed --noconfirm git github-cli bubblewrap strace util-linux curl xz python
   else fail 'Install git, gh, bubblewrap, flock, curl, xz and python3 with your package manager, then run this again.'; fi
 fi
 if ! sandbox_starts && [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || true)" = 1 ] && [ ! -e /etc/apparmor.d/bwrap ]; then

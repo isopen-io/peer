@@ -31,7 +31,9 @@ const PROGRAM = `
   process.send({ ready: token() });`;
 const made = [];
 after(async () => { for (const i of made) { await i.stop(); rmSync(i.home, { recursive: true, force: true }); } });
-const free = () => new Promise((done) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => done(port)); }); });
+// The system may give a port again as soon as it is closed: never the same one twice here.
+const given = new Set();
+const free = () => new Promise((done) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => { if (given.has(port)) done(free()); else { given.add(port); done(port); } }); }); });
 const instance = async (name, { write = true, hosts = [] } = {}) => {
   const home = realpathSync(mkdtempSync(join(homedir(), '.peer-test-link-'))); const port = await free(); let child; let count = 0; const waiting = new Map();
   writeFileSync(join(home, 'peer.yaml'), `engine: { port: ${await free()} }\ndashboard: { port: ${port}, write: ${write}, hosts: [${hosts}] }\nprojects: { shop: { repo: me/shop }, other: { repo: me/other } }\n`);

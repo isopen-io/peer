@@ -32,7 +32,9 @@ const PROGRAM = `
   process.on('message', async ({ id, name, args }) => { try { process.send({ id, value: (await does[name](...args)) ?? null }); } catch (e) { process.send({ id, error: e.message }); } });
   process.send({ ready: token() });`;
 
-const free = () => new Promise((done) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => done(port)); }); });
+// The system may give a port again as soon as it is closed: never the same one twice here.
+const given = new Set();
+const free = () => new Promise((done) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => { if (given.has(port)) done(free()); else { given.add(port); done(port); } }); }); });
 const made = []; let skew = 0;
 const instance = async (name, projects, more = '', write = true) => {
   const home = realpathSync(mkdtempSync(join(homedir(), '.peer-test-fleet-'))); const port = await free(); const at = `127.0.0.1:${port}`; let child; let count = 0; const waiting = new Map();

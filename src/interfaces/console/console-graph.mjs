@@ -16,13 +16,14 @@ import { lastStanding } from '../../standing.mjs';
 import { routed } from '../../route.mjs';
 import { isRequest, nameOf, partFor } from '../../rules.mjs';
 import { plain } from '../../status.mjs';
+import { pullOnly } from './console-rules.mjs';
 import { wayOfProduction } from '../../studio.mjs';
 import { issuesHere, walkHere, waysBack } from '../../steer.mjs';
 import { secretIn } from '../../trust.mjs';
 
 // One line of what a program or a model said, with nothing in it that looks like a secret.
 export const oneLine = (text, most = 400) => { const l = plain(String(text ?? '')); return secretIn(l) ? '(hidden: it looks like a secret)' : l.slice(0, most); };
-export const link = (url) => (/^https:\/\//.test(url ?? '') ? url : null);
+export const link = pullOnly;
 // With the security review that the project's zones add. A project file that cannot be read is said elsewhere.
 export const flowOf = (name) => { useProject(name); try { return flowNow(); } catch { return policyFor(name).flow; } };
 

@@ -1,6 +1,6 @@
 // What the page holds, what it asks for and how often, and what it does when Peer stops answering.
 import { asking, Failed } from './key.js';
-import { hashFor, mayRead, news, needsCode, placesFor, routeOf } from './words.js';
+import { hashFor, mayRead, news, needsCode, placesFor, routeOf, runsIt } from './words.js';
 
 // --- who is asking ----------------------------------------------------------------------------------
 // The key comes after the #, which no request carries. It is taken out of the address bar, and lives as long as this tab.
@@ -38,6 +38,8 @@ const needs = ({ me, route }) => {
     ...(place === 'sessions' || place === 'admin' ? [['/repos.json', 30 * s]] : []),
     ...(place === 'papers' ? [['/papers.json', 3 * s], ['/repos.json', 30 * s]] : asks ? [['/papers.json', (place === 'sessions' ? 10 : 60) * s]] : []), // elsewhere, for the search only
     ...(place === 'instance' && mayRead(got('/fleet.json')?.instances, instance) ? [[at.state(instance), 2 * s], [at.doctor(instance), 60 * s]] : []),
+    ...(runsIt(me) ? [['/projects.json', (place === 'projects' ? 5 : 60) * s]] : []),
+    ...(place === 'projects' && route.project ? [[`/projects/${enc(route.project)}`, 4 * s], ...(route.id ? [[`/projects/${enc(route.project)}/${route.id}`, 20 * s]] : [])] : []),
     ...(place === 'admin' ? [['/links.json', 4 * s], ['/people.json', 15 * s], ['/journal.json', 5 * s]] : []),
   ];
 };

@@ -67,6 +67,23 @@ export const SHAPES = {
   map: { at: 'number?', issues: '[issue]', longest: '[number]', circles: '[number]' },
   issue: { number: 'number', title: 'string', needs: '[number]', wave: 'number?', chain: 'number', behind: 'number' },
 
+  // The projects of this instance, and what this machine has to link them. `taken`: Peer may start this task by itself.
+  projects: { accounts: 'accounts', help: '[help]', kinds: '[start]', projects: '[home]' },
+  accounts: { git: 'boolean', identity: 'boolean', github: { state: 'ready|missing|signed out|unreachable', login: 'string?' } },
+  help: { what: 'string', why: 'string', run: 'string?' },
+  start: { id: 'string', label: 'string' },
+  home: { name: 'string', repo: 'string', base: 'string', where: 'here|git|github', address: 'string?', enabled: 'boolean', tasks: 'number', pulls: 'number' },
+  kept: { project: 'home', reach: 'reach?', items: '[item]' },
+  reach: { ok: 'boolean', text: 'string' },
+  item: { number: 'number', kind: 'task|pull', title: 'string', state: 'open|closed|merged', draft: 'boolean', by: 'string', at: 'number', taken: 'boolean', remarks: 'number' },
+  // `missing`: why the change of a pull request cannot be shown.
+  one: {
+    project: 'string', number: 'number', kind: 'task|pull', title: 'string', state: 'open|closed|merged', draft: 'boolean', by: 'string', at: 'number', taken: 'boolean', remarks: 'number',
+    body: 'string', comments: '[comment]', branch: 'string?', base: 'string?', change: 'diff?', missing: 'string?',
+  },
+  comment: { by: 'string', body: 'string', at: 'number' },
+  diff: { sha: 'string', text: 'string', cut: 'boolean', files: '[string]' },
+
   // Where a project stands, phase by phase, as its machine last read it, and the next steps that were proposed there.
   standing: { project: 'string', repo: 'string', at: 'number?', kinds: '[string]', phases: '[phase]', state: 'string?', moved: 'boolean', next: '[next]' },
   phase: { phase: 'string', items: '[deliverable]' },
@@ -126,6 +143,7 @@ export const SHAPES = {
 // Which shape each address answers with. The others give what they give today: `/instances/<name>/state.json` is what
 // `viewOf` of src/interfaces/console/dashboard.mjs builds, a conversation is what `told` of src/interfaces/api.mjs builds, with `by`.
 export const ANSWERS = {
+  'GET /projects.json': 'projects', 'POST /projects': 'home', 'GET /projects/:project': 'kept', 'POST /projects/:project/link': 'home', 'POST /projects/:project/tasks': 'item', 'GET /projects/:project/:item': 'one', 'POST /projects/:project/:item/:verb': 'done',
   'GET /me': 'me', 'GET /who': 'proof', 'POST /signin': 'signin', 'GET /fleet.json': 'fleet', 'GET /sessions.json': 'sessions', 'POST /sessions': 'placed', 'GET /repos.json': 'repos',
   'GET /instances/:name/doctor.json': 'doctor', 'GET /instances/:name/machine': 'thing', 'GET /instances/:name/machine/state': 'sonde', 'POST /instances/:name/machine/plan': 'answered', 'POST /instances/:name/machine/change': 'answered', 'POST /instances/:name/terminal': 'terminal', 'GET /instances/:name/terminal/:id': 'screen', 'POST /instances/:name/terminal/:id': 'done', 'POST /instances/:name/terminal/:id/end': 'done', 'GET /instances/:name/graphs/:project': 'map', 'GET /instances/:name/standing/:project': 'standing', 'GET /instances/:name/graphs/:project/:number': 'way', 'GET /links.json': 'links', 'GET /papers.json': 'papers', 'POST /papers/:project': 'paper', 'GET /papers/:project/:id': 'paper', 'POST /papers/:project/:id': 'paper', 'GET /papers/:project/:id/versions': 'versions', 'GET /papers/:project/:id/file': 'file', 'POST /files/:project': 'sent', 'POST /asks/:project': 'asked', 'GET /asks/:project/:id': 'asked', 'GET /files/:project/:id': 'either', 'GET /files/:project/:id/file': 'file', 'GET /files/:project/:id/words': 'words', 'POST /links/in': 'invited', 'GET /people.json': 'people', 'GET /journal.json': 'journal',
 };

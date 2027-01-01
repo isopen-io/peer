@@ -1,7 +1,7 @@
 // The page: its shell, where it is, and what is drawn again at each refresh. Everything it shows was written by a project,
 // a model or a person: it only ever becomes text.
 import { closeAll } from './boxes.js';
-import { h, patch } from './dom.js';
+import { h, keptBy, patch } from './dom.js';
 import { gate } from './gate.js';
 import { mark, icon } from './icons.js';
 import { openPalette } from './palette.js';
@@ -10,11 +10,12 @@ import { drawFleet } from './fleet.js';
 import { drawAdmin } from './admin.js';
 import { drawSessions, routeChanged } from './sessions.js';
 import { closeTalk } from './talk.js';
+import { drawProjects } from './projects.js';
 import { drawPapers, papersChanged } from './papers.js';
 import { forgetTerminals, restoreTerminals, terminalAsked } from './terminal.js';
 import { followSonde } from './sonde/view.js';
 import { drawnBy, got, refresh, S, signOut, steer, take } from './store.js';
-import { hashOf, placeName, placesFor, sameRoute, spent } from './words.js';
+import { hashOf, placeName, placesFor, runsIt, sameRoute, spent } from './words.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -51,8 +52,8 @@ const banners = () => [
   !S.me.write && h('div', { class: 'banner', 'data-tone': 'calm', key: 'write' }, icon('lock'), h('p', {}, 'This page is read-only. To ask, answer and pause from here, on the machine: ', h('code', {}, 'peer config set dashboard.write true'))),
 ];
 
-const PLACES = { sessions: drawSessions, fleet: drawFleet, instance: drawInstance, admin: drawAdmin, papers: drawPapers, none: () => h('p', {}, 'Your address gives no right here. Its owner can change that: remote.people in peer.yaml.') };
-const NAMES = { sessions: 'Sessions', fleet: 'Fleet', instance: 'Instance', admin: 'Administration', papers: 'Documents', none: 'Nothing' };
+const PLACES = { sessions: drawSessions, fleet: drawFleet, instance: drawInstance, admin: drawAdmin, papers: drawPapers, projects: drawProjects, none: () => h('p', {}, 'Your address gives no right here. Its owner can change that: remote.people in peer.yaml.') };
+const NAMES = { sessions: 'Sessions', fleet: 'Fleet', instance: 'Instance', admin: 'Administration', papers: 'Documents', projects: 'Projects', none: 'Nothing' };
 // Whoever comes in, by a key or by a code, finds the conversation of the address open; whoever is out follows none.
 let inside = false;
 const render = () => {
@@ -66,6 +67,7 @@ const render = () => {
   const yours = (got('/sessions.json')?.sessions ?? []).filter((s) => s.turn === 'yours').length;
   document.title = `${yours > 0 ? `(${yours}) ` : ''}${S.route.place === 'instance' ? `${S.route.view === 'sonde' ? 'Sonde of ' : ''}${S.route.instance}` : NAMES[S.route.place]} · Peer`; followSonde();
 };
+keptBy((project, number) => (S.me && runsIt(S.me) ? hashOf('projects', project, number) : null));
 drawnBy(render, (text) => { $('announce').textContent = text; });
 
 // --- going from one place to another ------------------------------------------------------------------
@@ -79,7 +81,7 @@ const moved = async () => {
   if (other && document.startViewTransition && !still.matches && !document.hidden) await document.startViewTransition(turn).updateCallbackDone; else turn();
   // Whoever moves with the keyboard or a screen reader starts at the title of the place they asked for.
   const wide = matchMedia('(min-width: 60rem)').matches;
-  if (other || (!wide && S.route.place !== 'instance') || S.route.compose) $('content').querySelector(S.route.compose ? '#ask-text, #new-title' : S.route.id ? '.talk h1, .paper h1' : 'h1')?.focus({ preventScroll: true });
+  if (other || (!wide && S.route.place !== 'instance') || S.route.compose) $('content').querySelector(S.route.compose ? '#ask-text, #new-title' : S.route.place === 'projects' && S.route.project ? '.project-pane h1' : S.route.id ? '.talk h1, .paper h1' : 'h1')?.focus({ preventScroll: true });
   refresh();
 };
 addEventListener('popstate', moved); addEventListener('hashchange', moved); addEventListener('peer-route', moved);

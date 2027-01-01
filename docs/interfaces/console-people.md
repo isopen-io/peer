@@ -25,10 +25,10 @@ Peer keeps the SHA-256 of the key that is in this address, never the key. A lost
 |---|---|
 | `talk` | ask, read and answer their own requests; write and send their own documents, and read those open to everyone |
 | `read` | see the instances, and everybody's requests and documents: it is for who runs the platform; with `talk`, change those documents |
-| `control` | pause, resume, retry, stop a task or send it back to a step; with `read`, a message may also change or stop work under way |
-| `admin` | the links (read, end, follow an instance; [only the owner invites](links.md#make-one)), the people and the journal. By SMS or WhatsApp it gives nothing |
+| `control` | pause, resume, retry, stop a task or send it back to a step; merge, refuse or answer a pull request that Peer keeps itself; with `read`, a message may also change or stop work under way |
+| `admin` | start a project and link it to an account; the links (read, end, follow an instance; [only the owner invites](links.md#make-one)), the people and the journal. By SMS or WhatsApp it gives nothing |
 
-Without `may`: `read`. Somebody who only creates with Peer has `[talk]`: they see no machine and nothing of others. `approve` belongs to the [phone](remote.md), and gives nothing here. A change in `peer.yaml` counts at the next request.
+`may` is required: Peer guesses nothing here, and refuses a person without it. Somebody who only creates with Peer has `[talk]`: they see no machine and nothing of others. `approve` belongs to the [phone](remote.md), and gives nothing here. A change in `peer.yaml` counts at the next request.
 
 ## Sign in
 

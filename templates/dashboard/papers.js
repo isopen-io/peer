@@ -10,7 +10,7 @@ import { closePaper, drawPaper, openPaper } from './paper.js';
 import { age, empty, loading, presser, title, trouble } from './pieces.js';
 import { change, GIVEN_UP, go, got, redraw, S, troubleWith } from './store.js';
 import { FROM, isOwn, lineOf, lookOf, mayWrite, PAPER_KINDS, shelfFound, shelfOf, wheres } from './shelf.js';
-import { hashOf, many } from './words.js';
+import { hashOf, many, runsIt } from './words.js';
 
 const view = { text: '', what: 'all', whose: 'all', gone: false, project: undefined, session: undefined }; const made = { kind: 'document', project: '', title: '', words: '' }; const press = presser(() => redraw());
 const isPaper = (id) => /^d\d/.test(id);
@@ -63,7 +63,7 @@ const drawNew = (compose) => {
     h('div', { class: 'field' }, h('label', { for: 'new-title' }, 'Title'), h('input', { id: 'new-title', type: 'text', maxlength: 200, required: true, autocomplete: 'off', value: made.title, placeholder: PAPER_KINDS[made.kind].example, oninput: (e) => { made.title = e.target.value; } })),
     h('div', { class: 'field' }, h('label', { for: 'new-words' }, 'What should it say? ', h('span', { class: 'soft' }, 'The model writes a first text; without it, you start from an empty page')), h('textarea', { id: 'new-words', rows: 3, maxlength: 4000, value: made.words, placeholder: 'An offer for a bookshop: a new site in twelve days, three pages', oninput: (e) => { made.words = e.target.value; } })),
     projects.length > 1 && h('div', { class: 'field' }, h('label', { for: 'new-project' }, 'Repository'), h('select', { id: 'new-project', onchange: (e) => { made.project = e.target.value; redraw(); } }, projects.map((p) => h('option', { key: p.project, value: p.project, selected: p.project === made.project }, p.repo)))),
-    projects.length === 0 && read && trouble('No repository is enabled on this machine.', 'A document belongs to a project: "peer project add", on the machine.'),
+    projects.length === 0 && read && trouble('No project is on this machine yet.', runsIt(S.me) ? 'A document belongs to one.' : 'A document belongs to one: tell whoever runs Peer.'), projects.length === 0 && read && S.me.write && S.me.may.includes('admin') && h('a', { class: 'button', key: 'start', href: hashOf('projects', 'new') }, icon('plus'), 'Start a project'),
     h('div', { class: 'row send-row' }, press.error && h('p', { class: 'wrong', role: 'alert' }, icon('alert'), h('span', {}, press.error)), h('button', { class: 'main big', disabled: press.busy !== null || projects.length === 0 }, icon('plus'), press.busy ? 'Making it' : 'Make it')));
 };
 

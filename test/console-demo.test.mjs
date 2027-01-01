@@ -22,11 +22,19 @@ const fit = (shape, value) => assert.deepEqual(fits(shape, value), []);
 const refused = (code) => (e) => e.code === code;
 
 test('every address answers what its shape says, in each role, or refuses what the role may not see', () => serving(async (as) => {
-  const PATHS = Object.keys(ANSWERS).filter((a) => a.startsWith('GET ') && a !== 'GET /who' && !a.includes('/asks/') && !a.includes('/terminal/')).map((a) => [a, a.slice(4).replace(':name', 'desk').replace(':project', 'handbook').replace(':number', 'r2').replace(/^\/files\/handbook\/:id/, '/files/shop/f1').replace(/^\/papers\/handbook\/:id(.*)$/, (_, end) => `/papers/shop/d1${end}${end === '/file' ? '?as=docx' : ''}`)]);
+  const PATHS = Object.keys(ANSWERS).filter((a) => a.startsWith('GET ') && a !== 'GET /who' && !a.includes('/asks/') && !a.includes('/:item') && !a.includes('/terminal/')).map((a) => [a, a.slice(4).replace(':name', 'desk').replace(':project', 'handbook').replace(':number', 'r2').replace(/^\/files\/handbook\/:id/, '/files/shop/f1').replace(/^\/papers\/handbook\/:id(.*)$/, (_, end) => `/papers/shop/d1${end}${end === '/file' ? '?as=docx' : ''}`)]);
   for (const [role, sees] of [['owner', PATHS.length], ['tunnel', PATHS.length], ['admin', PATHS.length], ['user', 10]]) {
     let n = 0; for (const [address, path] of PATHS) { try { fit(ANSWERS[address], await as(`demo=${role}`)(path)); n += 1; } catch (e) { if (e.code !== 403) throw e; } }
     assert.equal(n, sees, role);
   }
+}));
+test('a project is started from nothing, its pull request is read and merged by who runs it, and nobody else sees the place', () => serving(async (as) => {
+  const call = as('demo=admin'); const all = await call('/projects.json'); assert.deepEqual(all.projects.map((p) => [p.name, p.where]), [['shop', 'github'], ['handbook', 'github'], ['market-stall', 'here']]); assert.ok(all.help.every((x) => x.why));
+  const one = await call('/projects/market-stall/4'); fit('one', one); assert.match(one.change.text, /\+export const change/); const task = await call('/projects/market-stall/5'); fit('one', task); assert.deepEqual([task.change, task.taken], [null, false]);
+  await assert.rejects(call('/projects/market-stall/4/merge', { body: { sha: one.change.sha } }), refused(401)); await assert.rejects(call('/projects/market-stall/4/merge', { body: {}, code: '100001' }), refused(400)); assert.deepEqual(await call('/projects/market-stall/4/merge', { body: { sha: one.change.sha }, code: '100002' }), { done: true });
+  assert.equal((await call('/projects/market-stall/4')).state, 'merged'); await assert.rejects(call('/projects/market-stall/4/refuse', { body: {}, code: '100003' }), refused(409)); fit('item', await call('/projects/market-stall/tasks', { body: { title: 'Sort them', body: 'x' } }));
+  const made = await call('/projects', { body: { title: 'Été 2027', kind: 'node' }, code: '100004' }); fit('home', made); assert.deepEqual([made.name, made.where], ['ete-2027', 'here']); assert.equal((await call('/projects/ete-2027/link', { body: { to: 'github' }, code: '100005' })).where, 'github');
+  for (const path of ['/projects.json', '/projects/market-stall', '/projects/market-stall/4']) await assert.rejects(as('demo=user')(path), refused(403), path); await assert.rejects(as('demo=user')('/projects', { body: { title: 'x' }, code: '100006' }), refused(403));
 }));
 test('the fleet shows every state, and one silent instance hides nothing of the others', () => serving(async (as) => {
   const call = as('demo=owner'); const { instances } = await call('/fleet.json'); const { sessions, missing } = await call('/sessions.json');

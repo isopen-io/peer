@@ -6,8 +6,8 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Offline, Stop } from './config.mjs';
-import { gh, P, readTask, taskFolder, writeTask } from './host.mjs';
-import { gives, linesIn, ordersFrom, ordersIn } from './orders.mjs';
+import { gh, P, policy, readTask, taskFolder, writeTask } from './host.mjs';
+import { ALONE, gives, linesIn, ordersFrom, ordersIn, WHOLE } from './orders.mjs';
 import { isRequest } from './rules.mjs';
 import { digestOf, heardOf } from './specialist.mjs';
 
@@ -30,17 +30,18 @@ const mayMerge = (login) => {
   return known.get(key);
 };
 // The lines of the text that was asked for, then what was said since, the last word last.
-// → { effort, merge, without, words, by, grant, dropped }. `grant`: somebody on this machine said to merge this very one.
+// → { effort, merge, without, words, by, whole, alone, grant, dropped }. `whole`: its effort is "sama". `alone`: Peer merges it by itself, since this machine is set so
+// or since its effort is "sama". `grant`: somebody on this machine said to merge this very one.
 export const ordersOf = (issue, said = []) => {
   const dropped = []; const trusted = isRequest(issue.number);
   const all = [...linesIn(issue.body).map((o) => ({ ...o, by: issue.author, here: trusted })), ...said.flatMap((c) => ordersIn(c.text, { pull: true }).map((o) => ({ ...o, by: c.who, here: c.here, hand: c.kind === 'hand' })))];
   const kept = all.filter((o) => {
     const why = o.unread ?? (gives(o) && !o.here && !mayMerge(o.by) ? `${o.by ?? 'its author'} may not merge in ${P.repo}` : null);
-    if (why) dropped.push(`"${o.words ?? 'the line "Merge" of the issue'}": ${why}`);
+    if (why) dropped.push(`"${o.words ?? `the line "${o.effort ? 'Effort' : 'Merge'}" of the issue`}": ${why}`);
     return !why;
   });
-  const orders = ordersFrom(kept);
-  return { ...orders, grant: orders.merge !== 'no' && kept.some((o) => o.hand && o.merge === 'yes'), dropped: [...new Set(dropped)] };
+  const orders = ordersFrom(kept); const { merge, effort } = policy(); const whole = (orders.effort ?? effort) === WHOLE; const merges = whole && merge !== 'never';
+  return { ...orders, whole, ...(merges ? { without: [...new Set([...orders.without, ...ALONE])] } : {}), alone: orders.merge !== 'no' && (merge === 'auto' || merges), grant: orders.merge !== 'no' && kept.some((o) => o.hand && o.merge === 'yes'), dropped: [...new Set(dropped)] };
 };
 
 // --- one look at what was written -------------------------------------------------------------------

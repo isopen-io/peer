@@ -120,12 +120,13 @@ export const notNow = (what, id, { status, kind, proposal, task, goal }, { revis
 };
 // A session is one's own, the task it is about may not be: to stop or change work under way takes the right to do so.
 export const steers = (caller) => caller.may.includes('control') && (caller.kind === 'person' ? caller.may.includes('read') : true);
-// So does a merge without one of its safeguards, which the words of a request may ask for (orders.mjs).
+// So does what gives Peer a right to merge, which the words of a request may ask for (orders.mjs).
+const GIVES = { waives: 'this proposal has Peer merge without one of its safeguards', merges: 'this proposal has Peer merge by itself (effort "sama")' };
 export const unsteered = (what, caller, proposal) => {
   if (what !== 'accept' || steers(caller)) return null; if (proposal?.about) return lacks(caller, 'control');
-  return givesIn(proposal?.body) ? { ...lacks(caller, 'control'), words: `this proposal has Peer merge without one of its safeguards, and ${lacks(caller, 'control').words}. Ask for it again without that` } : null;
+  const gives = givesIn(proposal?.body); return gives ? { ...lacks(caller, 'control'), words: `${GIVES[gives]}, and ${lacks(caller, 'control').words}. Ask for it again without that` } : null;
 };
-export const effortProblem = (effort, kind = 'software') => (effort === undefined ? null : !EFFORTS.includes(effort) ? { code: 400, words: `effort: ${EFFORTS.join(', ')}` } : kind !== 'software' ? { code: 400, words: 'a film or a piece of music has no specialist: only software takes an effort' } : null);
+export const effortProblem = (effort) => (effort === undefined || EFFORTS.includes(effort) ? null : { code: 400, words: `effort: ${EFFORTS.join(', ')}` });
 export const both = (mine, others) => RIGHTS.filter((r) => mine.includes(r) && others.includes(r));
 
 // --- what leaves, and what comes in -----------------------------------------------------------------

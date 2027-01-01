@@ -64,7 +64,7 @@ const event = (e, i, read) => {
     proposed: () => h('article', { class: `proposal${i === lastPlan && read.proposal ? '' : ' old'}`, 'aria-label': `Proposal, revision ${e.revision}` },
       i === lastPlan && read.proposal ? [h('header', {}, h('p', { class: 'soft small' }, `Proposal, revision ${e.revision} · `, age(e.at, { after: ' ago' })), h('h3', {}, e.title)), h('div', { class: 'proposal-body' }, blocksOf(e.body).map(block))]
         : h('details', {}, h('summary', {}, `Revision ${e.revision}, replaced since: ${e.title}`), h('div', { class: 'proposal-body' }, blocksOf(e.body).map(block)))),
-    accepted: () => h('p', { class: 'mark-line' }, icon('done'), h('span', {}, `Revision ${e.revision} accepted, `, age(e.at, { after: ' ago' }))),
+    accepted: () => h('p', { class: 'mark-line' }, icon('done'), h('span', {}, e.alone ? `Started by itself, as "sama" does, ` : `Revision ${e.revision} accepted, `, age(e.at, { after: ' ago' }))),
     looked: () => h('p', { class: 'mark-line' }, icon('check'), h('span', {}, `${lookLine(e)}, `, age(e.at, { after: ' ago' }))),
     cancelled: () => h('p', { class: 'mark-line' }, icon('close'), h('span', {}, `${e.text ?? 'Given up'}, `, age(e.at, { after: ' ago' }))),
     failed: () => bubble('Peer', false, e.at, note('bad', 'alert', h('p', {}, 'No answer: ', e.text), h('p', { class: 'soft small' }, 'Say it in other words, or with an example.'))),
@@ -74,6 +74,8 @@ const event = (e, i, read) => {
 
 // --- the work -----------------------------------------------------------------------------------------
 const retry = (s) => press.run('retry', async () => { if (await change('retry', `/instances/${encodeURIComponent(s.instance)}/retry/${encodeURIComponent(s.project)}/${encodeURIComponent(s.id)}`, { what: `Retry ${s.id}` }) !== GIVEN_UP) toast(`${s.id} will be taken again at the same step`); }, ['#standing']);
+// A large request stops with what it has under way, and goes on from there.
+const halt = (s) => press.run('hold', async () => { if (await change('hold', `/instances/${encodeURIComponent(s.instance)}/hold/${encodeURIComponent(s.project)}/${encodeURIComponent(s.id)}`, { body: { words: '' }, what: `Stop ${s.id}` }) !== GIVEN_UP) toast(`${s.id} stops, and nothing is lost`); }, ['#standing']);
 const toSession = (s, id, ...words) => h('a', { href: hashOf('sessions', s.instance, s.project, id) }, words);
 // A large request: its pieces in the order Peer takes them, then what is still missing of the goal.
 const whole = (s, { pieces, criteria, looks }) => [
@@ -86,9 +88,10 @@ const work = (s) => {
     h('header', {}, h('h3', {}, stopped ? 'The work stopped' : goal && !goal.over && goal.pieces.length > 0 ? merged(goal.pieces) : t?.stage === 'closed' ? 'Delivered' : url ? 'The pull request is ready' : t?.stage || p ? 'Under way' : 'Accepted, waiting for its turn'), url && h('span', { class: 'button main' }, icon('pull'), out(url, 'Pull request'))),
     piece && h('p', { class: 'soft' }, 'One piece of ', toSession(s, piece.of, piece.of), piece.state === 'waits' && piece.waits.length > 0 ? [', it starts once ', piece.waits.flatMap((id, i) => [i > 0 && ' and ', toSession(s, id, id)]), ` ${piece.waits.length > 1 ? 'are' : 'is'} merged.`] : piece.state === 'blocked' ? '. It cannot start: what it needs will not come.' : '.'),
     goal && whole(s, goal), t?.stage && !goal && steps(t, { named: true }),
-    stopped && [h('p', { class: 'lines' }, sentence(stopped)), S.me.write && S.me.may.includes('control') && t && h('button', { type: 'button', disabled: press.busy !== null, onclick: () => retry(s) }, icon('retry'), goal ? 'Look at the goal again' : 'Try again from this step')],
+    stopped && [h('p', { class: 'lines' }, sentence(stopped)), S.me.write && S.me.may.includes('control') && t && h('button', { type: 'button', disabled: press.busy !== null, onclick: () => retry(s) }, icon('retry'), goal ? 'Go on' : 'Try again from this step')],
     !t?.stage && !p && !goal && !['blocked'].includes(piece?.state) && !(piece?.waits.length > 0) && h('p', { class: 'soft' }, s.ahead > 0 ? `${many(s.ahead, 'accepted session')} on ${placeName(s.instance, S.me)} ${s.ahead === 1 ? 'goes' : 'go'} first.` : `${placeName(s.instance, S.me)} takes it as soon as it is free.`),
     (p || t?.stage) && !goal && S.me.may.includes('read') && h('button', { type: 'button', key: 'way', onclick: () => openWay({ instance: s.instance, project: s.project, number: s.id, name: s.id, may: Boolean(t) && S.me.write && S.me.may.includes('control') }) }, 'See its steps and loops'),
+    goal && !goal.over && !stopped && S.me.write && S.me.may.includes('control') && h('button', { type: 'button', key: 'hold', disabled: press.busy !== null, onclick: () => halt(s) }, icon('hold'), 'Stop for now'),
     goal && !goal.over && S.me.write && mayGoOn({ ...T.read, instance: T.instance }, S.me) && h('button', { type: 'button', class: 'quiet', disabled: press.busy !== null, onclick: () => drop({ title: 'Give up what is left?', text: 'The pieces that nobody has begun are given up. One at work, or whose pull request is open, goes on: stop it by its name.', yes: 'Give the rest up' }) }, icon('trash'), 'Give up what is left'),
     madeIt(s),
     p?.step === 'finished' && h('p', {}, 'It is ready. Watch or listen to it on the machine, then approve it there: ', h('code', {}, `peer approve ${s.id} -p ${s.project}`)),

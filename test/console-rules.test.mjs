@@ -28,11 +28,12 @@ test('each right gives what the plan says, and no more', () => {
   assert.deepEqual(may(owner, { write: false }), ['state', 'doctor', 'summary', 'sessions', 'repos', 'conversation', 'journal'], 'dashboard.write off: nothing changes');
   assert.match(refusal(person('read'), 'open').words, /remote\.people\.ana\.may/);
 });
-test('a merge without a safeguard is accepted only by who may change work under way; an effort is one of four words', () => {
+test('a merge without a safeguard is accepted only by who may change work under way; an effort is one of five words, whatever is made', () => {
   const free = { body: 'x\n\nMerge: without ci, tests' }; const no = { body: 'x\n\nMerge: no\nEffort: max' };
   assert.deepEqual([owner, person('read', 'control'), person('talk'), link(['talk'])].map((c) => unsteered('accept', c, free)?.code ?? null), [null, null, 403, 403]); assert.match(unsteered('accept', person('talk'), free).words, /without one of its safeguards.*\(control\)/);
   assert.equal(unsteered('accept', person('talk'), no), null, 'to hold back takes nothing'); assert.equal(unsteered('cancel', person('talk'), free), null); assert.equal(unsteered('accept', person('talk'), null), null);
-  assert.deepEqual([effortProblem(undefined), effortProblem('max'), effortProblem('max', 'software'), effortProblem('huge')?.code, effortProblem(['max'])?.code, effortProblem('low', 'film')?.code], [null, null, null, 400, 400, 400]);
+  const whole = { body: 'x\n\nEffort: sama' }; assert.match(unsteered('accept', person('talk'), whole).words, /has Peer merge by itself \(effort "sama"\).*\(control\)/); assert.equal(unsteered('accept', person('talk'), { body: 'x\n\nEffort: sama\nMerge: no' }), null, 'it merges nothing then');
+  assert.deepEqual([effortProblem(undefined), effortProblem('max'), effortProblem('sama'), effortProblem('huge')?.code, effortProblem(['max'])?.code], [null, null, null, 400, 400]);
 });
 test('somebody else\'s session is read with "read", and goes on with nobody but who opened it or the owner', () => {
   const others = { theirs: false };

@@ -30,7 +30,7 @@ import {
   prepareSandbox, project, readFromAgent, reapOrphans, readTask, remoteFailure, run, say, serve, taskFolder, tryGit, usePart, writeTask,
 } from './host.mjs';
 import { byHand, listen, ordersOf } from './remarks.mjs';
-import { baseMoved, changeOf, factsOf, flowFor, flowNow, forgetSecrets, holdsOf, owedReview, secretsOf, sentBack, settle } from './proven.mjs';
+import { baseMoved, changeOf, factsOf, flowFor, flowNow, forgetSecrets, holdsOf, owedReview, secretsOf, sentBack, settle, withoutCi } from './proven.mjs';
 import { note, requestIssue } from './requests.mjs';
 import {
   assertsFailure, branchName, compactPlan, dependsOn, draftDependencies, draftProblems, exact, fill, formatOf, hooksFor, imagesIn, interrupted, isMedia, isRequest, journalEntry, journalProblems, journalSection, linkDependencies, placeholdersIn, readRequirements, kindOf, matches, mediaOnly, nameOf, networkLoss, nextStep, notReady, partOf, protectedPaths, readReview, reasonFor, resumeBrief, sequence, signatures, stageNotes, stripJournalSection, trailer, unannounced, readDelivered, writerOf,
@@ -38,7 +38,7 @@ import {
 import { sayPlace } from './places.mjs';
 import { DISCIPLINES } from './practices.mjs';
 import { practicesHere, practicesText } from './standing.mjs';
-import { linesIn, ordersFrom, orderWords } from './orders.mjs';
+import { linesIn, ordersFrom, orderWords, WHOLE } from './orders.mjs';
 import { lessonOf, sameFailure, withWay } from './ways.mjs';
 import { follows, readingOwed, specialistHolds } from './specialist.mjs';
 import { foldersOf, guardedPaths, pullHolds, readSecurity } from './trust.mjs';
@@ -419,6 +419,8 @@ const correctTests = async (task, texts, why) => {
   return { corrected: { ...task.corrected, ...Object.fromEntries(files.map((f) => [f, { at, why: reasonFor(f, why) }])) } };
 };
 const DISPUTES = 2;
+// The effort "sama" lets Peer decide, like `questions: decide`: whoever chose it is not waited for.
+const decides = (issue) => policy().questions === 'decide' || (ordersFrom(linesIn(issue.body)).effort ?? policy().effort) === WHOLE;
 const DECIDE = 'You may settle an open product choice yourself: take the option that fits the repository best and is easiest to undo, and add a section titled exactly "## Decided by default" to the plan, with each choice, why, and the alternative, or "None". Write BLOCKED only when a choice touches security, personal data, money, or something that cannot be undone.';
 
 // --- the hidden checks ------------------------------------------------------------------------------
@@ -712,12 +714,13 @@ export const kinds = {
     for (let attempt = 1; attempt <= tries; attempt += 1) {
       doubted = false; now({ attempt, tries });
       if (media) guidesFor(media).forEach(([name, text]) => giveAgent(name, text));
-      await ask(task, step, [lesson, task.reread, policy().questions === 'decide' && DECIDE, practicesHere({ documents: Boolean(media?.documents), media: Boolean(media?.made) }), media && offer(media), refused].filter(Boolean).join('\n\n'));
+      await ask(task, step, [lesson, task.reread, decides(task.issue) && DECIDE, practicesHere({ documents: Boolean(media?.documents), media: Boolean(media?.made) }), media && offer(media), refused].filter(Boolean).join('\n\n'));
       restore(changes());
       const plan = readFromAgent('plan.md') ?? stop('the model wrote no plan');
       writeFileSync(join(taskFolder(number), 'plan.md'), plan);
       const [first] = plan.trim().split('\n');
-      if (/^\W*BLOCKED/i.test(first)) stop(first);
+      // A decision that the plan leaves to a person: no other way would take it in their place.
+      if (/^\W*BLOCKED/i.test(first)) throw Object.assign(new Stop(first), { person: true });
       const claim = readDelivered(plan);
       if (claim) {
         const { problem, delivered } = await proveDelivered(task, claim);
@@ -774,7 +777,7 @@ export const kinds = {
     if (list.length === 0) return task.work ? stop(`${file} is empty: nothing would be delivered`) : { stage: after(), assets: [] };
     const unkept = storeProblem(list.map((a) => a.path)); if (unkept) stop(unkept);
     const hash = listHash(list, media); const said = sayList(list, media);
-    if (drawn.length > 0 && policy().assets !== 'auto' && task.assetsFor !== hash) throw new NeedsApproval(`this task asks for ${drawn.length} file(s), made with your rights by the generators you installed:\n${said.map((l) => `  ${exact(l)}`).join('\n')}\nThen, if you accept:\n  peer run ${number} --assets ${hash}\nTo change the list: ${file}`, { assets: { hash, list: said, file } });
+    if (drawn.length > 0 && policy().assets !== 'auto' && task.assetsFor !== hash && !ordersOf(task.issue).whole) throw new NeedsApproval(`this task asks for ${drawn.length} file(s), made with your rights by the generators you installed:\n${said.map((l) => `  ${exact(l)}`).join('\n')}\nThen, if you accept:\n  peer run ${number} --assets ${hash}\nTo change the list: ${file}`, { assets: { hash, list: said, file } });
     const made = drawn.length > 0 ? await makeAssets(drawn, media, join(taskFolder(number), 'assets')) : [];
     return { assets: commitMedia(task, [...made, ...await makeDocuments(list, media, texts, made, join(taskFolder(number), 'assets'))], file), stage: after() };
   },
@@ -975,7 +978,7 @@ export const kinds = {
 
   pr: async (task) => {
     const { number, title } = task.issue;
-    const { merge, base: branch, questions } = policy(); const auto = merge === 'auto';
+    const { base: branch } = policy(); const decide = decides(task.issue); const orders = ordersOf(task.issue); const auto = policy().merge === 'auto' || orders.alone;
     const rounds = Object.entries(task.rounds ?? {}); const findings = Object.values(task.findings ?? {}).flat();
     const head = git('rev-parse', 'HEAD');
     if (head !== task.judged || changes().length > 0) stop('the tree changed since the checks judged it: run "peer retry" again');
@@ -989,7 +992,7 @@ export const kinds = {
     const surprises = unannounced(separate(workOf(task, paths)).sources, plan);
     const media = (task.assets ?? []).filter((a) => !isDocument(a.kind) && !a.of); const documents = (task.assets ?? []).filter((a) => isDocument(a.kind)); const reviewed = task.work === 'media' ? flow.filter((s) => kindOf(s) === 'review' && task.accepted?.[s.step]).map((s) => s.step) : [];
     // Read again by the loop until it merges: the CI answers later, and people may change their mind.
-    const orders = ordersOf(task.issue); const asked = orderWords(orders);
+    const asked = orderWords(orders);
     const holds = auto ? [...(orders.merge === 'no' ? ['its request asks for that'] : []), ...holdsOf(facts, task.issue, [], orders.without)] : [];
     if (auto && holds.length === 0) {
       fetchBase();
@@ -1024,7 +1027,7 @@ export const kinds = {
       '## Left for a human', '- Read the change, and look at the screen when it touches an interface.', ...(media.length > 0 ? ['- Look at, or listen to, each file above.'] : []), ...(documents.length > 0 ? ['- Open each document above: check its facts, its figures and its names before you send it to anyone.'] : []),
       ...holds.map((h) => `- Peer does not merge it by itself: ${shown(h)}`), ...(asked ? [`- Asked with the work: ${asked}.`] : []),
       ...Object.entries(task.corrected ?? {}).map(([p, c]) => `- Test corrected while writing the code, then proven again: \`${p}\`. Reason given by the model: ${shown(reasonFor(p, c.why))}`),
-      ...(decided ? [`- Choices made without you, to confirm: ${shown(decided)}`] : decided === null && questions === 'decide' ? ['- The plan does not say which choices it made without you: read it.'] : []),
+      ...(decided ? [`- Choices made without you, to confirm: ${shown(decided)}`] : decided === null && decide ? ['- The plan does not say which choices it made without you: read it.'] : []),
       ...(plan === '' || surprises.length === 0 ? [] : [`- Changed although the plan does not name them, ask why: ${surprises.slice(0, 20).map(shown).join(', ')}${surprises.length > 20 ? `, and ${surprises.length - 20} more` : ''}`]),
       ...touched.map((p) => `- Existing test changed, to review: \`${p}\``),
       ...findings.map((f) => `- Minor finding: ${f.where ?? ''} ${f.text ?? ''}`), '',
@@ -1089,12 +1092,12 @@ export const reopened = (number) => {
 // The studio has finished with this request: what is left is to bring its file to the repository.
 const toDeliver = (number) => { if (requestIssue(P.name, number).kind && readTask(number).stage === 'studio') writeTask(number, { stage: 'ready', work: 'production' }); };
 // A person stopped this task, or gave it another text (src/change.mjs). Only the program that has the task in hand comes here.
-const halted = (number, reason) => { writeTask(number, { ...readTask(number), retries: 0, stopped: { reason, when: new Date().toISOString() } }); };
+const halted = (number, reason, more = {}) => { writeTask(number, { ...readTask(number), retries: 0, stopped: { reason, ...more, when: new Date().toISOString() } }); };
 const steered = (number) => {
   const held = noteLeft(P.state, number, 'hold'); const task = readTask(number);
   if (held) {
     const again = task.stopped || ['open', 'closed'].includes(task.stage); const reason = `you stopped it${held.words ? `: ${held.words}` : ''}`;
-    if (!again) halted(number, reason);
+    if (!again) halted(number, reason, { held: true, ...(held.with ? { with: held.with } : {}) });
     dropNote(P.state, number, 'hold'); if (!again) stop(reason);
   }
   const given = noteLeft(P.state, number, 'change'); if (!given) return;
@@ -1303,8 +1306,9 @@ const mergeAlone = (number) => {
   return said === null ? null : [...new Set([...alone, ...said])];
 };
 // What it does without `merge: auto`, or against it: the setting of this machine, unless somebody said it here, by hand.
-const leftToYou = (task, { grant }) => {
-  if (grant) return null;
+const leftToYou = (task, { grant, alone }) => {
+  // "Sama", said since by somebody who may, is enough: it is how this one is worked on now.
+  if (grant || (alone && policy().merge !== 'auto')) return null;
   if (!task.auto) return '"merge" was "draft" when it was opened, so it is yours to merge';
   // Your setting of today counts, not the one of the day it was opened.
   return policy().merge === 'auto' ? null : '"merge" is no longer "auto"';
@@ -1319,9 +1323,8 @@ const lookToMerge = (number, before, read) => {
     writeTask(number, { ...readTask(number), merging });
     return says;
   };
-  if (!read && policy().merge !== 'auto') return keep({ holds: ['"merge" is no longer "auto"'] });
   try {
-    const issue = readIssue(number);
+    const issue = readIssue(number); if (!read && policy().merge !== 'auto' && !ordersOf(issue).alone) return keep({ holds: ['"merge" is no longer "auto"'] });
     const pr = JSON.parse(gh('pr', 'view', before.url, '--json', 'headRefOid,baseRefName,isCrossRepository,isDraft,reviewDecision,statusCheckRollup'));
     const orders = read ? listen(number, issue).orders : ordersOf(issue); const task = readTask(number);
     if (read) {
@@ -1335,7 +1338,7 @@ const lookToMerge = (number, before, read) => {
     const { holds = [], waits, merged, ...more } = settle(task, number, { issue, waiting: issue.kind ? [] : [...notReady(issue, project().issues), ...(task.asked && task.asked.hash !== askedOf(issue) ? [`its text was rewritten after this was judged. To have it done again: peer back ${number} code "<why>"`] : [])], pr, without: orders.without, check: () => checkedJournal(number) });
     if (merged) { appendJournal(number, 'auto-merge', merged); writeTask(number, { ...readTask(number), merging: undefined, merged }); return null; }
     if (more.stage) { writeTask(number, { ...readTask(number), ...more, merging: undefined }); return null; }
-    return keep({ holds, ...(waits ? { waits } : {}) });
+    return keep({ holds, ...(waits ? { waits } : {}), ...(more.spent ? { spent: true } : {}) });
   } catch (e) {
     if (!(e instanceof Stop)) throw e;
     return keep({ holds: [`it could not be looked at: ${e.message.split('\n')[0].slice(0, 200)}`] });
@@ -1384,7 +1387,7 @@ export const closeTask = (number, { quiet = false } = {}) => {
     const why = mergeAlone(number);
     return quiet || why === null ? undefined : stop([`pull request #${pr.number} is not merged`, ...why].join('\n- '));
   }
-  const passed = greenWith([pr.mergeCommit.oid]);
+  const passed = withoutCi(readTask(number)) ? { url: 'none, this project has no CI' } : greenWith([pr.mergeCommit.oid]);
   if (!passed) noteRed(number, base, pr.mergeCommit.oid);
   if (!passed) return quiet ? undefined : stop(`no green CI run of ${base} contains this task yet`);
   // An interface nobody has seen is not declared delivered: the issue stays open.

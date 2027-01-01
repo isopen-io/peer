@@ -11,7 +11,7 @@ process.env.PEER_HOME = home;
 const { MACHINE_FILE, Stop, setValue, removeValue } = await import('../src/config.mjs');
 const { commandFor } = await import('../src/make.mjs');
 const { editFilm, mark, masterTrack, measure, mixGraph } = await import('../src/media.mjs');
-const { approve, newProduction, produce, progress } = await import('../src/studio.mjs');
+const { approve, newProduction, planRequest, produce, progress } = await import('../src/studio.mjs');
 const { judge, refusals } = await import('../src/studio-rules.mjs');
 const skip = ['ffmpeg', 'ffprobe'].every((p) => spawnSync(p, ['-version']).status === 0) ? false : 'ffmpeg is not installed here: brew install ffmpeg';
 
@@ -70,6 +70,12 @@ const FILM = {
   music: { brief: 'slow piano', bpm: 80 },
 };
 
+test('an effort says how often each thing may be made again, and the words of the person speak over it', async () => {
+  const shots = Array.from({ length: 6 }, (_, i) => ({ seconds: 5, image: `place ${i}`, motion: 'slow' }));
+  const plan = async (effort, words = 'a lighthouse') => { answers = [JSON.stringify({ title: 'L', language: 'fr', shots })]; const { body } = await planRequest({ number: 'r1', kind: 'film', words, said: words, pictures: [], effort }, { over: 'Ask nothing.' }); return [/tries: (\d+)/.exec(body)[1], /judge: true/.test(body)]; };
+  const all = []; for (const effort of [undefined, 'low', 'medium', 'high', 'max', 'sama']) all.push((await plan(effort))[0]); assert.deepEqual(all, ['3', '1', '3', '4', '6', '8']);
+  assert.deepEqual(await plan('sama', 'a lighthouse, 2 tries at most'), ['2', false], 'nobody looks at the shots when the model does not see');
+});
 test('peer new keeps asking until the plan is valid, and writes no other file', async () => {
   const shots = Array.from({ length: 6 }, (_, i) => ({ seconds: 5, image: `place ${i}`, motion: 'slow' }));
   const good = { title: 'Le phare', language: 'fr', shots };

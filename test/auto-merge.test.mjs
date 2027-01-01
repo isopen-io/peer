@@ -9,6 +9,7 @@ const { MACHINE_FILE } = await import('../src/config.mjs');
 const { statusText } = await import('../src/interfaces/cli/status.mjs');
 const { closeTask } = await import('../src/pipeline.mjs');
 const { waitingFor } = await import('../src/notify.mjs');
+const { ordersOf } = await import('../src/remarks.mjs');
 const { ciVerdict, leftToPeople, mergeHolds, pullHolds } = await import('../src/trust.mjs');
 const { git, readTask, taskFolder, writeTask } = host;
 
@@ -160,4 +161,23 @@ test('by default nothing merges, nor when a setting changes under a draft that w
   assert.deepEqual([task.auto, task.merging], [false, undefined]);
   writeFileSync(MACHINE_FILE, readFileSync(MACHINE_FILE, 'utf8').replace('merge: draft', 'merge: auto'));
   assert.equal(look(4).merging, undefined); assert.deepEqual(asked(), []); assert.match(text(4), /pull request to read: https:\/\/x\/pull\/4\n\n/);
+});
+// The word of a person, on a machine where merging is left to people.
+const SAMA = { ...TEXT, body: `${TEXT.body}\n\nEffort: sama` };
+const writers = () => put(home, 'fake/bin/gh', readFileSync(join(home, 'fake/bin/gh'), 'utf8').replace('"api repos"*) cat issue.json', `"api repos"*) case "$2" in */collaborators/*) echo '{"permission":"write"}';; *) cat issue.json;; esac`));
+test('"sama" merges by itself although "merge" is "draft", with the same proofs, and never against a person', async () => {
+  const task = await opened(15, { merge: 'draft' }); writers(); answers('issue', { number: 15, ...TEXT, state: 'open', author: { login: 'ana' }, user: { login: 'ana' }, author_association: 'OWNER', labels: [] }); green(task);
+  assert.equal(ordersOf({ number: 15, ...TEXT, author: 'ana' }).alone, false);
+  const sama = ordersOf({ number: 15, ...SAMA, author: 'ana' }); assert.deepEqual([sama.alone, sama.without, sama.dropped], [true, ['choices', 'media'], []], 'what it chose and what it made need no look; the rest does');
+  assert.equal(ordersOf({ number: 15, title: 'x', body: `${SAMA.body}\nMerge: no`, author: 'ana' }).alone, false, 'the no of a person holds');
+  put(home, 'fake/bin/gh', readFileSync(join(home, 'fake/bin/gh'), 'utf8').replace('"permission":"write"', '"permission":"read"')); const other = ordersOf({ number: 15, ...SAMA, author: 'passer-by' }); assert.deepEqual([other.alone, other.without], [false, []]); assert.match(other.dropped[0], /the line "Effort" of the issue": passer-by may not merge/);
+  writeFileSync(MACHINE_FILE, readFileSync(MACHINE_FILE, 'utf8').replace('merge: draft', 'merge: never')); assert.equal(ordersOf({ number: 'r15', ...SAMA }).alone, false, '"never" speaks over every effort');
+  writeFileSync(MACHINE_FILE, readFileSync(MACHINE_FILE, 'utf8').replace('merge: never', 'merge: draft')); assert.equal(ordersOf({ number: 'r15', ...SAMA }).alone, true);
+});
+test('where no CI exists, "sama" does not wait for one; any other effort does, and a check that speaks is heard', async () => {
+  const task = await opened(16); github(task, { isDraft: false }); answers('runs', []); assert.match(look(16).merging.waits, /no CI run/);
+  const { shape } = readTask(16); writeTask(16, { ...readTask(16), readied: Date.now() - 3 * 60_000, shape: { ...shape, ways: { start: 2 } } });
+  github(task, { isDraft: false, statusCheckRollup: [{ context: 'circle', state: 'FAILURE' }] }); assert.match((look(16).merging.waits ?? '') + (readTask(16).merging.holds ?? []).join(), /no CI run|circle/); assert.ok(!asked().some((l) => l.startsWith('pr merge')));
+  github(task, { isDraft: false }); assert.equal(look(16).merged.ci, 'this project has none'); assert.ok(asked().some((l) => l.startsWith('pr merge')));
+  answers('pr', { state: 'MERGED', number: 16, mergeCommit: { oid: task.head } }); put(home, 'fake/bin/gh', readFileSync(join(home, 'fake/bin/gh'), 'utf8').replace('"pr ready");;', '"pr ready"|"issue close");;')); assert.equal(look(16).stage, 'closed', 'merged is the end, where no CI can say more'); assert.match(readFileSync(join(home, 'fake/gh.log'), 'utf8'), /Green CI: none, this project has no CI/);
 });

@@ -5,13 +5,13 @@
 
 import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { hold as leaveHold } from './change.mjs';
+import { hold as leaveHold, holdWhole, mayHold } from './change.mjs';
 import { stop } from './config.mjs';
 import { issueGraph, returnsFor, walkOf } from './graph.mjs';
 import { P, readTask, say, taskFolder } from './host.mjs';
 import { flowFor } from './proven.mjs';
-import { wake } from './requests.mjs';
-import { nameOf } from './rules.mjs';
+import { piecesOf, requestOf, wake } from './requests.mjs';
+import { isRequest, nameOf } from './rules.mjs';
 
 const noteOf = (number) => join(P.state, String(number), 'sent-back.json');
 const read = (file) => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; } };
@@ -43,8 +43,15 @@ export const sendBack = (number, to, words) => {
   wake(); say(`${nameOf(number)} goes back to "${to}" between two steps`);
 };
 
-// Only this task: the loop takes the next one.
-export const holdTask = (number, words) => { leaveHold(P.state, number, words); wake(); say(`${nameOf(number)} stops within seconds, or once the check under way has ended. Its work is kept: "peer retry ${number}" goes on`); };
+// Only this task: the loop takes the next one. A goal stops with the pieces it has under way, and opens no other.
+export const isGoal = (number) => { if (!isRequest(number)) return false; const r = requestOf(P.name, number); return Boolean(r.proposal?.goal) && r.status === 'accepted' && readTask(number).stage !== 'closed'; };
+export const canHold = (number) => { if (!isGoal(number)) mayHold(P.state, number); else if (readTask(number).stopped) stop(`${number} is already stopped`); };
+export const holdTask = (number, words) => {
+  if (!isGoal(number)) return holdOne(number, words);
+  holdWhole(P.state, number, piecesOf(P.name, number).filter((p) => p.state === 'at work').map((p) => p.id), words); wake();
+  return say(`${number} stops, with what it has under way. Nothing is lost: "peer retry ${number}" goes on`);
+};
+const holdOne = (number, words) => { leaveHold(P.state, number, words); wake(); say(`${nameOf(number)} stops within seconds, or once the check under way has ended. Its work is kept: "peer retry ${number}" goes on`); };
 
 // --- what is read ------------------------------------------------------------------------------------
 export const walkHere = (number) => {

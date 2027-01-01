@@ -21,7 +21,7 @@ peer drop r1                                 # give it up, before its work start
 
 An accepted request goes before the issues, and does not wait for `open_prs`. It is not filtered by `pick`: you asked for it yourself.
 
-The pull request holds the text you accepted, not the conversation, which stays in `~/.peer/projects/<name>/state/r1/talk.jsonl`. Several results in one request become one request each: Peer proposes the first and names the others. With [`--effort sama`](../efforts/sama.md), it proposes the whole, cut into pieces that it does in order.
+The pull request holds the text you accepted, not the conversation, which stays in `~/.peer/projects/<name>/state/r1/talk.jsonl`. Several results in one request become one request each: Peer proposes the first and names the others. With [`--effort sama`](../efforts/sama.md), it takes the whole, cuts it into pieces and starts without waiting for your agreement.
 
 ## When your message is about work under way
 
@@ -73,7 +73,7 @@ curl -H "authorization: Bearer $token" -H "content-type: application/json" -d '{
 ```
 
 - Accepting names the revision that was read. If the text has changed since, the answer is 409 and nothing starts.
-- `"effort": "high"`, for software, says how far [the specialist of its pull request](specialist.md#effort) goes: `low`, `medium`, `high` or `max`. `sama` also [cuts the request into pieces](../efforts/sama.md): once accepted, `goal` gives its pieces, each with its state and what it waits for, and what the last look says of each criterion. A piece has `piece` instead: its goal, its state and what it waits for.
+- `"effort": "high"` says [how far Peer goes](../efforts/README.md): `low`, `medium`, `high` or `max`. `sama` [starts by itself and cuts the request into pieces](../efforts/sama.md): `goal` gives its pieces, each with its state and what it waits for, and what the last look says of each criterion. A piece has `piece` instead: its goal, its state and what it waits for.
 - `"kind": "film"` or `"music"` asks for a production. Its `production` says its step, its folder and its file; `/approve` takes, with an optional `to` (a path of the repository, for a pull request), the `sha256` of the file that was watched, so nobody approves another one.
 - The API only files messages. The loop answers them, so it must run (`peer start`), and a paused loop answers when it resumes.
 - **Whoever holds the token can have code written in your repositories.** It is readable by you alone, and out of the sandbox's reach. Do not forward this port to a network; a chat elsewhere should go through a program of yours that decides who may speak.

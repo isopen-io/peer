@@ -98,7 +98,7 @@ const remoteProblems = (raw) => {
 const use = shape({ ...Object.fromEntries(MODEL_KINDS.map((k) => [k, k === 'mark' ? (v, at) => (typeof v === 'string' ? [] : words(v, at)) : text])), document: text });
 const parts = list(shape({ part: text, titles: patterns, labels: patterns, agents, use }, ['part']));
 const loops = shape({ most: number, limits: mapOf(number), large: shape({ from: number, limits: mapOf(number) }) });
-const POLICY = { agents, use, flow, loops, pick: one('auto', 'label'), merge: one('draft', 'auto'), native: one('ask', 'auto'), assets: one('ask', 'auto'), questions: one('ask', 'decide'), lead: one('ask', 'idle'), specialist: one('auto', 'ask'), effort: one(...EFFORTS) };
+const POLICY = { agents, use, flow, loops, pick: one('auto', 'label'), merge: one('draft', 'auto', 'never'), native: one('ask', 'auto'), assets: one('ask', 'auto'), questions: one('ask', 'decide'), lead: one('ask', 'idle'), specialist: one('auto', 'ask'), effort: one(...EFFORTS) };
 // A command of the machine, run on the host around a flow step. A repository cannot grant itself one: it is not in POLICY.
 const hook = shape({ run: text, step: text, kind: text, agent: text, minutes: number }, ['run']);
 const hooks = shape({ before: list(hook), after: list(hook) });

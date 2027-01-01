@@ -275,10 +275,11 @@ const TOPICS = {
     flow       the steps, their order, the agent and the prompt of each, how many tries
     hooks      your own commands on this machine, run in the working tree before or after a step, narrowed by step, kind or agent
     pick       auto: any ready issue Peer can check by itself · label: only the ones you labelled
-    merge      draft: you merge · auto: Peer merges what is proven, not sensitive and green on your CI (peer help flow)
+    merge      draft: you merge, unless the effort is sama · auto: Peer merges what is proven, not sensitive and green on your CI
+               (peer help flow) · never: you merge, whatever the effort
     specialist auto: each open pull request is read by a specialist made for it · ask: only when you say "peer review <issue>"
-    effort     low, medium, high or max: how far that specialist goes · sama: a large request is cut into pieces, and Peer goes
-               on until your goal is reached (peer help effort)
+    effort     low, medium, high or max: how far that specialist goes · sama: Peer works and merges by itself, in pieces, until
+               your goal is reached (peer help effort)
     questions  ask: a product choice waits for you · decide: Peer takes the safest one, says so, and leaves you the merge
     native     ask: you approve each native build · auto: they run without asking, outside the sandbox
     assets     ask: you approve the media a task asks for · auto: Peer makes them, and the pull request waits for you
@@ -376,14 +377,19 @@ const TOPICS = {
     max       one for every trade, one of the whole, then others until nothing is new     4
     sama      the same, until two readings in a row find nothing, and all that follows    6
 
-  "sama" is the most determined one. It takes the whole of what you ask, and never turns around one idea (docs/efforts/sama.md):
-    cut        peer talk "<request>" --effort sama proposes your goal and its pieces, 12 at most, sorted by a program: the same
-               work twice is joined, what others need comes first. You accept all of it once
-    in order   each piece is a request of its own, started once those it needs are merged
+  "sama" works by itself, about any subject: a product, a study, an offer, a course, a film (docs/efforts/sama.md):
+    cut        peer talk "<request>" --effort sama writes your goal and its pieces, sorted by a program: the same work twice is
+               joined, what others need comes first. It asks nothing, and starts
+    in order   each piece is a request of its own, started once those it needs are delivered
     ways       up to 3 ways to write the code of a plan, and 3 plans. The same failure twice goes to the next way at once
-    goal       all merged, another session says for each of your criteria where it is met. What is missing becomes other
-               pieces, 3 looks at most; then you decide, and peer retry <request id> gives 3 more
-    peer talk <request id> shows its pieces, peer drop <request id> gives up those that nobody has begun.
+    merge      by itself, even with "merge: draft", under the conditions of "merge: auto". "merge: never", or "do not merge" in
+               your request, leaves it to you
+    goal       then another session says for each of your criteria where it is met. What is missing becomes other pieces
+    end        no number ends it: your goal is reached, you say so, or it goes round or drifts. It judges that itself, and a
+               program counts too: three looks that reach nothing new, or a criterion lost twice
+    peer talk <request id> shows its pieces, peer hold <request id> stops it, peer retry <request id> goes on, peer drop
+    <request id> gives up what nobody has begun.
+    It waits for you when you ask to read first, when it changes a task or an issue, and for what no model may approve.
 
   It says how many sessions read, not how long the model thinks: that is set in the tool or the model.
 

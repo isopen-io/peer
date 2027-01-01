@@ -1,7 +1,7 @@
 // What a person orders of one piece of work: read by a program, shown, and never more than what was said.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EFFORTS, linesIn, ordersFrom, ordersIn, ordersKey, orderWords, withOrders, withoutOrders } from '../src/orders.mjs';
+import { EFFORTS, gives, givesIn, linesIn, ordersFrom, ordersIn, ordersKey, orderWords, readsFirst, waitsFor, withOrders, withoutOrders } from '../src/orders.mjs';
 
 const pull = (text) => { const { effort, merge, without } = ordersFrom(ordersIn(text, { pull: true })); return [merge ?? '', without.join(), effort ?? ''].join('|'); };
 const request = (text) => { const { effort, merge, without } = ordersFrom(ordersIn(text)); return [merge ?? '', without.join(), effort ?? ''].join('|'); };
@@ -52,4 +52,14 @@ test('a person accepts what Peer read, and a line that the model wrote itself or
   assert.equal(withOrders('New', 'add a title', { former: 'Old\n\nEffort: max\nMerge: no' }), 'New\n\nEffort: max\nMerge: no');
   assert.notEqual(ordersKey('a\nEffort: max'), ordersKey('a')); assert.equal(ordersKey('a\nEffort: max'), ordersKey('b\n**Effort**: max'));
   assert.equal(orderWords({ effort: 'max', without: ['ci', 'tests'] }), 'effort max; merged without waiting for the CI, nor what the tests prove'); assert.equal(orderWords({ merge: 'no', without: ['ci'] }), 'not merged by Peer');
+});
+test('"sama" starts by itself, unless the person wants to read first, in either language', () => {
+  for (const text of ['Montre-moi le plan avant', "Attends mon feu vert", 'Ne commence pas sans moi', 'Je veux relire la proposition', 'Show me the plan first', 'Wait for my word', 'Let me read it', 'avec mon accord', "Propose-moi d'abord trois options", 'I want to approve the outline', 'Do not start yet']) assert.equal(readsFirst(text), true, text);
+  for (const text of ['Une page qui montre les commandes', 'People must see their orders before they pay', "Le client attend sa livraison et peut la suivre", 'A form that is validated on the server', "Une étude du marché des vélos à Lyon", 'Write a course on first aid', 'Show the total first on the page of the shop']) assert.equal(readsFirst(text), text.startsWith('Show the total first'), text);
+  const why = (r) => waitsFor({ words: 'a film of our workshop', body: 'x\n\nEffort: sama', ...r }); assert.equal(why({}), null);
+  assert.match(why({ apart: true }), /may not decide/); assert.match(why({ lead: true }), /nobody asked/); assert.match(why({ issue: 4 }), /rewrites an issue/); assert.match(why({ about: { number: 3 } }), /under way/); assert.match(why({ body: 'x\n\nMerge: without ci' }), /safeguards/); assert.match(why({ words: 'show me first' }), /read it first/);
+});
+test('a right to merge is given by "sama" too, and never by an effort below it', () => {
+  assert.deepEqual(['low', 'medium', 'high', 'max', 'sama'].map((effort) => gives({ effort })), [false, false, false, false, true]);
+  assert.deepEqual(['a', 'a\nEffort: max', 'a\nEffort: sama', 'a\nEffort: sama\nMerge: no', 'a\nMerge: without ci'].map(givesIn), [null, null, 'merges', null, 'waives']);
 });

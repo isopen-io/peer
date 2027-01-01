@@ -3,33 +3,34 @@
 
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { HostFailure, Stop, stop } from './config.mjs';
+import { HostFailure, policyFor, Stop, stop } from './config.mjs';
 import { APP, baseRef, ensureWorkTree, fetchBase, freshNotes, git, giveAgent, inTree, isAside, lives, now, P, policy, project, readFromAgent, say, sleep, taskFolder, usePart } from './host.mjs';
 import { aboutLine, fileOf, hashOf, readAbout, sameText, taskAt, TASKS, tasksWords, underWay, withoutAbout } from './change.mjs';
 import { ifOnline } from './hindrance.mjs';
 import { answerAsks } from './draft.mjs';
 import { ask } from './pipeline.mjs';
 import { KIND_WORDS, nameOf, QUESTIONS, readProposal, readQuestions, transcript } from './rules.mjs';
-import { ordersFrom, ordersIn, WHOLE, withOrders, withoutOrders } from './orders.mjs';
+import { linesIn, ordersFrom, ordersIn, waitsFor, WHOLE, withOrders, withoutOrders } from './orders.mjs';
 import { BOUNDS, criteriaOf, planText, readPieces } from './pieces.mjs';
 import { formOf, piecesWritten, takenNow, takenText } from './goal.mjs';
 import { loopsOf, withLoops, withoutLoops } from './shape.mjs';
 import { answerForStudio } from './productions.mjs';
-import { note, requestOf, unanswered } from './requests.mjs';
+import { accept, note, requestOf, unanswered } from './requests.mjs';
 
 const ROUNDS = 3; const TRIES = 3;
 
 // --- the whole of it, in pieces (docs/efforts/sama.md) ------------------------------------------------------
-const cutText = (rules, taken) => [Object.entries({ __GOAL__: BOUNDS.criteria, __BOXES__: BOUNDS.boxes, __MOST__: BOUNDS.first }).reduce((t, [k, v]) => t.replaceAll(k, v), readFileSync(join(APP, 'prompts/pieces.md'), 'utf8')), formOf(rules), takenText(taken)].filter(Boolean).join('\n\n');
-// → { pieces }, {} when one piece holds it all, or { problem }.
-const cutUp = (body, rules, taken) => {
+const cutText = (rules, taken, wants) => [Object.entries({ __GOAL__: BOUNDS.criteria, __BOXES__: BOUNDS.boxes, __MOST__: BOUNDS.first }).reduce((t, [k, v]) => t.replaceAll(k, v), readFileSync(join(APP, 'prompts/pieces.md'), 'utf8')), wants && `The person asks for a ${KIND_WORDS[wants]}: one piece is it, with \`Kind: ${wants}\`. Write it even when it is the only one.`, formOf(rules), takenText(taken)].filter(Boolean).join('\n\n');
+// → { pieces } or { problem }. Without any file, one piece carries the whole of it. `wants`: a film or music that was asked for.
+const cutUp = ({ title, body }, rules, taken, wants) => {
   const files = piecesWritten(BOUNDS.first); const count = criteriaOf(body).length; const small = count <= BOUNDS.boxes;
-  if (files.length <= 1 && small) return {};
   if (count === 0 || count > BOUNDS.criteria) return { problem: `The criteria of \`request.md\` are 1 to ${BOUNDS.criteria} boxes, "- [ ] …", and there are ${count}: the pieces name them by their number.` };
-  if (files.length <= 1) return { problem: `The goal has ${count} criteria: cut it into pieces of ${BOUNDS.boxes} at most, as you were told.` };
-  const cut = readPieces(files, { rules, count, taken }); if (cut.problem) return cut;
+  if (files.length <= 1 && !small) return { problem: `The goal has ${count} criteria: cut it into pieces of ${BOUNDS.boxes} at most, as you were told.` };
+  if (files.length === 0 && !wants) return { pieces: [{ n: 1, title, kind: 'new', needs: [], serves: Array.from({ length: count }, (_, i) => i + 1), body, whole: true }] };
+  const cut = files.length === 0 ? { pieces: [] } : readPieces(files, { rules, count, taken }); if (cut.problem) return cut;
+  if (wants && !cut.pieces.some((p) => p.kind === wants)) return { problem: `The person asks for a ${KIND_WORDS[wants]}: one piece is it, with "Kind: ${wants}". Peer makes that one from what its file says.` };
   cut.joined.forEach(([one, other]) => say(`the same piece twice, joined: "${one}" and "${other}"`));
-  return cut.pieces.length === 1 && small ? {} : { pieces: cut.pieces };
+  return { pieces: cut.pieces };
 };
 
 // The tasks this message may be about: the one the person named, or all those under way. None when it makes an issue clear, or
@@ -41,11 +42,11 @@ const mayConcern = ({ issue, about, apart }) => {
 };
 // What the model wrote, once a program has read it. The task it names is one it was shown, and Peer writes the line that says so.
 // `cut`: what this request must be cut around, when its effort asks for the whole of it.
-const proposed = (tasks, forced, issues, words, effort, cut) => {
+const proposed = (tasks, forced, issues, words, effort, cut, wants) => {
   const written = readFromAgent('request.md'); const said = tasks.length > 0 ? readFromAgent('about.json') : null;
   const plain = () => {
     const read = readProposal(written, issues); if (read.problem) return read;
-    const body = withoutOrders(withoutLoops(withoutAbout(read.body))); const { pieces, problem } = cut ? cutUp(body, issues, cut) : {}; if (problem) return { problem };
+    const body = withoutOrders(withoutLoops(withoutAbout(read.body))); const { pieces, problem } = cut ? cutUp({ title: read.title, body }, issues, cut, wants) : {}; if (problem) return { problem };
     return { ...read, body: withOrders(withLoops(pieces ? planText(body, pieces) : body, words), words, { effort }), ...(pieces ? { goal: { body, pieces } } : {}) };
   };
   if (said === null) return forced ? { problem: `This message is about ${nameOf(tasks[0].number)}: write \`.peer-task/about.json\`.` } : written === null ? null : plain();
@@ -65,20 +66,21 @@ const reply = async (request) => {
   const { agent, model } = policy().flow[0];
   const sections = `Required sections of request.md, in this order: ${issues.required_sections.map(([n]) => `"## ${n}"`).join(', ')}.`;
   const words = events.filter((e) => e.type === 'said').map((e) => e.text).join('\n');
-  const silent = policy().questions === 'decide';
+  const level = ordersFrom([...(effort ? [{ effort }] : []), ...ordersIn(words)]).effort ?? policy().effort; const alone = level === WHOLE && !waitsFor({ ...request, words });
+  const silent = alone || policy().questions === 'decide';
   const mayAsk = silent ? 'Ask nothing: this person lets you decide. Write `.peer-task/request.md` now. For each choice they could have made, take the option that fits the repository best and is easiest to undo, and say it under `## Assumptions` with its alternative.' : rounds >= ROUNDS ? 'You have asked enough questions. Write `.peer-task/request.md` now, and say under `## Assumptions` what you decided without an answer.' : `You may ask, ${QUESTIONS} questions at most.`;
-  const whole = request.issue === undefined && !forced && (ordersFrom([...(effort ? [{ effort }] : []), ...ordersIn(words)]).effort ?? policy().effort) === WHOLE; const taken = whole ? takenNow(number) : undefined; const most = whole ? TRIES + 2 : TRIES;
+  const whole = request.issue === undefined && !forced && level === WHOLE; const taken = whole ? takenNow(number) : undefined; const most = whole ? TRIES + 2 : TRIES;
   let refused = '';
   for (let attempt = 1; attempt <= most; attempt += 1) {
     // Many files are corrected in place: written again from nothing, they would each be wrong elsewhere.
     if (attempt === 1 || !whole) freshNotes();
     tasks.forEach((t) => giveAgent(fileOf(t), `# ${t.title}\n\n${t.body}\n`));
-    await ask({ issue: { number, title: 'what a person asks for, and the conversation so far', body: transcript(events), pictures, given } }, { step: 'clarify', kind: 'clarify', agent, model }, [sections, tasksWords(tasks, forced), whole && cutText(issues, taken), mayAsk, refused].filter(Boolean).join('\n\n'));
+    await ask({ issue: { number, title: 'what a person asks for, and the conversation so far', body: transcript(events), pictures, given } }, { step: 'clarify', kind: 'clarify', agent, model }, [sections, tasksWords(tasks, forced), whole && cutText(issues, taken, request.wants), mayAsk, refused].filter(Boolean).join('\n\n'));
     const questions = readFromAgent('questions.json');
     const over = silent || rounds >= ROUNDS;
     // A question alone comes first: whoever asks has not decided what the message is about.
     const read = questions !== null && !over && readFromAgent('request.md') === null ? readQuestions(questions)
-      : proposed(tasks, forced, issues, words, effort, taken) ?? { problem: questions !== null ? 'No more questions: write `.peer-task/request.md`.' : 'You wrote neither `.peer-task/questions.json` nor `.peer-task/request.md`.' };
+      : proposed(tasks, forced, issues, words, effort, taken, request.wants) ?? { problem: questions !== null ? 'No more questions: write `.peer-task/request.md`.' : 'You wrote neither `.peer-task/questions.json` nor `.peer-task/request.md`.' };
     if (!read.problem) return read.questions ? { type: 'asked', questions: read.questions } : { type: 'proposed', revision: events.filter((e) => e.type === 'proposed').length + 1, ...read };
     refused = whole ? `What you wrote is still in \`.peer-task/\`, and it is refused. Correct it in place, and remove what must go:\n${read.problem}` : read.problem;
     say(`${number}: ${read.problem.split('\n').slice(0, 2).join(' ')}`);
@@ -114,7 +116,7 @@ const fromRepository = (request) => inTree('ask', () => orFailed(async () => {
   git('checkout', '-q', '-f', '--detach', baseRef()); git('clean', '-ffdxq');
   return reply(request);
 }));
-const answerIn = (request) => (request.kind ? orFailed(() => answerForStudio(request, { said: transcript(request.events), silent: policy().questions === 'decide' })) : fromRepository(request));
+const answerIn = (request) => (request.kind ? orFailed(() => answerForStudio(request, { said: transcript(request.events), silent: Boolean(request.of) || policy().questions === 'decide' })) : fromRepository(request));
 const answerOne = async (id) => {
   const request = requestOf(P.name, id);
   if (request.status !== 'thinking') return request;
@@ -125,7 +127,15 @@ const answerOne = async (id) => {
   const said = await answerIn(request).finally(() => usePart(before));
   note(P.name, id, { ...said, read: request.events.length });
   say(`${id}: ${{ asked: 'questions for you', proposed: 'a proposal for you', failed: 'no answer' }[said.type]}`);
-  return requestOf(P.name, id);
+  return said.type === 'proposed' ? startAlone(requestOf(P.name, id)) : requestOf(P.name, id);
+};
+// What the effort "sama" proposes starts by itself, and the person is told. A piece was accepted with its goal.
+const startAlone = (r) => {
+  if (r.status !== 'proposed') return r; const { revision, body, about } = r.proposal; const words = r.events.filter((e) => e.type === 'said').map((e) => e.text).join('\n');
+  const whole = (ordersFrom(linesIn(body)).effort ?? policyFor(P.name, r.part).effort) === WHOLE; if (!r.of && !whole) return r;
+  const why = r.of ? null : waitsFor({ ...r, words, body, about }); if (why) { say(`${r.number} waits for your word, although its effort is "${WHOLE}": ${why}`); return r; }
+  const after = accept(P.name, r.number, revision, { alone: true }); if (!r.of) say(`${r.number} starts by itself (effort ${WHOLE}). "peer hold ${r.number}" stops it, "peer drop ${r.number}" gives it up`);
+  return after;
 };
 
 // Everyone who waits for an answer, oldest first. A failure here never stops the task that lets them in.

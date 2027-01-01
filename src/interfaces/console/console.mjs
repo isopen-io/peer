@@ -30,8 +30,7 @@ import { which } from '../../platform/common.mjs';
 import { KIND_WORDS, partFor, sequence, shown } from '../../rules.mjs';
 import { openRequest, requests, standIn, wake, worded } from '../../requests.mjs';
 import { plain } from '../../status.mjs';
-import { mayHold } from '../../change.mjs';
-import { canSendBack, holdTask, sendBack } from '../../steer.mjs';
+import { canHold, canSendBack, holdTask, sendBack } from '../../steer.mjs';
 
 const VERSION = JSON.parse(readFileSync(join(APP, 'package.json'), 'utf8')).version;
 const no = (r) => (r ? refuse(r.code, r.words) : undefined);
@@ -188,7 +187,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     const { text, part, kind, revision, given, effort } = await bodyOf(request);
     if (open) { no(notNow(what, id, open, { revision, issue: open.issue })); no(unsteered(what, caller, open.proposal)); }
     if (['open', 'answer'].includes(what)) { worded(text); givable(caller, project, given); }
-    if (what === 'open') { openable(project, part, kind); no(effortProblem(effort, kind)); }
+    if (what === 'open') { openable(project, part, kind); no(effortProblem(effort)); }
     const noted = permit(caller, what, open?.by); const [status, body] = await answer(); ground.look.forget?.();
     noted(known, inWords({ what, id: body.id }, repo));
     return [status, body];
@@ -202,7 +201,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     if (caller.kind === 'link' && !one) no(pauseProblem(caller.hub, what));
     if (what === 'retry') { useProject(project); const t = readTask(number); if (!t.stopped && t.stage === 'ready' && !t.branch) refuse(409, `Peer does not know #${number}, or has not started it: there is nothing to try again`); }
     if (what === 'back') { useProject(project); canSendBack(number, to, words); }
-    if (what === 'hold') { useProject(project); mayHold(P.state, number); }
+    if (what === 'hold') { useProject(project); canHold(number); }
     const noted = permit(caller, what, one ? openerOf(project, number, self()) : undefined);
     if (what === 'pause') { loop.pause(typeof why === 'string' ? plain(why).slice(0, 200) : ''); if (caller.kind === 'link') notePause(caller.hub); }
     else if (what === 'resume') loop.resume(); else if (what === 'back') sendBack(number, to, words); else if (what === 'hold') holdTask(number, words); else { loop.retry(number); wake(); }
@@ -310,7 +309,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     const given = await bodyOf(request); const body = Object.fromEntries(FIELDS[what].filter((k) => given[k] !== undefined).map((k) => [k, given[k]]));
     if (['open', 'answer'].includes(what)) worded(body.text);
     if (what === 'open' && ((body.kind !== undefined && !isKind(body.kind)) || (body.part !== undefined && typeof body.part !== 'string'))) refuse(400, 'kind and part are names');
-    if (what === 'open') no(effortProblem(body.effort, body.kind));
+    if (what === 'open') no(effortProblem(body.effort));
     // A code serves once: what that instance would refuse, as far as it can be known from here, is said before one is asked.
     const coded = asksCode(caller, what); const known = coded || ['retry', 'back', 'hold'].includes(what) ? await watch.read(link, '/own/summary.json', 'summary', ground) : null;
     const by = coded ? await wouldRefuse(link, caller, { ...act, mine, path, revision: body.revision }, known) : undefined;
@@ -360,7 +359,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     if (typeof text !== 'string' || text.trim() === '') refuse(400, 'the message is empty');
     if (!isKind(kind)) refuse(400, `kind: software, ${Object.keys(KIND_WORDS).join(' or ')}`);
     if (![part, wanted].every((v) => v === undefined || typeof v === 'string')) refuse(400, 'part and instance are names');
-    no(effortProblem(effort, kind));
+    no(effortProblem(effort));
     const name = self(); const links = following();
     // What is given with it is here, and stays here: so does the session.
     const gives = given !== undefined && !(Array.isArray(given) && given.length === 0); if (gives && ![undefined, name].includes(wanted)) refuse(409, `what you give is on ${name}, and stays there: open the session on ${name}, or without it`); const instance = gives ? name : wanted;

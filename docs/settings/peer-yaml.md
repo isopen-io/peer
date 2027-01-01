@@ -216,7 +216,7 @@ It is a model's opinion and a list of patterns, not an audit.
 
 ### The automatic merge
 
-With `merge: auto`, a pull request merges by itself only if all of this is true of its last commit:
+With `merge: auto`, or with [the effort `sama`](../efforts/sama.md#what-it-merges), a pull request merges by itself only if all of this is true of its last commit:
 
 - every check passes on the merged tree; one that fails there as it does on the base is not green;
 - its tests failed before the code, its hidden checks pass and none was doubtful;
@@ -256,11 +256,11 @@ Hooks belong to the machine only: a repository cannot grant itself one, and `hoo
 | `pick` | `label`: only labelled issues · `auto`: any ready issue it can check by itself |
 | `questions` | `ask`: a product choice stops the task until you answer, for example with `peer talk <issue>` · `decide`: Peer takes the option that is easiest to undo, says so in the pull request, and leaves you the merge. It still stops for security, personal data, money, or what cannot be undone |
 | `lead` | `ask`: next steps when you say `peer lead` · `idle`: with nothing left to do, the loop reads the project and proposes its next step, one at a time. You accept, change or drop it: [following a project](../work/hub.md) |
-| `merge` | `draft`: you merge · `auto`: it merges what is proven here and green on your CI, under [these conditions](#the-automatic-merge) |
+| `merge` | `draft`: you merge, except with [the effort `sama`](../efforts/sama.md#what-it-merges) · `auto`: it merges what is proven here and green on your CI, under [these conditions](#the-automatic-merge) · `never`: you merge, whatever the effort |
 | `specialist` | `auto`: each open pull request is read by [a specialist made for it](../work/specialist.md) · `ask`: only those you name with `peer review <issue>` |
-| `effort` | `low`, `medium`, `high` or `max`: [how far that specialist goes](../work/specialist.md#effort) · `sama`: also cuts each large request into pieces, tries several ways and goes on until [your goal is reached](../efforts/sama.md) |
+| `effort` | `low`, `medium`, `high` or `max`: [how far that specialist goes](../work/specialist.md#effort) · `sama`: Peer works and merges by itself, in pieces, until [your goal is reached](../efforts/sama.md) |
 | `native` | `ask`: you approve each native build, once everything else passes · `auto`: they run outside the sandbox without asking |
-| `assets` | `ask`: you approve the [media](project.md#media) a task asks for, before anything is made · `auto`: Peer makes them; the pull request still waits for you |
+| `assets` | `ask`: you approve the [media](project.md#media) a task asks for, before anything is made · `auto`: Peer makes them; the pull request still waits for you. The effort [`sama`](../efforts/sama.md) does not ask |
 
 ## loops
 

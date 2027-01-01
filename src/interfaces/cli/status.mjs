@@ -49,11 +49,11 @@ export const statusText = ({ engine, loop, paused, hindrances = [], now, project
   const all = projects.flatMap((p) => p.tasks.map((t) => ({ ...t, project: p.name, clone: p.clone })));
   const mine = (t) => [now, ...slots].some((n) => n?.number === t.number && n?.project === t.project);
   const there = all.filter((t) => t.stopped?.delivered);
-  const waiting = all.filter((t) => !there.includes(t) && (t.stopped || (t.stage === 'open' && !mergesLater(t))));
+  const waiting = all.filter((t) => !there.includes(t) && !t.stopped?.with && (t.stopped || (t.stage === 'open' && !mergesLater(t))));
   const queue = all.filter((t) => !t.stopped && !['open', 'closed'].includes(t.stage) && !mine(t));
   const closed = all.filter((t) => t.stage === 'closed' && !t.stopped);
   const said = projects.flatMap((p) => (p.requests ?? []).filter((r) => !r.production && !p.tasks.some((t) => t.number === r.number)).map((r) => ({ ...r, project: p.name })));
-  const stands = ({ goal, piece }) => (goal ? (goal.pieces.length > 0 ? standWords(goal.pieces) : 'accepted, its pieces are opened next') : piece?.state === 'blocked' ? 'cannot start, what it needs will not come' : piece?.waits.length > 0 ? `starts after ${piece.waits.join(', ')}` : 'accepted, goes next');
+  const stands = ({ goal, piece }) => (goal ? (goal.pieces.length > 0 ? standWords(goal.pieces) : 'accepted, its pieces are opened next') : piece?.held ? `waits for ${piece.of}, which is stopped` : piece?.state === 'blocked' ? 'cannot start, what it needs will not come' : piece?.state === 'left behind' ? 'left out, what it needs could not be done: another way is taken' : piece?.waits.length > 0 ? `starts after ${piece.waits.join(', ')}` : 'accepted, goes next');
   const talk = (r) => `peer talk ${r.number} -p ${r.project}`;
   const answers = { asks: (r) => `asks you ${r.questions.length} question(s): ${talk(r)}`, proposed: (r) => `proposes "${plain(r.proposal.title)}": ${talk(r)}`, failed: (r) => `could not be answered: ${talk(r)}` };
   const later = { thinking: () => 'your message, answered between two steps', accepted: (r) => `${stands(r)}: ${plain(r.proposal.title)}` };

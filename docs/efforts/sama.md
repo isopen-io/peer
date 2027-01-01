@@ -1,9 +1,10 @@
 # The effort "sama"
 
-The most determined way to work. Peer takes the whole of what you ask, cuts it into small pieces, does them in order, then compares the product with your goal, and goes on until it is reached. It never turns around one idea: an idea that failed is left for another one, and every loop is counted.
+The most determined way to work, and the only one that works by itself. You say what you want, about any subject: a product, a study, an offer, a course, an event, a film. Peer takes the whole of it, cuts it into small pieces, makes them in order, merges what is proven, compares the result with your goal, and goes on until it is reached.
 
 ```bash
 peer talk "people must be able to take their data away and close their account" --effort sama
+peer talk "should we open a second workshop in Lyon: the study, the numbers and the slides for the bank" --effort sama
 peer config set effort sama                    # for all that this machine does
 ```
 
@@ -11,23 +12,49 @@ On the page, choose it under **Effort**. In your words, "sama mode" or "effort s
 
 ## What happens
 
-1. **Cut.** A session that only reads the repository asks what it must, then writes your goal with its criteria (40 at most), and the pieces that reach it (12 at most, 7 criteria each). Each piece says its kind, which criteria it serves and which pieces it needs.
-2. **Sorted, by a program.** Two pieces that say the same thing are joined, and nothing that one of them asks for is lost. They are ordered: what others need first, then by kind (base, fix, feature, test, document, tidy). The session has to write again a piece that is too large, pieces that wait for each other, a criterion that no piece serves, and work already under way, asked for or open as an issue.
-3. **Accepted once.** You read the goal and all its pieces, in the order they are done. `go` accepts all of it; an answer has it cut again.
-4. **Done one after the other.** Each piece is then a request of its own: its tests, its proofs, its pull request, its specialist. It starts once the pieces it needs are merged. A request that you ask for in one piece goes before those that wait.
-5. **Compared with your goal.** When every piece is merged, refused or given up, the reviewer reads the product and says, for each criterion, where it is met or what is missing. A program checks that the files it names exist.
-6. **Completed.** What is missing becomes new pieces, 6 at most each time, for the criteria you accepted and no others. After 3 looks, Peer stops and tells you what is reached and what is not. `peer retry r1` gives it 3 more.
-
-A request that one piece can hold is not cut: it is proposed as usual.
+1. **Cut.** A session that only reads the repository writes your goal with its criteria (40 at most), and the pieces that reach it (12 at most, 7 criteria each). It asks nothing: what it decides in your place is written under `Assumptions`. Each piece says its kind, which criteria it serves and which pieces it needs.
+2. **Sorted, by a program.** Two pieces that say the same thing are joined, and nothing that one of them asks for is lost. They are ordered: what others need first, then by kind (study, base, fix, new, document, film, music, proof, tidy). The session has to write again a piece that is too large, pieces that wait for each other, a criterion that no piece serves, and work already under way, asked for or open as an issue.
+3. **Started.** Nobody presses anything. [When it waits for you](#when-it-waits-for-you) says the exceptions.
+4. **Made one after the other.** Each piece is then a request of its own, with its proofs, its pull request and its specialist. It starts once the pieces it needs are delivered. A request that you ask for in one piece goes before those that wait.
+5. **Merged by itself**, even with `merge: draft`, under [the same conditions as `merge: auto`](#what-it-merges).
+6. **Compared with your goal.** When no piece can go on any more, the reviewer reads the whole result and says, for each criterion, where it is met or what is missing. A program checks that the files it names exist.
+7. **Completed.** What is missing becomes new pieces, 6 at most each time, for the criteria of your goal and no others, by another way than the one that was not enough. Then it compares again.
 
 ```bash
 peer talk r1                                   # the pieces, what each waits for, what is still missing
+peer hold r1 "I want to think about it"        # stops it, with what it has under way
+peer retry r1                                  # goes on from there
 peer drop r1                                   # gives up the pieces that nobody has begun
 ```
 
-## Several ways, never the same one
+The page has the same: **Stop for now**, **Go on** and **Give up what is left**, on the conversation of the request.
 
-For each task, an issue included:
+## For any subject
+
+What is delivered is what the subject needs:
+
+| You ask for | What its pieces deliver | What judges them |
+|---|---|---|
+| software | code | tests that failed before, the checks, the screen, the reviews |
+| a study, an offer, a plan, a course | [documents](../work/documents.md): text, slides, workbooks, diagrams | the program that reads the file, the reviews, the specialist of documents |
+| a film, a piece of music | [a production of the studio](../work/studio.md), outside the repository | the measures of the studio, and the model that sees when you have one |
+
+One goal may hold all three. A film or a piece of music asked for with `--film` or `--music` is such a goal too: the film is one of its pieces. Its plan is written when its turn comes, from what was delivered before it.
+
+## When it stops
+
+No number ends it. It stops:
+
+- **when your goal is reached**;
+- **when you say so**: `peer hold r1`, or `peer drop r1`;
+- **when it goes round, or is about to**: the session that compares says so itself, with its reason, each time it looks;
+- **when it drifts**: the work grows or becomes finer, and your criteria are no closer.
+
+It may judge its own course badly, so a program also counts, without asking it. It stops the goal when three looks in a row reach nothing new, when the same criterion was reached and lost twice, or when each of the last two looks reaches less than the one before.
+
+A goal that stops tells you why, what is reached and what is not. `peer retry r1` goes on, and the looks before your word no longer count against it. Since your criteria are counted and each one is reached once, a goal that moves comes to its end.
+
+Each piece has its own bounds, so that it does not turn around one idea:
 
 | | The other efforts | `sama` |
 |---|---|---|
@@ -38,18 +65,31 @@ For each task, an issue included:
 | What the next way is told | what the last one ran into | every way that was tried, and why each failed |
 | [The specialist](../work/specialist.md#effort) | up to 4 returns | 6 returns, one session for each trade, until two readings in a row find nothing |
 
+A piece that used all of them does not end the goal: it is put aside with its reason, its pull request is closed if it has one, and the next look takes another way.
+
 Your own limits speak over these: "at most 2 reviews" in a request, a line `Loops:`, or [`loops`](../settings/peer-yaml.md#loops).
 
-## What it does not change
+## What it merges
 
-- **Your orders and safeguards.** Protected files, sensitive changes, native approval, the CI and [the conditions of a merge](../settings/peer-yaml.md#the-automatic-merge) apply to each piece. A line `Merge:` or `Loops:` that you accepted with the goal goes with every piece.
-- **Your no.** A piece whose pull request you close does not come back. Those that need it do not start, and the last look names what is missing because of it.
-- **Who merges.** With `merge: draft`, the pieces that need another one wait until you have merged it. With `merge: auto`, the whole goes on by itself.
+With `sama`, Peer merges whatever `merge` says, except `merge: never`. Two conditions of [the automatic merge](../settings/peer-yaml.md#the-automatic-merge) fall, since you chose not to be asked: the choices it made in your place, and the media that nobody has looked at. All the others hold: the tests and the checks, the CI, the reviews, the security review, the secrets, the sensitive and protected files, the native approval, and what a person wrote on the pull request.
+
+A repository that has no workflow at all has no CI to wait for: Peer then merges on its own proofs, once two minutes have passed without any check on the pull request. Any other effort waits for you there.
+
+To keep the merge for yourself, write "do not merge" in your request, or the line `Merge: no`. The pieces that need another one then wait until you have merged it.
+
+## When it waits for you
+
+- **You ask to read first**: "show me the plan before", "wait for my word". It proposes, and `peer go r1` starts it.
+- **You ask for a merge without a safeguard**, such as "without waiting for the CI": you accept that once.
+- **It changes a task under way, or an issue** of somebody: same.
+- **Peer had the idea itself** ([`lead: idle`](../settings/peer-yaml.md)): nobody asked for it yet.
+- **Whoever asks has no right to `control`**: a person or a link that may only talk starts nothing that merges by itself.
+- **A decision or an approval that no model may take**: a program to run outside the sandbox, a file that only a human changes, a plan that says it is blocked. The goal waits with that piece, and `peer status` says it.
 
 ## Limits
 
-- It takes much longer: one goal can become 24 tasks, each with more tries. The bounds above are ceilings, not forecasts.
-- An issue with `Effort: sama` has the several ways and the specialist, but is not cut. `peer talk <issue>` makes it clear, `peer design` cuts an idea into issues.
-- Films and music have no effort.
+- It takes much longer, and nobody can say how long: a goal goes on as long as it moves.
+- Whether a criterion is reached, and whether the work goes round, is a model's opinion, on top of the proofs of each piece and of what a program counts. How often it is wrong is not measured.
+- Nobody judges whether a film or a piece of music is good: the session that compares cannot watch or listen, and reads what was measured. The finished file waits for you in `peer status`, and the goal does not.
+- An issue with the line `Effort: sama`, written by somebody who may merge, is developed this way and merges by itself, but is not cut. `peer talk <issue>` makes it clear, `peer design` cuts an idea into issues.
 - The loop opens the pieces and looks at the goal: it must run (`peer start`).
-- Whether a criterion is reached is a model's opinion, on top of the proofs of each piece. How often it is wrong is not measured.

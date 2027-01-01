@@ -55,13 +55,17 @@ const fresh = () => { agents({}); origin(`console-${Math.random()}`); rmSync(joi
 const said = () => journal().lines.map((l) => [l.who, l.hub, l.what, l.instance]);
 
 test('a large request, on a real server and from a hub: its pieces, what they wait for, and what is left given up', async () => {
-  const { tendGoals } = await import('../src/goal.mjs'); fresh(); const { number } = openRequest('demo', 'all of it', undefined, {}); const body = '## Done when\n- [ ] one\n- [ ] two'; const piece = (n, title, needs = []) => ({ n, title, kind: 'feature', needs, serves: [n], body: `## Done when\n- [ ] ${title}` });
+  const { tendGoals } = await import('../src/goal.mjs'); fresh(); const { number } = openRequest('demo', 'all of it', undefined, {}); const body = '## Done when\n- [ ] one\n- [ ] two'; const piece = (n, title, needs = []) => ({ n, title, kind: 'new', needs, serves: [n], body: `## Done when\n- [ ] ${title}` });
   note('demo', number, { type: 'proposed', revision: 1, read: 2, title: 'All of it', body, goal: { body, pieces: [piece(1, 'First'), piece(2, 'Second', [1])] } }); note('demo', number, { type: 'accepted', revision: 1 }); tendGoals();
   await both({}, async (ask) => {
     const { body: all } = await ask('GET', '/sessions.json', OWNER); assert.deepEqual(fits('sessions', all), []);
     for (const at of ['desk', 'tower']) assert.deepEqual(all.sessions.filter((s) => s.instance === at).map((s) => [s.id, s.turn, s.task?.stage ?? null, s.task?.stages ?? null, s.ahead]).sort(), [['r1', 'work', 'goal', [], 0], ['r2', 'work', null, null, 0], ['r3', 'work', null, null, 1]], at);
     const read = async (at, id) => (await ask('GET', `/instances/${at}/requests/demo/${id}`, OWNER)).body; assert.deepEqual((await read('tower', 'r1')).goal.pieces.map((p) => p.state), ['waits', 'waits']); assert.deepEqual((await read('desk', 'r3')).piece, { of: 'r1', state: 'waits', waits: ['r2'] });
     assert.equal((await ask('GET', '/instances/desk/graphs/demo/r1', OWNER)).code, 404, 'a goal has pieces, and no steps');
+    for (const at of ['desk', 'tower']) {
+      const press = (what) => ask('POST', `/instances/${at}/${what}/demo/r1`, OWNER, {}, CODE); const held = await press('hold'); assert.equal(held.code, 200, held.text); assert.deepEqual((await read(at, 'r2')).piece, { of: 'r1', state: 'waits', waits: [], held: true });
+      tendGoals(); assert.equal((await press('hold')).code, 409, 'it is stopped already'); assert.match((await read(at, 'r1')).task.stopped, /you stopped it/); assert.equal((await press('retry')).code, 200); assert.equal((await read(at, 'r2')).piece.held, undefined);
+    }
     assert.equal((await ask('POST', '/instances/tower/requests/demo/r1/cancel', OWNER, {}, CODE)).body.status, 'cancelled'); assert.deepEqual((await read('desk', 'r1')).goal.pieces.map((p) => p.state), ['given up', 'given up']);
   });
 });

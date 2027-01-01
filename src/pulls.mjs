@@ -107,7 +107,9 @@ const review = async (number, again) => {
   if (silent) return unread(number, mark, silent, noted);
 
   const { accepted, findings } = verdict; const count = accepted ? refusals : refusals + 1; const most = returnsFor(effort, task.shape); const writer = writerOf(flowFor(task));
-  const goes = !accepted && writer && count <= most; const specialist = { ...mark, accepted, findings, readings, refusals: count, at: Date.now() };
+  const goes = !accepted && writer && count <= most;
+  // `spent`: sent back as often as it may be. A goal then takes another way (src/goal.mjs); otherwise a person decides.
+  const specialist = { ...mark, accepted, findings, readings, refusals: count, ...(!accepted && writer && !goes ? { spent: true } : {}), at: Date.now() };
   // Another reading of the task may have moved it while this one read: what it says is about a pull request that is still open.
   if (readTask(number).stage !== 'open' || readTask(number).head !== head) return say(`${nameOf(number)} has moved while it was read: that review is left out`);
   appendJournal(number, 'specialist', { ...noted, accepted, findings: findings.length, ...(goes && { to: writer.step }), ...(orderWords(orders) && { orders: orderWords(orders) }) });

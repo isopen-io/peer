@@ -4,7 +4,8 @@
 // No model reads these words: the same sentence always gives the same order, and it is shown before anything follows it. A
 // sentence that Peer cannot be sure of gives no right: at worst, it waits for a person.
 
-// The last one is more than a longer review: src/shape.mjs, src/pieces.mjs and docs/efforts/sama.md say what it adds to the work itself.
+// The last one is more than a longer review: it is a way to work by itself, whatever the subject, until the goal is reached. See
+// src/shape.mjs, src/pieces.mjs and docs/efforts/sama.md.
 export const EFFORTS = ['low', 'medium', 'high', 'max', 'sama'];
 export const WHOLE = 'sama';
 export const rankOf = (effort) => EFFORTS.indexOf(effort);
@@ -113,9 +114,28 @@ export const ordersFrom = (orders) => orders.reduce((all, o) => {
   if (o.with) next.without = next.without.filter((w) => !(o.with.includes(w) || (w === 'tests' && o.with.includes('ci'))));
   return { ...next, without: Object.keys(WAIVERS).filter((w) => next.without.includes(w)) };
 }, { without: [] });
-// Whether an order gives Peer a right that it did not have: only whoever may merge may say it.
-export const gives = (o) => Boolean(o.without?.length > 0 || o.only?.length > 0 || o.merge === 'yes');
-export const givesIn = (body) => linesIn(body).some((o) => o.only?.length > 0);
+// Whether an order gives Peer a right that it did not have: only whoever may merge may say it. The effort "sama" does, since
+// Peer then merges by itself what is proven.
+export const gives = (o) => Boolean(o.without?.length > 0 || o.only?.length > 0 || o.merge === 'yes' || o.effort === WHOLE);
+// What accepting this text gives: a merge without a safeguard, a merge that Peer makes by itself, or nothing.
+export const waives = (body) => linesIn(body).some((o) => o.only?.length > 0);
+export const givesIn = (body) => { const o = ordersFrom(linesIn(body)); return waives(body) ? 'waives' : o.effort === WHOLE && o.merge !== 'no' ? 'merges' : null; };
+
+// --- by itself --------------------------------------------------------------------------------------
+// What a person who chose "sama" has said in advance: Peer takes the choices, and the media it makes need no look before the
+// merge. What proves the work, and what protects the project, is not in this list.
+export const ALONE = ['choices', 'media'];
+// "Sama" starts by itself, unless the person wants to read first. Read wide: at worst, Peer waits for a word.
+const FIRST = [
+  /\battend(?:s|ez|re)?\b[^.!?]{0,20}\b(?:mon|ma|notre|que je|que j')\b/, /\b(?:wait|hold)\b[^.!?]{0,20}\b(?:my|for me|until i)\b/, /\b(?:avant de (?:commencer|demarrer|te lancer|lancer)|before (?:you )?(?:start|begin)(?:ning|ing)?)\b/,
+  /\b(?:ne (?:commence|demarre|lance|fais)[a-z]* (?:rien|pas)|(?:do not|don't|dont) (?:start|begin|do anything))\b/, /\b(?:montre|propose|soumets|presente|demande)[a-z]*[- ](?:moi|nous)\b[^.!?]{0,40}\b(?:avant|d'abord)\b/, /\b(?:show|ask|send|propose)\b[^.!?]{0,40}\b(?:first|before)\b/,
+  /\b(?:je (?:veux|voudrais|souhaite|dois|vais)|laisse[z]?[- ]moi|que je)\b[^.!?]{0,30}\b(?:lire|relise|relire|lise|valide|valider|voir|voie|approuve|approuver)\b/, /\b(?:let me|i (?:want|need|would like|'d like) to)\b[^.!?]{0,20}\b(?:read|review|see|approve|check)\b/, /\b(?:avec|apres|sous reserve de) mon (?:accord|feu vert|aval|ok)\b|\b(?:with|after) my (?:approval|go|ok|agreement)\b/,
+];
+export const readsFirst = (text) => sentences(text).some((s) => FIRST.some((r) => r.test(read(s))));
+// Why a proposal waits for a person although its effort works alone, or null: it starts. `apart`: whoever asks may not steer
+// the work here. `lead`: Peer asked itself, nobody else did. An issue is rewritten on GitHub, and a task under way is changed.
+export const waitsFor = ({ words = '', body = '', apart, lead, issue, about }) => (apart ? 'whoever asks may not decide what Peer merges here' : lead ? 'Peer proposes it, and nobody asked for it yet' : issue !== undefined ? 'it rewrites an issue' : about ? 'it changes a task under way'
+  : waives(body) ? 'it is merged without one of its safeguards' : readsFirst(words) ? 'you asked to read it first' : null);
 
 export const orderLines = ({ effort, merge, without = [] }) => [...(effort ? [`Effort: ${effort}`] : []), ...(merge === 'no' ? ['Merge: no'] : without.length > 0 ? [`Merge: without ${without.join(', ')}`] : [])];
 export const orderWords = ({ effort, merge, without = [] }) => [effort && `effort ${effort}`, merge === 'no' ? 'not merged by Peer' : without.length > 0 && `merged without ${without.map((w) => WAIVERS[w]).join(', nor ')}`].filter(Boolean).join('; ');

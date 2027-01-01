@@ -115,7 +115,7 @@ With `lead: idle`, the loop proposes the next step by itself once it has nothing
 
 Once the pull request is open, Peer makes a specialist for it from what it changes. The specialist reads the change and what your team wrote there, sends it back or takes it out of its draft, and Peer merges it when you allow it. `peer review 42 "merge it if the logic holds, do not wait for the unit tests"` gives it your orders, and `--effort` (low, medium, high, max) says how far it goes: [the specialist](docs/work/specialist.md).
 
-For a large request, `peer talk "..." --effort sama` cuts it into pieces, sorts them, does them in order and tries another way when one fails. Then it compares the product with your goal, and goes on until it is reached or three looks are spent: [the effort "sama"](docs/efforts/sama.md).
+For a whole goal, about any subject, `peer talk "..." --effort sama` works by itself: it cuts the goal into pieces, makes them in order, merges what is proven, and tries another way when one fails. Then it compares the result with your goal, and goes on until it is reached, until you stop it, or until it sees that it goes round: [the effort "sama"](docs/efforts/sama.md).
 
 `peer review <branch>` has a fresh session look for what is wrong in a branch that anybody pushed. `design`, `draft` and `review` only read: on a machine of 48 GB and more, they go on beside the task under way.
 

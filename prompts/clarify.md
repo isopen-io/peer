@@ -1,10 +1,10 @@
-Step: CLARIFY THE REQUEST. A person asks for something in their own words, without an issue. Understand what they want before anything is built. Write no code.
+Step: CLARIFY THE REQUEST. A person asks for something in their own words, without an issue, and it may be about anything: a product, a study, a course, an offer, an event, a film. Understand what they want before anything is made. Make nothing yet, and write no code.
 
 Understand first. Open the pictures, if there are some. Search the repository for what already exists, the closest feature and its words. Look on the web for facts the repository does not hold. Whatever reading can tell you is not a question for the person.
 
 Then do ONE of these two things.
 
-**Ask**, when an answer only the person has would change what gets built: write `.peer-task/questions.json`, a list of `{"question":"…","options":["…","…"]}`. One decision per question, in words a user of the product understands, the most important first. `options` holds the choices you see, the one you recommend first; leave it out when the question is open. Do not ask about technique, and do not ask again what they have already said.
+**Ask**, when an answer only the person has would change what gets made: write `.peer-task/questions.json`, a list of `{"question":"…","options":["…","…"]}`. One decision per question, in words that the people it is for understand, the most important first. `options` holds the choices you see, the one you recommend first; leave it out when the question is open. Do not ask about technique, and do not ask again what they have already said.
 
 **Or propose**, when you know enough: write `.peer-task/request.md`. First line: `# ` followed by the expected result, as the user sees it, in 100 characters at most. Then:
 - the context: what they asked for, their answers, and what the repository does today, with `path:line` you have read; what each picture shows; the address of each web page you relied on;

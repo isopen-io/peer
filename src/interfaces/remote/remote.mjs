@@ -91,7 +91,7 @@ const VERBS = {
     const missing = unread(stateNow(), name, key, proposal.revision);
     if (missing) stop(`${key}: ${missing}. Send: read ${key}`);
     if (proposal.about && !maySteer(name)) stop(`${key} is about a task under way: that takes the right "control"`);
-    if (givesIn(proposal.body) && !maySteer(name)) stop(`${key} has Peer merge without one of its safeguards: that takes the right "control"`);
+    const gives = givesIn(proposal.body); if (gives && !maySteer(name)) stop(`${key} has Peer merge ${gives === 'waives' ? 'without one of its safeguards' : 'by itself (effort "sama")'}: that takes the right "control"`);
     const { over } = accept(project, id, proposal.revision); return { reply: over ? `${key} is accepted: ${over}.` : `${key} is accepted and goes next.` };
   },
   drop: async (act) => { const { project, id, key } = request(act); cancel(project, id); return { reply: `${key} is given up.` }; },

@@ -23,7 +23,7 @@ import { keepTold, notices, reminderFile, tell, waitingFor } from './notify.mjs'
 import { toPhones } from './outbox.mjs';
 import { closeTask, reopened, tidy } from './pipeline.mjs';
 import { isDue, requests, standIn } from './requests.mjs';
-import { goalToRead, lookAtGoal, tendGoals } from './goal.mjs';
+import { goalToRead, goOn, lookAtGoal, tendGoals } from './goal.mjs';
 import { advanceProduction, nextProduction, productionOf, toDeliver } from './productions.mjs';
 import { latestEngine, refreshEngine, restart, serviceState } from './services.mjs';
 import { issueGraph } from './graph.mjs';
@@ -98,7 +98,9 @@ const failed = (number, e, more) => {
   if (!itsFault && networkDown()) { say(`${nameOf(number)} waits for the network: ${e.message.slice(0, 300)}`); return RETRY; }
   const retries = itsFault ? 0 : (readTask(number).retries ?? 0) + 1;
   if (!itsFault && retries < 3) { writeTask(number, { ...readTask(number), retries }); say(`${nameOf(number)}: this machine failed, I will try again: ${e.message.slice(0, 600)}`); return RETRY; }
-  noteStop(number, e instanceof Stop ? e.message : `Peer crashed: ${e.stack}`, more);
+  // `itself`: it had tried all it could, and no approval or decision of a person is missing. A goal then takes another way.
+  const itself = itsFault && !more?.native && !more?.assets && !more?.delivered && !e.person;
+  noteStop(number, e instanceof Stop ? e.message : `Peer crashed: ${e.stack}`, { ...more, ...(itself ? { itself } : {}) });
   // Two tasks in a row fell on the machine: it is not them. The queue waits for a human.
   if (itsFault) rmSync(SICK, { force: true });
   else if (existsSync(SICK)) { rmSync(SICK); pause('two failures in a row come from this Mac'); }
@@ -112,12 +114,12 @@ const finished = (number) => { const { stage, refused, url, branch } = readTask(
 const LAST = () => join(P.root, 'last-turn');
 const studioTurn = async (r) => {
   writeFileSync(LAST(), 'studio');
-  const { digest } = productionOf(P.name, r);
+  const { digest } = productionOf(P.name, r); const { made } = readTask(r.number);
   writeTask(r.number, { ...readTask(r.number), stage: 'studio' });
   try {
     await alone(() => advanceProduction(r.number), { wait: true });
     rmSync(SICK, { force: true });
-    writeTask(r.number, { stage: 'studio' });
+    writeTask(r.number, { stage: 'studio', ...(made ? { made } : {}) });
     return WORKED;
   } catch (e) { return failed(r.number, e, { digest }); }
 };
@@ -401,9 +403,9 @@ export const remind = (number, hours = machine().notify.remind_after || 12) => {
   say(`${nameOf(number)}: you will be told again in ${Number(hours)} h if it still waits for you`);
 };
 export const retry = (number) => {
-  const { stopped, ...rest } = readTask(number);
+  const { stopped, ...rest } = readTask(number); if (rest.stage === 'goal') return goOn(number);
   if (!stopped && rest.stage === 'ready' && !rest.branch) stop(isRequest(number) ? `${number} has not started: peer talk ${number}` : `Peer does not know #${number}: "peer add ${number}" puts it first`);
   dropNote(P.state, number, 'hold');
   writeTask(number, { ...rest, retries: 0 });
-  say(stopped ? `${nameOf(number)} will start again at "${rest.stage}"` : `${nameOf(number)} was not stopped`);
+  return say(stopped ? `${nameOf(number)} will start again at "${rest.stage}"` : `${nameOf(number)} was not stopped`);
 };

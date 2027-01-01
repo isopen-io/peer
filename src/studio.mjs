@@ -115,13 +115,15 @@ const open = (folder) => {
 const slug = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-+|-+$/g, '') || 'production';
 // How often each thing may be made again comes from the settings, then from the person's own words: never from the model.
 const TRIES = 10;
-const limitsFor = (kind, words, loops, given) => {
+// What an effort changes of it: "medium" is what a plan says by itself. From "max" on, the model that sees looks at each shot.
+const EFFORT_TRIES = { low: 1, high: 4, max: 6, sama: 8 }; const LOOKS = ['max', 'sama'];
+const limitsFor = (kind, words, loops, given, effort) => {
   const { limits, every } = limitsIn(words, kind); const each = Object.fromEntries(Object.entries({ ...loops?.limits, ...limits }).filter(([n]) => MADE[kind].includes(n)).map(([n, k]) => [n, Math.min(k, TRIES)]));
-  return { ...given, ...(every && { tries: Math.min(every, TRIES) }), ...(Object.keys(each).length > 0 && { each }) };
+  return { ...given, ...(EFFORT_TRIES[effort] && { tries: EFFORT_TRIES[effort] }), ...(every && { tries: Math.min(every, TRIES) }), ...(Object.keys(each).length > 0 && { each }) };
 };
 // The text model writes the plan until it is valid, or asks when a person is there to answer (`questions`).
 // `pictures` are those the person showed: the plan may name them, and a model that sees looks at them.
-const writePlan = async (kind, said, { head, idea, pictures = [], more = '', questions = false }) => {
+const writePlan = async (kind, said, { head, idea, pictures = [], more = '', questions = false, effort }) => {
   const all = settings();
   const voices = kind === 'film' ? all.models[all.use.voice]?.voices ?? {} : {};
   const seen = pictures.length > 0 && textAgent(all, all.use.text).vision;
@@ -144,7 +146,7 @@ const writePlan = async (kind, said, { head, idea, pictures = [], more = '', que
       else problems = productionProblems(kind, raw, { byModel: true, voices: Object.keys(voices), pictures: pictures.map((p) => p.name) });
     } catch (e) { problems = [`not readable as JSON: ${e.message.split('\n')[0]}`]; }
     if (problems.length === 0) {
-      const { title, ...rest } = withDefaults(kind, raw); rest.limits = limitsFor(kind, idea, all.loops, rest.limits);
+      const { title, ...rest } = withDefaults(kind, raw); rest.limits = limitsFor(kind, idea, all.loops, rest.limits, effort); if (kind === 'film' && LOOKS.includes(effort) && textAgent(all, all.use.text).vision) rest.judge = true;
       return { title, body: `${head}\n${stringify({ kind, title, idea, ...rest }, { lineWidth: 0 })}` };
     }
     say(`refused: ${problems.slice(0, 5).join(' · ')}`);
@@ -174,7 +176,8 @@ export const newProduction = async (kind, words, folder) => {
 // --- a production asked for in a conversation --------------------------------------------------------
 // The same model, prompt and rules as `peer new`; the answer is a question or a plan, and nothing is written.
 const shown = (pictures) => pictures.map((file, i) => { const bytes = readFileSync(file); return { name: `pictures/${i + 1}.${formatOf(bytes)}`, bytes }; });
-export const planRequest = async ({ number, kind, words, said, pictures }, { over }) => writePlan(kind, said, {
+export const planRequest = async ({ number, kind, words, said, pictures, effort }, { over }) => writePlan(kind, said, {
+  effort,
   idea: plainLines(words).trim().slice(0, 4000), pictures: shown(pictures), questions: !over, head: `# Accepted in the conversation ${number}. Any later change asks for your approval again: peer approve ${number}\n# The keys are in docs/work/studio.md.`,
   more: `You talk with the person: the conversation so far follows. When they ask to change a plan you proposed, keep the rest of it.\n${over ?? `If only they can say something the plan depends on, ask instead of planning: answer with {"questions":[{"question":"...","options":["...","..."]}]} and nothing else, ${QUESTIONS} questions at most. What you can choose well yourself is not a question.`}`,
 });

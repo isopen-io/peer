@@ -112,12 +112,13 @@ export const standing = (s, instances) => {
   return it('calm', 'clock', s.ahead > 0 ? `After ${many(s.ahead, 'other')}` : 'Starts next');
 };
 // Where a piece of a large request stands. → { tone, icon, text }
-export const pieceStand = ({ state, waits = [] }) => { const [tone, icon, text] = {
-  delivered: ['good', 'done', 'Merged'], open: ['you', 'pull', 'Pull request open'], 'at work': ['work', 'bolt', 'At work'], stopped: ['bad', 'stopped', 'Stopped'], refused: ['calm', 'close', 'Refused'], 'given up': ['calm', 'close', 'Given up'], blocked: ['calm', 'close', 'Cannot start'],
-}[state] ?? ['calm', 'clock', waits.length > 0 ? `After ${waits.join(', ')}` : 'Starts next']; return { tone, icon, text }; };
-export const merged = (pieces) => `${pieces.filter((p) => p.state === 'delivered').length} of ${many(pieces.length, 'piece')} merged`;
+export const pieceStand = ({ state, waits = [], held }) => { const [tone, icon, text] = {
+  delivered: ['good', 'done', 'Delivered'], open: ['you', 'pull', 'Pull request open'], 'at work': ['work', 'bolt', 'At work'], stopped: ['bad', 'stopped', 'Stopped'], refused: ['calm', 'close', 'Refused'], 'given up': ['calm', 'close', 'Given up'], blocked: ['calm', 'close', 'Cannot start'], failed: ['calm', 'close', 'Did not work'], 'left behind': ['calm', 'close', 'Left out'],
+}[state] ?? ['calm', 'clock', waits.length > 0 ? `After ${waits.join(', ')}` : held ? 'Waits with the rest' : 'Starts next']; return { tone, icon, text }; };
+export const merged = (pieces) => `${pieces.filter((p) => p.state === 'delivered').length} of ${many(pieces.length, 'piece')} delivered`;
 // What the last look at the goal found, in one line.
-export const lookLine = ({ reached, criteria, pieces }) => `Compared with your goal: ${reached} of ${many(criteria, 'criterion', 'criteria')} reached${pieces > 0 ? `, ${many(pieces, 'more piece')}` : ''}`;
+const COURSE = { loop: 'it goes round, so it stopped', 'maybe loop': 'it was about to go round, so it stopped', drift: 'it moved away from your goal, so it stopped' };
+export const lookLine = ({ reached, criteria, pieces, course }) => `Compared with your goal: ${reached} of ${many(criteria, 'criterion', 'criteria')} reached${pieces > 0 ? `, ${many(pieces, 'more piece')}` : ''}${COURSE[course] ? `, ${COURSE[course]}` : ''}`;
 // A session of the list, as its conversation says it is by now.
 export const upTo = (session, read) => ({ ...session, status: read.status, title: read.proposal?.title ?? session.title, task: read.task ? { stages: [], ...session.task, ...read.task } : session.task });
 export const kindWord = (kind) => KIND[kind] ?? 'software';

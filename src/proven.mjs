@@ -24,7 +24,7 @@ export const changeOf = (base, head = 'HEAD') => changeId(git('diff', ...PLAIN, 
 export const secretsOf = (base, head = 'HEAD') => secretsAdded(git('diff', ...PLAIN, '--text', '-U0', `${base}...${head}`), project().test_files);
 export const owedReview = (task, paths, head = 'HEAD') => {
   const { merge } = policy(); const flow = flowFor(task);
-  return reviewOwed(flow, task, paths, paths.length === 0 ? '' : changeOf(task.base, head), { strict: merge === 'auto' });
+  return reviewOwed(flow, task, paths, paths.length === 0 ? '' : changeOf(task.base, head), { strict: merge === 'auto' || Boolean(task.shape?.ways) });
 };
 
 const played = (number, ending) => { const f = join(taskFolder(number), 'hidden', ending); return existsSync(f) ? readFileSync(f, 'utf8') : null; };
@@ -61,12 +61,15 @@ export const baseMoved = (task, head, paths) => {
   return theirs.length > 0 && (bringsDependencies(theirs) || zonesTouched(theirs).some((z) => mine.includes(z)) || theirs.some((p) => paths.includes(p)) || tryGit('merge-tree', '--write-tree', head, baseRef()).code !== 0);
 };
 const STARTS = 2 * 60_000;
+// A study or a set of documents often lives in a repository without any CI: nobody will ever answer there. Only the effort "sama"
+// goes on without that answer, since whoever chose it is not waited for (docs/efforts/sama.md). The base says it, never the branch.
+export const withoutCi = (task) => Boolean(task.shape?.ways) && tryGit('ls-tree', '--name-only', `${baseRef()}:.github/workflows`).text.trim() === '';
 // A check judged elsewhere refused this commit: the task goes back to its code, like after one played here.
 export const sentBack = (task, { name, details }) => {
   const { elsewhere: most } = returnsOf(task.shape);
   const elsewhereRounds = (task.elsewhereRounds ?? 0) + 1; const writer = writerOf(flowFor(task));
   if (!writer) return { holds: [`${name} refuses it, and nobody here may change what you approved`] };
-  if (elsewhereRounds > most) return { holds: [`${name} still refuses it after ${most} corrections`] };
+  if (elsewhereRounds > most) return { holds: [`${name} still refuses it after ${most} corrections`], spent: true };
   say(`${name} refuses ${task.head.slice(0, 10)}: back to the ${kindOf(writer)}`);
   return { stage: writer.step, elsewhereRounds, feedback: `## ${name}\n${details}`, accepted: {}, passed: undefined, readied: undefined, elsewhere: undefined };
 };
@@ -89,11 +92,12 @@ export const settle = (task, number, { issue, waiting, pr, without = [], check =
   if (pr.isDraft) { gh('pr', 'ready', url); readied = Date.now(); writeTask(number, { ...readTask(number), readied }); say(`${url}: everything is proven here, the CI has the last word`); }
   const { workflow } = project().ci;
   const required = owedJobs(task);
-  let read;
-  try { read = readRuns(head, required); } catch (e) { return hold(`the CI cannot be read (${workflow}): ${e.message.split('\n').at(-1).slice(0, 200)}`); }
+  const bare = required.length === 0 && !(pr.statusCheckRollup?.length > 0) && withoutCi(task);
+  let read = { runs: [] };
+  if (!bare) try { read = readRuns(head, required); } catch (e) { return hold(`the CI cannot be read (${workflow}): ${e.message.split('\n').at(-1).slice(0, 200)}`); }
   const ci = ciVerdict({ ...read, checks: pr.statusCheckRollup ?? [] }, { head, workflow, waited, required });
   if (ci.failed) { const r = jobFailed(ci.failed); return r.back ? sentBack(task, r.back) : r; }
-  const alone = without.includes('ci') && !ci.green && (!ci.red || ci.silent);
+  const alone = (bare || without.includes('ci')) && !ci.green && (!ci.red || ci.silent);
   if (ci.red && !alone) return hold(ci.red);
   if (!ci.green && !alone) return { waits: ci.waits };
   // What is green may be the short run of a draft: the one that being ready starts is not listed at once.
@@ -109,7 +113,7 @@ export const settle = (task, number, { issue, waiting, pr, without = [], check =
   // GitHub refuses if the branch has moved since: what was proven is what is merged.
   try { gh('pr', 'merge', url, '--merge', '--match-head-commit', head); } catch (e) { return hold(`GitHub refused the merge: ${e.message.split('\n').filter(Boolean).at(-1).slice(0, 200)}`); }
   say(`${url}: merged into ${base}`);
-  return { merged: { head, base, ci: ci.green ?? `not waited for, as a person asked: ${ci.waits ?? ci.red}`, ...(without.length > 0 && { without }) } };
+  return { merged: { head, base, ci: ci.green ?? (bare ? 'this project has none' : undefined) ?? `not waited for, as a person asked: ${ci.waits ?? ci.red}`, ...(without.length > 0 && { without }) } };
 };
 
 // A secret that was committed, then removed, would still be published with the branch. The commits that nobody has

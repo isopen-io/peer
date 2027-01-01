@@ -54,10 +54,13 @@ export const mayHold = (state, number) => {
   return t;
 };
 const MOST = 4000;
-export const hold = (state, number, words = '') => {
-  mayHold(state, number);
-  if (typeof words !== 'string' || words.length > MOST) stop(`${MOST} characters at most`);
-  leave(state, number, 'hold', { words: words.trim() });
+const wordsOf = (words) => (typeof words !== 'string' || words.length > MOST ? stop(`${MOST} characters at most`) : words.trim());
+export const hold = (state, number, words = '') => { mayHold(state, number); leave(state, number, 'hold', { words: wordsOf(words) }); };
+// A goal (src/goal.mjs) stops with what it has under way: "with" says which of them go on again with it.
+export const holdWhole = (state, goal, pieces, words = '') => {
+  const said = wordsOf(words); if (read(join(state, goal, 'task.json'))?.stopped) stop(`${goal} is already stopped`);
+  leave(state, goal, 'hold', { words: said });
+  pieces.filter((n) => { const t = taskAt(state, n); return t && !t.stopped && t.stage !== 'open'; }).forEach((n) => leave(state, n, 'hold', { words: `with ${goal}`, with: goal }));
 };
 // `hash`: the text that the person had before their eyes. Another one since, and nothing is written over it.
 export const change = (state, number, { title, body, hash, from }) => { const now = mayChange(state, number); leave(state, number, 'change', { title, body, hash, from, ...(!noteLeft(state, number, 'change') && hashOf(now) === hashOf({ title, body }) ? { limits: true } : {}) }); };

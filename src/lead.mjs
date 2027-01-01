@@ -51,7 +51,7 @@ export const takeStep = (n, { alone = false } = {}) => {
   const read = lastLead() ?? stop('nothing was proposed yet: "peer lead"'); const step = read.next[n - 1] ?? stop(`step ${n}: "peer lead" proposed ${read.next.length}`);
   if (read.taken[n]) stop(`step ${n} is already ${read.taken[n]}: peer talk ${read.taken[n]}`);
   const text = `${step.title}\n\n${step.text}\n\nWhy now: ${step.why}\nPhase: ${step.phase}${alone ? '\n\nPeer proposes this by itself, from where the project stands: nobody asked for it yet. Say so in the context.' : ''}`;
-  const { number } = openRequest(P.name, text, undefined, step.kind === 'software' ? {} : { kind: step.kind });
+  const { number } = openRequest(P.name, text, undefined, { ...(step.kind === 'software' ? {} : { kind: step.kind }), ...(alone ? { lead: true } : {}) });
   keep({ ...read, taken: { ...read.taken, [n]: number } }); return number;
 };
 

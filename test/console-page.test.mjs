@@ -127,9 +127,9 @@ test('a session says where it stands, with an icon and a word', () => {
   assert.deepEqual(track({ stage: 'b', stages: ['a', 'b', 'c'] }).map((s) => s.state), ['done', 'now', 'next']); assert.ok(track({ stage: 'open', stages: ['a', 'b'] }).every((s) => s.state === 'done')); assert.ok(track({ stage: 'elsewhere', stages: ['a'] }).every((s) => s.state === 'next'));
 });
 test('a large request says where each of its pieces stands, and what is still missing', () => {
-  assert.deepEqual([{ state: 'delivered' }, { state: 'waits', waits: ['r2', 'r3'] }, { state: 'waits', waits: [] }, { state: 'blocked' }].map((p) => pieceStand(p).text), ['Merged', 'After r2, r3', 'Starts next', 'Cannot start']);
-  assert.equal(merged([{ state: 'delivered' }, { state: 'open' }]), '1 of 2 pieces merged'); assert.equal(standing(session('r1', { status: 'accepted', task: { stage: 'goal', stages: [], url: null, stopped: null } })).text, 'At its pieces');
-  assert.deepEqual([lookLine({ reached: 1, criteria: 2, pieces: 1 }), lookLine({ reached: 1, criteria: 1, pieces: 0 })], ['Compared with your goal: 1 of 2 criteria reached, 1 more piece', 'Compared with your goal: 1 of 1 criterion reached']);
+  assert.deepEqual([{ state: 'delivered' }, { state: 'waits', waits: ['r2', 'r3'] }, { state: 'waits', waits: [] }, { state: 'blocked' }, { state: 'failed' }, { state: 'waits', waits: [], held: true }].map((p) => pieceStand(p).text), ['Delivered', 'After r2, r3', 'Starts next', 'Cannot start', 'Did not work', 'Waits with the rest']);
+  assert.equal(merged([{ state: 'delivered' }, { state: 'open' }]), '1 of 2 pieces delivered'); assert.equal(standing(session('r1', { status: 'accepted', task: { stage: 'goal', stages: [], url: null, stopped: null } })).text, 'At its pieces');
+  assert.deepEqual([lookLine({ reached: 1, criteria: 2, pieces: 1 }), lookLine({ reached: 1, criteria: 1, pieces: 0, course: 'forward' }), lookLine({ reached: 1, criteria: 2, pieces: 0, course: 'loop' })], ['Compared with your goal: 1 of 2 criteria reached, 1 more piece', 'Compared with your goal: 1 of 1 criterion reached', 'Compared with your goal: 1 of 2 criteria reached, it goes round, so it stopped']);
 });
 test('an open conversation that moved says it in its title before the list does', () => {
   const s = upTo(session('r1', { status: 'thinking' }), { status: 'accepted', proposal: { title: 'Refunds' }, task: null }); assert.deepEqual([s.status, s.title, s.id], ['accepted', 'Refunds', 'r1']);

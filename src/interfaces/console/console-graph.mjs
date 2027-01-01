@@ -52,7 +52,7 @@ export const wayOf = (project, number) => {
   // Once approved for the repository, a film goes on as a task.
   const made = isRequest(number) && !delivering(project, number) && productionWay(project, number); if (made) return made;
   useProject(project); if (!existsSync(join(P.state, number, 'task.json'))) return null;
-  const t = readTask(number); const { stopped } = t; if (t.looks !== undefined) return null; // a goal has pieces, and no steps
+  const t = readTask(number); const { stopped } = t; if (t.goal) return null; // a goal has pieces, and no steps
   // What waits for an approval is approved on the machine, after reading it there.
   const approval = Boolean(stopped?.native || stopped?.assets); const why = whyOf(stopped?.reason);
   return {

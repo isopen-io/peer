@@ -40,7 +40,7 @@ export const bodyOf = async (request, most) => {
 const taskOf = (project, id) => { const f = join(HOME, 'projects', project, 'state', id, 'task.json'); if (!existsSync(f)) return null; const { stage, url, stopped } = JSON.parse(readFileSync(f, 'utf8')); return { stage, url: url ?? null, stopped: stopped?.reason ?? null }; };
 // The text of a proposal says every piece of it: what a program reads of them stays here.
 export const light = ({ goal, ...proposal }) => proposal;
-export const lookOf = ({ answers, pieces, ...e }) => ({ ...e, reached: answers.filter((a) => a.reached).length, criteria: answers.length, pieces: pieces.length });
+export const lookOf = ({ answers, pieces, course, ...e }) => ({ ...e, reached: answers.filter((a) => a.reached).length, criteria: answers.length, pieces: pieces.length, ...(course ? { course: course.state } : {}) });
 // `by` is null for a request opened in a terminal or by this API. `stand`: from `standIn`, once for a whole list.
 export const told = (r, stand = standIn(r.project)) => { const { number, project, status, questions, proposal, why, events, kind, pictures, deliver } = r; return {
   id: number, project, repo: machine().projects[project]?.repo ?? null, by: events.find((e) => e.type === 'opened')?.by ?? null, kind: kind ?? 'software', status, questions, proposal: proposal && light(proposal), why: status === 'failed' ? why : null, ...(kind ? { production: productionOf(project, { number, kind, status, proposal, pictures }), ...(deliver ? { deliver, task: taskOf(project, number) } : {}) } : { task: taskOf(project, number) }), ...stand(r), count: events.length,
@@ -133,7 +133,7 @@ export const apiHelp = () => {
 
   GET   /projects                              the projects and their parts
   GET   /requests/<project>                    the requests
-  POST  /requests/<project>                    {"text":"…","part":"…","kind":"…"}   a new one ("part" is optional; "kind": film or music, software otherwise; "about": the task it changes; "effort": low, medium, high or max, how far the specialist of its pull request goes; "given": files and documents to start from, such as ["f3","d1"])
+  POST  /requests/<project>                    {"text":"…","part":"…","kind":"…"}   a new one ("part" is optional; "kind": film or music, software otherwise; "about": the task it changes; "effort": low, medium, high, max, or sama, which starts and merges by itself; "given": files and documents to start from, such as ["f3","d1"])
   GET   /requests/<project>/<id>               the conversation; ?after=<count>&wait=30 waits for what comes next
   POST  /requests/<project>/<id>/messages      {"text":"…"}              your answer; with "apart":true, it is not about the task Peer named; "given" as above
   POST  /requests/<project>/<id>/accept        {"revision":1}            the proposal you have read: the work starts

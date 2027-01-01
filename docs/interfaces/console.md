@@ -50,7 +50,7 @@ POST /sessions              {"repo":"acme/shop","text":"…","kind":"film","part
 GET  /journal.json          each change made through the page or a link: who, what, when, never the words
 ```
 
-`kind`, `part`, `instance` and `effort` may be left out; [`effort`](../work/specialist.md#effort) is for software, and an instance that is too old to know it does not follow it. The answer says where it went, under which project, and why; without `read`, only where, or that no instance can take it.
+`kind`, `part`, `instance` and `effort` may be left out; [`effort`](../efforts/README.md) is one of the five, and an instance that is too old to know it does not follow it. The answer says where it went, under which project, and why; without `read`, only where, or that no instance can take it.
 
 One instance, this one or a followed one:
 

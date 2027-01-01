@@ -232,7 +232,7 @@ peer approve keeper                                         # you have watched t
 
 `peer new music` does the same for a track. In a project, `peer talk --film "…"` or `--music "…"` asks for one as you ask for a feature, and the loop makes it between two software tasks. `peer approve r1 --to public/media/intro.mp4` then opens a pull request with the approved file. An issue that only wants images, videos or sounds goes [to its pull request too](docs/settings/project.md#when-media-is-all-that-is-asked), without a test or code. [The studio](docs/work/studio.md) says what is checked and what is not. It needs `brew install ffmpeg`.
 
-Reference: [requests](docs/work/requests.md), [the specialist](docs/work/specialist.md), [the effort "sama"](docs/efforts/sama.md), [from a phone](docs/interfaces/remote.md), [peer.yaml](docs/settings/peer-yaml.md) and [project.yaml](docs/settings/project.md). A complete example is [Meeshy's](https://github.com/isopen-io/meeshy/blob/dev/.peer/project.yaml).
+Reference: [requests](docs/work/requests.md), [the specialist](docs/work/specialist.md), [the efforts](docs/efforts/README.md), [from a phone](docs/interfaces/remote.md), [peer.yaml](docs/settings/peer-yaml.md) and [project.yaml](docs/settings/project.md). A complete example is [Meeshy's](https://github.com/isopen-io/meeshy/blob/dev/.peer/project.yaml).
 
 ## What keeps it honest
 

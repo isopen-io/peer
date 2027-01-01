@@ -12,13 +12,14 @@ On the page, choose it under **Effort**. In your words, "sama mode" or "effort s
 
 ## What happens
 
-1. **Cut.** A session that only reads the repository writes your goal with its criteria (40 at most), and the pieces that reach it (12 at most, 7 criteria each). It asks nothing: what it decides in your place is written under `Assumptions`. Each piece says its kind, which criteria it serves and which pieces it needs.
-2. **Sorted, by a program.** Two pieces that say the same thing are joined, and nothing that one of them asks for is lost. They are ordered: what others need first, then by kind (study, base, fix, new, document, film, music, proof, tidy). The session has to write again a piece that is too large, pieces that wait for each other, a criterion that no piece serves, and work already under way, asked for or open as an issue.
-3. **Started.** Nobody presses anything. [When it waits for you](#when-it-waits-for-you) says the exceptions.
-4. **Made one after the other.** Each piece is then a request of its own, with its proofs, its pull request and its specialist. It starts once the pieces it needs are delivered. A request that you ask for in one piece goes before those that wait.
-5. **Merged by itself**, even with `merge: draft`, under [the same conditions as `merge: auto`](#what-it-merges).
-6. **Compared with your goal.** When no piece can go on any more, the reviewer reads the whole result and says, for each criterion, where it is met or what is missing. A program checks that the files it names exist.
-7. **Completed.** What is missing becomes new pieces, 6 at most each time, for the criteria of your goal and no others, by another way than the one that was not enough. Then it compares again.
+1. **Looked up.** What the world knows of your subject is [read on the web](research.md) first, then, before each kind of step, how that step is done best today.
+2. **Cut.** A session that only reads the repository writes your goal with its criteria (40 at most), and the pieces that reach it (12 at most, 7 criteria each). It asks nothing: what it decides in your place is written under `Assumptions`. Each piece says its kind, which criteria it serves and which pieces it needs.
+3. **Sorted, by a program.** Two pieces that say the same thing are joined, and nothing that one of them asks for is lost. They are ordered: what others need first, then by kind (study, base, fix, new, document, film, music, proof, tidy). The session has to write again a piece that is too large, pieces that wait for each other, a criterion that no piece serves, and work already under way, asked for or open as an issue.
+4. **Started.** Nobody presses anything. [When it waits for you](#when-it-waits-for-you) says the exceptions.
+5. **Made one after the other.** Each piece is then a request of its own, with its proofs, its pull request and its specialist. It starts once the pieces it needs are delivered. A request that you ask for in one piece goes before those that wait.
+6. **Merged by itself**, even with `merge: draft`, under [the same conditions as `merge: auto`](#what-it-merges).
+7. **Compared with your goal.** When no piece can go on any more, the reviewer reads the whole result and says, for each criterion, where it is met or what is missing. A program checks that the files it names exist.
+8. **Completed.** What is missing becomes new pieces, 6 at most each time, for the criteria of your goal and no others, by another way than the one that was not enough. Then it compares again.
 
 ```bash
 peer talk r1                                   # the pieces, what each waits for, what is still missing

@@ -9,8 +9,8 @@ import { choices, hashOf, placeHint, placeName, whyLine } from './words.js';
 const ask = { text: '', repo: '', instance: '', kind: 'software', part: '', effort: '', bag: bag() }; const press = presser(() => redraw());
 export const placed = { key: null }; // where the last one went, said at the top of its conversation
 const KINDS = { software: ['code', 'Software', 'A change in a repository, up to a pull request'], film: ['film', 'A film', 'A plan first, then pictures and shots'], music: ['music', 'Music', 'A plan first, then takes to listen to'] };
-// How far the specialist of its pull request goes, as src/orders.mjs names it. Left alone, the machine decides.
-const EFFORTS = { low: 'Low: one quick reading', medium: 'Medium: one full reading', high: 'High: one reading per trade', max: 'Max: until nothing new is found', sama: 'Sama: cut into pieces, several ways, until your goal is reached' };
+// How far Peer goes for it, as src/orders.mjs names it (docs/efforts/README.md). Left alone, the machine decides.
+const EFFORTS = { low: 'Low: one quick pass', medium: 'Medium: the whole process once', high: 'High: each trade reads on its own', max: 'Max: the state of the art at each step', sama: 'Sama: by itself, in pieces, until your goal is reached' };
 // Documents are given on the machine that has them, to one of its own projects: → that project, or undefined.
 const projectHere = (repo) => repo?.instances.find((p) => p.name === S.me.instance.name)?.project;
 const set = (k, v) => { ask[k] = v; press.error = ''; redraw(); };

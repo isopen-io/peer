@@ -10,7 +10,7 @@ peer review 42 "merge it if the logic holds, do not wait for the unit tests"
 
 ## What it does
 
-1. **Who it is.** Its trades come from the files of the change: interface, service, data, software, tests, delivery, dependencies, document, media, and security first when a [guarded or sensitive](../settings/project.md) file is in it. Each trade has its own questions, and the [practices](../settings/project.md) of your product.
+1. **Who it is.** Its trades come from the files of the change: interface, service, data, software, tests, delivery, dependencies, document, media, and security first when a [guarded or sensitive](../settings/project.md) file is in it. Each trade has its own questions, and the [practices](hub.md#the-practices) of its trade. From the effort `max` on, it also reads [what the web says](../efforts/research.md) of such a delivery.
 2. **What it reads.** The issue, the diff, the state of the pull request (draft, conflict, behind its base, CI, changes asked for), its own former findings, and the comments, line comments and reviews of the team. It answers each remark: done, or not.
 3. **What it decides.** A blocking finding, or a remark that is not done, sends the task back to its code with both. Otherwise the pull request leaves its draft: it is ready for review.
 4. **What Peer does then.** With `merge: auto`, it merges under [these conditions](../settings/peer-yaml.md#the-automatic-merge). With `merge: draft`, the default, the merge is yours, unless the effort is [`sama`](../efforts/sama.md#what-it-merges).
@@ -21,6 +21,8 @@ A new commit, a new comment of the team or a higher effort owes a new reading. I
 The specialist can only add a reason not to merge. It never takes one away: only a person does.
 
 ## Effort
+
+Below is what an effort changes for the specialist. [The efforts side by side](../efforts/README.md) says what it changes for the rest.
 
 | Effort | Who reads | Returns to the code |
 |---|---|---|

@@ -167,7 +167,7 @@ tools:
 
 `edit`, `web` and `deny_commands` are applied by OpenCode and Claude Code. Codex applies only `web`; a tool of your own applies what its command says. Whatever the tool does, the sandbox holds, and Peer undoes the changes left by a plan, a review or an acceptance test.
 
-The words of a search go to that search engine, outside this machine. The rules tell the model to use public technical words only, but nothing can check it: set `web: false` for a project where that is not acceptable.
+The words of a search go to that search engine, outside this machine. The rules tell the model to use public technical words only, but nothing can check it: give the project `grants: { web: false }` where that is not acceptable. [The research before the work](../efforts/research.md#what-leaves-your-machine) follows the same rules.
 
 **Pictures.** The default model reads them. Peer fetches those that an issue shows (hosted by GitHub, 8 at most, 20 MB each) and hands them to every step; in an acceptance test the model also [looks at the screen](project.md#acceptance-test), and one that cannot is recorded in the pull request. `--language-only` in `engine.serve` turns this off and saves about 4 GB of memory. `peer doctor` shows the model a picture to be sure.
 
@@ -258,7 +258,8 @@ Hooks belong to the machine only: a repository cannot grant itself one, and `hoo
 | `lead` | `ask`: next steps when you say `peer lead` · `idle`: with nothing left to do, the loop reads the project and proposes its next step, one at a time. You accept, change or drop it: [following a project](../work/hub.md) |
 | `merge` | `draft`: you merge, except with [the effort `sama`](../efforts/sama.md#what-it-merges) · `auto`: it merges what is proven here and green on your CI, under [these conditions](#the-automatic-merge) · `never`: you merge, whatever the effort |
 | `specialist` | `auto`: each open pull request is read by [a specialist made for it](../work/specialist.md) · `ask`: only those you name with `peer review <issue>` |
-| `effort` | `low`, `medium`, `high` or `max`: [how far that specialist goes](../work/specialist.md#effort) · `sama`: Peer works and merges by itself, in pieces, until [your goal is reached](../efforts/sama.md) |
+| `research` | `auto`: before the work, a session reads [what the web says of it](../efforts/research.md) · `never`: no research. The plan may still read the web if its agent has it |
+| `effort` | `low`, `medium`, `high` or `max`: [how far Peer goes](../efforts/README.md) · `sama`: Peer works and merges by itself, in pieces, until [your goal is reached](../efforts/sama.md) |
 | `native` | `ask`: you approve each native build, once everything else passes · `auto`: they run outside the sandbox without asking |
 | `assets` | `ask`: you approve the [media](project.md#media) a task asks for, before anything is made · `auto`: Peer makes them; the pull request still waits for you. The effort [`sama`](../efforts/sama.md) does not ask |
 

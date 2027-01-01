@@ -45,9 +45,16 @@ With `lead: idle` in `peer.yaml`, the loop does this by itself once it has nothi
 
 ## The practices
 
-They are short texts, read by the sessions that lead, design and plan: `lead`, `software`, `interface`, `service`, `document` and `media`, in [`practices/`](../../practices). A plan only gets those of what it touches. They say how to do what is asked, and never add to it.
+They are short texts, in [`practices/`](../../practices):
 
-Yours replace them, one file at a time: `.peer/practices/software.md`, on the base branch.
+- `process`: how good work goes, whatever its subject, from its frame to what it teaches;
+- `software`, `interface`, `service`, `document`, `study`, `media`: the trades;
+- `steps`: a few lines for each kind of step, from the request to the specialist;
+- `lead`: the six phases of a project.
+
+Each step reads its own lines at any [effort](../efforts/README.md). The sessions that lead, design and plan also read the trades, and from the effort `high` on so do the test, the code and the review. A plan only gets those of what it touches. They say how to do what is asked, and never add to it.
+
+Yours replace them, one file at a time: `.peer/practices/software.md`, on the base branch. In `steps.md`, keep one title for each step, such as `## review`: a step without a title gets nothing.
 
 ## Where it shows
 

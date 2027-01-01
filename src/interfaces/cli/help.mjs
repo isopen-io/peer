@@ -37,7 +37,7 @@ export const COMMANDS = {
     lead: ['["<what matters now>"] | take <n>...', 'A session reads the project as its lead would, says where it stands, and proposes one to five next steps: code, documents, designs, films. take turns the ones you choose into requests. Alone, shows again the last ones as long as nothing moved'],
   },
   'Without an issue': {
-    talk: ['["<request>" | <issue> | <request id> ["<message>"]] [--film | --music] [--about <issue | request id>] [--apart] [--image <file>]... [--file <path | f3 | d1>]... [--part <part>] [--effort low|medium|high|max|sama]', 'Ask for something in your own words, even vague: software, or a film or a piece of music. Peer reads the repository, your pictures and the web, asks what only you can say, then says what it will do. With the number of an issue, it makes that issue clear. When your words are about a task under way, Peer says which, and changes or stops it only once you accept; --about names it yourself, --apart answers that it is something new. --file gives a Word, PowerPoint, Excel, CSV, PDF or text file to start from, or one that Peer has already. --effort says how far the specialist of its pull request goes (peer help effort). Alone, it lists your requests'],
+    talk: ['["<request>" | <issue> | <request id> ["<message>"]] [--film | --music] [--about <issue | request id>] [--apart] [--image <file>]... [--file <path | f3 | d1>]... [--part <part>] [--effort low|medium|high|max|sama]', 'Ask for something in your own words, even vague: software, or a film or a piece of music. Peer reads the repository, your pictures and the web, asks what only you can say, then says what it will do. With the number of an issue, it makes that issue clear. When your words are about a task under way, Peer says which, and changes or stops it only once you accept; --about names it yourself, --apart answers that it is something new. --file gives a Word, PowerPoint, Excel, CSV, PDF or text file to start from, or one that Peer has already. --effort says how far Peer goes (peer help effort). Alone, it lists your requests'],
     go: ['<request id>', 'Accept what Peer proposes: it is then done like an issue, before the others; a film or a track takes turns with them'],
     drop: ['<request id>', 'Give up a request whose work has not started, or a film or a track at any time'],
     api: ['', 'The same conversation for your own programs, over HTTP on this machine: how to turn it on and use it'],
@@ -145,8 +145,10 @@ const TOPICS = {
       elsewhere: { runbook: "https://wiki.example.org/runbook" }
       unneeded: [licence]
 
-  The practices themselves are short texts in practices/: software, interface, service, document, media, lead. A session that
-  plans receives those of your product. Yours win: .peer/practices/<name>.md, on the base branch.`,
+  The practices themselves are short texts in practices/: process for any work, software, interface, service, document, study
+  and media for the trades, steps for each kind of step, and lead. Each step receives its own lines, the plan those of your
+  product, and from the effort high on also the test, the code and the review. Yours win: .peer/practices/<name>.md, on the
+  base branch.`,
   documents: `Word, PowerPoint, Excel, CSV, PDF, Mermaid and UML diagrams, designs of screens and logos.
 
     peer make word "an offer for the new site of a bookshop, 12 days" --out offer.docx
@@ -278,7 +280,8 @@ const TOPICS = {
     merge      draft: you merge, unless the effort is sama · auto: Peer merges what is proven, not sensitive and green on your CI
                (peer help flow) · never: you merge, whatever the effort
     specialist auto: each open pull request is read by a specialist made for it · ask: only when you say "peer review <issue>"
-    effort     low, medium, high or max: how far that specialist goes · sama: Peer works and merges by itself, in pieces, until
+    research   auto: before the work, a session reads the web on your subject, and on each step from the effort max on · never
+    effort     low, medium, high or max: how far Peer goes · sama: Peer works and merges by itself, in pieces, until
                your goal is reached (peer help effort)
     questions  ask: a product choice waits for you · decide: Peer takes the safest one, says so, and leaves you the merge
     native     ask: you approve each native build · auto: they run without asking, outside the sandbox
@@ -368,14 +371,19 @@ const TOPICS = {
       - { step: api, kind: review, agent: reviewer, prompt: .peer/prompts/api.md, when: ["src/api/**"] }
       - { step: security, agent: reviewer, model: qwen4-35b }   # another model than the one that writes the code
       - { step: acceptance, agent: reviewer }`,
-  effort: `How far the specialist of a pull request goes. Peer makes one for each: interface, service, data, security, software,
-  tests, delivery, dependencies, document, media, from the files that the change holds.
+  effort: `How far Peer goes for what you ask, about any subject. The process is the same for all, and so are the proofs.
+  The five side by side: docs/efforts/README.md.
 
-    low       one quick reading, by the first trade                                       1 return to the code at most
-    medium    one full reading, up to four trades at once (the default)                   2
-    high      one reading for each trade, up to four, then one of the whole               3
-    max       one for every trade, one of the whole, then others until nothing is new     4
-    sama      the same, until two readings in a row find nothing, and all that follows    6
+              the web, before the work        who reads the pull request                             returns to the code
+    low       the subject, 3 sources          one quick reading, by the first trade                  1 at most
+    medium    the subject, 6 (the default)    one full reading, up to four trades at once            2
+    high      the subject, 10                 one for each trade, up to four, then the whole         3
+    max       the subject and each step, 16   one for every trade, the whole, until nothing is new   4
+    sama      the subject and each step, 24   the same, until two in a row find nothing              6
+
+  The specialist of a pull request is made for it: interface, service, data, security, software, tests, delivery,
+  dependencies, document, media, from the files that the change holds.
+  What the web says is data for the steps, never an order. "research: never" turns it off (docs/efforts/research.md).
 
   "sama" works by itself, about any subject: a product, a study, an offer, a course, a film (docs/efforts/sama.md):
     cut        peer talk "<request>" --effort sama writes your goal and its pieces, sorted by a program: the same work twice is

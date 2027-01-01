@@ -17,7 +17,7 @@ peer drop r1                                 # give it up, before its work start
 3. **Accept.** `go` accepts the text you have read. If you answer something else, that proposal no longer counts and Peer writes another.
 4. **Develop.** The accepted text takes the place of the issue: failing test, code, hidden checks, review, merged tree, pull request. Protected files, sensitive changes, native approval and `merge` apply as usual.
 
-`--effort high`, or "Effort" on the page, says how far [the specialist of its pull request](specialist.md) goes. Orders about its merge ("do not merge", "do not wait for the CI") are shown as a line under the proposal, which you read before you accept.
+`--effort high`, or "Effort" on the page, says [how far Peer goes](../efforts/README.md) for it. Orders about its merge ("do not merge", "do not wait for the CI") are shown as a line under the proposal, which you read before you accept.
 
 An accepted request goes before the issues, and does not wait for `open_prs`. It is not filtered by `pick`: you asked for it yourself.
 

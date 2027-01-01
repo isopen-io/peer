@@ -17,7 +17,7 @@ engine:
     --max-memory {memory} --persistent-cache --no-webui
 
 # Which model serves each kind of work. "peer models" shows the catalogue; "peer help models" explains it.
-# A project, and each part of a project, may choose its own.
+# A project, and each part of a project, may choose its own. "vision" names a model that sees, for a "text" that does not.
 use: { text: default, image: flux2-klein, video: ltx-2.5, music: ace-step, sound: stable-audio, voice: qwen3-tts, diagram: default }
 
 # Yours, added to the catalogue.

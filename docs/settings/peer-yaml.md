@@ -109,7 +109,7 @@ Which model serves each kind of work. It may be written for the machine, for a p
 use: { text: default, image: flux2-klein, video: ltx-2.5, music: ace-step, sound: stable-audio, voice: qwen3-tts, diagram: default }
 ```
 
-The choice closest to the work wins: machine, project, part, then the `model` of a step in the flow. `use.text` applies to every agent; an agent that names its own `model` at the same level keeps it. `diagram` accepts a text model, which then writes Mermaid or UML. `document` is the text model that writes documents, presentations, workbooks and designs for `peer make`; without it, that of `text`. `stems` and `transcript` have no default: `peer config set use.transcript whisper`, `peer config set use.stems demucs`. `mark` has none either, and accepts a list, so that several programs each add their layer: `peer config set use.mark '[audioseal, c2patool]'`.
+The choice closest to the work wins: machine, project, part, then the `model` of a step in the flow. `use.text` applies to every agent; an agent that names its own `model` at the same level keeps it. `diagram` accepts a text model, which then writes Mermaid or UML. `document` is the text model that writes documents, presentations, workbooks and designs for `peer make`; without it, that of `text`. `vision` is the model that [sees for those that do not](../work/pictures.md#seeing); without it, that of `text` when it sees, then the one Peer comes with. `stems` and `transcript` have no default: `peer config set use.transcript whisper`, `peer config set use.stems demucs`. `mark` has none either, and accepts a list, so that several programs each add their layer: `peer config set use.mark '[audioseal, c2patool]'`.
 
 ### peer make
 
@@ -117,7 +117,7 @@ The choice closest to the work wins: machine, project, part, then the `model` of
 
 The command is a program you installed and it runs with your rights, outside the sandbox. No agent can start it. A task may ask for files with a [list](project.md#media) that you approve.
 
-`document`, `slides`, `sheet`, `diagram` and `design` are written by a text model instead: `peer help documents`. `--from <file>` starts from an Office file, a script or a text that exists.
+`document`, `slides`, `sheet`, `diagram`, `design` and `file`, which is any other one under the name that `--out` gives it, are written by a text model instead: `peer help documents`. `--from <file>` starts from an Office file, a script or a text that exists.
 
 ## toolbox
 

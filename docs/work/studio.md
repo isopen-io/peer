@@ -71,7 +71,7 @@ With `storyboard: approve` in the plan of a film, the first approval covers the 
 | `seed` | changes everything; the `seed` of a shot changes that shot |
 | `use` | another model of the catalogue for this film: `{ video: my-model }` |
 | `storyboard` | `approve`: you approve the key pictures with the plan. Off by default |
-| `judge` | `true`: the model that sees looks at each shot. Off by default |
+| `judge` | `true`: the model that sees ([`use.vision`](pictures.md), else the one that writes) looks at each shot. Off by default |
 | `limits` | `tries` (3, or as [the effort](../efforts/README.md#what-changes) says: 1 to 8), `each` (`{ shots: 8 }`: one step only, 10 at most), `word_errors` (0.3), `loudness` (-14 LUFS) |
 
 Only you write `storyboard`, `judge`, `use` and `limits`: a plan written by the model never holds them. Peer writes `limits` for you from your words, such as "at most 8 tries for the shots", and from [`loops`](../settings/peer-yaml.md#loops). These steps form [a graph](../engine/graph.md), which `peer graph <folder>` and the page show.

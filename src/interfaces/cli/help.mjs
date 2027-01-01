@@ -101,7 +101,8 @@ const TOPICS = {
   models: `A catalogue of models, and a choice for each kind of work: text, image, video, music, sound, voice, 3d, diagram.
 
   models     the catalogue, by name; "default" is the engine's own model
-  use        which one serves each kind: use.text writes the plans, the tests and the code
+  use        which one serves each kind: use.text writes the plans, the tests and the code; use.vision sees for a text model that does
+             not: it is shown the pictures, the pages and the films, and its answers go to the session (docs/work/pictures.md)
   Closer to the work wins: machine < project < part of the project < step of the flow.
   At each level, an agent that names its own model keeps it.
 
@@ -157,11 +158,12 @@ const TOPICS = {
     peer make slides "add a slide on risks" --from results.pptx --out results-2.pptx
     peer make uml "who asks whom when an order is paid" --out order.puml
     peer make design "the screen where a parcel is followed" --out parcel.html
+    peer make file "the dates of the half-year, one a week" --out agenda.ics          any other file, under its own name
 
   1. The model writes a script with the libraries of the trade, and its first lines say which it needs.
   2. Peer fetches those that are in its list, each with its exact version and its hash. "peer toolbox" shows them.
   3. The script runs in the sandbox. What fails goes back to the model, with the reason.
-  4. Peer reads the file: no macro, no link to another file. With LibreOffice, it counts the formulas and draws the pages,
+  4. Peer reads the file: no macro, no program, no link to another file. With LibreOffice, it counts the formulas and draws the pages,
      and a model that sees looks at them.
   5. Without these tools, or when the model does not manage, Peer makes the file by itself from a plain text.
 
@@ -176,7 +178,8 @@ const TOPICS = {
   On the page, one line under a document changes it in words. Each document is private to whoever made it and to who
   runs the platform, until its switch opens it to everyone.
 
-  Peer reads the words in what you give, in the sandbox, and starts nothing that is inside. A model gets the words, not the file.
+  Peer reads the words in what you give, in the sandbox, and starts nothing that is inside. A model gets the words, not the file,
+  and may ask to see its pages.
 
   In a task, ask for them as for anything else: "peer talk", or an issue. The files, and what each is made from, come in
   the pull request. A project says where they may go: documents.paths in project.yaml, docs/** and design/** by default.

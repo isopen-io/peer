@@ -37,6 +37,15 @@ A step that makes may read the web. It then leaves a note and cannot change a fi
 
 A step may find that what was to follow is no longer right. It writes the steps that come after it again, three times at most in one work. The judges that the plan chose stay, in the same words: nobody chooses who judges their own work.
 
+## What a step may ask for
+
+A step that makes something may find that it needs what it cannot do alone. It writes its need, ends, and Peer calls it again with the answer in place:
+
+- **A file**: a picture, a sound, a voice, a film, a 3D object, a document, [any other file](pictures.md#any-file-not-a-list-of-files). The list, the places and your approval are those of [the plan](../settings/project.md#media). Three times for each visit of a step; what cannot be made goes back to it with the reason, and it does without.
+- **Eyes**: [what a picture, a page or a film shows](pictures.md#seeing). Judges may ask for this too.
+
+A step that reads the web, a judge, the tests and a work of media alone ask for no file. When a step starts again from nothing, the files it had asked for go with it.
+
 ## What a program refuses
 
 Before anything is played, a program reads the steps and sends them back to the plan when:
@@ -71,5 +80,4 @@ flow:                             # or your own, for what this project makes
 ## What is still fixed
 
 - A film and a piece of music follow [the studio](studio.md): the plan chooses what is made, Peer the order of its programs.
-- Pictures, sounds and documents made by generators are asked for with the plan, and made right after it. A later step cannot ask for more.
 - The claim before, the merge, the use of the screen and the pull request after are always there.

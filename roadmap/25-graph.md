@@ -28,7 +28,7 @@ test proves before a task runs, and that a person sees and steers from the dashb
 5. **The page and `peer graph`** show productions, and who asked for each limit.
 
 Left, by what the literature suggests: a critic that says what to change in a refused picture or shot, instead of another
-seed; a refused shot that has its key picture made again; files of generators asked for by a later step than the plan.
+seed; a refused shot that has its key picture made again.
 
 **An issue rewritten or closed under way** (`amended` in `src/pipeline.mjs`, `askedIn` in `src/shape.mjs`, `test/amend`). The
 engine used to keep the text it read at the start, and a task taken up again was judged on the new text with the tests of

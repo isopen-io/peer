@@ -14,7 +14,8 @@ peer talk "a one-page notice for the new coffee machine" --effort low
 3. **Made like the rest.** The plan, the failing test, the code, the checks and the review of your flow are all there. A small effort never means work that is not proven.
 4. **Read once.** One specialist reads the pull request, with the questions of its first trade only. The trades left out are named in its comment.
 5. **Sent back once at most.** If it is refused a second time, the pull request goes back to its draft and waits for you.
-6. **Merged by you**, or by Peer under [`merge: auto`](../settings/peer-yaml.md#the-automatic-merge).
+6. **Stopped within two hours of work.** When its tries or its hours are used up, Peer says what holds it and [waits for your word](README.md#how-long-it-goes-on).
+7. **Merged by you**, or by Peer under [`merge: auto`](../settings/peer-yaml.md#the-automatic-merge).
 
 For [a film or a piece of music](../work/studio.md), each part is made once: what the measures refuse stops there and waits for you.
 

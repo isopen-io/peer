@@ -1,6 +1,6 @@
 # The effort "sama"
 
-The most determined way to work, and the only one that works by itself. You say what you want, about any subject: a product, a study, an offer, a course, an event, a film. Peer takes the whole of it, cuts it into small pieces, makes them in order, merges what is proven, compares the result with your goal, and goes on until it is reached.
+The most determined way to work, and the only one that starts and merges by itself. You say what you want, about any subject: a product, a study, an offer, a course, an event, a film. Peer takes the whole of it, cuts it into small pieces, makes them in order, merges what is proven, compares the result with your goal, and goes on until it is reached.
 
 ```bash
 peer talk "people must be able to take their data away and close their account" --effort sama
@@ -13,7 +13,7 @@ On the page, choose it under **Effort**. In your words, "sama mode" or "effort s
 ## What happens
 
 1. **Looked up.** What the world knows of your subject is [read on the web](research.md) first, then, before each kind of step, how that step is done best today.
-2. **Cut.** A session that only reads the repository writes your goal with its criteria (40 at most), and the pieces that reach it (12 at most, 7 criteria each). It asks nothing: what it decides in your place is written under `Assumptions`. Each piece says its kind, which criteria it serves and which pieces it needs.
+2. **Cut.** A session that only reads the repository writes your goal with its criteria (40 at most), and the pieces that reach it (12 at most, 7 criteria each). [It asks you only what is ambiguous](#what-it-asks); what it decides in your place is written under `Assumptions`. Each piece says its kind, which criteria it serves and which pieces it needs.
 3. **Sorted, by a program.** Two pieces that say the same thing are joined, and nothing that one of them asks for is lost. They are ordered: what others need first, then by kind (study, base, fix, new, document, film, music, proof, tidy). The session has to write again a piece that is too large, pieces that wait for each other, a criterion that no piece serves, and work already under way, asked for or open as an issue.
 4. **Started.** Nobody presses anything. [When it waits for you](#when-it-waits-for-you) says the exceptions.
 5. **Made one after the other.** Each piece is then a request of its own, with its proofs, its pull request and its specialist. It starts once the pieces it needs are delivered. A request that you ask for in one piece goes before those that wait.
@@ -29,6 +29,16 @@ peer drop r1                                   # gives up the pieces that nobody
 ```
 
 The page has the same: **Stop for now**, **Go on** and **Give up what is left**, on the conversation of the request.
+
+## What it asks
+
+It asks when your subject is ambiguous: two readings of your words lead to different results, and neither the repository, nor the web, nor good sense says which one you mean. Or when something is missing that only you have. Everything else it settles alone.
+
+Before it asks, it looks for the answers itself. Each question comes with those it found, the best one first and why. Once you have answered, it starts.
+
+Later, a choice that appears during the work is treated the same way: it finds the possible answers, weighs them, takes the one that serves your goal best and is easiest to undo, and writes it in the plan. It comes to you only for what touches security, personal data, money, or cannot be undone.
+
+With `questions: decide`, it never asks.
 
 ## For any subject
 
@@ -51,9 +61,9 @@ No number ends it. It stops:
 - **when it goes round, or is about to**: the session that compares says so itself, with its reason, each time it looks;
 - **when it drifts**: the work grows or becomes finer, and your criteria are no closer.
 
-It may judge its own course badly, so a program also counts, without asking it. It stops the goal when three looks in a row reach nothing new, when the same criterion was reached and lost twice, or when each of the last two looks reaches less than the one before.
+It may judge its own course badly, so a program also counts, without asking it. It stops the goal when three looks in a row reach nothing new and miss the same things, when six reach nothing new although what is missing changes, when the same criterion was reached and lost twice, or when each of the last two looks reaches less than the one before.
 
-A goal that stops tells you why, what is reached and what is not. `peer retry r1` goes on, and the looks before your word no longer count against it. Since your criteria are counted and each one is reached once, a goal that moves comes to its end.
+A goal that stops tells you why, what is reached and what is not. `peer retry r1` goes on, and the looks before your word no longer count against it. Since your criteria are counted and each one is reached once, a goal that moves comes to its end. It may take weeks or months: a hard subject is refined look after look, each piece that failed is cut finer, and the next one begins with the smallest thing that shows whether the new way can work.
 
 Each piece has its own bounds, so that it does not turn around one idea:
 
@@ -92,5 +102,5 @@ To keep the merge for yourself, write "do not merge" in your request, or the lin
 - It takes much longer, and nobody can say how long: a goal goes on as long as it moves.
 - Whether a criterion is reached, and whether the work goes round, is a model's opinion, on top of the proofs of each piece and of what a program counts. How often it is wrong is not measured.
 - Nobody judges whether a film or a piece of music is good: the session that compares cannot watch or listen, and reads what was measured. The finished file waits for you in `peer status`, and the goal does not.
-- An issue with the line `Effort: sama`, written by somebody who may merge, is developed this way and merges by itself, but is not cut. `peer talk <issue>` makes it clear, `peer design` cuts an idea into issues.
+- An issue with the line `Effort: sama`, written by somebody who may merge, is developed this way and merges by itself, but is not cut. When its tries are used up, [the difficulty is seen again](max.md#when-it-is-hard), as with `max`. `peer talk <issue>` makes it clear, `peer design` cuts an idea into issues.
 - The loop opens the pieces and looks at the goal: it must run (`peer start`).

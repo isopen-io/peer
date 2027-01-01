@@ -37,7 +37,7 @@ export const bodyOf = async (request, most) => {
   let read; try { read = JSON.parse(bytes.toString('utf8')); } catch { refuse(400, 'this is not JSON'); }
   return read !== null && typeof read === 'object' && !Array.isArray(read) ? read : refuse(400, 'expected a JSON object');
 };
-const taskOf = (project, id) => { const f = join(HOME, 'projects', project, 'state', id, 'task.json'); if (!existsSync(f)) return null; const { stage, url, stopped } = JSON.parse(readFileSync(f, 'utf8')); return { stage, url: url ?? null, stopped: stopped?.reason ?? null }; };
+const taskOf = (project, id) => { const f = join(HOME, 'projects', project, 'state', id, 'task.json'); if (!existsSync(f)) return null; const { stage, url, stopped } = JSON.parse(readFileSync(f, 'utf8')); return { stage, url: url ?? null, stopped: stopped?.reason ?? null, ...(stopped?.further ? { further: true } : {}) }; };
 // The text of a proposal says every piece of it: what a program reads of them stays here.
 export const light = ({ goal, ...proposal }) => proposal;
 export const lookOf = ({ answers, pieces, course, ...e }) => ({ ...e, reached: answers.filter((a) => a.reached).length, criteria: answers.length, pieces: pieces.length, ...(course ? { course: course.state } : {}) });

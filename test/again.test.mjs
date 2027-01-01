@@ -97,7 +97,7 @@ test('a session that cannot say it in the form that is asked does not end the wo
 
 // --- the other efforts -----------------------------------------------------------------------------------
 test('below max it stops when its tries are used up, says what held it, and a person may give it a higher effort', { timeout: 120_000 }, async () => {
-  const n = begin('medium', 'medium'); agents(scripts(1)); await turn(); let t = readTask(n); assert.equal(t.hard, undefined); assert.ok(t.stopped.itself); assert.match(t.stopped.reason, /checks still fail[\s\S]*"peer retry r1 --effort max" does not stop there/); assert.equal(await turn(), 10, 'nothing more is tried');
+  const n = begin('medium', 'medium'); agents(scripts(1)); await turn(); let t = readTask(n); assert.equal(t.hard, undefined); assert.deepEqual([t.stopped.itself, t.stopped.further], [true, true]); assert.match(t.stopped.reason, /checks still fail[\s\S]*"peer retry r1 --effort max" does not stop there/); assert.equal(await turn(), 10, 'nothing more is tried');
   assert.throws(() => retry(n, { effort: 'huge' }), /effort: low, medium/); retry(n, { effort: 'max' }); t = readTask(n); assert.deepEqual([t.effort, t.stopped], ['max', undefined]); assert.equal(levelOf({ number: n, body: 'Effort: medium' }), 'max'); assert.throws(() => retry(n, { effort: 'high' }), /is not stopped: "peer hold r1"/);
   await turn(); assert.ok(readTask(n).hard); await turn(); assert.equal(readTask(n).stage, 'open'); assert.match(readFileSync(join(host.P.state, n, 'by-hand.json'), 'utf8'), /Effort: max/, 'its specialist follows it too');
 });

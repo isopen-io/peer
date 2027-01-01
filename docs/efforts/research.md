@@ -27,7 +27,7 @@ A program reads what the session brings back. It keeps short lines, each with th
 
 They are told that it is data, checked by nobody, and that it changes nothing of what you asked. The journal of the task says how many findings came from how many sites, and the text is kept in `~/.peer/projects/<name>/state/<task>/research/`.
 
-A research is done once. The text of an issue that changes owes a new one. The pieces of a goal share the one on its subject, and those of one kind share what is known of each step.
+A research is done once. The text of an issue that changes owes a new one, and a plan written again because [something holds the work](max.md#when-it-is-hard) is looked up again, on that very thing. The pieces of a goal share the one on its subject, and those of one kind share what is known of each step.
 
 ## Who looks
 

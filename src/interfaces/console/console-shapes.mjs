@@ -49,7 +49,8 @@ export const SHAPES = {
     instance: 'string', project: 'string', repo: 'string', id: 'string', kind: 'string', status: 'thinking|asks|proposed|failed|accepted|cancelled', title: 'string', by: 'by?', at: 'any',
     turn: 'yours|peer|work|over', task: 'task?', issue: 'number?', production: 'production?', ahead: 'number', count: 'number',
   },
-  task: { stage: 'string?', stages: '[string]', url: 'string?', stopped: 'string?' },
+  // `further`: it used all its effort gives, and a higher one would go on.
+  task: { stage: 'string?', stages: '[string]', url: 'string?', stopped: 'string?', further: 'boolean' },
   production: { step: 'string', stopped: 'string?' },
   placed: { instance: 'string', project: 'string', why: 'string', session: 'session' },
   repos: { repos: '[repo]' },

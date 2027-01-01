@@ -16,6 +16,7 @@ It is [`medium`](medium.md), and:
 - **One session for each trade.** Up to four read the pull request one after the other, each with its own questions and nothing else to look for. Another one then reads the whole, for what falls between two trades.
 - **The specialist may play the project.** It can install the dependencies in the sandbox to try what it doubts.
 - **Three returns to the code** before the pull request waits for you.
+- **A day of work at most**, 24 hours, on one subject. Then Peer says what holds it and [waits for your word](README.md#how-long-it-goes-on).
 
 For [a film or a piece of music](../work/studio.md), each part has 4 tries.
 

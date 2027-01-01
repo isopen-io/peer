@@ -110,6 +110,7 @@ limits:
   open_prs: 8                 # beyond that, it waits for you
   # free_disk_gb: 40          # without it, by the size of this machine: 25 up to 40 GB of memory, 40 above
   battery_percent: 40
+  effort_hours: { low: 2, medium: 8, high: 24 }   # of work on one subject, then it stops and says why; 0: no end, as max and sama
   agent_minutes: 90           # one call to the model
   agent_silence_minutes: 25   # a silent call is cut and started again
   check_minutes: 150

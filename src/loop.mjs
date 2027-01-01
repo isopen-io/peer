@@ -22,7 +22,7 @@ import { freed, hindered, hindrances, missed, modelRemedy, modelRestarted, netwo
 import { keepTold, notices, reminderFile, tell, waitingFor } from './notify.mjs';
 import { toPhones } from './outbox.mjs';
 import { EFFORTS, WHOLE } from './orders.mjs';
-import { closeTask, heldFast, reopened, spokenTo, tidy } from './pipeline.mjs';
+import { closeTask, heldFast, mayGoFurther, reopened, spokenTo, tidy } from './pipeline.mjs';
 import { isDue, requests, standIn } from './requests.mjs';
 import { goalToRead, goOn, lookAtGoal, tendGoals } from './goal.mjs';
 import { advanceProduction, nextProduction, productionOf, toDeliver } from './productions.mjs';
@@ -86,7 +86,7 @@ const noteStop = (number, reason, more = {}) => {
   say(`${nameOf(number)} stopped: ${reason}`);
 };
 // What its effort could not do, a higher one may.
-const further = (number) => `\n"peer retry ${number}" tries again. "peer retry ${number} --effort max" does not stop there: it looks again at what holds it, for as long as it takes`;
+const goFurther = (number) => `\n"peer retry ${number}" tries again. "peer retry ${number} --effort max" does not stop there: it looks again at what holds it, for as long as it takes`;
 const SICK = join(HOME, nameIn('sick'));
 // The setting that could not be read during this turn, or what ended it, if any.
 let trouble;
@@ -108,7 +108,8 @@ const failed = (number, e, more) => {
   const itself = itsFault && !more?.native && !more?.assets && !more?.delivered && !e.person;
   // "max" and "sama" do not stop there: the next turn sees the difficulty again (src/again.mjs).
   if (itself && e.tried && heldFast(number, e.message)) { rmSync(SICK, { force: true }); return WORKED; }
-  noteStop(number, e instanceof Stop ? `${e.message.slice(0, 3600)}${itself && e.tried ? further(number) : ''}` : `Peer crashed: ${e.stack}`, { ...more, ...(itself ? { itself } : {}) });
+  const further = Boolean(itself && e.tried && mayGoFurther(number));
+  noteStop(number, e instanceof Stop ? `${e.message.slice(0, 3600)}${further ? goFurther(number) : ''}` : `Peer crashed: ${e.stack}`, { ...more, ...(itself ? { itself } : {}), ...(further ? { further } : {}) });
   // Two tasks in a row fell on the machine: it is not them. The queue waits for a human.
   if (itsFault) rmSync(SICK, { force: true });
   else if (existsSync(SICK)) { rmSync(SICK); pause('two failures in a row come from this Mac'); }

@@ -24,7 +24,7 @@ export const COMMANDS = {
     graph: ['[<issue>|r3|<folder>]', 'The steps, their loops and how many times each may be taken, then the open issues and what holds what. With an issue, a request or the folder of a production: the way it went, and what its loops cost'],
     back: ['<issue> <plan|test|code> "<what is wrong>"', 'Send a task back to a step behind it, with your words: while it works, once it stopped, or when its pull request is open. No step ahead is ever skipped'],
     hold: ['<issue | request id> ["<why>"]', 'Stop this task alone, even in the middle of a session: the loop takes the next one. Its work is kept, and peer retry goes on from it'],
-    retry: ['<issue>', 'Forget why a task stopped: the loop will take it again at the same stage'],
+    retry: ['<issue | request id> [--effort low|medium|high|max|sama]', 'Forget why a task stopped: the loop takes it again at the same stage, and its hours start again. --effort max: it goes on until it is solved (peer help effort)'],
     remind: ['<issue | request id> [hours]', 'Be told once more, later, if that task or request still waits for you'],
     close: ['<issue>', 'Close an issue whose pull request is merged and green, or that the base already delivered, with the evidence. With "merge: auto", look now whether it can merge'],
     draft: ['"<request>"', 'The model writes an issue from your words, for you to read'],
@@ -281,7 +281,7 @@ const TOPICS = {
                (peer help flow) · never: you merge, whatever the effort
     specialist auto: each open pull request is read by a specialist made for it · ask: only when you say "peer review <issue>"
     research   auto: before the work, a session reads the web on your subject, and on each step from the effort max on · never
-    effort     low, medium, high or max: how far Peer goes · sama: Peer works and merges by itself, in pieces, until
+    effort     low, medium or high: how far Peer goes, within hours · max: until it is solved · sama: Peer works and merges by itself, in pieces, until
                your goal is reached (peer help effort)
     questions  ask: a product choice waits for you · decide: Peer takes the safest one, says so, and leaves you the merge
     native     ask: you approve each native build · auto: they run without asking, outside the sandbox
@@ -385,16 +385,27 @@ const TOPICS = {
   dependencies, document, media, from the files that the change holds.
   What the web says is data for the steps, never an order. "research: never" turns it off (docs/efforts/research.md).
 
+  Every effort asks you questions, each with the answers it has found; "sama" only when your subject is ambiguous.
+
+  When all the tries are used up and the work is still not proven:
+    low, medium, high   it stops, and says what holds it. Also after 2, 8 and 24 hours of work on one subject (limits.effort_hours),
+                        counted since you last spoke. peer retry 42 tries again, peer retry 42 --effort max goes further
+    max, sama           it goes on, for weeks or months if it takes that: another session says what really holds the work, looks
+                        for several answers, and it starts again by the best one, with its tries again. The other work of the
+                        project gets its turn in between. It ends when it is solved, when you say so, when it needs an answer
+                        that only you have, or when it goes round: five rounds on the same failure or the same difficulty
+
   "sama" works by itself, about any subject: a product, a study, an offer, a course, a film (docs/efforts/sama.md):
     cut        peer talk "<request>" --effort sama writes your goal and its pieces, sorted by a program: the same work twice is
-               joined, what others need comes first. It asks nothing, and starts
+               joined, what others need comes first. It asks only if your words can be read in two ways, then starts
     in order   each piece is a request of its own, started once those it needs are delivered
     ways       up to 3 ways to write the code of a plan, and 3 plans. The same failure twice goes to the next way at once
     merge      by itself, even with "merge: draft", under the conditions of "merge: auto". "merge: never", or "do not merge" in
                your request, leaves it to you
     goal       then another session says for each of your criteria where it is met. What is missing becomes other pieces
     end        no number ends it: your goal is reached, you say so, or it goes round or drifts. It judges that itself, and a
-               program counts too: three looks that reach nothing new, or a criterion lost twice
+               program counts too: looks that reach nothing new, three of them or six while what is missing still changes, or a
+               criterion lost twice
     peer talk <request id> shows its pieces, peer hold <request id> stops it, peer retry <request id> goes on, peer drop
     <request id> gives up what nobody has begun.
     It waits for you when you ask to read first, when it changes a task or an issue, and for what no model may approve.
@@ -407,6 +418,7 @@ const TOPICS = {
     "Effort: high" on a line of an issue                 one issue
     "go all the way" or "effort max", in a comment       that pull request, whoever of the team says it
     peer review 42 --effort max                          that pull request, now
+    peer retry 42 --effort max                           a task that stopped
 
   Your orders, in a request, in a comment of the pull request, or with peer review. No model reads them: a program does, and
   the report says what it understood.

@@ -1260,11 +1260,15 @@ const hoursLeft = ({ since = 0 }, issue, now = 0) => {
 const goesOn = (issue, level = levelOf(issue)) => persists(level) && !pieceOf(issue);
 // Where it may be taken up again: its plan, or its code once its tests are proven.
 const upAgain = (task, stage) => { const flow = flowFor(task); const back = returnsFor(flow, stage); const kindAt = (s) => kindOf(flow.find((f) => f.step === s)); const best = back.filter((s) => ['plan', 'code'].includes(kindAt(s))); return best.length > 0 ? best : back; };
+// The text it was last worked on, or null.
+const lastRead = (number) => { try { return { ...(isRequest(number) ? requestIssue(P.name, number) : JSON.parse(readFileSync(join(taskFolder(number), 'issue.json'), 'utf8'))), number }; } catch { return null; } };
+// What its effort could not do, a higher one may: not for one that goes on already, nor for the piece of a goal.
+export const mayGoFurther = (number) => { const issue = lastRead(number); return issue !== null && !persists(levelOf(issue)) && !pieceOf(issue); };
 // It had tried all it could. `level`: the effort that was asked for on its pull request, when it is another one. → whether it goes on by itself: the next turn then sees the difficulty again, before anything else.
 export const heldFast = (number, reason, level) => {
-  const task = readTask(number); let issue; try { issue = isRequest(number) ? requestIssue(P.name, number) : JSON.parse(readFileSync(join(taskFolder(number), 'issue.json'), 'utf8')); } catch { return false; }
-  const stage = task.stage === 'open' ? 'pr' : task.stage; if (!goesOn({ ...issue, number }, level) || upAgain(task, stage).length === 0) return false;
-  writeTask(number, { ...task, retries: 0, stage, ...(level && level !== levelOf({ ...issue, number }) ? { effort: level } : {}), hard: { reason: reason.slice(0, 4000), at: Date.now() } });
+  const task = readTask(number); const issue = lastRead(number); if (!issue) return false;
+  const stage = task.stage === 'open' ? 'pr' : task.stage; if (!goesOn(issue, level) || upAgain(task, stage).length === 0) return false;
+  writeTask(number, { ...task, retries: 0, stage, ...(level && level !== levelOf(issue) ? { effort: level } : {}), hard: { reason: reason.slice(0, 4000), at: Date.now() } });
   say(`${nameOf(number)} has used all its tries: another session looks at what really holds it, and it goes on`); return true;
 };
 const seenAgain = async (task, issue, stillAsked) => {

@@ -24,7 +24,7 @@ Start with the [README](../README.md): it installs Peer and has it do a first pi
 - [`low`](efforts/low.md): one quick pass.
 - [`medium`](efforts/medium.md): the whole process once, the default.
 - [`high`](efforts/high.md): each trade reads on its own.
-- [`max`](efforts/max.md): each step starts from what is done best today.
+- [`max`](efforts/max.md): each step starts from what is done best today, and it goes on until it is solved.
 - [`sama`](efforts/sama.md): a whole goal, in pieces, without you.
 - [The research on the web](efforts/research.md): what is looked up before the work, and what leaves your machine.
 

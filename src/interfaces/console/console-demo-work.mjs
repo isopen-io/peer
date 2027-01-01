@@ -70,7 +70,7 @@ export const world = ({ clock = Date.now, version = '0.1.0' } = {}) => {
     const c = conversationOf(s.events); const t = taskOf(s);
     return {
       instance: s.instance, project: s.project, repo: repoOf(s), id: s.id, kind: s.kind, status: c.status, title: c.proposal?.title ?? short(said(s)[0].text), by: s.by, at: s.opened, turn: turnOf(s, c.status),
-      task: t && { stage: t.stage, stages: c.proposal?.goal ? [] : w.stages, url: t.url, stopped: t.stopped }, issue: s.issue, production: s.production, count: s.events.length,
+      task: t && { stage: t.stage, stages: c.proposal?.goal ? [] : w.stages, url: t.url, stopped: t.stopped, further: Boolean(t.stopped && t.further) }, issue: s.issue, production: s.production, count: s.events.length,
       ahead: unstarted(s) ? w.sessions.filter((o) => o !== s && o.instance === s.instance && o.opened < s.opened && unstarted(o)).length : 0,
     };
   };

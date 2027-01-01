@@ -110,7 +110,7 @@ By default each judge reads in turn, and the first refusal sends the task back a
 For any flow that `peer.yaml` accepts, `test/graph.test.mjs` builds more than a thousand of them and checks that:
 
 1. every step can be reached, and leads to the pull request;
-2. every loop holds a move that is counted, so it ends;
+2. every loop holds a move that is counted, so it ends. With the efforts `max` and `sama`, a task that has used all of them may go through the graph again, by another way: each of these [rounds](../efforts/max.md#when-it-is-hard) is the same graph with the same proof, and how many there are is not counted;
 3. no way to the pull request goes around the code, the merge or a judge. A judge with `when` may be skipped, only when no changed file concerns it;
 4. everything that is made is judged or measured, and the last step is yours;
 5. every move the engine makes exists in the graph.

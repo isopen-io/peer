@@ -32,7 +32,7 @@ Below is what an effort changes for the specialist. [The efforts side by side](.
 | `max` | one for every trade, one for the whole, then up to three more, until one finds nothing new | 4 |
 | [`sama`](../efforts/sama.md) | one for every trade, one for the whole, then others, until two in a row find nothing | 6 |
 
-When the returns are spent, the pull request goes back to its draft and waits for you, and you are told. A trade that the effort left out is named in the comment. The effort is the number of readings, not how long the model thinks: that is set in the tool or the model.
+When the returns are spent, the pull request goes back to its draft and waits for you, and you are told. With `max` and `sama`, it does not wait: [the difficulty is seen again](../efforts/max.md#when-it-is-hard), and the work goes on by another way. A trade that the effort left out is named in the comment. The effort is the number of readings, not how long the model thinks: that is set in the tool or the model.
 
 The closest to the work wins:
 

@@ -188,7 +188,7 @@ export const sessionOf = (said, { instance, repo, stages = [], later = false, is
   return {
     instance, project, repo, id, kind, status, title: oneLine(proposal?.title ?? events.find((e) => e.type === 'said')?.text), by: said.by ?? null, at: Number.isFinite(opened) ? opened : null,
     turn: turnOf(said, { later }),
-    task: task ? { stage: task.stage ?? null, stages, url: webOnly(task.url), stopped: task.stopped ? oneLine(String(task.stopped).split('\n')[0]) || 'stopped' : null } : null,
+    task: task ? { stage: task.stage ?? null, stages, url: webOnly(task.url), stopped: task.stopped ? oneLine(String(task.stopped).split('\n')[0]) || 'stopped' : null, further: Boolean(task.stopped && task.further) } : null,
     issue, production: production ? { step: production.step, stopped: production.stopped ? oneLine(String(production.stopped).split('\n')[0]) || 'stopped' : null } : null,
     ahead: said.piece?.waits.length ?? 0, count: events.length,
   };

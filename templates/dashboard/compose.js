@@ -8,7 +8,7 @@ import { choices, hashOf, placeHint, placeName, whyLine } from './words.js';
 
 const ask = { text: '', repo: '', instance: '', kind: 'software', part: '', effort: '', bag: bag() }; const press = presser(() => redraw());
 export const placed = { key: null }; // where the last one went, said at the top of its conversation
-const KINDS = { software: ['code', 'Software', 'A change in a repository, up to a pull request'], film: ['film', 'A film', 'A plan first, then pictures and shots'], music: ['music', 'Music', 'A plan first, then takes to listen to'] };
+const KINDS = { software: ['code', 'Software or documents', 'Code, a study, slides: anything kept in a repository'], film: ['film', 'A film', 'A plan first, then pictures and shots'], music: ['music', 'Music', 'A plan first, then takes to listen to'] };
 // How far Peer goes for it, as src/orders.mjs names it (docs/efforts/README.md). Left alone, the machine decides.
 const EFFORTS = { low: 'Low: one quick pass', medium: 'Medium: the whole process once', high: 'High: each trade reads on its own', max: 'Max: the state of the art at each step', sama: 'Sama: by itself, in pieces, until your goal is reached' };
 // Documents are given on the machine that has them, to one of its own projects: → that project, or undefined.
@@ -42,7 +42,7 @@ export const drawCompose = (asked) => {
   return h('form', { class: 'compose', onsubmit: send, key: 'compose', ...(here ? catching((files) => { addTo(ask.bag, files); redraw(); }) : {}) },
     h('a', { class: 'back quiet button', href: hashOf('sessions') }, icon('back'), 'Sessions'),
     h(asked ? 'h1' : 'h2', { class: 'compose-title', key: 'title', tabindex: -1 }, S.me.links > 0 && S.me.may.includes('read') ? 'What should the fleet do?' : 'What should Peer do?'),
-    h('p', { class: 'soft', id: 'ask-hint' }, 'Your own words, even vague. Peer reads the repository, asks what only you can say, then shows what it will do. Nothing starts before you accept.'),
+    h('p', { class: 'soft', id: 'ask-hint' }, ask.effort === 'sama' ? 'Your own words, even vague. Peer cuts your goal into pieces, makes them and merges them without asking you. "Stop for now" stops it at any time.' : 'Your own words, even vague. Peer reads the repository, asks what only you can say, then shows what it will do. Nothing starts before you accept, except with the effort "sama".'),
     h('label', { for: 'ask-text', class: 'unseen' }, 'What you want'),
     h('textarea', { id: 'ask-text', class: 'ask-text', rows: 4, maxlength: 20000, required: true, value: ask.text, 'aria-describedby': 'ask-hint', placeholder: 'Let people export their cart as a file they can send', oninput: (e) => { ask.text = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) e.target.form.requestSubmit(); } }),
     here ? h('div', { class: 'gives', key: 'gives' }, chips(ask.bag, { redraw, busy }), h('button', { type: 'button', class: 'quiet', key: 'give', disabled: busy, onclick: async () => { await choose(ask.bag, here); redraw(); } }, icon('clip'), gives ? 'Give another' : 'Give documents to start from'))

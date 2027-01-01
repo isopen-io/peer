@@ -436,9 +436,15 @@ export const partFor = (flow, work) => {
   if (work === 'production') return [assets];
   return work === 'media' ? [...flow.filter((s) => ['plan', 'spec'].includes(kindOf(s))), assets, ...flow.filter((s) => ['review', 'security', 'acceptance'].includes(kindOf(s)))] : flow;
 };
-// Words, and figures in a table: nothing runs them, so no test can fail before they exist. Whoever reads them is their proof. Any
-// other file counts as code, and so do the words that a model obeys.
-export const isProse = (path) => /\.(md|markdown|txt|rst|adoc|asciidoc|csv|tsv|bib)$/i.test(path) && !/(^|\/)(prompts?|skills?|agents?|commands|rules|instructions|\.[^/]+)\//i.test(path);
+// Words for a person: nothing runs them, so no test can fail before they exist. Whoever reads them is their proof. Any other file
+// counts as code, and so do the words that a model obeys, and those that a test or a program reads.
+const OBEYED = /(^|\/)(prompts?|skills?|agents?|commands|rules|instructions|tests?|__\w+__|fixtures|snapshots|templates?|\.[^/]+)\/|(^|\/)\.?(claude|agents?|gemini|skill|copilot|cursor|windsurf|rules)[^/]*$|(prompt|instruction)[^/]*$/i;
+export const isProse = (path) => /\.(md|markdown|rst|adoc|asciidoc|bib)$/i.test(path) && !OBEYED.test(path);
+// A table or a plain text is the food of some program as often as words: requirements.txt, rates.csv.
+export const isTable = (path) => /\.(txt|csv|tsv)$/i.test(path) && !OBEYED.test(path);
+export const isWords = (path) => isProse(path) || isTable(path);
+// A repository where nothing could read a table: words, pictures, documents, and what git and Peer keep there.
+export const holdsNoProgram = (files) => files.every((f) => isWords(f) || /\.(png|jpe?g|gif|webp|avif|mp3|ogg|wav|mp4|webm|pdf|docx|xlsx|pptx|odt|ods|odp)$|(^|\/)(licen[cs]e|notice|\.git(ignore|attributes))$|^\.(peer|github)\//i.test(f));
 // Where a refusal sends the work back: whoever wrote it. Nobody, for what a person has already approved. `at`: who refuses. A
 // reader names its step, or reads the one before it; a program, the screen and the pull request speak of the code if there is some.
 export const writerOf = (flow, at) => {

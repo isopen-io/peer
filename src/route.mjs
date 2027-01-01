@@ -6,7 +6,7 @@
 // the first step is played. The steps of `flow` in peer.yaml are those of a work whose plan asks for no others.
 
 import { graphOf, graphProblems } from './graph.mjs';
-import { flowProblems, kindOf, MAKERS } from './rules.mjs';
+import { flowProblems, kindOf, lastJudges, MAKERS } from './rules.mjs';
 
 // A model that writes forty steps has not understood its work: a large one is cut into pieces (src/pieces.mjs).
 export const ROUTE = { most: 12, what: [20, 1500], why: [10, 400] };
@@ -61,18 +61,21 @@ export const readRoute = (text, flow, { web = false } = {}) => {
   const wrong = [...flowProblems(whole, whole.map((s) => s.agent).filter(Boolean))]; if (wrong.length === 0) wrong.push(...graphProblems(graphOf(whole)));
   return wrong.length > 0 ? { problem: wrong.join('\n') } : { route };
 };
-// A step that is under way finds that what should follow is something else: `text` holds those that come after it from now on. What
-// was played stays, a judge that has refused something is not sent away, and it is counted: a work that changes its steps for ever
-// would never end.
+// A step that is under way finds that what should follow is something else: `text` holds those that come after it from now on, those it
+// keeps by their name alone. What was played stays, and it is counted: a work that changes its steps for ever would never end. The
+// judges that the plan chose stay too, in the same words and as late: nobody chooses who judges their own work.
 export const CHANGES = 3;
-export const rerouted = (text, flow, route, at, { web, refused = [] } = {}) => {
+export const rerouted = (text, flow, route, at, { web } = {}) => {
   let v; try { v = JSON.parse(text); } catch (e) { return { problem: `\`.peer-task/steps.json\` is not JSON: ${e.message}` }; }
   if ((route.changes ?? 0) >= CHANGES) return { problem: `the steps of this work have changed ${CHANGES} times already: go on with those that are there, without that file` };
   const i = route.steps.findIndex((s) => s.step === at); if (i < 0) return { problem: 'the steps of this work are not its own to change' };
   if (!Array.isArray(v?.steps)) return { problem: 'Write `.peer-task/steps.json` in this form: {"why": "…", "steps": [ those that come after yours ]}' };
-  const read = readRoute(JSON.stringify({ why: v.why, steps: [...route.steps.slice(0, i + 1), ...v.steps] }), flow, { web }); if (read.problem) return read;
-  const gone = route.steps.slice(i + 1).filter((s) => refused.includes(s.step) && !read.route.steps.some((x) => x.step === s.step && x.does === s.does)).map((s) => s.step);
-  return gone.length > 0 ? { problem: `"${gone.join('", "')}" has refused this work once, and judges it again: keep it` } : { route: { ...read.route, changes: (route.changes ?? 0) + 1 } };
+  const rest = route.steps.slice(i + 1); const next = v.steps.map((s) => (typeof s === 'string' && rest.find((x) => x.step === s)) || s);
+  const read = readRoute(JSON.stringify({ why: v.why, steps: [...route.steps.slice(0, i + 1), ...next] }), flow, { web }); if (read.problem) return read;
+  const last = lastJudges(routed(flow, read.route)).map((s) => s.step);
+  const judges = lastJudges(routed(flow, route)).map((s) => s.step); const judging = (s) => s.does === 'judge' || (!s.does && kindOf(flow.find((x) => x.step === s.step) ?? s) === 'review');
+  const gone = rest.filter((s) => judging(s) && (!read.route.steps.some((x) => x.step === s.step && x.does === s.does && x.what === s.what) || (judges.includes(s.step) && !last.includes(s.step)))).map((s) => s.step);
+  return gone.length > 0 ? { problem: `"${gone.join('", "')}": the plan chose who judges, and you do not choose who judges your work. Keep it by its name alone, ${gone.some((s) => judges.includes(s)) ? 'after the last step that makes something' : 'among the steps after yours'}` } : { route: { ...read.route, changes: (route.changes ?? 0) + 1 } };
 };
 // Where a session stands in the work, and the words it has to act on.
 export const placeText = (flow, step) => {

@@ -35,13 +35,13 @@ import { byHand, listen, ordersOf } from './remarks.mjs';
 import { baseMoved, changeOf, factsOf, flowFor, flowNow, forgetSecrets, holdsOf, owedReview, secretsOf, sentBack, settle, withoutCi } from './proven.mjs';
 import { note, requestIssue, requestOf } from './requests.mjs';
 import {
-  assertsFailure, branchName, compactPlan, dependsOn, draftDependencies, draftProblems, exact, fill, formatOf, hooksFor, imagesIn, interrupted, isMedia, isProse, isRequest, journalEntry, journalProblems, journalSection, linkDependencies, placeholdersIn, readRequirements, kindOf, matches, mediaOnly, nameOf, networkLoss, nextStep, notReady, partOf, protectedPaths, readReview, reasonFor, resumeBrief, sequence, signatures, MAKERS, stageNotes, stripJournalSection, trailer, unannounced, readDelivered, writerOf,
+  assertsFailure, branchName, compactPlan, dependsOn, draftDependencies, draftProblems, exact, fill, formatOf, hooksFor, imagesIn, interrupted, isMedia, isRequest, isWords, journalEntry, journalProblems, journalSection, linkDependencies, placeholdersIn, readRequirements, kindOf, matches, mediaOnly, nameOf, networkLoss, nextStep, notReady, partOf, protectedPaths, readReview, reasonFor, resumeBrief, sequence, signatures, MAKERS, stageNotes, stripJournalSection, trailer, unannounced, readDelivered, writerOf,
 } from './rules.mjs';
 import { sayPlace } from './places.mjs';
 import { DISCIPLINES } from './practices.mjs';
 import { practicesHere, practicesText, stepText } from './standing.mjs';
 import { linesIn, ordersFrom, orderWords, persists, WHOLE } from './orders.mjs';
-import { research, researchFor } from './research.mjs';
+import { research, researchFor, withoutOrders } from './research.mjs';
 import { lessonOf, markOf, sameFailure, withWay } from './ways.mjs';
 import { follows, readingOwed, specialistHolds } from './specialist.mjs';
 import { foldersOf, guardedPaths, pullHolds, readSecurity } from './trust.mjs';
@@ -103,8 +103,9 @@ const handOver = (number) => {
 const NOTE_MAX = 60_000; const noteName = (step) => `note-${step}.md`;
 const notesIn = (number) => join(taskFolder(number), 'notes');
 const notesOf = (number) => (existsSync(notesIn(number)) ? Object.fromEntries(readdirSync(notesIn(number)).map((n) => [n.replace(/\.md$/, ''), readFileSync(join(notesIn(number), n), 'utf8')])) : {});
-const keepNote = (number, step) => {
-  const text = readFromAgent(noteName(step))?.trim(); if (!text) return false;
+const keepNote = (number, step, web) => {
+  // A page may speak to the sessions that come after the one that read it: those lines go no further.
+  const raw = readFromAgent(noteName(step)); const text = (web && raw ? withoutOrders(raw) : raw)?.trim(); if (!text) return false;
   mkdirSync(notesIn(number), { recursive: true }); writeFileSync(join(notesIn(number), `${step}.md`), `${text.slice(0, NOTE_MAX)}\n`); return true;
 };
 // The texts of the documents that the plan asks for, as the agent named them.
@@ -751,7 +752,7 @@ const entering = (task, step) => {
   const { number } = task.issue; writeTask(number, { ...readTask(number), entered: { step, at }, starts }); return { at, starts };
 };
 // What no command of the project can judge: files of generators, words, and whatever a step made beside the code.
-const unchecked = (task, paths) => Boolean(task.work) || staged(task) || workOf(task, paths).every(isProse);
+const unchecked = (task, paths) => Boolean(task.work) || staged(task) || workOf(task, paths).every(isWords);
 const mineSince = (task, at) => { const own = new Set(since(task.base)); return since(at).filter((p) => own.has(p)); };
 // Whether a step may read the web: by the hands of the plan, when they change no file.
 const webHere = (plan) => { if (!plan || !webGranted() || policy().research === 'never') return false; const as = agentNamed(plan.agent, plan.model); return as.web === true && as.edit === false; };
@@ -874,10 +875,10 @@ export const kinds = {
         await ask(task, step, [feedback, task.lesson, task.played?.includes(name) && 'You have been here before: what this step made is in the tree and in its note. Something before it has changed, or it was refused. Correct what has to be, and leave the rest.'].filter(Boolean).join('\n\n'), { __NOTE__: noteName(name) });
       }
       if (changes().length === 0) blocked();
-      noted = keepNote(number, name) || noted;
+      noted = keepNote(number, name, step.web) || noted;
       // What it has found may ask for other steps after it: read, counted and proved like those of the plan.
       const other = route && policy().steps === 'auto' ? readFromAgent('steps.json') : null; let refused = '';
-      if (other !== null) { const r = rerouted(other, flowNow(), route, name, { web: webHere(flowFor(task).find((s) => kindOf(s) === 'plan')), refused: Object.keys(task.refusals ?? {}) }); refused = r.problem ? `The steps that you want after this one cannot be played:\n${r.problem}` : ''; route = r.route ?? route; }
+      if (other !== null) { const r = rerouted(other, flowNow(), route, name, { web: webHere(flowFor(task).find((s) => kindOf(s) === 'plan')) }); refused = r.problem ? `The steps that you want after this one cannot be played:\n${r.problem}` : ''; route = r.route ?? route; }
       // Whoever reads the web writes a note, and never the project.
       if (step.web) restore(changes()); else { restore(changes().filter((p) => mediaOf(task).includes(p))); await regenerate(task.base, changes()); }
       const changed = changes();
@@ -983,7 +984,7 @@ export const kinds = {
       const head = git('rev-parse', 'HEAD');
       const passed = task.passed?.head === head && task.passed.base === task.base ? task.passed.proofs : null;
       const { failures, proofs } = await judge(task.base, paths, join(taskFolder(number), 'checks.log'), task.approved, {
-        passed, targeted: true, full: Boolean(task.full), bare: workOf(task, paths).every(isProse),
+        passed, targeted: true, full: Boolean(task.full), bare: workOf(task, paths).every(isWords),
         own: () => provenTests(task),
         // Written down before you are asked: your answer does not have them played again.
         beforeNative: (done) => writeTask(number, { ...readTask(number), passed: { head, base: task.base, proofs: done } }),

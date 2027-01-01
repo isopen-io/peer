@@ -10,7 +10,7 @@ import { bringsDependencies, separate, zonesTouched } from './checks.mjs';
 import { hostFailure } from './config.mjs';
 import { jobFailed, machinesSay, owedJobs, readRuns } from './elsewhere.mjs';
 import { baseRef, fetchBase, gh, git, gitList, policy, project, readTask, say, taskFolder, tryGit, writeTask } from './host.mjs';
-import { decidedIn, isProse, kindOf, lastJudges, partFor, sensitiveReasons, stripJournalSection, trailer, writerOf } from './rules.mjs';
+import { decidedIn, holdsNoProgram, isProse, isWords, kindOf, lastJudges, partFor, sensitiveReasons, stripJournalSection, trailer, writerOf } from './rules.mjs';
 import { returnsOf } from './graph.mjs';
 import { routed } from './route.mjs';
 import { shapedFlow } from './shape.mjs';
@@ -37,7 +37,7 @@ export const factsOf = (task, number, head) => {
   const plan = existsSync(planFile) ? stripJournalSection(readFileSync(planFile, 'utf8')) : '';
   const kinds = (kind, all = flow) => all.filter((s) => kindOf(s) === kind).map((s) => s.step);
   // What is not made by generators, and holds words only. Code whose plan left the usual checks out is held for a person.
-  const own = paths.filter((x) => !(task.assets ?? []).some((a) => a.path === x)); const prose = own.length > 0 && own.every(isProse);
+  const own = paths.filter((x) => !(task.assets ?? []).some((a) => a.path === x)); const prose = own.length > 0 && (own.every(isProse) || (own.every(isWords) && holdsNoProgram(gitList('ls-tree', '-r', '-z', '--name-only', head))));
   return {
     head, judged: task.judged, work: task.work, prose, paths, plan, questions, decided: decidedIn(plan), proofs: task.proofs, red: task.red,
     sensitive: sensitiveReasons(paths, p.sensitive),

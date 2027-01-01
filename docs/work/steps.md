@@ -33,9 +33,9 @@ The steps are in the plan, in the pull request, on the page and in `peer graph 4
 - **It judges**, in a session that made nothing, by the means of its trade. It names the step that corrects what it refuses.
 - **It is one of the usual ones**: `test`, `code`, `hidden`, `review`, or any other of your flow, taken as it is among the others.
 
-A step that makes may read the web. It then leaves a note and cannot change a file: what a page says never reaches the hands that write in your project directly.
+A step that makes may read the web. It then leaves a note and cannot change a file. What a page says reaches the hands that write in your project only through that note, without the lines that speak to Peer's sessions, and as material, never as an order.
 
-A step may find that what was to follow is no longer right. It writes the steps that come after it again, three times at most in one work, and a judge that has refused something stays.
+A step may find that what was to follow is no longer right. It writes the steps that come after it again, three times at most in one work. The judges that the plan chose stay, in the same words: nobody chooses who judges their own work.
 
 ## What a program refuses
 
@@ -51,7 +51,7 @@ No step names its own agent, its model, its tries or its rights. Those are your 
 
 ## Code without its tests
 
-The plan may leave the tests out. Then Peer does not merge that code by itself, whatever the effort, and the pull request says why: a person reads it. For words and tables (`.md`, `.txt`, `.csv` and their like), the word of their judges is enough, under the other conditions of [the automatic merge](../settings/peer-yaml.md#the-automatic-merge). The words that a model obeys, such as a folder `prompts/`, count as code.
+The plan may leave the tests out. Then Peer does not merge that code by itself, whatever the effort, and the pull request says why: a person reads it. For words written for people (`.md`, `.rst`, `.adoc`), the word of their judges is enough, under the other conditions of [the automatic merge](../settings/peer-yaml.md#the-automatic-merge). Tables and plain texts (`.csv`, `.txt`) are words only in a repository that holds no program: elsewhere, one may read them, as it does `requirements.txt`. What a model obeys counts as code: `CLAUDE.md`, a folder `prompts/`.
 
 A file that no check of your project covers stops a work of the usual steps, unless it holds words. In a work that chose its own, it goes on to its judges, and the pull request says that no check covers it.
 

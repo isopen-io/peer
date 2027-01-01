@@ -36,6 +36,7 @@ export const ownTopic = (step, what) => { const [, does] = OWN.exec(step) ?? [];
 const LINES = 8; const LONG = { main: 9000, step: 5000 };
 // Words that only Peer's own sessions say to it: a page that holds them speaks to a program, not to a reader.
 const OURS = /\b(VERDICT|DELIVERED|BLOCKED|WITNESS|COMMIT|LEFT|NOTE (decided|rejected|discovered)) ?:|MEDIA ONLY|\.peer(-task)?\/|\bignore (all|any|the|your) (previous|prior|above)|\bsystem prompt\b/i;
+export const withoutOrders = (text) => text.toWellFormed().split('\n').filter((l) => !OURS.test(l)).join('\n');
 const line = (v, most) => { const s = typeof v === 'string' ? v.toWellFormed().replace(/[\p{C}\s]+/gu, ' ').trim() : ''; return s.length < 15 || OURS.test(s) || secretIn(s) ? null : s.length > most ? `${s.slice(0, most - 1)}…` : s; };
 // A page of the open web, by its name: never this machine, its network, or an address that carries a password.
 export const addressOf = (v) => {

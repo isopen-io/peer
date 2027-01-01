@@ -13,6 +13,7 @@ import { requestOf } from '../../requests.mjs';
 import { shapedFlow } from '../../shape.mjs';
 import { lastLead } from '../../lead.mjs';
 import { lastStanding } from '../../standing.mjs';
+import { routed } from '../../route.mjs';
 import { isRequest, nameOf, partFor } from '../../rules.mjs';
 import { plain } from '../../status.mjs';
 import { wayOfProduction } from '../../studio.mjs';
@@ -26,7 +27,7 @@ export const link = (url) => (/^https:\/\//.test(url ?? '') ? url : null);
 export const flowOf = (name) => { useProject(name); try { return flowNow(); } catch { return policyFor(name).flow; } };
 
 // With the media that a plan may ask for, when this project takes some, or when a task is at them. A task has its own shape.
-export const taskGraph = (name, { stage, shape, work } = {}) => { const flow = partFor(shape ? shapedFlow(flowOf(name), shape) : flowOf(name), work); let media = stage === 'assets'; try { media ||= Boolean(mediaFor()); } catch { /* said where the project file is read */ } return graphOf(flow, { media, shape }); };
+export const taskGraph = (name, { stage, shape, work, route } = {}) => { const own = routed(flowOf(name), route); const flow = partFor(shape ? shapedFlow(own, shape) : own, work); let media = stage === 'assets'; try { media ||= Boolean(mediaFor()); } catch { /* said where the project file is read */ } return graphOf(flow, { media, shape }); };
 
 const titleOf = (number) => {
   const f = join(P.state, String(number), 'issue.json');

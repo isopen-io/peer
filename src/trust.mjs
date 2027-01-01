@@ -92,12 +92,13 @@ export const mergeHolds = ({ without = [], ...f }) => {
   return [
     !(f.head && f.head === f.judged) && 'the checks judged another commit',
     ...(f.people ?? ['the issue could not be read']),
-    !(f.proofs?.length > 0) && 'no check judged it',
+    // Words have no check that runs: a session that did not write them has read them, below.
+    !f.prose && !(f.proofs?.length > 0) && 'no check judged it',
     // What a CI job judges is asked of that very job, by `ciVerdict`: it is not green yet, and nobody pretends it is.
     ...(f.proofs ?? []).filter((p) => !/^passes/.test(p.state ?? '') && !(p.state === 'elsewhere' && p.place?.ci)).map((p) => `"${p.name}" is not green: ${p.state ?? 'no result'}`),
     ...but('tests', [
       // Without code, no test can fail before it: what is left is that somebody looks.
-      !f.work && f.red !== 'proven' && 'its tests were not all proven to fail before the code',
+      !f.work && !f.prose && f.red !== 'proven' && 'its tests were not all proven to fail before the code',
       f.hidden?.wanted && !f.hidden.played && 'no hidden check judged it',
       f.hidden?.wanted && f.hidden.doubt && 'nobody could say whether a hidden check was fair',
       f.touched?.length !== 0 && `it changes existing tests: ${some(f.touched ?? ['unknown'])}`,

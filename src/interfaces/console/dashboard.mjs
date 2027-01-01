@@ -25,6 +25,7 @@ import { doctorLines as linkLines, hello, linkCaller } from '../links/links.mjs'
 import { waitingFor } from '../../notify.mjs';
 import { forgetCommand, inviteCommand, personCaller, proofFor, signin } from './people.mjs';
 import { platform } from '../../platform.mjs';
+import { routed } from '../../route.mjs';
 import { nameOf, partFor, sequence, shown } from '../../rules.mjs';
 import { shapedFlow } from '../../shape.mjs';
 import { mergesLater, plain } from '../../status.mjs';
@@ -38,6 +39,7 @@ const FACTS = {
   'step-stopped': (f) => `stopped at "${f.step}"`, 'sent-back': (f) => moveWords({ ...f, by: 'person' }), amended: (f) => moveWords({ ...f, by: 'amend' }),
   again: (f) => (f.to ? `what holds it was seen again (round ${f.round}): ${f.difficulty}. ${moveWords({ ...f, by: 'round' })}` : `what holds it was seen again (round ${f.round}), and it stops: ${ENDS[f.course] ?? f.course}`), cut: (f) => `was cut at "${f.step}" and goes on from there`,
   'stage-notes': (f) => `noted ${f.notes?.length ?? 0} fact(s) at "${f.step}"`, 'auto-merge': () => 'merged by itself',
+  routed: (f) => `chose its steps: ${(f.steps ?? []).join(' → ')}`,
   research: (f) => (f.findings > 0 ? `read the web ${f.step === 'main' ? 'on the subject' : `for "${f.step}"`}: ${f.findings} finding(s) from ${f.sites} site(s)` : 'looked on the web, and found nothing to use'),
 };
 export const viewOf = (seen, { at = Date.now(), flows = {}, graphs = {}, issues = {}, walk = null, made = null, journal = [], ...more } = {}) => {
@@ -86,8 +88,8 @@ export const stateNow = async () => {
   for (const { name } of seen.projects) {
     // The task under way is drawn with its own limits.
     const own = seen.now?.project === name && seen.now.number && existsSync(join(P.state, String(seen.now.number), 'task.json')) ? readTask(seen.now.number) : {};
-    const here = seen.now?.project === name ? { shape: own.shape, work: own.work, stage: seen.now.stage } : {};
-    const flow = partFor(shapedFlow(flowOf(name), here.shape), here.work); flows[name] = sequence(flow); graphs[name] = taskGraph(name, here); issues[name] = issuesHere()?.issues.length ?? 0;
+    const here = seen.now?.project === name ? { shape: own.shape, work: own.work, route: own.route, stage: seen.now.stage } : {};
+    const flow = partFor(shapedFlow(routed(flowOf(name), here.route), here.shape), here.work); flows[name] = sequence(flow); graphs[name] = taskGraph(name, here); issues[name] = issuesHere()?.issues.length ?? 0;
     if (seen.now?.project === name && seen.now.number) walk = walkHere(seen.now.number);
   }
   return viewOf(seen, { machine: profile(), flows, graphs, issues, walk, made, journal: recent(seen.projects) });

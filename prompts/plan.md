@@ -1,11 +1,11 @@
-Step: THE PLAN. Write no code.
+Step: THE PLAN. Write no code, and make nothing of what is delivered yet.
 
-Explore the repository, then write the file `.peer-task/plan.md`, 60 lines at most:
-1. **Expected behaviour**: one line per criterion of the issue, with the normal case, the edge cases and the errors.
-2. **What exists**: the files and functions concerned, as `path:line`, read and not assumed.
+Explore the repository, then write the file `.peer-task/plan.md`, 60 lines at most. Its parts follow the work: these are for any subject, and one that does not apply is left out.
+1. **Expected behaviour**, or expected result: one line per criterion of the issue, with the normal case, the edge cases and the errors.
+2. **What exists**: the files, functions, texts or data concerned, as `path:line`, read and not assumed.
 3. **Change**: file by file, the smallest that is enough.
-4. **Tests**: the test file to create or complete, and the sentence each case proves.
-5. **Effects**: on security, performance, memory, accessibility, compatibility and maintainability; or "none".
+4. **Proof**: what will show that each criterion is met, and could show the contrary. For code, the test file to create or complete and the sentence each case proves. For the rest, what is counted again, read again, tried or measured, and by whom.
+5. **Effects**: on security, performance, memory, accessibility, compatibility and maintainability, or on the people it reaches; or "none".
 6. **Risks**: what may break elsewhere, and what you could not verify.
 
 Look at the pictures of the issue if it has some. When a library, an API or a platform rule matters and the repository does not settle it, check it on the web and give the address.

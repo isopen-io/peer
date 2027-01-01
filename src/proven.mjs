@@ -10,15 +10,16 @@ import { bringsDependencies, separate, zonesTouched } from './checks.mjs';
 import { hostFailure } from './config.mjs';
 import { jobFailed, machinesSay, owedJobs, readRuns } from './elsewhere.mjs';
 import { baseRef, fetchBase, gh, git, gitList, policy, project, readTask, say, taskFolder, tryGit, writeTask } from './host.mjs';
-import { decidedIn, kindOf, partFor, sensitiveReasons, stripJournalSection, trailer, writerOf } from './rules.mjs';
+import { decidedIn, isProse, kindOf, lastJudges, partFor, sensitiveReasons, stripJournalSection, trailer, writerOf } from './rules.mjs';
 import { returnsOf } from './graph.mjs';
+import { routed } from './route.mjs';
 import { shapedFlow } from './shape.mjs';
 import { changeId, ciVerdict, leftToPeople, mergeHolds, pullHolds, reviewOwed, secretsAdded, withSecurity } from './trust.mjs';
 
 export const flowNow = () => withSecurity(policy().flow, project().zones);
 // The flow of one task: with the limits that its size and its words ask for, fixed when it started (src/shape.mjs), and the
 // part of it that plays what this task delivers.
-export const flowFor = (task) => partFor(shapedFlow(flowNow(), task.shape), task.work);
+export const flowFor = (task) => partFor(shapedFlow(routed(flowNow(), task.route), task.shape), task.work);
 const PLAIN = ['--no-color', '--no-ext-diff', '--no-textconv', '--no-renames'];
 export const changeOf = (base, head = 'HEAD') => changeId(git('diff', ...PLAIN, '--binary', '--full-index', `${base}...${head}`));
 export const secretsOf = (base, head = 'HEAD') => secretsAdded(git('diff', ...PLAIN, '--text', '-U0', `${base}...${head}`), project().test_files);
@@ -34,9 +35,11 @@ export const factsOf = (task, number, head) => {
   const paths = gitList('diff', '--name-only', '-z', '--no-renames', `${task.base}...${head}`);
   const planFile = join(taskFolder(number), 'plan.md');
   const plan = existsSync(planFile) ? stripJournalSection(readFileSync(planFile, 'utf8')) : '';
-  const kinds = (kind) => flow.filter((s) => kindOf(s) === kind).map((s) => s.step);
+  const kinds = (kind, all = flow) => all.filter((s) => kindOf(s) === kind).map((s) => s.step);
+  // What is not made by generators, and holds words only. Code whose plan left the usual checks out is held for a person.
+  const own = paths.filter((x) => !(task.assets ?? []).some((a) => a.path === x)); const prose = own.length > 0 && own.every(isProse);
   return {
-    head, judged: task.judged, work: task.work, paths, plan, questions, decided: decidedIn(plan), proofs: task.proofs, red: task.red,
+    head, judged: task.judged, work: task.work, prose, paths, plan, questions, decided: decidedIn(plan), proofs: task.proofs, red: task.red,
     sensitive: sensitiveReasons(paths, p.sensitive),
     // Without an acceptance step, an interface that changed has been seen by nobody.
     seen: task.seen ?? (touchesScreen(paths) ? 'no' : 'none'), screen: task.screen,
@@ -44,8 +47,8 @@ export const factsOf = (task, number, head) => {
     touched: separate(paths).tests.filter((x) => tryGit('cat-file', '-e', `${task.base}:${x}`).code === 0), corrected: Object.keys(task.corrected ?? {}),
     // Nobody has looked at what the generators made: only their words were approved.
     media: (task.assets ?? []).map((a) => a.path),
-    hidden: { wanted: kinds('hidden').length > 0, played: task.hidden, doubt: Boolean(JSON.parse(played(number, 'checks.json') ?? '{}')?.doubt) },
-    owed: owedReview(task, paths, head), reviews: kinds('review').some((s) => task.accepted?.[s]),
+    hidden: { wanted: kinds('hidden').length > 0 || (!prose && !task.work && kinds('hidden', flowNow()).length > 0), played: task.hidden, doubt: Boolean(JSON.parse(played(number, 'checks.json') ?? '{}')?.doubt) },
+    owed: owedReview(task, paths, head), reviews: kinds('review', lastJudges(flow)).some((s) => task.accepted?.[s]),
     security: kinds('security').flatMap((s) => task.findings?.[s] ?? []), secrets: secretsOf(task.base, head).map((f) => f.where),
     // You read it before it ran, not before it is delivered.
     native: task.approved === head || (native === 'ask' && (task.proofs ?? []).some((x) => x.host)),

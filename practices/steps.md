@@ -8,6 +8,16 @@
 - Name the ways that you leave out, each with its reason.
 - Each part says how it will be verified before it says how it is made.
 
+## make
+- Read what the steps before left, and the best example there is of the same thing, before the first line.
+- One result, finished: whoever takes it up next needs to ask you nothing.
+- Keep the trace of how it was obtained. What cannot be verified is said as such, beside what can.
+
+## judge
+- Look with the means of the trade, on the thing itself: count, open, play, read aloud. An impression is no finding.
+- Begin with what would do the most harm if it were wrong, not with what is easiest to see.
+- Say what would make it good, not only that it is not.
+
 ## spec
 - Read it as the person who will have to do it with nothing else in hand: what would they have to guess?
 - Look for the criterion that is understood otherwise than it is written, and for the case that nobody mentions.

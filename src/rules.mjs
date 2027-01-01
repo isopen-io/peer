@@ -275,7 +275,9 @@ export const filesFor = (paths, { cwd = '', files = [] }) => {
 // --- the flow ---------------------------------------------------------------------------------------
 // The project owner orders the steps. Three things are not theirs to remove: the claim at the start, the checks
 // played again on the merged tree, and the pull request at the end.
-export const KINDS = ['plan', 'spec', 'test', 'code', 'hidden', 'review', 'security', 'acceptance'];
+export const KINDS = ['plan', 'spec', 'make', 'test', 'code', 'hidden', 'review', 'security', 'acceptance'];
+// The steps that write what is delivered. `make` makes anything, from the words of its step; `code` is software, held by its tests.
+export const MAKERS = ['make', 'code'];
 // Whether the server of this address can be refused by its name: not a number, nor this machine itself, which never leaves
 // the sandbox. A last part made of digits is an address, however it is written.
 export const hasName = (url) => {
@@ -394,23 +396,34 @@ export const mermaidIn = (answer) => {
 export const kindOf = (s) => s.kind ?? s.step;
 export const flowProblems = (flow, agents) => {
   const at = (kind) => flow.map((s, i) => (kindOf(s) === kind ? i : -1)).filter((i) => i >= 0);
-  const names = flow.map((s) => s.step); const [code] = at('code');
+  const names = flow.map((s) => s.step); const [code] = at('code'); const makers = [...at('make'), ...at('code')].sort((a, b) => a - b); const last = makers.at(-1); const before = (i) => flow.slice(0, i).filter((s) => MAKERS.includes(kindOf(s))).map((s) => s.step);
   const reserved = ['ready', 'assets', 'merge', 'pr', 'open', 'closed'];
   return [
     ...flow.filter((s) => !KINDS.includes(kindOf(s))).map((s) => `step "${s.step}" needs a kind: ${KINDS.join(', ')}`),
     ...names.filter((n, i) => names.indexOf(n) !== i).map((n) => `step "${n}" appears twice`),
     ...names.filter((n) => reserved.includes(n) || !/^[a-z][a-z0-9-]*$/.test(n)).map((n) => `step "${n}": choose another name (lower-case letters, digits, dashes; not ${reserved.join(', ')})`),
     ...flow.filter((s) => s.agent !== undefined && !agents.includes(s.agent)).map((s) => `step "${s.step}" names an unknown agent: ${s.agent}`),
-    at('code').length !== 1 && 'it needs exactly one step of kind "code"',
+    at('code').length > 1 && 'it can have only one step of kind "code"',
+    makers.length === 0 && 'it needs a step that makes what is delivered, of kind "code" or "make"',
+    ...at('make').filter((i) => !flow[i].what && !flow[i].prompt).map((i) => `step "${flow[i].step}" makes something: say it in "what"`),
+    ...flow.filter((s) => (s.what !== undefined && !['make', 'review'].includes(kindOf(s))) || (s.back !== undefined && kindOf(s) !== 'review')).map((s) => `step "${s.step}": "what" is for a step of kind "make" or "review", "back" for a "review"`),
+    ...at('review').filter((i) => flow[i].back !== undefined && !before(i).includes(flow[i].back)).map((i) => `step "${flow[i].step}": "back" names a step that makes something before it${before(i).length > 0 ? `: ${before(i).join(', ')}` : ''}`),
+    at('test').length > 0 && code === undefined && '"test" proves the code that comes after it, and there is no step of kind "code"',
+    at('hidden').length > 0 && code === undefined && '"hidden" judges code, and there is no step of kind "code"',
+    // Between the two, the tests are red: whatever is made there would be refused for them.
+    at('test').length > 0 && at('make').some((i) => i > at('test')[0] && i < code) && 'nothing is made between "test" and "code"',
+    // Who has judged one stage has not judged what came after it.
+    at('make').length > 0 && !flow.slice(last + 1).some((s) => kindOf(s) === 'review') && `nobody judges the whole: a judge comes after "${flow[last].step}", the last step that makes something`,
     at('hidden').length > 1 && 'it can have only one step of kind "hidden"',
     at('hidden').some((i) => i < code) && '"hidden" comes after "code"',
     ...['plan', 'test'].flatMap((k) => (at(k).length > 1 ? [`it can have only one step of kind "${k}"`] : at(k).some((i) => i > code) ? [`"${k}" comes before "code"`] : [])),
+    at('plan').some((i) => at('make').some((m) => m < i)) && '"plan" comes before what is made',
     at('spec').length > 1 && 'it can have only one step of kind "spec"',
-    at('spec').some((i) => at('plan').length === 0 || i < at('plan')[0] || i > Math.min(code, ...at('test'))) && '"spec" reads the plan: it comes after "plan", before "test" and "code"',
-    at('review').some((i) => i < code) && '"review" comes after "code"',
-    at('security').some((i) => i < code) && '"security" comes after "code"',
+    at('spec').some((i) => at('plan').length === 0 || i < at('plan')[0] || i > Math.min(...makers, ...at('test'))) && '"spec" reads the plan: it comes after "plan", before "test" and "code"',
+    at('review').some((i) => i < (makers[0] ?? 0)) && `"review" comes after "${flow[makers[0]].step}"`,
+    at('security').some((i) => i < (last ?? 0)) && `"security" comes after "${flow[last].step}"`,
     ...flow.filter((s) => kindOf(s) === 'security' && s.when !== undefined).map((s) => `step "${s.step}": the project says which zones need it ("security: true"), not "when"`),
-    at('acceptance').some((i) => i < Math.max(code, ...at('hidden'), ...at('review'), ...at('security'))) && '"acceptance" comes after the reviews',
+    at('acceptance').some((i) => i < Math.max(last ?? 0, ...at('hidden'), ...at('review'), ...at('security'))) && '"acceptance" comes after the reviews',
   ].filter(Boolean);
 };
 export const sequence = (flow) => [
@@ -423,8 +436,20 @@ export const partFor = (flow, work) => {
   if (work === 'production') return [assets];
   return work === 'media' ? [...flow.filter((s) => ['plan', 'spec'].includes(kindOf(s))), assets, ...flow.filter((s) => ['review', 'security', 'acceptance'].includes(kindOf(s)))] : flow;
 };
-// Where a refusal sends the work back: whoever wrote it. Nobody, for what a person has already approved.
-export const writerOf = (flow) => flow.find((s) => kindOf(s) === 'code') ?? flow.find((s) => kindOf(s) === 'plan') ?? null;
+// Words, and figures in a table: nothing runs them, so no test can fail before they exist. Whoever reads them is their proof. Any
+// other file counts as code, and so do the words that a model obeys.
+export const isProse = (path) => /\.(md|markdown|txt|rst|adoc|asciidoc|csv|tsv|bib)$/i.test(path) && !/(^|\/)(prompts?|skills?|agents?|commands|rules|instructions|\.[^/]+)\//i.test(path);
+// Where a refusal sends the work back: whoever wrote it. Nobody, for what a person has already approved. `at`: who refuses. A
+// reader names its step, or reads the one before it; a program, the screen and the pull request speak of the code if there is some.
+export const writerOf = (flow, at) => {
+  const i = flow.findIndex((s) => s.step === at); const here = flow[i]; const makes = (s) => MAKERS.includes(kindOf(s)); const plan = flow.find((s) => kindOf(s) === 'plan') ?? null;
+  if (here && makes(here)) return here;
+  if (here && kindOf(here) === 'review') { const before = flow.slice(0, i); return before.find((s) => s.step === here.back) ?? before.findLast(makes) ?? plan; }
+  return flow.find((s) => kindOf(s) === 'code') ?? flow.findLast(makes) ?? plan;
+};
+// The judges whose word must hold for what is delivered: those after the last step that makes something. The others read one stage
+// of the work, which went on only because they agreed.
+export const lastJudges = (flow) => flow.slice(flow.findLastIndex((s) => MAKERS.includes(kindOf(s))) + 1);
 // The plan says so in a line of its own, before anything else.
 export const mediaOnly = (plan) => /^[\s>#*`-]*MEDIA ONLY\b/.test(plan);
 // A hook without a selector runs for every step; with one, every selector must match the step that is about to run.
@@ -512,7 +537,7 @@ export const compactPlan = ({ number, stage, branch, goal = '', entries: all = [
 // A guarded path is one whatever the case of its letters.
 const concerns = (s, paths) => !s.when || (kindOf(s) === 'security' ? inAnyCase(paths, s.when).length > 0 : paths.some((p) => matches(p, s.when)));
 export const missingReview = (flow, accepted = {}, paths = []) =>
-  flow.find((s) => ['review', 'security'].includes(kindOf(s)) && !accepted[s.step] && concerns(s, paths))?.step;
+  lastJudges(flow).find((s) => ['review', 'security'].includes(kindOf(s)) && !accepted[s.step] && concerns(s, paths))?.step;
 export const nextStep = (flow, current, paths = []) => {
   const order = sequence(flow);
   // The flow changed under the task: its code is judged again, then follows the new one.

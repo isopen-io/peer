@@ -27,6 +27,7 @@ import { giving } from '../../given.mjs';
 import * as made from '../../made.mjs';
 import { OS } from '../../platform.mjs';
 import { which } from '../../platform/common.mjs';
+import { routed } from '../../route.mjs';
 import { KIND_WORDS, partFor, sequence, shown } from '../../rules.mjs';
 import { openRequest, requests, standIn, wake, worded } from '../../requests.mjs';
 import { plain } from '../../status.mjs';
@@ -68,7 +69,7 @@ const sessionsHere = (instance, view, projects) => { const pieces = new WeakSet(
   const tasks = view.projects.find((p) => p.name === name)?.tasks ?? []; const flows = new Map();
   const stagesOf = (part) => { if (!flows.has(part)) flows.set(part, policyFor(name, part).flow); return flows.get(part); };
   const all = requests(name); const stand = standIn(name, all);
-  return all.flatMap((r) => { const mine = tasks.find((t) => t.number === r.number); const stages = r.proposal?.goal ? [] : sequence(partFor(stagesOf(r.part), mine?.work)); const [s] = oneSession(name, r.number, () => sessionOf(telling(instance)(r, stand), { instance, repo, stages, later: Boolean(mine?.later), issue: r.issue ?? null })); if (s && r.of) pieces.add(s); return s ? [s] : []; });
+  return all.flatMap((r) => { const mine = tasks.find((t) => t.number === r.number); const stages = r.proposal?.goal ? [] : sequence(partFor(routed(stagesOf(r.part), mine?.route), mine?.work)); const [s] = oneSession(name, r.number, () => sessionOf(telling(instance)(r, stand), { instance, repo, stages, later: Boolean(mine?.later), issue: r.issue ?? null })); if (s && r.of) pieces.add(s); return s ? [s] : []; });
 }), (s) => pieces.has(s)); };
 
 const MINUTE = 60_000;

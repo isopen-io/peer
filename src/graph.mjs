@@ -5,11 +5,11 @@
 // move back that somebody counts. `graphOf` draws the software that `pipeline.mjs` plays, src/studio-graph.mjs the films and
 // the music: the same checks prove, before anything runs, that every loop ends and that nobody goes around a judge.
 
-import { dependsOn, kindOf, nextStep, partFor, sequence, writerOf } from './rules.mjs';
+import { dependsOn, kindOf, MAKERS, nextStep, partFor, sequence, writerOf } from './rules.mjs';
 
 // How often a step may be played when nobody says otherwise. For what Peer plays itself, `merge`, `ci` and `moves`, it is
 // how often it may send a task back, over its whole life. `specialist`: at most, since its effort says how far it goes.
-export const LIMITS = { merge: 3, elsewhere: 3, moves: 3, specialist: 6, plan: 3, test: 4, code: 4, judge: 3 };
+export const LIMITS = { merge: 3, elsewhere: 3, moves: 3, specialist: 6, plan: 3, test: 4, code: 4, make: 4, judge: 3 };
 // The same, for one task: "merge 8" is read eight times, so it sends back seven times at most (src/shape.mjs).
 export const returnsOf = ({ limits = {} } = {}) => ({ merge: limits.merge ? limits.merge - 1 : LIMITS.merge, elsewhere: limits.ci ? limits.ci - 1 : LIMITS.elsewhere, moves: limits.moves ? limits.moves - 1 : LIMITS.moves, specialist: limits.specialist ? limits.specialist - 1 : LIMITS.specialist });
 export const JUDGES = ['hidden', 'review', 'security', 'acceptance'];
@@ -35,7 +35,7 @@ export const gathered = (flow, { step, stage, after, refused, pending = [] }) =>
   if (held.length === 0) return null;
   const mates = matesOf(flow, step); const onward = refused === null ? stage : after;
   if (mates.slice(mates.indexOf(step) + 1).includes(onward)) return { stage: onward, pending: held };
-  return { stage: writerOf(flow).step, pending: undefined, feedback: held.map((h) => h.feedback).join('\n\n') };
+  return { stage: writerOf(flow, step).step, pending: undefined, feedback: held.map((h) => h.feedback).join('\n\n') };
 };
 
 // --- the graph of any work ---------------------------------------------------------------------------
@@ -79,18 +79,18 @@ export const graphOf = (flow, { media = false, shape } = {}) => {
   const forward = order.flatMap((from, i) => { const to = []; for (let j = i + 1; j < order.length; j += 1) { to.push({ from, to: order[j], kind: j === i + 1 ? 'next' : 'skip' }); if (!skippable(order[j])) break; } return to; });
   const back = (from, to, most, more) => ({ from, to, kind: 'back', most, ...more });
   const judges = flow.filter((s) => JUDGES.includes(kindOf(s))); const readers = judges.filter((s) => ['review', 'security'].includes(kindOf(s)));
-  const sources = [code, ...judges].filter(Boolean).map((s) => s.step);
+  const makers = flow.filter((s) => MAKERS.includes(kindOf(s))); const sources = [...makers, ...judges].map((s) => s.step);
   return {
     nodes,
     edges: [
       ...forward,
-      ...flow.filter((s) => ['plan', 'test', 'code'].includes(kindOf(s))).map((s) => ({ from: s.step, to: s.step, kind: 'try', most: triesOf(s) - 1 })),
+      ...flow.filter((s) => ['plan', 'test', ...MAKERS].includes(kindOf(s))).map((s) => ({ from: s.step, to: s.step, kind: 'try', most: triesOf(s) - 1 })),
       ...flow.filter((s) => kindOf(s) === 'spec').map((s) => back(s.step, plan.step, triesOf(s) - 1)),
       // Without a writer, a refusal stops the task: nobody here may change what a person approved.
-      ...(writer ? [...judges.map((s) => back(s.step, writer.step, triesOf(s) - 1)), back('merge', writer.step, ours.merge), back('open', writer.step, ours.elsewhere + ours.specialist)] : []),
+      ...(writer ? [...judges.map((s) => back(s.step, writerOf(flow, s.step).step, triesOf(s) - 1)), back('merge', writer.step, ours.merge), back('open', writer.step, ours.elsewhere + ours.specialist)] : []),
       ...judges.filter((s) => kindOf(s) === 'hidden').map((s) => back('merge', s.step, ours.merge)),
-      ...((code?.restarts ?? 0) > 0 ? sources.map((from) => ({ from, to: code.step, kind: 'restart', most: code.restarts })) : []),
-      ...(code && (plan?.restarts ?? 0) > 0 ? sources.map((from) => ({ from, to: plan.step, kind: 'replan', most: plan.restarts })) : []),
+      ...makers.filter((m) => (m.restarts ?? 0) > 0).flatMap((m) => [m, ...judges.filter((s) => writerOf(flow, s.step) === m)].map((s) => ({ from: s.step, to: m.step, kind: 'restart', most: m.restarts }))),
+      ...(makers.length > 0 && (plan?.restarts ?? 0) > 0 ? sources.map((from) => ({ from, to: plan.step, kind: 'replan', most: plan.restarts })) : []),
       // Others moved the same lines or the same zones: the text that was judged is no longer the one to deliver.
       ...['pr', 'open'].map((from) => ({ from, to: 'merge', kind: 'again', most: ours.moves, outside: true })),
       ...readers.flatMap((s) => ['merge', 'pr'].map((from) => ({ from, to: s.step, kind: 'again', outside: true }))),
@@ -119,14 +119,14 @@ export const graphProblems = ({ nodes, edges }) => {
     ...(at.get(last)?.does === 'approve' && at.get(last).by === 'you' ? [] : [`nobody approves the end: "${last}" is not yours`]),
   ];
 };
-// The most times the model may be asked for code, whatever happens. What others deliver, and what a person sends back, come on top.
+// The most times the model may be asked for code, or for what its steps make, whatever happens. What others deliver, and what a person sends back, come on top.
 export const ceilingOf = (flow, { shape } = {}) => {
   const ours = returnsOf(shape);
-  const code = ofKind(flow, 'code'); const plan = ofKind(flow, 'plan'); if (!code) return null;
-  const starts = (1 + (code.restarts ?? 0)) * (1 + (plan?.restarts ?? 0));
+  const makers = flow.filter((s) => MAKERS.includes(kindOf(s))); const plan = ofKind(flow, 'plan'); if (makers.length === 0) return null;
+  const starts = (1 + Math.max(...makers.map((s) => s.restarts ?? 0))) * (1 + (plan?.restarts ?? 0));
   const returns = flow.filter((s) => JUDGES.includes(kindOf(s))).reduce((n, s) => n + triesOf(s) - 1, 0);
   const visits = starts * (1 + returns) + ours.merge + ours.elsewhere + ours.specialist;
-  return { starts, returns, visits, attempts: visits * triesOf(code) };
+  return { starts, returns, visits, attempts: visits * makers.reduce((n, s) => n + triesOf(s), 0) };
 };
 
 // --- the way a task went ----------------------------------------------------------------------------
@@ -139,7 +139,7 @@ export const moveOf = (flow, from, to, { restarted = false, replanned = false } 
 // A person may send a task back to where something is written, never forward: no judge is skipped.
 export const returnsFor = (flow, stage) => {
   const order = [...sequence(flow), 'open']; const now = order.indexOf(stage);
-  return flow.filter((s) => ['plan', 'test', 'code'].includes(kindOf(s)) && order.indexOf(s.step) <= now).map((s) => s.step);
+  return flow.filter((s) => ['plan', 'test', ...MAKERS].includes(kindOf(s)) && order.indexOf(s.step) <= now).map((s) => s.step);
 };
 // Read from the journal: how many times each step was played, for how long, and each move with its count. A step that was
 // played again is what loops cost.
@@ -197,7 +197,7 @@ export const flowText = (flow, more) => {
     'loops', ...edges.filter((e) => e.kind === 'try').map((e) => `  ${e.from}: ${e.most + 1} tries at most`),
     ...edges.filter((e) => e.kind === 'back').map((e) => `  ${e.from} → ${e.to}: ${e.most} time(s) at most`),
     ...['restart', 'replan'].flatMap((k) => edges.filter((e) => e.kind === k).slice(0, 1).map((e) => `  ${k === 'restart' ? 'all tries failed → code again from its tests' : 'all starts failed → a new plan'}: ${e.most} time(s) at most`)),
-    ...(code ? [`ceiling    ${attempts} attempts at the code, in ${visits} visits and ${starts} start(s); far fewer in practice`] : []),
+    ...(attempts ? [`ceiling    ${attempts} attempts at ${code ? 'the code' : 'what it makes'}, in ${visits} visits and ${starts} start(s); far fewer in practice`] : []),
   ].join('\n');
 };
 // Any other work, one line for each step: what it waits for, how many things it makes, how often each may be made again.

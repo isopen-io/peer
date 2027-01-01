@@ -12,11 +12,11 @@ export const MOST = 20;
 export const LARGE = { from: 8, limits: { spec: 3 } };
 // What the effort "sama" adds to one task (docs/efforts/sama.md): another session reads its plan before any code, and an idea that has
 // failed is left for another one, twice from the tests and twice from the plan. Counted like any other loop: the graph is proved with it.
-export const SAMA = { limits: { spec: 3 }, ways: { code: 2, plan: 2 } };
+export const SAMA = { limits: { spec: 3 }, ways: { code: 2, make: 2, plan: 2 } };
 // The loops that no step of the flow holds: the checks on the merged tree, the jobs of a CI, a base that moves, and the
 // specialist who reads the pull request (src/specialist.mjs).
 export const OURS = ['merge', 'ci', 'moves', 'specialist'];
-export const STEPS = ['plan', 'spec', 'test', 'code', 'hidden', 'review', 'security', 'acceptance', ...OURS];
+export const STEPS = ['plan', 'spec', 'make', 'test', 'code', 'hidden', 'review', 'security', 'acceptance', ...OURS];
 export const MADE = { film: ['voices', 'sounds', 'music', 'cast', 'pictures', 'shots'], music: ['takes', 'stems'] };
 
 // --- the words --------------------------------------------------------------------------------------

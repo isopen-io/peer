@@ -70,7 +70,7 @@ const commands = list((v, at) => { const why = commandProblem(v); return why ? [
 // What the agents of one project may use: this machine lends it, and the project file may ask for less.
 const grants = shape({ shell: commands, web: flag, mcp: words });
 const agents = mapOf(shape({ tool: text, model: text, url: text, context: number, vision: flag, edit: flag, web: flag, search: text, deny_commands: words, mcp: mapOf(server), instructions: text, env: mapOf(text) }));
-const flow = list(shape({ step: text, kind: text, agent: text, model: text, prompt: text, when: patterns, tries: number, restarts: number, minutes: number, join: text }, ['step']));
+const flow = list(shape({ step: text, kind: text, agent: text, model: text, prompt: text, when: patterns, tries: number, restarts: number, minutes: number, join: text, what: text, back: text, always: flag }, ['step']));
 // The numbers and the people of the remote control. A repository has no such section: only this machine names who commands it.
 const phone = (v, at) => (typeof v === 'string' && /^\+[1-9]\d{6,14}$/.test(v) ? [] : [`${at}: expected a number such as "+33600000000", between quotes`]);
 const remote = shape({
@@ -98,7 +98,7 @@ const remoteProblems = (raw) => {
 const use = shape({ ...Object.fromEntries(MODEL_KINDS.map((k) => [k, k === 'mark' ? (v, at) => (typeof v === 'string' ? [] : words(v, at)) : text])), document: text });
 const parts = list(shape({ part: text, titles: patterns, labels: patterns, agents, use }, ['part']));
 const loops = shape({ most: number, limits: mapOf(number), large: shape({ from: number, limits: mapOf(number) }) });
-const POLICY = { agents, use, flow, loops, pick: one('auto', 'label'), merge: one('draft', 'auto', 'never'), native: one('ask', 'auto'), assets: one('ask', 'auto'), questions: one('ask', 'decide'), lead: one('ask', 'idle'), specialist: one('auto', 'ask'), effort: one(...EFFORTS), research: one('auto', 'never') };
+const POLICY = { agents, use, flow, loops, pick: one('auto', 'label'), merge: one('draft', 'auto', 'never'), native: one('ask', 'auto'), assets: one('ask', 'auto'), questions: one('ask', 'decide'), steps: one('auto', 'flow'), lead: one('ask', 'idle'), specialist: one('auto', 'ask'), effort: one(...EFFORTS), research: one('auto', 'never') };
 // A command of the machine, run on the host around a flow step. A repository cannot grant itself one: it is not in POLICY.
 const hook = shape({ run: text, step: text, kind: text, agent: text, minutes: number }, ['run']);
 const hooks = shape({ before: list(hook), after: list(hook) });
@@ -176,6 +176,8 @@ export const machineTemplate = (text) => (OS === 'macos' ? text : text.replace(/
 // --- defaults ---------------------------------------------------------------------------------------
 export const MACHINE_DEFAULTS = {
   pick: 'label', merge: 'draft', native: 'ask', assets: 'ask', questions: 'ask', lead: 'ask',
+  // Who chooses the steps of a work: its plan, by what the need asks for, or only the flow below. src/route.mjs.
+  steps: 'auto',
   // Who reads a pull request once it is open, and how far they go: src/specialist.mjs.
   specialist: 'auto', effort: 'medium',
   // Whether the web is read before the work: src/research.mjs.

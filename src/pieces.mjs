@@ -1,4 +1,4 @@
-// THE PIECES of a large request (docs/sama.md): a goal that a person accepts once, cut into works small enough to be judged. Pure
+// THE PIECES of a large request (docs/efforts/sama.md): a goal that a person accepts once, cut into works small enough to be judged. Pure
 // functions, no input or output. A session writes the pieces; what follows is a program: it joins those that say the same thing,
 // sorts and orders them by what they need, and refuses a circle, a criterion that nobody serves, or what is already under way.
 //

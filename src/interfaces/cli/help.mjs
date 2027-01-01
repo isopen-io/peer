@@ -4,11 +4,11 @@ import { HOME, MACHINE_FILE } from '../../config.mjs';
 export const COMMANDS = {
   Daily: {
     status: ['[--watch]', 'What is being done right now and for how long, what holds Peer back, what waits for you, and the other tasks. --watch stays up to date'],
-    dashboard: ['', 'The same in a web page, on this machine only, until Ctrl-C. It prints the address, which holds your key: keep it to yourself. peer help config: port, write, hosts. docs/console.md shows each place'],
-    'dashboard invite': ['<person>', 'Give a person of remote.people an address of their own, shown once; it pairs their authenticator app here if it is not yet. Each new one ends the one before. docs/console-people.md says what each right gives'],
+    dashboard: ['', 'The same in a web page, on this machine only, until Ctrl-C. It prints the address, which holds your key: keep it to yourself. peer help config: port, write, hosts. docs/interfaces/console.md shows each place'],
+    'dashboard invite': ['<person>', 'Give a person of remote.people an address of their own, shown once; it pairs their authenticator app here if it is not yet. Each new one ends the one before. docs/interfaces/console-people.md says what each right gives'],
     'dashboard forget': ['<person>', 'Remove that address and end their sessions'],
     'dashboard --demo': ['[--port <n>]', 'The page on an invented fleet, in memory: every place and every state, nothing read from this machine and nothing written. peer help dashboard says the real one'],
-    sonde: ['<command>', 'All that this machine says of itself, and a careful way to change it: scan, report, look memory, set … ; "peer sonde help" lists them. docs/sonde.md'],
+    sonde: ['<command>', 'All that this machine says of itself, and a careful way to change it: scan, report, look memory, set … ; "peer sonde help" lists them. docs/interfaces/sonde.md'],
     logs: ['[engine|loop|<issue>]', 'Follow a log; an issue number shows that task\'s last stage'],
     start: ['[tool]', 'Work day and night, and come back with the Mac. With a tool (opencode, claude, codex or yours), every agent uses it'],
     stop: ['', 'Stop everything and free the model\'s memory; the current task resumes where it was'],
@@ -166,7 +166,7 @@ const TOPICS = {
   What the file is made from stays beside it (.py, .md or .yaml): change it, and give it back with --from.
   A diagram or a design is that text itself. A .svg or .png diagram takes Mermaid's program or PlantUML, a .pdf LibreOffice.
 
-  To write one yourself in the browser, and take it away as a file: "peer dashboard", then Documents. docs/documents.md
+  To write one yourself in the browser, and take it away as a file: "peer dashboard", then Documents. docs/work/documents.md
   The same list holds the files that you send, and what each session made, with a link to its session and its pull request.
 
     peer talk "an offer like this one, for the bookshop" --file last-offer.docx --file prices.xlsx
@@ -205,10 +205,10 @@ const TOPICS = {
   Not judged  whether it is good, whether lips follow the voices. The tempo, the key and the faces are only notes.
   Mark        the files say in their metadata that they are AI-generated. That is easy to remove, and is not a watermark.
               For more layers, a watermark and a C2PA signature: peer config set use.mark '[audioseal, trustmark, c2patool]'
-              peer mark check <file> says which ones a file still holds. docs/studio.md says what was tested, and what was not.
+              peer mark check <file> says which ones a file still holds. docs/work/studio.md says what was tested, and what was not.
 
   The programs run with your rights. The text model writes the plan; its words never become a command.
-  docs/studio.md lists every key of production.yaml.`,
+  docs/work/studio.md lists every key of production.yaml.`,
   link: `The page of one instance, the hub, shows the instances it follows and asks them for work. Each link has its own key.
 
     on the instance to follow    peer config set dashboard.port 8012
@@ -219,13 +219,13 @@ const TOPICS = {
   may        read (the default): the state and the check-up · talk: the sessions, asking and accepting · control: pause, resume, retry, send back
              talk and control also need dashboard.write on the instance
              machine: Sonde, the whole machine · terminal: a shell as the user who runs Peer. Both take --projects all, and wait for
-             dashboard.machine and dashboard.terminal on the instance: docs/sonde.md
+             dashboard.machine and dashboard.terminal on the instance: docs/interfaces/sonde.md
   projects   the repositories it may see and talk about; none by default; all: every one, those added later too
   Who        only the owner invites, on the machine itself; a person with "admin" ends a link, or follows by an https:// name
   address    http://127.0.0.1:<port>, the end of your tunnel, or https://<name>. No instance listens to the network
   Once       an invitation serves one hello, within 15 minutes. Used twice, it ends the link it made
   Never      through a link: the links, the people, a setting, a command, an approval, a merge
-  peer link remove <name>, on either side, ends it at once. docs/links.md says what leaves this machine.`,
+  peer link remove <name>, on either side, ends it at once. docs/interfaces/links.md says what leaves this machine.`,
   together: `Several people, sessions and machines work at once. Nobody waits, nobody holds a lock.
 
   Peer
@@ -248,7 +248,7 @@ const TOPICS = {
 
     peer config set remote.people.ana '{ sms: "+33600000000", may: [read, control, talk] }'
     peer config set remote.channels.sms '{ kind: twilio, number: "+15550000000", account: AC… }'
-    (put its secret in the keychain: docs/remote.md)
+    (put its secret in the keychain: docs/interfaces/remote.md)
     peer remote pair ana
 
   channels   kind: twilio or modem · whatsapp: true for a WhatsApp number · secret_env: the variable that holds the secret
@@ -264,7 +264,7 @@ const TOPICS = {
              · approve 42, then yes 42 <word>
   Code       the 6 digits of an authenticator app, at the end: pause 492817. Each serves once.
   Never      merging, changing a setting, running a command. go needs every page of the proposal to have been sent to you.
-  Trust      the operator, and Meta for WhatsApp, can read every message. docs/remote.md says what that costs.`,
+  Trust      the operator, and Meta for WhatsApp, can read every message. docs/interfaces/remote.md says what that costs.`,
   config: `Two YAML files. Both are read again at every step: save, and it applies.
 
   ${MACHINE_FILE}
@@ -289,7 +289,7 @@ const TOPICS = {
     mode       companion: it works by itself, with its page · backend: it waits for commands. "peer setup" asks, and writes the settings
     tier       the size of this machine: auto, or 24, 48, 96, 128. It bounds the memory of the model and the free disk
     notify     remind_after: hours before a second and last notice (12, 0 for none) · done: also told of what is delivered (false)
-    fleet      the other machines on the same projects: writer, bench or model (docs/peer-yaml.md)
+    fleet      the other machines on the same projects: writer, bench or model (docs/settings/peer-yaml.md)
     remote     who may command Peer by SMS or WhatsApp (nobody by default): peer help remote
     limits     writers (tasks at the same minute, 1), open pull requests, free disk, battery, time given to the model, time and hours of the studio
     projects   the repositories; each may override agents, use, flow, pick, merge, native and assets, and have parts
@@ -376,7 +376,7 @@ const TOPICS = {
     max       one for every trade, one of the whole, then others until nothing is new     4
     sama      the same, until two readings in a row find nothing, and all that follows    6
 
-  "sama" is the most determined one. It takes the whole of what you ask, and never turns around one idea (docs/sama.md):
+  "sama" is the most determined one. It takes the whole of what you ask, and never turns around one idea (docs/efforts/sama.md):
     cut        peer talk "<request>" --effort sama proposes your goal and its pieces, 12 at most, sorted by a program: the same
                work twice is joined, what others need comes first. You accept all of it once
     in order   each piece is a request of its own, started once those it needs are merged

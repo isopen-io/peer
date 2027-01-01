@@ -288,7 +288,7 @@ export const doctorLines = async ({ secret } = {}) => {
   const { remote } = machine(); const channels = Object.entries(remote.channels);
   if (channels.length === 0) return [];
   const { secretOf } = await import('./channels.mjs'); const kept = secret ?? secretOf;
-  const has = (c) => { try { return kept(c) ? null : 'its secret is missing: docs/remote.md says where to put it'; } catch (e) { return e.message; } };
+  const has = (c) => { try { return kept(c) ? null : 'its secret is missing: docs/interfaces/remote.md says where to put it'; } catch (e) { return e.message; } };
   let state; try { state = stateNow(); } catch (e) { return [{ ok: false, good: '', bad: e.message }]; }
   const unheard = Object.entries(remote.people).filter(([n, p]) => !['sms', 'whatsapp'].some((m) => isPaired(state, n, m, p[m]))).map(([n]) => n);
   // Whoever only opens the page misses nothing.

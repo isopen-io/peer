@@ -10,7 +10,7 @@ peer lead "we demo it on Friday"      # the same, from what matters now
 peer lead take 1 3                    # these become requests
 ```
 
-![The phases of a project on the page: where it stands, what comes next with a button to ask for it, and the file seen for each line](images/phases.png)
+![The phases of a project on the page: where it stands, what comes next with a button to ask for it, and the file seen for each line](../images/phases.png)
 
 ## The six phases
 
@@ -45,10 +45,10 @@ With `lead: idle` in `peer.yaml`, the loop does this by itself once it has nothi
 
 ## The practices
 
-They are short texts, read by the sessions that lead, design and plan: `lead`, `software`, `interface`, `service`, `document` and `media`, in [`practices/`](../practices). A plan only gets those of what it touches. They say how to do what is asked, and never add to it.
+They are short texts, read by the sessions that lead, design and plan: `lead`, `software`, `interface`, `service`, `document` and `media`, in [`practices/`](../../practices). A plan only gets those of what it touches. They say how to do what is asked, and never add to it.
 
 Yours replace them, one file at a time: `.peer/practices/software.md`, on the base branch.
 
 ## Where it shows
 
-On the [page](console.md), each project has a "Phases" button: the same reading, the last proposed steps, and a button that starts a request with the right words.
+On the [page](../interfaces/console.md), each project has a "Phases" button: the same reading, the last proposed steps, and a button that starts a request with the right words.

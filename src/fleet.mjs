@@ -34,7 +34,7 @@ export const fleetProblems = (fleet, known) => (isMap(fleet) ? [
 const DOES = { writer: () => 'takes tasks', bench: () => 'takes no task, replays closed issues', model: (n, m) => `takes no task, serves ${m.model} at ${m.url}, named "${n}" in "use"` };
 export const fleetLines = ({ fleet }) => machinesOf(fleet).map(([n, m]) => `${n === fleet.name ? '▸' : ' '} ${n.padEnd(12)} ${m.role.padEnd(7)} ${(m.os ?? '').padEnd(8)} ${DOES[m.role](n, m)}`);
 export const fleetText = (settings) => (settings.fleet ? [...fleetLines(settings), '', '▸ this machine. Each one has its own peer.yaml; a task belongs to whoever pushed its branch first.'].join('\n')
-  : 'this machine works alone: "fleet" in peer.yaml names others (docs/peer-yaml.md)');
+  : 'this machine works alone: "fleet" in peer.yaml names others (docs/settings/peer-yaml.md)');
 
 // Any answer proves the server is there: some ask for a key.
 const answers = async (url) => { try { await fetch(`${url.replace(/\/$/, '')}/v1/models`, { headers: { authorization: 'Bearer local' }, signal: AbortSignal.timeout(5000) }); return true; } catch { return false; } };

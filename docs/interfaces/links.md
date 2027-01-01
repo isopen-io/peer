@@ -2,7 +2,7 @@
 
 A link lets one instance of Peer, the **hub**, read another one and ask it for work, from the hub's own page. It has a direction: the hub *follows*, the instance is *followed*. Any instance can be a hub, and two of them may follow each other with two links.
 
-Peer opens nothing to the network for it. Each page listens on `127.0.0.1` only; the path between two machines is a tunnel you bring, as for a [phone](peer-yaml.md#dashboard).
+Peer opens nothing to the network for it. Each page listens on `127.0.0.1` only; the path between two machines is a tunnel you bring, as for a [phone](../settings/peer-yaml.md#dashboard).
 
 > Tested between servers on one machine, and once through a real ssh tunnel between two network stacks of one Linux. No link has gone between two machines apart yet.
 

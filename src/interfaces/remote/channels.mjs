@@ -34,7 +34,7 @@ const API = 'https://api.twilio.com'; const PAGES = 5;
 const twilio = ({ account, number, whatsapp }, { fetch, secret }) => {
   const address = (n) => (whatsapp ? `whatsapp:${n}` : n); const base = `/2010-04-01/Accounts/${account}/Messages.json`;
   const call = async (url, options = {}) => {
-    const key = secret() ?? hostFailure('its secret is missing: docs/remote.md says where to put it');
+    const key = secret() ?? hostFailure('its secret is missing: docs/interfaces/remote.md says where to put it');
     // An API key is written SK…:secret. The account's own token works too, and opens much more.
     const authorization = `Basic ${Buffer.from(key.includes(':') ? key : `${account}:${key}`).toString('base64')}`;
     // The secret goes to this server and to no other, wherever it says to look next.
@@ -62,7 +62,7 @@ const twilio = ({ account, number, whatsapp }, { fetch, secret }) => {
   };
 };
 
-// A USB modem, through ModemManager. Not tried on a real one: docs/remote.md.
+// A USB modem, through ModemManager. Not tried on a real one: docs/interfaces/remote.md.
 const modem = (_, { exec }) => {
   const mmcli = (...args) => { const r = exec('mmcli', args); return r.code === 0 ? r.text : hostFailure(`mmcli ${args.find((a) => /^--/.test(a))?.split('=')[0] ?? ''} failed: ${r.output.trim().slice(0, 200)}`); };
   const json = (...args) => { try { return JSON.parse(mmcli(...args, '-J')); } catch (e) { if (e instanceof SyntaxError) hostFailure('mmcli gave an answer Peer cannot read'); throw e; } };

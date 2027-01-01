@@ -3,7 +3,7 @@
 ## Goal
 
 One description of a development, from the issues of a product to the attempts of a step, that the engine follows, that a
-test proves before a task runs, and that a person sees and steers from the dashboard. `docs/graph.md` is the definition.
+test proves before a task runs, and that a person sees and steers from the dashboard. `docs/engine/graph.md` is the definition.
 
 ## Written on 27 December 2026
 

@@ -25,11 +25,11 @@ flowchart LR
 | `src/interfaces/cli/` | the commands you type, their help, the chat and the state in the terminal |
 | `src/interfaces/console/` | the server of the page, the console of a fleet, the people who have their own address |
 | `src/interfaces/remote/` | a phone: the channels, who speaks, what they may ask |
-| `src/interfaces/machine/` | [the machine](sonde.md) an instance runs on: Sonde, and the terminals |
+| `src/interfaces/machine/` | [the machine](../interfaces/sonde.md) an instance runs on: Sonde, and the terminals |
 | `src/interfaces/links/` | the right of one instance to read and instruct another |
 | `src/interfaces/api.mjs` | the local API for your own programs |
 | `src/` | the backend: the loop, the graph, the steps, the checks, the sandbox, the models, the studio, the documents |
-| `tools/sonde/` | what reads and changes a machine, for that page and for the [application](../examples/sonde/) of its own: [three parts](sonde.md#three-parts-that-evolve-apart) |
+| `tools/sonde/` | what reads and changes a machine, for that page and for the [application](../../examples/sonde/) of its own: [three parts](../interfaces/sonde.md#three-parts-that-evolve-apart) |
 | `src/node.mjs` | what the services start on a node: the model server, the loop, a turn of work, the checks played for others |
 
 **An interface may use the backend; the backend never imports an interface.** Two files name one: `src/cli.mjs`, the entry of every process, which loads the command line only when the words are not those of a node; and `src/seams.mjs`, the list of what lives beside the loop. `test/architecture.test.mjs` checks it, then removes the folder and starts a node without it.
@@ -39,7 +39,7 @@ flowchart LR
 Nothing central is needed. Each machine runs the same backend with its own `peer.yaml`, and they share only what git and GitHub hold:
 
 - **Who does what.** A task belongs to whoever pushed its branch first. A machine that joins or leaves changes nothing for the others.
-- **A check that needs another system** is asked and answered by git ([fleet](peer-yaml.md#fleet)).
+- **A check that needs another system** is asked and answered by git ([fleet](../settings/peer-yaml.md#fleet)).
 - **A model on another machine** is one more name of the catalogue: `role: model`.
 - **Several tasks on one machine** each have their slot, folder and ports.
 
@@ -47,7 +47,7 @@ A node opens no port by itself, except to its own machine for its model. The pag
 
 ## The interfaces somewhere else
 
-The page of one machine can follow and command the others, by [links](links.md): that machine is then the interface, and the others are the nodes. The [console](console.md) says which addresses exist, and who may do what.
+The page of one machine can follow and command the others, by [links](../interfaces/links.md): that machine is then the interface, and the others are the nodes. The [console](../interfaces/console.md) says which addresses exist, and who may do what.
 
 The pictures of the README are taken from what runs, by `node docs/images/make.mjs`.
 

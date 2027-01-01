@@ -18,7 +18,7 @@ fast model where it is enough and the strong model where it is not.
 - `src/bench.mjs` replays closed issues in a single-commit world and
   judges them by the tests people wrote; `benchReport` in `rules.mjs`.
   It measures correctness, not speed.
-- `docs/platform.md` quotes tokens/s from external sources (75 vs
+- `docs/engine/platform.md` quotes tokens/s from external sources (75 vs
   187 tok/s) — none measured on a machine running Peer.
 - `engine` defaults: `--max-concurrent-requests 1`, context 131072.
 

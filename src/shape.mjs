@@ -10,7 +10,7 @@ import { kindOf } from './rules.mjs';
 export const MOST = 20;
 // A person sees a long list of criteria coming: so does Peer, and has its plan read before any code.
 export const LARGE = { from: 8, limits: { spec: 3 } };
-// What the effort "sama" adds to one task (docs/sama.md): another session reads its plan before any code, and an idea that has
+// What the effort "sama" adds to one task (docs/efforts/sama.md): another session reads its plan before any code, and an idea that has
 // failed is left for another one, twice from the tests and twice from the plan. Counted like any other loop: the graph is proved with it.
 export const SAMA = { limits: { spec: 3 }, ways: { code: 2, plan: 2 } };
 // The loops that no step of the flow holds: the checks on the merged tree, the jobs of a CI, a base that moves, and the

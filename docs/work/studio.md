@@ -2,7 +2,7 @@
 
 Peer makes a film of 60 seconds at most, or a piece of music, from one idea. You approve the plan, then the finished file. Between the two, Peer works alone.
 
-**No real generator has run through this chain on a Mac yet.** It was tested with programs that draw test patterns and hum. Expect to correct a command in [peer.yaml](peer-yaml.md#models).
+**No real generator has run through this chain on a Mac yet.** It was tested with programs that draw test patterns and hum. Expect to correct a command in [peer.yaml](../settings/peer-yaml.md#models).
 
 ```bash
 brew install ffmpeg
@@ -27,7 +27,7 @@ peer approve keeper                                        # the film, once you 
 
 `peer approve r3 --to public/media/intro.mp4` approves the finished file, then has the loop open a pull request that brings it there, a film with its subtitles beside it. Without `--to`, the file stays in its folder.
 
-- The path must be allowed by [`assets`](project.md#media) in `project.yaml`, with `video` or `music` among its `kinds`. A place that is refused approves nothing.
+- The path must be allowed by [`assets`](../settings/project.md#media) in `project.yaml`, with `video` or `music` among its `kinds`. A place that is refused approves nothing.
 - The pull request holds the very file you approved, checked by its hash, with the plan and the model, licence and seed of each part. If the file or the plan changed since, the task stops and says so.
 - A file above `max_mb` stops the task, unless the path belongs to Git LFS. A film often is: set one or the other first.
 - It is never merged by itself, even with `merge: auto`.
@@ -74,7 +74,7 @@ With `storyboard: approve` in the plan of a film, the first approval covers the 
 | `judge` | `true`: the model that sees looks at each shot. Off by default |
 | `limits` | `tries` (3), `each` (`{ shots: 8 }`: one step only, 10 at most), `word_errors` (0.3), `loudness` (-14 LUFS) |
 
-Only you write `storyboard`, `judge`, `use` and `limits`: a plan written by the model never holds them. Peer writes `limits` for you from your words, such as "at most 8 tries for the shots", and from [`loops`](peer-yaml.md#loops). These steps form [a graph](graph.md), which `peer graph <folder>` and the page show.
+Only you write `storyboard`, `judge`, `use` and `limits`: a plan written by the model never holds them. Peer writes `limits` for you from your words, such as "at most 8 tries for the shots", and from [`loops`](../settings/peer-yaml.md#loops). These steps form [a graph](../engine/graph.md), which `peer graph <folder>` and the page show.
 
 Peer makes the voices first, since a line longer than its shot stops the work. Then the effects, the music, a reference picture of each character, a key picture for each shot, and each video from its key picture. ffmpeg assembles them: the music steps back under the voices, the volume is set, and the dialogue becomes a subtitle track.
 
@@ -108,10 +108,10 @@ A refused asset is made again with another seed, `limits.tries` times in all. Th
 | loudness, true peak | the volume of the finished file, by EBU R128 | that the mix is pleasant |
 | tempo, key | nothing: a note says what Peer estimates from the sound beside what was asked | the tempo and the key. Twice or half the tempo, or a neighbour key, are usual mistakes, and the estimate was only tried on sounds drawn by ffmpeg. It refuses nothing |
 | shows who, where, doing what | with `judge: true`: what the model that sees answers about three pictures of each shot. "No" makes the shot again, "unsure" is a note, an answer that cannot be read is "not verified" | that the answer is right: it was never compared with a person's |
-| same face | with `judge: true`: a note, each character beside their reference picture | that the face is the same. It refuses nothing until 50 pairs judged by a person show how often it is right: [`peer bench faces`](bench.md#faces) collects them |
+| same face | with `judge: true`: a note, each character beside their reference picture | that the face is the same. It refuses nothing until 50 pairs judged by a person show how often it is right: [`peer bench faces`](../engine/bench.md#faces) collects them |
 | words | with a transcriber: the share of words that differ from the script | the accent, the emotion; a transcriber also makes mistakes |
 
-`word_errors` is a first guess, not calibrated: no real song has been measured yet. [`peer bench music`](bench.md#music) draws a limit for songs from what you understand. Numbers written as digits count as differences. Songs are transcribed with their music, which adds errors. Without a transcriber the report says "words not verified".
+`word_errors` is a first guess, not calibrated: no real song has been measured yet. [`peer bench music`](../engine/bench.md#music) draws a limit for songs from what you understand. Numbers written as digits count as differences. Songs are transcribed with their music, which adds errors. Without a transcriber the report says "words not verified".
 
 ```bash
 peer config set use.transcript whisper     # listens to voices and songs
@@ -143,7 +143,7 @@ peer mark test mine/*.wav                                     # marks copies of 
 - **The key.** Peer makes it with `openssl`, once, in `~/.peer/signing`. No authority knows it, so other tools will call the signer unknown. It proves that the file did not change since it was signed, not who made it. All the files signed on one Mac carry the same certificate: whoever holds two of them can tell. Remove that folder to have a new one. c2patool's own documentation calls a key given this way fit for development and tests only: for a signer that others recognise, describe your own entry with your certificate.
 - **`track.flac` is not signed.** c2patool puts its data before the start of a FLAC file, where some players no longer recognise it. The report says so.
 - **The pictures of a film carry no watermark.** No program for video was found that states it works on a Mac. The film carries the one in its sound; a silent film has none.
-- What a [task](project.md#media) makes, and the files in `assets/`, carry the metadata only.
+- What a [task](../settings/project.md#media) makes, and the files in `assets/`, carry the metadata only.
 
 What was checked, on 26 December 2026:
 
@@ -154,7 +154,7 @@ What was checked, on 26 December 2026:
 | [TrustMark](https://github.com/adobe/trustmark) [0.9.2](https://pypi.org/project/trustmark/), pictures | MIT, code and models | its code knows the Mac's graphics processor; its coding of the message was run, not its networks | the same: that it finds its watermark. [It does not read video](https://opensource.contentauthenticity.org/docs/durable-cr/tm-faq) |
 | [VideoSeal](https://github.com/facebookresearch/videoseal), video | MIT | left out: its documentation asks for an NVIDIA card | |
 
-Before you rely on a watermark, run `peer mark test` on twenty files that Peer did not make. Any other program can take the place of these: see [`mark` in the catalogue](peer-yaml.md#programs-that-mark).
+Before you rely on a watermark, run `peer mark test` on twenty files that Peer did not make. Any other program can take the place of these: see [`mark` in the catalogue](../settings/peer-yaml.md#programs-that-mark).
 
 None of this may be enough for the law that applies to you, and it is not legal advice.
 

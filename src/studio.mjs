@@ -161,21 +161,21 @@ export const newProduction = async (kind, words, folder) => {
   if (idea.length > 4000) stop('the idea: 4000 characters at most');
   const target = resolve(folder ?? slug(idea));
   if (existsSync(target) && (!lstatSync(target).isDirectory() || readdirSync(target).length > 0)) stop(`${target} is not an empty folder: name another one`);
-  const plan = await writePlan(kind, idea, { idea, head: '# Written by a model from your idea. Read it, change what you like, then: peer approve\n# Any later change asks for your approval again. The keys are in docs/studio.md.' });
+  const plan = await writePlan(kind, idea, { idea, head: '# Written by a model from your idea. Read it, change what you like, then: peer approve\n# Any later change asks for your approval again. The keys are in docs/work/studio.md.' });
   if (plan) {
     mkdirSync(target, { recursive: true });
     put(inside(target, PLAN), plan.body);
     say(`${join(target, PLAN)}: read it, correct it, then "peer approve ${folder ?? basename(target)}"`);
     return target;
   }
-  return stop('the model gave no valid plan in 3 tries: say your idea in other words, or write production.yaml by hand (docs/studio.md)');
+  return stop('the model gave no valid plan in 3 tries: say your idea in other words, or write production.yaml by hand (docs/work/studio.md)');
 };
 
 // --- a production asked for in a conversation --------------------------------------------------------
 // The same model, prompt and rules as `peer new`; the answer is a question or a plan, and nothing is written.
 const shown = (pictures) => pictures.map((file, i) => { const bytes = readFileSync(file); return { name: `pictures/${i + 1}.${formatOf(bytes)}`, bytes }; });
 export const planRequest = async ({ number, kind, words, said, pictures }, { over }) => writePlan(kind, said, {
-  idea: plainLines(words).trim().slice(0, 4000), pictures: shown(pictures), questions: !over, head: `# Accepted in the conversation ${number}. Any later change asks for your approval again: peer approve ${number}\n# The keys are in docs/studio.md.`,
+  idea: plainLines(words).trim().slice(0, 4000), pictures: shown(pictures), questions: !over, head: `# Accepted in the conversation ${number}. Any later change asks for your approval again: peer approve ${number}\n# The keys are in docs/work/studio.md.`,
   more: `You talk with the person: the conversation so far follows. When they ask to change a plan you proposed, keep the rest of it.\n${over ?? `If only they can say something the plan depends on, ask instead of planning: answer with {"questions":[{"question":"...","options":["...","..."]}]} and nothing else, ${QUESTIONS} questions at most. What you can choose well yourself is not a question.`}`,
 });
 // The text the person accepted becomes the folder, and their agreement is the approval of its plan.

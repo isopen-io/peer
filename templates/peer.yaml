@@ -105,7 +105,7 @@ notify:
   done: false                 # true: also told of what is delivered
 
 limits:
-  writers: 1                  # tasks at the same minute, 3 at most: docs/peer-yaml.md says what it costs
+  writers: 1                  # tasks at the same minute, 3 at most: docs/settings/peer-yaml.md says what it costs
   open_prs: 8                 # beyond that, it waits for you
   # free_disk_gb: 40          # without it, by the size of this machine: 25 up to 40 GB of memory, 40 above
   battery_percent: 40

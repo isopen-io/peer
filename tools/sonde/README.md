@@ -8,7 +8,7 @@ node tools/sonde/bin/sonde.mjs report        # everything it says, part by part
 node tools/sonde/bin/sonde.mjs look memory   # one thing, and all it touches
 ```
 
-Two things are built on it, and each has its own page and its own life: [the application](../../examples/sonde/) and [Sonde in Peer](../../docs/sonde.md). [How the three evolve](../../docs/sonde.md#three-parts-that-evolve-apart).
+Two things are built on it, and each has its own page and its own life: [the application](../../examples/sonde/) and [Sonde in Peer](../../docs/interfaces/sonde.md). [How the three evolve](../../docs/interfaces/sonde.md#three-parts-that-evolve-apart).
 
 | | Read from | May be changed |
 |---|---|---|

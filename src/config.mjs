@@ -233,7 +233,7 @@ export const MACHINE_DEFAULTS = {
     // Chosen by hand: it starts from a picture, and one of its weights asks for an account and the acceptance of its licence.
     trellis2: {
       kind: '3d', file: 'glb', license: 'MIT, and the DINOv3 licence for one of its weights',
-      install: 'git clone https://github.com/lyonsno/trellis2mlx ~/trellis2mlx && cd ~/trellis2mlx && uv venv .venv --python python3.11 && uv pip install -e .  # then its weights: docs/platform.md',
+      install: 'git clone https://github.com/lyonsno/trellis2mlx ~/trellis2mlx && cd ~/trellis2mlx && uv venv .venv --python python3.11 && uv pip install -e .  # then its weights: docs/engine/platform.md',
       run: 'cd ~/trellis2mlx && PYTHONPATH=. .venv/bin/python generate.py --image {image} --seed {seed} --output {out}',
     },
     'qwen3-tts': {
@@ -250,7 +250,7 @@ export const MACHINE_DEFAULTS = {
       kind: 'transcript', model: 'mlx-community/whisper-large-v3-turbo', file: 'txt', install: 'uv tool install --force mlx-audio --prerelease=allow',
       run: 'mlx_audio.stt.generate --model {model} --audio {audio} --output-path {folder}/transcript --format txt', options: ['--language {language}'],
     },
-    // Marks: not used until you ask, peer config set use.mark '[audioseal, trustmark, c2patool]'. docs/studio.md says what was
+    // Marks: not used until you ask, peer config set use.mark '[audioseal, trustmark, c2patool]'. docs/work/studio.md says what was
     // checked, where and when. The version of torch is held: audioseal 0.2.1 does not start with torch 2.16.
     audioseal: {
       kind: 'mark', layer: 'watermark', takes: ['wav'], license: 'MIT', install: 'brew install uv',

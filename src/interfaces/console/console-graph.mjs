@@ -1,4 +1,4 @@
-// THE CONSOLE'S GRAPHS: one task on its steps and loops, and the open issues of a project on theirs. docs/graph.md says what
+// THE CONSOLE'S GRAPHS: one task on its steps and loops, and the open issues of a project on theirs. docs/engine/graph.md says what
 // they are; src/steer.mjs is what changes them.
 
 import { existsSync, readFileSync } from 'node:fs';

@@ -24,13 +24,13 @@ never verified. No real track has been made.
   that means a true rate between 53 % and 89 %, 19 times out of 20: enough to
   leave the prototype stage, not to claim a quality rate.
 - The threshold of words comes from the measures and its table is in
-  `docs/studio.md`.
+  `docs/work/studio.md`.
 
 ## Written, 26 December 2026
 
 - `peer bench music`: the 20 briefs, the page that hides model and settings,
   the three answers, the limit of words drawn from what was understood, two
-  models on the same briefs. See `docs/bench.md`.
+  models on the same briefs. See `docs/engine/bench.md`.
 - Tempo and key estimated on every take, as notes.
 
 ## Not proven
@@ -49,4 +49,4 @@ Point 4 needs no more code: `peer bench music run --model <name>` plays the same
 report compares two on the briefs they share. What is missing is a second open model that somebody has run on a Mac.
 
 Left to do, on a Mac: run the bench, listen, then set the limit and copy its
-table in `docs/studio.md`.
+table in `docs/work/studio.md`.

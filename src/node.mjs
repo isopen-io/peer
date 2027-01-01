@@ -1,5 +1,5 @@
 // ONE NODE of the backend: what the services start, on this machine as on any other of the fleet. It needs no interface:
-// a person may command it from another machine, by git, by a link or by nothing at all. See docs/architecture.md.
+// a person may command it from another machine, by git, by a link or by nothing at all. See docs/engine/architecture.md.
 
 import { stop } from './config.mjs';
 import { serveChecks } from './handoff.mjs';

@@ -11,7 +11,7 @@ a large reviewer helps: it is offered, never chosen by Peer.
 
 ## Today (read in the code, before this lot)
 
-`docs/platform.md` describes colibri; nothing in Peer offers it. A `url` in the
+`docs/engine/platform.md` describes colibri; nothing in Peer offers it. A `url` in the
 catalogue already reaches such a server.
 
 ## Decision

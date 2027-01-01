@@ -225,7 +225,7 @@ const STARTERS = {
 
 const HEAD = (kinds) => `# How Peer prepares, checks and tries this project: a starter, made from what the repository holds
 # (${kinds.map((k) => `${k.kind}${k.root ? ` in ${k.root}` : ''}`).join(', ')}). Read it, correct it, then commit it as .peer/project.yaml.
-# Reference: https://github.com/isopen-io/peer/blob/main/docs/project.md
+# Reference: https://github.com/isopen-io/peer/blob/main/docs/settings/project.md
 #
 # "on" and "needs" say where a check can be played. Where they do not hold, the job named by "ci" judges it: Peer then
 # waits for that job on the pull request, and never says that the check passed here.

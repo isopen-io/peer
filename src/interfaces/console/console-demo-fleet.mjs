@@ -59,7 +59,7 @@ export const beginning = (at) => {
   const session = (instance, project, id, who, ago, talk, more = {}) => { const events = [{ type: 'opened', key: 'demo', ...(more.kind ? { kind: more.kind } : {}), ...(more.of ? { of: more.of } : {}), at: new Date(at - ago).toISOString() }]; const t = told(at); talk(t); return { instance, project, id, kind: 'software', by: who === null ? null : by(who, instance), opened: at - ago, issue: null, task: null, production: null, slow: true, ...more, events: [...events, ...t.events.map((e) => (e.read === undefined ? e : { ...e, read: e.read + 1 }))] }; };
   const done = (title, who, ago, loops) => (t) => t.said(ago, `${title}${loops?.said ? `. ${loops.said}` : ''}`, who, loops?.given).proposed(ago - 8 * M, 1, title, `${plain(title)}${loops?.line ? `\n\n${loops.line}` : ''}`).accepted(ago - 15 * M, 1);
   const task = (stage, more = {}) => ({ stage, url: null, stopped: null, ...more });
-  // A large request, cut into pieces that wait for each other (docs/sama.md).
+  // A large request, cut into pieces that wait for each other (docs/efforts/sama.md).
   const cut = CUT.pieces.map((p, i) => ({ ...p, n: i + 1, body: plain(p.title) }));
   const large = [
     session('tower', 'api', 'r10', 'ana', 30 * H, (t) => t.said(30 * H, `${CUT.title}: they must be able to do it all without writing to us`, 'ana').proposed(29 * H, 1, CUT.title, `${planText(CUT.body, cut)}\n\nEffort: sama`, { body: CUT.body, pieces: cut }).accepted(28 * H, 1).looked(3 * H, [{ criterion: 1, reached: true, where: ['src/export.mjs'] }, { criterion: 2, reached: true, where: ['src/accounts.mjs'] }, { criterion: 3, reached: false, missing: 'the mail is written, and nothing sends it' }], [{ title: 'The mail is sent' }]), { effort: 'sama', task: task('goal') }),

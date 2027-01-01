@@ -63,7 +63,7 @@ and still dials out only. The web page from outside belongs to `07-dashboard.md`
   `remind`. `peer remote` pairs, unpairs, tests and shows.
 - `remote.approve` is `never`. With `totp`, two codes approve one commit, and
   never a change with suspect lines. Media and merging have no word.
-- [docs/remote.md](../docs/remote.md): the setup, what leaves, what it costs in trust.
+- [docs/interfaces/remote.md](../docs/interfaces/remote.md): the setup, what leaves, what it costs in trust.
 
 Differences from the design of the lot, and why:
 - `go` needs every page of the proposal to have been sent: 600 characters do

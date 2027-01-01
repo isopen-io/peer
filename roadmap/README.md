@@ -39,8 +39,8 @@ run for real, on the machine it is meant for.
 | Checks on a CI without a model | yes, `peer ci` | Peer's own CI; not the generated workflow | 22 |
 | Follow and control it from a browser, WhatsApp or SMS | yes | the page in a browser; no phone, no Twilio | 07, 14 |
 | Any work as a graph (software, film, music), with counted loops, limits set by words, seen and steered from the page | yes | the page in a browser; no gain measured with a real model | 25 |
-| Peer reviews its own pull requests: a specialist made for each, an effort, the team's comments heard, the owner's orders followed ([the specialist](../docs/specialist.md)) | yes, with scripted agents and an imitated GitHub | no: no real model has read one, no real pull request was merged this way | - |
-| A large request cut into ordered pieces, done several ways if needed, then compared with its goal ([the effort "sama"](../docs/sama.md)) | yes, with scripted agents and an imitated GitHub | no: no real model has cut one, or looked at a goal | - |
+| Peer reviews its own pull requests: a specialist made for each, an effort, the team's comments heard, the owner's orders followed ([the specialist](../docs/work/specialist.md)) | yes, with scripted agents and an imitated GitHub | no: no real model has read one, no real pull request was merged this way | - |
+| A large request cut into ordered pieces, done several ways if needed, then compared with its goal ([the effort "sama"](../docs/efforts/sama.md)) | yes, with scripted agents and an imitated GitHub | no: no real model has cut one, or looked at a goal | - |
 | One page for one instance or a fleet: an administrator links instances and reads their state, a person asks and the fleet places the request | yes; read by an independent reviewer, 16 defects closed | three servers linked on one machine, in Chromium; no real tunnel, no second machine, no authenticator app | 23 |
 | Several tasks, several machines | yes, one writer by default | two real processes; no gain measured, no second machine | 03, 04 |
 | Music from an idea | yes | no | 15, 18 |
@@ -92,7 +92,7 @@ A defect found there becomes an issue, before anything new is written.
 
 | Question | Decision | Why |
 |---|---|---|
-| Sequences or loops? | Both, as one graph in `peer.yaml`; every loop is counted, and the model never adds a move | One loop had no count and never ended. What each choice costs is calculated in [docs/graph.md](../docs/graph.md) |
+| Sequences or loops? | Both, as one graph in `peer.yaml`; every loop is counted, and the model never adds a move | One loop had no count and never ended. What each choice costs is calculated in [docs/engine/graph.md](../docs/engine/graph.md) |
 | More agents on one task? | No. One writer and an independent review of the change | Parallel agents add 1 to 5 points for 2.6 to 3.8 times the cost ([study](https://arxiv.org/pdf/2611.33893)); an independent review adds 3.9 to 9.5 points for at most 1.25 times ([study](https://arxiv.org/pdf/2610.34577)). Both used larger models than ours |
 | Several writers at once? | One by default on every machine, three at most, and only on separate zones | Two agents that share work succeed about 30 % less often than one ([CooperBench](https://arxiv.org/html/2601.13295v1)) |
 | "At the same time" on one Mac? | Taking turns: a pull request, then an hour of studio | Two heavy models do not fit in 48 GB |

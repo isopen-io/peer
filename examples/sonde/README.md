@@ -13,7 +13,7 @@ node bin/sonde.mjs scan              # and every command of the tool
 
 What it shows is what the machine says when it is asked, never a sample: only `--demo` shows a made-up machine, and the page then says so.
 
-This folder holds the application: its icons, its widget and its page. What reads and changes the machine is [the tool](../../tools/sonde/): what it reads on each system, [how a change goes](../../tools/sonde/README.md#how-a-change-goes) and [what it refuses](../../tools/sonde/README.md#what-it-refuses) are told there. Peer has a page of its own for the machines of a fleet, on the same tool: [Sonde in Peer](../../docs/sonde.md). It is also an example of a product [Peer](../../README.md) can develop, with a [`.peer/project.yaml`](.peer/project.yaml).
+This folder holds the application: its icons, its widget and its page. What reads and changes the machine is [the tool](../../tools/sonde/): what it reads on each system, [how a change goes](../../tools/sonde/README.md#how-a-change-goes) and [what it refuses](../../tools/sonde/README.md#what-it-refuses) are told there. Peer has a page of its own for the machines of a fleet, on the same tool: [Sonde in Peer](../../docs/interfaces/sonde.md). It is also an example of a product [Peer](../../README.md) can develop, with a [`.peer/project.yaml`](.peer/project.yaml).
 
 ## The icon and the widget
 

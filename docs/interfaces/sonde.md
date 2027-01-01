@@ -2,7 +2,7 @@
 
 Sonde is the view of a **machine**: what it is made of, how it is set, what needs a look, and the changes you may make to it. The fleet is the view of the **work** that Peer does on it. In the console, each instance has both, side by side: Sonde opens inside the page, under the name of the instance.
 
-![Sonde of a machine of the fleet, inside the page of Peer: the machine and its three views, the parts, what to look at first and the gauges](images/sonde.png)
+![Sonde of a machine of the fleet, inside the page of Peer: the machine and its three views, the parts, what to look at first and the gauges](../images/sonde.png)
 
 | You want to | Go to |
 |---|---|
@@ -75,7 +75,7 @@ The first look at a machine takes a second or two; the next ones are immediate.
 
 Sonde runs as the user who runs Peer. Most settings belong to the administrator: Sonde then says so, and **Do it in a terminal** opens one with the command already typed. Read it, press Enter, and `sudo` asks for the password, on that machine, in that terminal: Peer neither sees nor keeps a password.
 
-What [Sonde refuses](../tools/sonde/README.md#what-it-refuses), it refuses here too.
+What [Sonde refuses](../../tools/sonde/README.md#what-it-refuses), it refuses here too.
 
 ## The terminal
 
@@ -94,8 +94,8 @@ To whoever may see it, and to nobody while no page looks: what Sonde shows. That
 
 | Part | Where | What it is | Who changes it |
 |---|---|---|---|
-| **The tool** | [`tools/sonde/`](../tools/sonde/) | the command line and the module that read a machine whole, and change it: Linux, macOS, Windows, small devices. No page | everything about a system goes here, once: both others have it at once |
-| **The application** | [`examples/sonde/`](../examples/sonde/) | Sonde alone on one machine: an icon in the bar of the system, a widget, a page of its own. It uses the tool, and nothing of Peer | it may take its own look, its own places and its own repository. Nothing here waits for it |
+| **The tool** | [`tools/sonde/`](../../tools/sonde/) | the command line and the module that read a machine whole, and change it: Linux, macOS, Windows, small devices. No page | everything about a system goes here, once: both others have it at once |
+| **The application** | [`examples/sonde/`](../../examples/sonde/) | Sonde alone on one machine: an icon in the bar of the system, a widget, a page of its own. It uses the tool, and nothing of Peer | it may take its own look, its own places and its own repository. Nothing here waits for it |
 | **Sonde in Peer** | `templates/dashboard/sonde/` for the page, `src/interfaces/machine/` for the server | the machines of a fleet, with the people, the rights, the codes and the terminals of Peer. It uses the tool, and nothing of the application | it evolves with Peer's page, and is a part of it |
 
 ```mermaid

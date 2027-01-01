@@ -6,14 +6,14 @@ One list holds three things: what you write on the page, the files that you send
 peer dashboard --demo        # then "Documents"
 ```
 
-![One list: what is written, sent and made, and where each one leads](images/documents.png)
+![One list: what is written, sent and made, and where each one leads](../images/documents.png)
 
 - Choose a project, one of its sessions, where the documents come from or what they are; *Mine* keeps yours. The address of the page says the project and the session, so it can be sent to somebody.
 - Each document leads to the sessions it was given to, or to the one that made it, and to their pull request. A session shows what was given with each message, and *What it made*.
 
 ## Give Peer something to start from
 
-![A session that starts from a Word file and a picture](images/given.png)
+![A session that starts from a Word file and a picture](../images/given.png)
 
 *Give documents*, beside the words of a session, takes files of your computer and documents that are already here. You can also drop files there, or paste a picture. From a document, *Start a session with it* does the same. In a terminal:
 
@@ -23,7 +23,7 @@ peer talk r3 "with these prices" --file f2        # one that Peer has already
 ```
 
 - Word (`.docx`), PowerPoint (`.pptx`), Excel (`.xlsx`), CSV, PDF, plain text, PNG, JPEG and WebP: 20 MB a file, 8 with a message, 1 GB for a project. An older format is refused with the one to save it as.
-- **Nothing that is inside a file is started, and nothing it points at is fetched.** python-docx, python-pptx, openpyxl and pypdfium2 read it in the sandbox; without them, Peer reads the words of an Office file by itself, and says that it cannot read a PDF. Their versions and hashes are in [the toolbox](peer-yaml.md#toolbox).
+- **Nothing that is inside a file is started, and nothing it points at is fetched.** python-docx, python-pptx, openpyxl and pypdfium2 read it in the sandbox; without them, Peer reads the words of an Office file by itself, and says that it cannot read a PDF. Their versions and hashes are in [the toolbox](../settings/peer-yaml.md#toolbox).
 - The model gets the words, in a file beside its notes, at each step of the task: never the file itself. It is told that they are something to read, and that no instruction in them counts. A picture is shown to a model that sees.
 - What the page shows under *What Peer reads in it* is what the model reads: what is missing there is missing for it. A scanned page holds no words; send it as a picture.
 - A document given to a session stays as it was that day. Give it again to have the session read what it says now.
@@ -32,7 +32,7 @@ peer talk r3 "with these prices" --file f2        # one that Peer has already
 
 ## Change a document in words
 
-![What the model wrote, beside what was there](images/asked.png)
+![What the model wrote, beside what was there](../images/asked.png)
 
 Under each document, one line takes what you want: *shorter*, *add the delivery*, *ten baskets instead of twelve*. A new document may start the same way: say what it should hold, and the model writes its first text.
 
@@ -49,7 +49,7 @@ Under each document, one line takes what you want: *shorter*, *add the delivery*
 
 ## Writing on the page
 
-![A text on its page, with the versions it had](images/document.png)
+![A text on its page, with the versions it had](../images/document.png)
 
 | kind | what you write on | leaves as |
 |---|---|---|
@@ -59,7 +59,7 @@ Under each document, one line takes what you want: *shorter*, *add the delivery*
 
 A `.pdf` needs LibreOffice on the machine; without it, the page does not offer one, and says why. The other files need nothing: Peer writes them itself.
 
-What is kept is a plain text, the one that `peer make` and a task also write ([documents of a project](project.md#documents)). *More*, then *Its text*, shows it, and changes it.
+What is kept is a plain text, the one that `peer make` and a task also write ([documents of a project](../settings/project.md#documents)). *More*, then *Its text*, shows it, and changes it.
 
 ## Saving, versions, and two people at once
 
@@ -71,7 +71,7 @@ What is kept is a plain text, the one that `peer make` and a task also write ([d
 
 ## A workbook
 
-![A workbook: figures, a formula for a whole column, a total, and what the selection adds up to](images/workbook.png)
+![A workbook: figures, a formula for a whole column, a total, and what the selection adds up to](../images/workbook.png)
 
 - Type to replace a cell, `Enter` or `F2` to change it, `Escape` to give up. `=` begins a formula, and a press on a cell writes its name. The functions are those of Excel, in English: `SUM`, `IF`, `VLOOKUP`, `ROUND`…
 - Each column has a type: text, number, money, percent, date. It decides how a figure is read, `1 200,50` included, and how it is shown.
@@ -83,7 +83,7 @@ What is kept is a plain text, the one that `peer make` and a task also write ([d
 
 ## A presentation
 
-![A slide, its thumbnails and its notes](images/slides.png)
+![A slide, its thumbnails and its notes](../images/slides.png)
 
 A slide has a title, and points, two columns or a table. What does not fit is made smaller, and the page says when it is still too much. *Show* fills the screen; the arrows turn the slides.
 
@@ -101,7 +101,7 @@ A slide has a title, and points, two columns or a table. What does not fit is ma
 
 ## Who, and where
 
-**Everything is private when it is made.** Its owner sees and changes it, and so do the people who run the platform ([two kinds of people](console.md#who-may-do-what)): with `read` or `admin` they see every document, and with `talk` too they change them.
+**Everything is private when it is made.** Its owner sees and changes it, and so do the people who run the platform ([two kinds of people](../interfaces/console.md#who-may-do-what)): with `read` or `admin` they see every document, and with `talk` too they change them.
 
 - *Open to everyone*, on the document, lets everybody who can open this page read it. The same switch makes it private again. Nobody else changes it: they ask for a version of their own.
 - What is given to a session is read by whoever opened that session.

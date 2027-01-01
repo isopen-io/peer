@@ -101,7 +101,7 @@ through its own link. Without `read`, a link learns where a session can go (coun
 nothing of what the machine does. Any change also needs `dashboard.write` on the instance. Never through a link: the links, the people, a setting, a command, an approval of
 any kind, a merge. A link makes 60 changes an hour at most.
 
-**What leaves through a link** is what `docs/remote.md` lists, plus questions and proposals in full. Every line goes
+**What leaves through a link** is what `docs/interfaces/remote.md` lists, plus questions and proposals in full. Every line goes
 through `outgoing()`; a folder of the machine is never sent. The check-up sent is the lines that ask nothing of the
 model, the network or GitHub, at most once a minute; the full one stays on the machine.
 
@@ -250,7 +250,7 @@ state can be seen and nothing is read or written.
   one of them can show the others, through links their owner made.
 - 14 refused a relay: "one more server to run and trust". A hub is not one: it is one of the owner's own instances,
   one hop, no third party, nothing new to run.
-- `docs/peer-yaml.md` said machines share "git and GitHub, nothing else". It becomes: and, where their owner linked
+- `docs/settings/peer-yaml.md` said machines share "git and GitHub, nothing else". It becomes: and, where their owner linked
   them, what `peer link invite` lists.
 - "A one-time code for each change" becomes: a code for each change that starts, stops or gives up work; a session of
   12 hours for reading and messages. A person who answers ten questions in a row would otherwise type ten codes, and

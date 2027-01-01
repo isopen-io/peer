@@ -64,7 +64,7 @@ A catalogue, by name. `peer models` prints it, with what each project uses. Your
 
 `run` and `config` receive `{prompt}`, `{seed}`, `{model}`, `{lyrics}` (a file), `{out}` (the file to write), `{folder}` (its folder, for a program that chooses its own names) and `{config}`. In `run` they are already quoted.
 
-`options` and `with_image` may also name `{width}`, `{height}`, `{seconds}`, `{frames}`, `{fps}`, `{voice}`, `{voice_notes}`, `{language}` (`fr`), `{language_name}` (`french`), `{bpm}` and `{key}`. [`peer produce`](studio.md) fills them; its report says which settings a generator has no place for. `stems` and `transcript` receive `{audio}`, the sound to read. `run` and `config` may name them too, but the work must then give each one: otherwise Peer stops and names the model and the key. In `options`, such a piece is left out. To change a built-in command, describe your own under another name: a changed `run` would keep the built-in `options` and `with_image`.
+`options` and `with_image` may also name `{width}`, `{height}`, `{seconds}`, `{frames}`, `{fps}`, `{voice}`, `{voice_notes}`, `{language}` (`fr`), `{language_name}` (`french`), `{bpm}` and `{key}`. [`peer produce`](../work/studio.md) fills them; its report says which settings a generator has no place for. `stems` and `transcript` receive `{audio}`, the sound to read. `run` and `config` may name them too, but the work must then give each one: otherwise Peer stops and names the model and the key. In `options`, such a piece is left out. To change a built-in command, describe your own under another name: a changed `run` would keep the built-in `options` and `with_image`.
 
 ```yaml
 models:
@@ -77,7 +77,7 @@ One text model is in memory at a time. When a step needs another one, Peer stops
 
 ### Programs that mark
 
-A model of kind `mark` puts a [mark](studio.md#the-mark) in a file and finds it again. It has its own keys:
+A model of kind `mark` puts a [mark](../work/studio.md#the-mark) in a file and finds it again. It has its own keys:
 
 | Key | Meaning |
 |---|---|
@@ -98,7 +98,7 @@ A model of kind `mark` puts a [mark](studio.md#the-mark) in a file and finds it 
 `peer models test <name>` runs one small job, always the same, with a text model or an image, video, music, sound or voice generator. `all` takes every model in use. The result, a failure included, stays in `~/.peer/measures.jsonl`, and the file made in `~/.peer/measures/`. `peer models` shows the last one made on this machine with today's description of the model, or "never run here".
 
 - A text model must answer five tool calls exactly; its speed comes from the server's own count of tokens.
-- A file passes the checks of the [studio](studio.md): readable, not black, not still, not silent. Nobody judges whether it is beautiful: look at it.
+- A file passes the checks of the [studio](../work/studio.md): readable, not black, not still, not silent. Nobody judges whether it is beautiful: look at it.
 - For a generator, memory is what the whole machine used more than before, other programs included. The first run also counts the download in its time: run it twice.
 
 ## use
@@ -129,7 +129,7 @@ toolbox:
 
 What a script may ask for to make a file: `python-docx`, `python-pptx`, `openpyxl`, `matplotlib` and `pypdfium2`, which brings Pillow. The model names its need as [Python itself defines it](https://packaging.python.org/en/latest/specifications/inline-script-metadata/), Peer fetches it once from PyPI with `uv` or `pip`, and keeps it under `toolbox/` in its own folder. Nothing is installed in your system.
 
-- Each package of the list, and each one it depends on, has its exact version and its hash in [toolbox/](../toolbox). A package you add has its version only.
+- Each package of the list, and each one it depends on, has its exact version and its hash in [toolbox/](../../toolbox). A package you add has its version only.
 - Only built packages are taken: one that must be compiled would run its code with your rights.
 - The script runs in the sandbox, in an empty folder. It reads the repository and writes one file. On Linux it has no network; the rule for macOS is written and was not run on a Mac yet.
 - A name that is not in the list is refused, and the model is told what there is. `peer toolbox` shows you what was asked for.
@@ -190,7 +190,7 @@ A list of steps, in order.
 | `minutes` | longest call to the model |
 | `when` | for a review or an acceptance test: only when a changed file matches |
 
-These steps and their loops form [a graph](graph.md), which `peer graph` shows. Peer checks that every loop ends: whatever the flow, checks that fail on the merged tree send a task back three times at most, or as often as [`loops`](#loops) says.
+These steps and their loops form [a graph](../engine/graph.md), which `peer graph` shows. Peer checks that every loop ends: whatever the flow, checks that fail on the merged tree send a task back three times at most, or as often as [`loops`](#loops) says.
 
 There is exactly one `code` step. `plan` and `test` come before it, hidden checks and reviews after it, and acceptance tests last.
 
@@ -225,10 +225,10 @@ With `merge: auto`, a pull request merges by itself only if all of this is true 
 - it is not sensitive, brings no media, corrects no proven test, changes no existing one, made no choice in your place, adds nothing that looks like a secret;
 - nothing in it needed your approval to run outside the sandbox;
 - neither the title nor a label of its issue is one the project [leaves to people](project.md#issues), and the issue is still open and ready;
-- [its specialist](specialist.md) has read this very version, with all that the team wrote there, and accepts it; nobody said not to merge it;
+- [its specialist](../work/specialist.md) has read this very version, with all that the team wrote there, and accepts it; nobody said not to merge it;
 - the project's CI workflow (`ci.workflow`) ended with success on that commit, from a `pull_request` or `push` event, and no other check of the pull request is red or still running. A run that is missing, skipped or cancelled is not a pass: a project without CI never merges by itself.
 
-Peer does not wait in front of the CI: it goes on with other tasks and looks again at each turn. When the first conditions hold, it marks the pull request ready, since some projects only then start their CI. If others changed the same zones meanwhile, the base is joined and everything is judged again, three times at most. GitHub is given the proven commit and refuses the merge if the branch has moved. Turning the pull request back into a draft, or asking for changes, holds it. Your words may take some of these conditions away, never all: [your orders](specialist.md#your-orders).
+Peer does not wait in front of the CI: it goes on with other tasks and looks again at each turn. When the first conditions hold, it marks the pull request ready, since some projects only then start their CI. If others changed the same zones meanwhile, the base is joined and everything is judged again, three times at most. GitHub is given the proven commit and refuses the merge if the branch has moved. Turning the pull request back into a draft, or asking for changes, holds it. Your words may take some of these conditions away, never all: [your orders](../work/specialist.md#your-orders).
 
 `peer status` gives each reason that holds a merge. `peer close <issue>` looks at once. The task's journal records the merge, with its commit and its CI run. If the CI of the base is red after it, you are told, until a later run is green. Between Peer's last look at the base and GitHub's merge a few seconds remain, during which someone else may push to the base.
 
@@ -255,16 +255,16 @@ Hooks belong to the machine only: a repository cannot grant itself one, and `hoo
 |---|---|
 | `pick` | `label`: only labelled issues · `auto`: any ready issue it can check by itself |
 | `questions` | `ask`: a product choice stops the task until you answer, for example with `peer talk <issue>` · `decide`: Peer takes the option that is easiest to undo, says so in the pull request, and leaves you the merge. It still stops for security, personal data, money, or what cannot be undone |
-| `lead` | `ask`: next steps when you say `peer lead` · `idle`: with nothing left to do, the loop reads the project and proposes its next step, one at a time. You accept, change or drop it: [following a project](hub.md) |
+| `lead` | `ask`: next steps when you say `peer lead` · `idle`: with nothing left to do, the loop reads the project and proposes its next step, one at a time. You accept, change or drop it: [following a project](../work/hub.md) |
 | `merge` | `draft`: you merge · `auto`: it merges what is proven here and green on your CI, under [these conditions](#the-automatic-merge) |
-| `specialist` | `auto`: each open pull request is read by [a specialist made for it](specialist.md) · `ask`: only those you name with `peer review <issue>` |
-| `effort` | `low`, `medium`, `high` or `max`: [how far that specialist goes](specialist.md#effort) · `sama`: also cuts each large request into pieces, tries several ways and goes on until [your goal is reached](sama.md) |
+| `specialist` | `auto`: each open pull request is read by [a specialist made for it](../work/specialist.md) · `ask`: only those you name with `peer review <issue>` |
+| `effort` | `low`, `medium`, `high` or `max`: [how far that specialist goes](../work/specialist.md#effort) · `sama`: also cuts each large request into pieces, tries several ways and goes on until [your goal is reached](../efforts/sama.md) |
 | `native` | `ask`: you approve each native build, once everything else passes · `auto`: they run outside the sandbox without asking |
 | `assets` | `ask`: you approve the [media](project.md#media) a task asks for, before anything is made · `auto`: Peer makes them; the pull request still waits for you |
 
 ## loops
 
-How often each loop may be played, for the machine or under one project. It speaks over the `tries` of the flow; the words of a request speak over it. [The graph](graph.md#your-limits) says how to ask in your own words.
+How often each loop may be played, for the machine or under one project. It speaks over the `tries` of the flow; the words of a request speak over it. [The graph](../engine/graph.md#your-limits) says how to ask in your own words.
 
 ```yaml
 loops:
@@ -279,7 +279,7 @@ The names are those of the graph; a wrong one is refused with the list. A task u
 
 ## limits
 
-`open_prs`, `free_disk_gb`, `battery_percent`, `agent_minutes`, `agent_silence_minutes`, `check_minutes`, `make_minutes` (one call of a generator), `studio_minutes` (the longest turn of the [studio](studio.md#in-the-loop), 60), `studio_hours` (its hours, such as `"22-7"`; none by default), and `build_lock`, a file that other builds on this Mac can share through `lockf` (`flock` on Linux). It is `/tmp/peer-build.lock` on a Mac, and has your account's number in its name on Linux, where one account cannot open the lock of another in `/tmp`: a lock that cannot be opened stops the work and blames no task.
+`open_prs`, `free_disk_gb`, `battery_percent`, `agent_minutes`, `agent_silence_minutes`, `check_minutes`, `make_minutes` (one call of a generator), `studio_minutes` (the longest turn of the [studio](../work/studio.md#in-the-loop), 60), `studio_hours` (its hours, such as `"22-7"`; none by default), and `build_lock`, a file that other builds on this Mac can share through `lockf` (`flock` on Linux). It is `/tmp/peer-build.lock` on a Mac, and has your account's number in its name on Linux, where one account cannot open the lock of another in `/tmp`: a lock that cannot be opened stops the work and blames no task.
 
 `writers`: how many tasks may be under way at the same minute, 1 to 3. The default is 1, on every machine: whether two finish sooner than one after the other has not been measured. Above 1, and never more than the memory of this machine allows:
 
@@ -326,7 +326,7 @@ You are told of what needs you: a task that stopped, a question, a proposal, a f
 
 ## remote
 
-Who may command Peer by SMS or WhatsApp: `channels`, `people` and what each `may` do (`read`, `control`, `talk`, `approve`, and `admin`, which only serves the console), `notify`, `approve` (`never`) and `poll_seconds` (20). Nobody by default. [Peer from a phone](remote.md) explains each, how to set it up, and what it costs in trust.
+Who may command Peer by SMS or WhatsApp: `channels`, `people` and what each `may` do (`read`, `control`, `talk`, `approve`, and `admin`, which only serves the console), `notify`, `approve` (`never`) and `poll_seconds` (20). Nobody by default. [Peer from a phone](../interfaces/remote.md) explains each, how to set it up, and what it costs in trust.
 
 ## When something is missing
 
@@ -341,7 +341,7 @@ Who may command Peer by SMS or WhatsApp: `channels`, `people` and what each `may
 
 ## api
 
-`port`: where `peer talk`'s conversation is offered to your own programs, on this machine only. `0`, the default, keeps it closed. [Requests](requests.md) says how to use it.
+`port`: where `peer talk`'s conversation is offered to your own programs, on this machine only. `0`, the default, keeps it closed. [Requests](../work/requests.md) says how to use it.
 
 ## dashboard
 
@@ -351,20 +351,20 @@ What `peer status` says, in a page. `peer dashboard` serves it until Ctrl-C and 
 |---|---|
 | `port` | the loop serves it there while it runs, on 127.0.0.1 only. `0`, the default: only with `peer dashboard` |
 | `write` | `true`: also pause, resume, ask, answer, accept, send a task back and retry it from the page (`false`) |
-| `machine` | `true`: [Sonde](sonde.md) shows this machine whole, to whoever has the right `machine` (`false`) |
+| `machine` | `true`: [Sonde](../interfaces/sonde.md) shows this machine whole, to whoever has the right `machine` (`false`) |
 | `change` | the parts that Sonde may change here, for whoever also has `control`: `devices`, `kernel`, `power`, `storage`, `network`, `services`, `identity`. `[]`, the default: none. Needs `write` |
 | `terminal` | `true`: a terminal of this machine in the page, as the user who runs Peer, for whoever has the right `terminal` (`false`). Needs `write` |
 | `hosts` | the names under which your own tunnel shows it, such as `[mac.example.ts.net]` |
 
 The page draws the way of each task: its steps, the time each took, and each loop with its count. "Details" also lets you send the task back to its plan, its tests or its code with your words, as `peer back` does, or retry a stopped task. A step ahead cannot be reached. "What holds what" shows the open issues in the order their dependencies allow, and those that wait for each other.
 
-The address holds your key after the `#`, the same as the [API](requests.md)'s: whoever has it reads your work, so do not share it. A browser never sends that part. The page keeps it until the tab is closed.
+The address holds your key after the `#`, the same as the [API](../work/requests.md)'s: whoever has it reads your work, so do not share it. A browser never sends that part. The page keeps it until the tab is closed.
 
 When Peer stops, another program of this machine may take the port. So before each request the page asks for a proof that Peer is there, and shows its key only then; whatever answers without knowing the key is told nothing, and the page forgets the key. Do not load an old page again before you see Peer run: run `peer dashboard`. A fixed `port`, and the API's, are also closed to everything in the sandbox (on Linux, from 6.7 on).
 
 **From a phone.** Peer opens nothing to the network. Bring a tunnel: `tailscale serve`, or `ssh -L 8012:127.0.0.1:8012` (the same number on both sides, or the page refuses), and for the first one add its name to `hosts`. A request that arrives under such a name, or with the headers a relay adds, must give the 6-digit code of a person paired with `peer remote pair` for each change; a code opens once, five wrong ones close this way for a quarter of an hour, and twenty in a day close it until you run `peer dashboard` on the machine. `remote.people.<name>.may` needs `control` to pause, resume, retry and send a task back, `talk` for the requests. A tunnel that shows itself as `localhost` and adds no header, as `ssh -L` does, counts as this machine: whoever holds both it and the key needs no code. Do not use a plain port forward that others can reach.
 
-[The console](console.md) says what the page shows and does, [links](links.md) how it follows other instances, and [people of the console](console-people.md) how somebody else gets an address of their own.
+[The console](../interfaces/console.md) says what the page shows and does, [links](../interfaces/links.md) how it follows other instances, and [people of the console](../interfaces/console-people.md) how somebody else gets an address of their own.
 
 The page never approves native code, media, or a finished film, and never merges.
 

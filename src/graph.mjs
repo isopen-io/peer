@@ -68,7 +68,7 @@ export const mostMade = ({ nodes }) => nodes.filter((n) => n.does === 'make').re
 
 // --- the graph of a task ----------------------------------------------------------------------------
 // `most`: how many times a task may take this move. `outside`: only what others deliver, or a person, can cause it.
-// `media`: the plan may ask for pictures or sounds, which generators make before the next step (docs/project.md#media). A
+// `media`: the plan may ask for pictures or sounds, which generators make before the next step (docs/settings/project.md#media). A
 // task of media alone has a step of its own for them.
 const DOES = { ready: 'start', merge: 'assemble', pr: 'assemble', open: 'approve' };
 export const graphOf = (flow, { media = false, shape } = {}) => {

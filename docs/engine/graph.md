@@ -21,10 +21,10 @@ For software, the same words describe three levels:
 | Level | Nodes | Sequences | Loops |
 |---|---|---|---|
 | The product | its open issues | `Depends on: #12` | none allowed: issues that wait for each other are shown, and never start |
-| The task | the steps of your [flow](peer-yaml.md#flow), and those Peer always plays | plan, test, code, judges, merge, acceptance, pull request | a refusal goes back to the code |
+| The task | the steps of your [flow](../settings/peer-yaml.md#flow), and those Peer always plays | plan, test, code, judges, merge, acceptance, pull request | a refusal goes back to the code |
 | The step | the attempts of the model | | try again, with what failed |
 
-`peer graph` shows the graph of a project, `peer graph <issue>` the way one task went, `peer graph r3` or `peer graph <folder>` a film or a track, and the [dashboard](peer-yaml.md#dashboard) draws both.
+`peer graph` shows the graph of a project, `peer graph <issue>` the way one task went, `peer graph r3` or `peer graph <folder>` a film or a track, and the [dashboard](../settings/peer-yaml.md#dashboard) draws both.
 
 ## Why a graph
 
@@ -39,8 +39,8 @@ What a task delivers decides which steps of your flow it is played by.
 | It delivers | Sequence | A refusal goes to |
 |---|---|---|
 | software, with or without media | plan, (media), test, code, judges, merge, acceptance, pull request | the code |
-| [media only](project.md#when-media-is-all-that-is-asked): images, videos, sounds | plan, assets, reviews, merge, acceptance, pull request | the plan |
-| a [film or a track](studio.md#to-the-repository) that you approved | assets, merge, pull request | nobody: it stops for you |
+| [media only](../settings/project.md#when-media-is-all-that-is-asked): images, videos, sounds | plan, assets, reviews, merge, acceptance, pull request | the plan |
+| a [film or a track](../work/studio.md#to-the-repository) that you approved | assets, merge, pull request | nobody: it stops for you |
 
 The counts are the same: `tries` of each judge, and 3 returns from the merge. The hidden checks leave with the code, since they are tests. What is proved below is proved for the three.
 
@@ -54,8 +54,8 @@ A failure is corrected at the lowest level that can, and climbs only when that l
 | **Back** | the code, with what a judge found | `tries` of that judge, minus one | `tries` |
 | **Back to the plan** | the plan, with what its reader refuses, before any test | 2 when the plan is read | `loops.limits.spec` |
 | **Back after the merge** | the code, or the hidden checks | 3 in the life of a task | `loops.limits.merge` |
-| **Back from its specialist** | the code, with what it found and what the team wrote on the pull request | 1 to 6, by [effort](specialist.md#effort) | `effort`, `loops.limits.specialist` |
-| **Start again** | the code, from its proven tests, another way | 1, or 2 with [`sama`](sama.md) | `restarts` on `code` |
+| **Back from its specialist** | the code, with what it found and what the team wrote on the pull request | 1 to 6, by [effort](../work/specialist.md#effort) | `effort`, `loops.limits.specialist` |
+| **Start again** | the code, from its proven tests, another way | 1, or 2 with [`sama`](../efforts/sama.md) | `restarts` on `code` |
 | **Plan again** | the plan, told what every start ran into | 0, or 2 with `sama` | `restarts` on `plan` |
 | **Sent back by you** | the plan, the tests or the code, with your words | as often as you like | `peer back`, or the dashboard |
 | **The issue was rewritten** | the first step that read it: the plan, or the tests, or the code | each time its text changes | edit the issue |
@@ -74,7 +74,7 @@ No model reads or writes that line: the same words always give the same limits. 
 
 Names: `plan`, `spec` (the reading of the plan), `test`, `code`, `hidden`, `review`, `security`, `acceptance`, `merge` (the checks after the merge), `ci`, `specialist` (who reads the pull request), `moves` (others deliver in the same zones), and the steps of your flow. For a film: `voices`, `sounds`, `music`, `cast`, `pictures`, `shots`. For music: `takes`, `stems`.
 
-**In general.** The [`loops`](peer-yaml.md#loops) section of `peer.yaml`, for the machine or for one project.
+**In general.** The [`loops`](../settings/peer-yaml.md#loops) section of `peer.yaml`, for the machine or for one project.
 
 **By size.** From 8 criteria on, the plan is read by a fresh session before the tests, 3 times at most. A mistake found there costs a plan, not a code. The threshold is a choice, not a measure: `loops.large.from: 0` turns it off.
 
@@ -92,7 +92,7 @@ Peer reads the issue again between two steps, and before each call that writes t
 - **Closed**, or no longer ready: the task stops and says why.
 - **Only a box ticked, the layout, or a `Loops:` line**: nothing is thrown away.
 
-Until its pull request is open. After that, one that would merge by itself is held and says so; for the others, `peer back <issue> code "<why>"` has the task done again from the new text. A call to the model that has begun ends first when the issue was edited on GitHub; it is cut when you change or stop the task [from a message](requests.md#when-your-message-is-about-work-under-way). If GitHub does not answer, the task goes on with the text it last read.
+Until its pull request is open. After that, one that would merge by itself is held and says so; for the others, `peer back <issue> code "<why>"` has the task done again from the new text. A call to the model that has begun ends first when the issue was edited on GitHub; it is cut when you change or stop the task [from a message](../work/requests.md#when-your-message-is-about-work-under-way). If GitHub does not answer, the task goes on with the text it last read.
 
 ## Judges that read together
 
@@ -136,7 +136,7 @@ Three kinds of numbers, never mixed.
 | Corrections after a check that fails only on the merged tree | no end: 23 in 45 s, then cut | 3, then it stops and says why |
 | Two reviews, one objection each | 8 calls, 2 corrections | joined: 6 calls, 1 correction |
 
-**Calculated**, by `node docs/graph-gains.mjs`. The probabilities are hypotheses, not measures: change them in the script. Here a correction leaves the fault in 20 % of cases and breaks something else in 5 %.
+**Calculated**, by `node docs/engine/graph-gains.mjs`. The probabilities are hypotheses, not measures: change them in the script. Here a correction leaves the fault in 20 % of cases and breaks something else in 5 %.
 
 Two judges, in a row or joined. The last column says how much longer than a reading a correction must be for joining to pay:
 

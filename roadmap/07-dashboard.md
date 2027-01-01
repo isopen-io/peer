@@ -9,7 +9,7 @@ without giving the browser power over the machine.
 
 `peer dashboard`, `src/interfaces/console/dashboard.mjs` and `templates/dashboard/`. The page also writes when `dashboard.write` is on (pause,
 resume, ask, answer, accept, give up), through the functions of the command line. From a tunnel each change asks for the
-code of a paired person. `docs/peer-yaml.md#dashboard` says who may do what.
+code of a paired person. `docs/settings/peer-yaml.md#dashboard` says who may do what.
 
 - Beside the loop it lives in a thread of its own, because `picture()` changes the current project of its process.
 - "Recent entries" are the last facts of the journals of the ten tasks that moved last. The chain is not verified there.

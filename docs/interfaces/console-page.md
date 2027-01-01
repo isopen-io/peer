@@ -24,8 +24,8 @@ Each person sees only the places their rights open.
 |---|---|
 | Sessions | what was asked, whose turn it is, the questions, the proposal to accept, then the work and its pull request |
 | Fleet | each instance: what it does, what holds it back, what waits for you, and which one does not answer and why |
-| An instance | its task step by step, what waits, its projects, its check-up; pause, resume, retry; the [graph](graph.md) of each task, which sends it back to a step, and what holds what among the issues |
-| Documents | what is written here, the files that are sent and what the sessions made, each with its session and its pull request; a text, a presentation or a workbook leaves as a Word, PowerPoint, Excel, CSV or PDF file: [documents](documents.md). Each is private until it is opened, and is changed in words as well as by hand |
+| An instance | its task step by step, what waits, its projects, its check-up; pause, resume, retry; the [graph](../engine/graph.md) of each task, which sends it back to a step, and what holds what among the issues |
+| Documents | what is written here, the files that are sent and what the sessions made, each with its session and its pull request; a text, a presentation or a workbook leaves as a Word, PowerPoint, Excel, CSV or PDF file: [documents](../work/documents.md). Each is private until it is opened, and is changed in words as well as by hand |
 | Administration | the instances it follows and this one, with the way to the machine of each; the hubs that follow it, the people, the journal |
 
 A new session needs only words. The fleet chooses the machine and says why, or you choose.

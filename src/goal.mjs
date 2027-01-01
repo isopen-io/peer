@@ -1,4 +1,4 @@
-// THE GOAL of a request in pieces (docs/sama.md): its pieces become requests that the loop takes in their turn; once they are
+// THE GOAL of a request in pieces (docs/efforts/sama.md): its pieces become requests that the loop takes in their turn; once they are
 // all settled, a fresh session compares the product with what the person asked for. What is missing becomes other pieces, for
 // the criteria the person accepted and nothing else, a bounded number of times (src/pieces.mjs). Then a person decides.
 //

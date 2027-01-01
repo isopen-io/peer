@@ -24,7 +24,7 @@ It installs git, gh, bubblewrap, `flock` and Python 3 with `apt`, `dnf` or `pacm
 - **Ubuntu 24.04 and later** let only named programs make a sandbox. The installer adds a profile for bubblewrap alone, in `/etc/apparmor.d/bwrap`.
 - **Signed out**, the services stop unless lingering is on: `loginctl enable-linger`. The installer asks for it.
 - **Without systemd**, keep `peer engine` and `peer loop` open in two terminals.
-- **The model.** `engine.serve` starts `llama-server`, on a graphics card when there is one. With less than about 32 GB, choose a smaller model or give the address of another server: see [peer.yaml](peer-yaml.md#models). The generators of the catalogue made for Apple's MLX do not run here: describe yours.
+- **The model.** `engine.serve` starts `llama-server`, on a graphics card when there is one. With less than about 32 GB, choose a smaller model or give the address of another server: see [peer.yaml](../settings/peer-yaml.md#models). The generators of the catalogue made for Apple's MLX do not run here: describe yours.
 - **A browser** for the acceptance test: Google Chrome if it is installed, otherwise the one that `npx playwright install chromium` puts in the sandbox, in your `prepare` command.
 
 ### What the sandbox shows

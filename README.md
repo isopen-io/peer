@@ -11,13 +11,13 @@ Peer is developed on a real product, [Meeshy](https://github.com/isopen-io/meesh
 | | |
 |---|---|
 | ![The console: the list of sessions, and one where Peer asked a question, then proposes what it will do](docs/images/front-end.png) | ![The administration: the instances this one follows, with what each link allows, and the journal](docs/images/administration.png) |
-| **The front end.** You ask in your own words, Peer asks what it must know, and nothing starts before you accept. [The console](docs/console-page.md) | **The administration.** Who follows whom, what each link and each person may do, and who did what. [Links](docs/links.md) |
+| **The front end.** You ask in your own words, Peer asks what it must know, and nothing starts before you accept. [The console](docs/interfaces/console-page.md) | **The administration.** Who follows whom, what each link and each person may do, and who did what. [Links](docs/interfaces/links.md) |
 | ![The fleet: seven instances, what each does and what waits for you](docs/images/nodes.png) | ![One instance: the task under way as a graph, step by step, with the ways back](docs/images/graph.png) |
-| **The backend on several nodes.** Each machine does its part; git is all they share. [Architecture](docs/architecture.md) | **One node at work.** The way of a task is a graph whose loops are counted. [The graph](docs/graph.md) |
+| **The backend on several nodes.** Each machine does its part; git is all they share. [Architecture](docs/engine/architecture.md) | **One node at work.** The way of a task is a graph whose loops are counted. [The graph](docs/engine/graph.md) |
 | ![The log of the backend: the code passes the tests it knows, the hidden checks refuse it, it is corrected, reviewed and opened as a pull request](docs/images/backend.png) | ![The command line: peer status, then peer graph with the way the task went](docs/images/cli.png) |
 | **The backend, in its log.** The first code passes its own tests and cheats: the hidden checks catch it. | **The command line.** What waits for you, and the way a task went. `peer help` |
 | ![A workbook on the page: its figures, a total, and what the selection adds up to](docs/images/workbook.png) | ![A slide on the page, with its thumbnails and its notes](docs/images/slides.png) |
-| **A workbook that counts while you type.** It leaves as an Excel, CSV or PDF file. [Documents](docs/documents.md) | **Slides, and texts too.** Every version stays, and the PowerPoint or Word file is made when you ask. |
+| **A workbook that counts while you type.** It leaves as an Excel, CSV or PDF file. [Documents](docs/work/documents.md) | **Slides, and texts too.** Every version stays, and the PowerPoint or Word file is made when you ask. |
 
 The console shows its invented fleet: `peer dashboard --demo` opens the same on your machine. The two terminals show a real run on a small project, where scripts answer in place of a model.
 
@@ -27,7 +27,7 @@ The console shows its invented fleet: `peer dashboard --demo` opens the same on 
 
 ## Install
 
-You need an Apple Silicon Mac with 48 GB of memory, 60 GB of free disk and [Homebrew](https://brew.sh). Testing an iOS app also needs Xcode. On Linux, or on Windows with WSL2: [what differs](docs/linux-and-windows.md).
+You need an Apple Silicon Mac with 48 GB of memory, 60 GB of free disk and [Homebrew](https://brew.sh). Testing an iOS app also needs Xcode. On Linux, or on Windows with WSL2: [what differs](docs/engine/linux-and-windows.md).
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/isopen-io/peer/main/installer-peer.sh | bash
@@ -53,7 +53,7 @@ peer setup backend
 curl -fsSL https://raw.githubusercontent.com/isopen-io/peer/main/installer-peer.sh | PEER_MODE=backend bash    # without the question
 ```
 
-Either way every command stays available. The choice only writes ordinary [settings](docs/peer-yaml.md#mode).
+Either way every command stays available. The choice only writes ordinary [settings](docs/settings/peer-yaml.md#mode).
 
 ### Keep it up to date
 
@@ -84,9 +84,9 @@ peer back 42 code "…"    # send it back to a step, with your words
 peer help                # everything else
 ```
 
-`peer init` writes a starter `project.yaml` that says how to install, test and try your project. Correct it, check it with `peer doctor`, then commit it to your repository as `.peer/project.yaml`. `peer kinds` shows what it recognised. Beside it, `peer-ci.yml` plays the same checks on GitHub's machines: that is how Peer develops for a system it does not run on ([places](docs/project.md#where-a-check-is-judged)).
+`peer init` writes a starter `project.yaml` that says how to install, test and try your project. Correct it, check it with `peer doctor`, then commit it to your repository as `.peer/project.yaml`. `peer kinds` shows what it recognised. Beside it, `peer-ci.yml` plays the same checks on GitHub's machines: that is how Peer develops for a system it does not run on ([places](docs/settings/project.md#where-a-check-is-judged)).
 
-The page is a [console](docs/console.md): follow your other machines from one of them by a [link](docs/links.md), and give [other people](docs/console-people.md) their own address. `peer dashboard --demo` shows it on an invented fleet.
+The page is a [console](docs/interfaces/console.md): follow your other machines from one of them by a [link](docs/interfaces/links.md), and give [other people](docs/interfaces/console-people.md) their own address. `peer dashboard --demo` shows it on an invented fleet.
 
 Without an issue, ask in your own words. Peer asks what it must know, says what it will do, and starts once you accept:
 
@@ -94,7 +94,7 @@ Without an issue, ask in your own words. Peer asks what it must know, says what 
 peer talk "let people export their cart"
 ```
 
-Your own programs can hold the same conversation over a local API: [requests](docs/requests.md).
+Your own programs can hold the same conversation over a local API: [requests](docs/work/requests.md).
 
 Starting from an idea that needs several issues:
 
@@ -111,11 +111,11 @@ peer lead                 # the next steps that bring the most: code, a document
 peer lead take 1          # that one becomes a request; nothing starts before you accept it
 ```
 
-With `lead: idle`, the loop proposes the next step by itself once it has nothing left to do: [following a project](docs/hub.md).
+With `lead: idle`, the loop proposes the next step by itself once it has nothing left to do: [following a project](docs/work/hub.md).
 
-Once the pull request is open, Peer makes a specialist for it from what it changes. The specialist reads the change and what your team wrote there, sends it back or takes it out of its draft, and Peer merges it when you allow it. `peer review 42 "merge it if the logic holds, do not wait for the unit tests"` gives it your orders, and `--effort` (low, medium, high, max) says how far it goes: [the specialist](docs/specialist.md).
+Once the pull request is open, Peer makes a specialist for it from what it changes. The specialist reads the change and what your team wrote there, sends it back or takes it out of its draft, and Peer merges it when you allow it. `peer review 42 "merge it if the logic holds, do not wait for the unit tests"` gives it your orders, and `--effort` (low, medium, high, max) says how far it goes: [the specialist](docs/work/specialist.md).
 
-For a large request, `peer talk "..." --effort sama` cuts it into pieces, sorts them, does them in order and tries another way when one fails. Then it compares the product with your goal, and goes on until it is reached or three looks are spent: [the effort "sama"](docs/sama.md).
+For a large request, `peer talk "..." --effort sama` cuts it into pieces, sorts them, does them in order and tries another way when one fails. Then it compares the product with your goal, and goes on until it is reached or three looks are spent: [the effort "sama"](docs/efforts/sama.md).
 
 `peer review <branch>` has a fresh session look for what is wrong in a branch that anybody pushed. `design`, `draft` and `review` only read: on a machine of 48 GB and more, they go on beside the task under way.
 
@@ -144,7 +144,7 @@ peer link invite desk --may read,talk,control,machine,terminal --projects all   
 peer link add                                                                   # on the hub: paste the invitation
 ```
 
-Each machine then has **Sonde** and **Terminal** on its card in **Fleet**, at its head, and in **Administration**, which says what is missing for those that are closed. A list goes from the Sonde of one machine to the next, on the same part. The path between two machines is a tunnel you bring: [links](docs/links.md).
+Each machine then has **Sonde** and **Terminal** on its card in **Fleet**, at its head, and in **Administration**, which says what is missing for those that are closed. A list goes from the Sonde of one machine to the next, on the same part. The path between two machines is a tunnel you bring: [links](docs/interfaces/links.md).
 
 Looking changes nothing. What may be changed is opened on the machine itself, part by part:
 
@@ -154,7 +154,7 @@ peer config set dashboard.change '[power, network]'    # devices, kernel, power,
 peer config set dashboard.terminal true                # a real terminal, as the user who runs Peer
 ```
 
-Sonde says what it will do before it does it, and a change of the network that nobody confirms within 60 seconds is taken back. What only an administrator may change opens in the terminal with the command typed: you press Enter, and `sudo` asks for the password there. [Sonde in Peer](docs/sonde.md) says the rest.
+Sonde says what it will do before it does it, and a change of the network that nobody confirms within 60 seconds is taken back. What only an administrator may change opens in the terminal with the command typed: you press Enter, and `sudo` asks for the password there. [Sonde in Peer](docs/interfaces/sonde.md) says the rest.
 
 ## Configure
 
@@ -184,7 +184,7 @@ flow:
 merge: auto
 ```
 
-The flow is a graph: steps in a row, and loops that are all counted. A film and a piece of music follow one too. Your words set the limits: "at most 8 reviews of the integration". [The graph](docs/graph.md) says what is proved about it, and what it gains.
+The flow is a graph: steps in a row, and loops that are all counted. A film and a piece of music follow one too. Your words set the limits: "at most 8 reviews of the integration". [The graph](docs/engine/graph.md) says what is proved about it, and what it gains.
 
 ### From a vague wish to an issue
 
@@ -194,13 +194,13 @@ peer talk "the title is cut here" --image screenshot.png
 peer talk 42                                                # make an existing issue clear
 ```
 
-The model first reads your repository, the pictures and the web, then asks only what you alone can decide. You read its proposal, ask for changes, and nothing is developed, nor written on GitHub, before you say `go`. It answers beside the task under way. [Requests](docs/requests.md) says more.
+The model first reads your repository, the pictures and the web, then asks only what you alone can decide. You read its proposal, ask for changes, and nothing is developed, nor written on GitHub, before you say `go`. It answers beside the task under way. [Requests](docs/work/requests.md) says more.
 
 With `questions: decide`, Peer asks nothing: it settles open product choices itself, takes the one that is easiest to undo, lists each one in the plan and in the pull request, and leaves the merge to you.
 
 ### Choose the models
 
-`peer models` lists the catalogue: Muse Glimmer 1.5 30B by default, Qwen4-35B-A3B, NemoChonk Nano ([heavier, read this first](docs/platform.md#text-models-on-a-48-gb-mac)), and generators for images, video, music, sound and voice. Each project, each part of a project and each step may use its own:
+`peer models` lists the catalogue: Muse Glimmer 1.5 30B by default, Qwen4-35B-A3B, NemoChonk Nano ([heavier, read this first](docs/engine/platform.md#text-models-on-a-48-gb-mac)), and generators for images, video, music, sound and voice. Each project, each part of a project and each step may use its own:
 
 ```yaml
 projects:
@@ -219,7 +219,7 @@ peer make word "an offer for a bookshop's new site"         # .docx, .pptx, .xls
 
 `peer models test all` runs one small job with each model in use, and says whether it works on your machine, how fast, and with how much memory for a generator.
 
-Generators are programs you install yourself; `peer models` gives the command and the licence. [Where the platform is going](docs/platform.md) covers music and film.
+Generators are programs you install yourself; `peer models` gives the command and the licence. [Where the platform is going](docs/engine/platform.md) covers music and film.
 
 ### Films and music
 
@@ -230,9 +230,9 @@ peer produce keeper                                         # make, check, assem
 peer approve keeper                                         # you have watched the film
 ```
 
-`peer new music` does the same for a track. In a project, `peer talk --film "…"` or `--music "…"` asks for one as you ask for a feature, and the loop makes it between two software tasks. `peer approve r1 --to public/media/intro.mp4` then opens a pull request with the approved file. An issue that only wants images, videos or sounds goes [to its pull request too](docs/project.md#when-media-is-all-that-is-asked), without a test or code. [The studio](docs/studio.md) says what is checked and what is not. It needs `brew install ffmpeg`.
+`peer new music` does the same for a track. In a project, `peer talk --film "…"` or `--music "…"` asks for one as you ask for a feature, and the loop makes it between two software tasks. `peer approve r1 --to public/media/intro.mp4` then opens a pull request with the approved file. An issue that only wants images, videos or sounds goes [to its pull request too](docs/settings/project.md#when-media-is-all-that-is-asked), without a test or code. [The studio](docs/work/studio.md) says what is checked and what is not. It needs `brew install ffmpeg`.
 
-Reference: [requests](docs/requests.md), [the specialist](docs/specialist.md), [the effort "sama"](docs/sama.md), [from a phone](docs/remote.md), [peer.yaml](docs/peer-yaml.md) and [project.yaml](docs/project.md). A complete example is [Meeshy's](https://github.com/isopen-io/meeshy/blob/dev/.peer/project.yaml).
+Reference: [requests](docs/work/requests.md), [the specialist](docs/work/specialist.md), [the effort "sama"](docs/efforts/sama.md), [from a phone](docs/interfaces/remote.md), [peer.yaml](docs/settings/peer-yaml.md) and [project.yaml](docs/settings/project.md). A complete example is [Meeshy's](https://github.com/isopen-io/meeshy/blob/dev/.peer/project.yaml).
 
 ## What keeps it honest
 
@@ -286,7 +286,7 @@ The sandbox limits mistakes and ordinary prompt injection. It is not a guarantee
 
 ## Measure it
 
-`peer bench` does closed issues again, without their answer, and has the tests people wrote judge the result. It is how you know whether another model or another flow is better on your own project: [bench.md](docs/bench.md).
+`peer bench` does closed issues again, without their answer, and has the tests people wrote judge the result. It is how you know whether another model or another flow is better on your own project: [bench.md](docs/engine/bench.md).
 
 ## Develop Peer
 

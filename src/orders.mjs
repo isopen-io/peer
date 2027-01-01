@@ -4,7 +4,7 @@
 // No model reads these words: the same sentence always gives the same order, and it is shown before anything follows it. A
 // sentence that Peer cannot be sure of gives no right: at worst, it waits for a person.
 
-// The last one is more than a longer review: src/shape.mjs, src/pieces.mjs and docs/sama.md say what it adds to the work itself.
+// The last one is more than a longer review: src/shape.mjs, src/pieces.mjs and docs/efforts/sama.md say what it adds to the work itself.
 export const EFFORTS = ['low', 'medium', 'high', 'max', 'sama'];
 export const WHOLE = 'sama';
 export const rankOf = (effort) => EFFORTS.indexOf(effort);

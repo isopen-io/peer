@@ -27,7 +27,7 @@ export const sized = (defaults, raw, gb = memoryHere()) => {
 };
 export const gigabytes = (text) => { const [, n, unit] = /^\s*(\d+(?:\.\d+)?)\s*([MGT])/i.exec(text ?? '') ?? []; return n === undefined ? null : Number(n) * { M: 1 / 1024, G: 1, T: 1024 }[unit.toUpperCase()]; };
 
-// Read in docs/platform.md, for the entries that do not say it themselves: weights, with room for the context.
+// Read in docs/engine/platform.md, for the entries that do not say it themselves: weights, with room for the context.
 const KNOWN = { 'unsloth/Muse-Glimmer-1.5-30B-GGUF:UD-IQ4_XS': 15.7, 'ISTA-DASLab/NemoChonk-Nano-95B-A7B-Preview-GSQ-RCO-GGUF:IQ2_S': 40 };
 // GB a text model asks of this machine: 0 when it runs elsewhere, null when nobody has said.
 export const needOf = ({ engine, models }, name) => {
@@ -48,7 +48,7 @@ export const verdict = (settings, name, gb = memoryHere()) => {
   }[state] };
 };
 
-// Only where its authors measured a useful speed (docs/platform.md). `vram` in GB: the largest NVIDIA card, 0 without one.
+// Only where its authors measured a useful speed (docs/engine/platform.md). `vram` in GB: the largest NVIDIA card, 0 without one.
 export const colibriAdvice = ({ os, ram, vram }) => {
   if (vram >= 24 && ram >= 60) return { offer: true, why: `an NVIDIA card of ${vram} GB: colibri can run a model larger than the memory, as a second reviewer. Start it, then "peer models add colibri <url>", which measures it here` };
   if (os === 'macos' && ram >= 128) return { offer: true, why: 'for rare and slow work only: "peer models add colibri <url>" measures it here' };

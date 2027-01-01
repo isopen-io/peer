@@ -13,7 +13,7 @@ peer drop r1                                 # give it up, before its work start
 ## What happens
 
 1. **Clarify.** A session that only reads the base branch asks at most three questions at a time, three times at most. What the repository can answer is not asked.
-2. **Propose.** It writes the result, the context, the criteria, what it assumed and what it leaves out. The text passes the same rules as an issue (`issues.required_sections` of [project.yaml](project.md)).
+2. **Propose.** It writes the result, the context, the criteria, what it assumed and what it leaves out. The text passes the same rules as an issue (`issues.required_sections` of [project.yaml](../settings/project.md)).
 3. **Accept.** `go` accepts the text you have read. If you answer something else, that proposal no longer counts and Peer writes another.
 4. **Develop.** The accepted text takes the place of the issue: failing test, code, hidden checks, review, merged tree, pull request. Protected files, sensitive changes, native approval and `merge` apply as usual.
 
@@ -21,7 +21,7 @@ peer drop r1                                 # give it up, before its work start
 
 An accepted request goes before the issues, and does not wait for `open_prs`. It is not filtered by `pick`: you asked for it yourself.
 
-The pull request holds the text you accepted, not the conversation, which stays in `~/.peer/projects/<name>/state/r1/talk.jsonl`. Several results in one request become one request each: Peer proposes the first and names the others. With [`--effort sama`](sama.md), it proposes the whole, cut into pieces that it does in order.
+The pull request holds the text you accepted, not the conversation, which stays in `~/.peer/projects/<name>/state/r1/talk.jsonl`. Several results in one request become one request each: Peer proposes the first and names the others. With [`--effort sama`](../efforts/sama.md), it proposes the whole, cut into pieces that it does in order.
 
 ## When your message is about work under way
 
@@ -43,7 +43,7 @@ A task whose pull request is open can still be changed, not stopped: close that 
 
 `--file <path>`, up to 8 times, gives a Word, PowerPoint, Excel, CSV, PDF or text file to start from; `--file f3` gives one that Peer has already ([documents](documents.md#give-peer-something-to-start-from)).
 
-`--image <file>`, up to 8 times, shows a PNG, JPEG or WebP picture with your message. A copy stays with the request, and every later step sees it. The model that reads your repository may also search the web ([peer.yaml](peer-yaml.md#agents) says what leaves this machine).
+`--image <file>`, up to 8 times, shows a PNG, JPEG or WebP picture with your message. A copy stays with the request, and every later step sees it. The model that reads your repository may also search the web ([peer.yaml](../settings/peer-yaml.md#agents) says what leaves this machine).
 
 `peer talk 42` starts from issue 42 instead: `go` then writes the clear text into that issue, and restarts it if Peer had stopped on its plan.
 
@@ -73,7 +73,7 @@ curl -H "authorization: Bearer $token" -H "content-type: application/json" -d '{
 ```
 
 - Accepting names the revision that was read. If the text has changed since, the answer is 409 and nothing starts.
-- `"effort": "high"`, for software, says how far [the specialist of its pull request](specialist.md#effort) goes: `low`, `medium`, `high` or `max`. `sama` also [cuts the request into pieces](sama.md): once accepted, `goal` gives its pieces, each with its state and what it waits for, and what the last look says of each criterion. A piece has `piece` instead: its goal, its state and what it waits for.
+- `"effort": "high"`, for software, says how far [the specialist of its pull request](specialist.md#effort) goes: `low`, `medium`, `high` or `max`. `sama` also [cuts the request into pieces](../efforts/sama.md): once accepted, `goal` gives its pieces, each with its state and what it waits for, and what the last look says of each criterion. A piece has `piece` instead: its goal, its state and what it waits for.
 - `"kind": "film"` or `"music"` asks for a production. Its `production` says its step, its folder and its file; `/approve` takes, with an optional `to` (a path of the repository, for a pull request), the `sha256` of the file that was watched, so nobody approves another one.
 - The API only files messages. The loop answers them, so it must run (`peer start`), and a paused loop answers when it resumes.
 - **Whoever holds the token can have code written in your repositories.** It is readable by you alone, and out of the sandbox's reach. Do not forward this port to a network; a chat elsewhere should go through a program of yours that decides who may speak.
@@ -85,5 +85,5 @@ curl -H "authorization: Bearer $token" -H "content-type: application/json" -d '{
 - A task is recognised by the machine that works on it. In a fleet, send the message there: "Where" on the page chooses the machine.
 - By the API, the page or a phone, a message is still answered between two steps. To stop a task now, use `peer hold` or its button.
 - Tried with the default model on a vague sentence and on a screenshot: it asked useful questions in about four minutes, then wrote a proposal in six. How often it does so is not measured.
-- The same conversation by [SMS or WhatsApp](remote.md). There is no web page and no Slack or Telegram connection: the API is what they would use.
+- The same conversation by [SMS or WhatsApp](../interfaces/remote.md). There is no web page and no Slack or Telegram connection: the API is what they would use.
 - A request belongs to the machine that received it. Another Peer sees its branch, not its conversation.

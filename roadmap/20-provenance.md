@@ -40,7 +40,7 @@ in 20 files that Peer did not make.
   marked copies of your files once and counts what is found again, and what is
   found in the originals.
 
-`docs/studio.md` gives sources, licences and dates. c2patool was really run,
+`docs/work/studio.md` gives sources, licences and dates. c2patool was really run,
 on Linux: seven formats signed, read again, and one changed byte seen.
 
 ## Not proven, or missing

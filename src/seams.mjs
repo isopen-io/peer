@@ -1,5 +1,5 @@
 // WHAT LIVES BESIDE THE LOOP, and what the check-up asks each part of Peer. A new part adds its file here, and nowhere else.
-// It is also the only place of the backend that names an interface (docs/architecture.md): without that file, the work goes on.
+// It is also the only place of the backend that names an interface (docs/engine/architecture.md): without that file, the work goes on.
 
 import { say } from './host.mjs';
 

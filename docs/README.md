@@ -1,0 +1,48 @@
+# The documentation of Peer
+
+Start with the [README](../README.md): it installs Peer and has it do a first piece of work. `peer help` says every command. These pages say the rest, one folder for each question.
+
+| Folder | What it answers |
+|---|---|
+| [`work/`](work/) | **What do I ask for, and what happens then?** |
+| [`efforts/`](efforts/) | **How far should Peer go?** |
+| [`settings/`](settings/) | **How do I set it?** |
+| [`interfaces/`](interfaces/) | **From where do I follow it?** |
+| [`engine/`](engine/) | **How does it work inside?** |
+
+## work
+
+- [Requests](work/requests.md): work without an issue, by chat or from your programs.
+- [Following a project](work/hub.md): its phases, from the idea to its life in production, and the next steps.
+- [The specialist of a pull request](work/specialist.md): who reads it, what you may order.
+- [Documents](work/documents.md): texts, slides, workbooks, and what you give Peer to start from.
+- [The studio](work/studio.md): films and music.
+
+## efforts
+
+- [The efforts side by side](efforts/README.md), and where to choose one.
+- [`sama`](efforts/sama.md)
+
+## settings
+
+- [peer.yaml](settings/peer-yaml.md): this machine, its models, its agents, its flow.
+- [.peer/project.yaml](settings/project.md): one product, committed with it.
+
+## interfaces
+
+- [The console](interfaces/console.md): one instance or a fleet. [Its page](interfaces/console-page.md), [its people](interfaces/console-people.md).
+- [Links between instances](interfaces/links.md).
+- [From a phone](interfaces/remote.md): WhatsApp or SMS.
+- [Sonde in Peer](interfaces/sonde.md): the machine itself.
+
+## engine
+
+- [Interfaces and backend](engine/architecture.md): the parts, and what may call what.
+- [Any work is a graph](engine/graph.md): steps, counted loops, what is proved about them.
+- [The bench](engine/bench.md): what is better on your own project.
+- [Linux and Windows](engine/linux-and-windows.md): what differs.
+- [The platform Peer is becoming](engine/platform.md): models and generators.
+
+`images/` holds the pictures of these pages, and `images/make.mjs` takes them again.
+
+A page lives in the folder whose question it answers, and is named here. `test/docs.test.mjs` refuses a page that this list forgets, a page beside the folders, and a link that leads nowhere.

@@ -19,7 +19,7 @@ import { note, requestOf, unanswered } from './requests.mjs';
 
 const ROUNDS = 3; const TRIES = 3;
 
-// --- the whole of it, in pieces (docs/sama.md) ------------------------------------------------------
+// --- the whole of it, in pieces (docs/efforts/sama.md) ------------------------------------------------------
 const cutText = (rules, taken) => [Object.entries({ __GOAL__: BOUNDS.criteria, __BOXES__: BOUNDS.boxes, __MOST__: BOUNDS.first }).reduce((t, [k, v]) => t.replaceAll(k, v), readFileSync(join(APP, 'prompts/pieces.md'), 'utf8')), formOf(rules), takenText(taken)].filter(Boolean).join('\n\n');
 // → { pieces }, {} when one piece holds it all, or { problem }.
 const cutUp = (body, rules, taken) => {

@@ -7,7 +7,7 @@ the same gates — only the host seams change.
 
 ## State on 26 December 2026
 
-**Written.** How to use it: [docs/linux-and-windows.md](../docs/linux-and-windows.md).
+**Written.** How to use it: [docs/engine/linux-and-windows.md](../docs/engine/linux-and-windows.md).
 
 - `src/platform.mjs` gives the ways of the system: `darwin.mjs`, `linux.mjs`,
   `windows.mjs` in `src/platform/`. The loop asks there and never tests which

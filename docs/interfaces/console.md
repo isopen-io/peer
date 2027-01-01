@@ -1,8 +1,8 @@
 # The console: one instance or a fleet
 
-`peer dashboard` serves one page for one machine, or for all the ones it [follows](peer-yaml.md#dashboard). The page asks this machine and nothing else; this machine asks the others. This page says which addresses answer, who may do what, and where a new session goes. What each answer holds is written once, in `src/interfaces/console/console-shapes.mjs`.
+`peer dashboard` serves one page for one machine, or for all the ones it [follows](../settings/peer-yaml.md#dashboard). The page asks this machine and nothing else; this machine asks the others. This page says which addresses answer, who may do what, and where a new session goes. What each answer holds is written once, in `src/interfaces/console/console-shapes.mjs`.
 
-A **session** is one [request](requests.md) of one instance, with who opened it and through which hub. A **hub** is the instance whose page is open.
+A **session** is one [request](../work/requests.md) of one instance, with who opened it and through which hub. A **hub** is the instance whose page is open.
 
 ## Who may do what
 
@@ -17,7 +17,7 @@ There are two kinds of people:
 |---|---|---|
 | the owner, on the machine | everything | everything below |
 | the owner's key, through a tunnel | everything | the same, each change with the code of a paired person who has the right; what somebody else opened, tried again or sent back included, with the code of a person who has `admin`. No invitation: that is made on the machine |
-| a person with `talk` | which repositories can be asked about, their own sessions, their own [documents](documents.md), those of their sessions and those that are open to everyone | opens and answers their own sessions, writes and sends documents, without a code; accepts or gives them up with a fresh code |
+| a person with `talk` | which repositories can be asked about, their own sessions, their own [documents](../work/documents.md), those of their sessions and those that are open to everyone | opens and answers their own sessions, writes and sends documents, without a code; accepts or gives them up with a fresh code |
 | … with `read` | the fleet, each instance, everybody's sessions and documents | nothing |
 | … with `read` and `talk` | | changes any document of this instance, without a code |
 | … with `control` | | pauses, resumes, retries, each with a fresh code |
@@ -31,10 +31,10 @@ There are two kinds of people:
 - On a hub, the key of the machine opened only what went through this hub with it: the sessions of the followed instance's own page or terminal are somebody else's.
 - Who sees only their own sessions gets one answer for somebody else's and for one that does not exist.
 - A pause stops the whole machine. A hub lifts only a pause set through its own link; the page of the instance, or its terminal, lifts any.
-- Accepting a proposal that has Peer merge without one of its safeguards ([your orders](specialist.md#your-orders)) takes `control`, as a change to a task under way does.
-- A large request with [the effort "sama"](sama.md) shows its pieces in order, what each waits for, and what is still missing of its goal. "Give up what is left" gives up the pieces that nobody has begun.
+- Accepting a proposal that has Peer merge without one of its safeguards ([your orders](../work/specialist.md#your-orders)) takes `control`, as a change to a task under way does.
+- A large request with [the effort "sama"](../efforts/sama.md) shows its pieces in order, what each waits for, and what is still missing of its goal. "Give up what is left" gives up the pieces that nobody has begun.
 - A code serves once: it is asked last, when everything else is known to be right.
-- A session opened in a terminal or by [the API](requests.md#from-another-program) belongs to the owner.
+- A session opened in a terminal or by [the API](../work/requests.md#from-another-program) belongs to the owner.
 - Nothing is approved here: neither native code, nor a film, nor a merge.
 
 ## Addresses
@@ -50,7 +50,7 @@ POST /sessions              {"repo":"acme/shop","text":"…","kind":"film","part
 GET  /journal.json          each change made through the page or a link: who, what, when, never the words
 ```
 
-`kind`, `part`, `instance` and `effort` may be left out; [`effort`](specialist.md#effort) is for software, and an instance that is too old to know it does not follow it. The answer says where it went, under which project, and why; without `read`, only where, or that no instance can take it.
+`kind`, `part`, `instance` and `effort` may be left out; [`effort`](../work/specialist.md#effort) is for software, and an instance that is too old to know it does not follow it. The answer says where it went, under which project, and why; without `read`, only where, or that no instance can take it.
 
 One instance, this one or a followed one:
 
@@ -85,7 +85,7 @@ POST /instances/<name>/terminal/<id>           {"text":"…"}, {"columns":…,"r
 POST /instances/<name>/terminal/<id>/end       {}
 ```
 
-The [documents](documents.md) of this instance: private to their owner and to who runs the platform, until they are opened to everyone, to be read. No link carries them.
+The [documents](../work/documents.md) of this instance: private to their owner and to who runs the platform, until they are opened to everyone, to be read. No link carries them.
 
 ```
 GET  /papers.json                               "papers", written here; "files", sent; "made", by the sessions; the removed ones included

@@ -36,13 +36,13 @@ For each task, an issue included:
 | Returns to the plan when its reader refuses it | 2 | 3 |
 | The same failure twice, or a try that changes nothing | goes on until the tries are spent | goes to the next way at once |
 | What the next way is told | what the last one ran into | every way that was tried, and why each failed |
-| [The specialist](specialist.md#effort) | up to 4 returns | 6 returns, one session for each trade, until two readings in a row find nothing |
+| [The specialist](../work/specialist.md#effort) | up to 4 returns | 6 returns, one session for each trade, until two readings in a row find nothing |
 
-Your own limits speak over these: "at most 2 reviews" in a request, a line `Loops:`, or [`loops`](peer-yaml.md#loops).
+Your own limits speak over these: "at most 2 reviews" in a request, a line `Loops:`, or [`loops`](../settings/peer-yaml.md#loops).
 
 ## What it does not change
 
-- **Your orders and safeguards.** Protected files, sensitive changes, native approval, the CI and [the conditions of a merge](peer-yaml.md#the-automatic-merge) apply to each piece. A line `Merge:` or `Loops:` that you accepted with the goal goes with every piece.
+- **Your orders and safeguards.** Protected files, sensitive changes, native approval, the CI and [the conditions of a merge](../settings/peer-yaml.md#the-automatic-merge) apply to each piece. A line `Merge:` or `Loops:` that you accepted with the goal goes with every piece.
 - **Your no.** A piece whose pull request you close does not come back. Those that need it do not start, and the last look names what is missing because of it.
 - **Who merges.** With `merge: draft`, the pieces that need another one wait until you have merged it. With `merge: auto`, the whole goes on by itself.
 

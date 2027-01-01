@@ -41,7 +41,7 @@ Not proven: no real machine of 24, 48 or 96 GB has run it. The tests give the si
   for the sandbox, the acceptance drivers or the OS — and on 16 GB the
   default model (15.7 GB) does not fit at all. The default fits no
   profile below 48 GB.
-- `docs/platform.md`: ~36 GB usable GPU on a 48 GB Mac; the default
+- `docs/engine/platform.md`: ~36 GB usable GPU on a 48 GB Mac; the default
   model is 15.7 GB, Qwen4-35B is 35.2 GB (48 GB+ only, 11.5 GB read
   from the SSD), NemoChonk Nano ~32 GB of GPU (64 GB comfortable). One
   heavy model at a time.

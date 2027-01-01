@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { finishes, judged, tables } from '../docs/graph-gains.mjs';
+import { finishes, judged, tables } from '../docs/engine/graph-gains.mjs';
 
-const page = readFileSync(new URL('../docs/graph.md', import.meta.url), 'utf8');
+const page = readFileSync(new URL('../docs/engine/graph.md', import.meta.url), 'utf8');
 
-test('the numbers of docs/graph.md are those the script calculates', () => {
-  const all = tables(); all.slice(0, 3).forEach((t) => assert.ok(page.includes(t), `docs/graph.md no longer says:\n${t}`));
+test('the numbers of docs/engine/graph.md are those the script calculates', () => {
+  const all = tables(); all.slice(0, 3).forEach((t) => assert.ok(page.includes(t), `docs/engine/graph.md no longer says:\n${t}`));
   const [attempts, visits, starts] = all[3].match(/\d+/g); assert.match(page, new RegExp(`\\*\\*${attempts} times at most\\*\\*: ${starts} starts.*makes ${visits} visits`));
 });
 test('the calculation agrees with what the engine did in test/steer.test.mjs, and with what can be done by hand', () => {

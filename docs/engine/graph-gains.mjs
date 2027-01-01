@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// What the graph changes, calculated: `node docs/graph-gains.mjs` prints the tables of docs/graph.md, and a test holds the
+// What the graph changes, calculated: `node docs/engine/graph-gains.mjs` prints the tables of docs/engine/graph.md, and a test holds the
 // page to them. No model runs here. Every probability is a hypothesis you may change, not a measure.
 
-import { ceilingOf, issueGraph } from '../src/graph.mjs';
-import { MACHINE_DEFAULTS } from '../src/config.mjs';
+import { ceilingOf, issueGraph } from '../../src/graph.mjs';
+import { MACHINE_DEFAULTS } from '../../src/config.mjs';
 
 // Judges read the code after it was written. Each looks at one thing, sees every fault in it, and accepts otherwise.
 //   wrong: how likely that thing is wrong in the first version

@@ -7,14 +7,15 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, posix } from 'node:path';
 import { HOME, Stop, stop } from './config.mjs';
-import { documentProblems, DOCUMENTS, isDocument, makeDocument, sourceOf } from './documents.mjs';
+import { documentProblems, DOCUMENTS, isDocument, makeDocument, otherEnding, sourceOf } from './documents.mjs';
 import { bytesFromWork, gitList, now, P, policy, project, remoteFailure, run, say, tryGit, withoutModel } from './host.mjs';
 import { generate } from './make.mjs';
 import { needMarks, putMarks } from './marks.mjs';
 import { measure, needFfmpeg } from './media.mjs';
-import { ignoredSettings, languageName, networkLoss, placeholdersIn, plainPicture, protectedPaths, takes } from './rules.mjs';
+import { ignoredSettings, isMedia, languageName, networkLoss, placeholdersIn, plainPicture, protectedPaths, takes } from './rules.mjs';
 import { assetProblems, depthIn, framesFor, judge, plain, plainLines, refusals, seedFor } from './studio-rules.mjs';
-import { runScript, SCRIPTED, scriptProblems, seen } from './scripts.mjs';
+import { isKnown } from './office/any.mjs';
+import { officeProgram, PAGED, runScript, scriptProblems, seen } from './scripts.mjs';
 import { cleanPicture } from './sight.mjs';
 import { guideOf, isScripted, pictureIn } from './write.mjs';
 
@@ -38,12 +39,12 @@ When these files are ALL that is asked for, and no code, text or setting has to 
 const startsFrom = (media) => Object.keys(media.made).filter((k) => takes(media.made[k], 'image'));
 const needsPicture = (media) => startsFrom(media).filter((k) => k === '3d' || placeholdersIn(media.made[k].run).includes('image'));
 // How each kind is written, for the agent to read when it needs one.
-export const guidesFor = ({ documents }) => documents.kinds.flatMap((kind) => [[`make-${kind}.md`, guideOf(kind, isScripted(kind) ? 'script' : 'text')], ...(isScripted(kind) ? [[`text-${kind}.md`, guideOf(kind)]] : [])]);
+export const guidesFor = ({ documents }) => documents.kinds.flatMap((kind) => [[`make-${kind}.md`, guideOf(kind, isScripted(kind) ? 'script' : 'text')], ...(isScripted(kind) && DOCUMENTS[kind].source ? [[`text-${kind}.md`, guideOf(kind)]] : [])]);
 const offerDocuments = ({ kinds, paths }, planned) => `If ${planned ? 'the change' : 'this step'} needs a new document, or another version of one, add no library to the project for it and leave no office file: Peer makes it from what you write. For each one:
 1. read \`.peer-task/make-<kind>.md\`, which says how it is written and what the trade expects;
-2. write it in a file of \`.peer-task/\`: a Python script for a Word, PowerPoint or Excel file, such as \`.peer-task/offer.py\`. It names the libraries it needs, Peer fetches them, runs it, and gives you back what is wrong. For a CSV, a diagram or a design, and when these libraries cannot be had, the text itself, as \`text-<kind>.md\` or \`make-<kind>.md\` says;
+2. write it in a file of \`.peer-task/\`: a Python script for a Word, PowerPoint or Excel file, and for any file of the kind "file", such as \`.peer-task/offer.py\`. It names the libraries it needs, Peer fetches them, runs it, and gives you back what is wrong. For a CSV, a diagram or a design, and when these libraries cannot be had, the text itself, as \`text-<kind>.md\` or \`make-<kind>.md\` says;
 3. add it to \`.peer-task/assets.json\`, a list of 1 to 12: [{"path": "docs/offer.docx", "kind": "document", "words": "what it is for, in one line", "source": "offer.py"}].
-- "kind" and the end of "path": ${kinds.map((k) => `${k} (${DOCUMENTS[k].files.map((f) => `.${f}`).join(' or ')}), ${DOCUMENTS[k].says}`).join('; ')}. "path" must match one of: ${paths.join(', ')}.
+- "kind" and the end of "path": ${kinds.map((k) => `${k} (${endsOf(k).map((f) => `.${f}`).join(' or ') || 'what it is, such as .pdf, .png, .epub or .ics'}), ${DOCUMENTS[k].says}`).join('; ')}. A ".pdf" of a document, of slides or of a sheet is made from the very script that makes the .docx, .pptx or .xlsx. "path" must match one of: ${paths.join(', ')}.
 - What a document was made from stands beside it: \`offer.docx.py\` or \`offer.docx.md\` for \`offer.docx\`. To change that document, start from it. Without one, a script opens the file that exists and changes it.
 - A picture in a text is named from the folder of the document. A script finds the pictures of this list beside it, under their "path", and the repository in \`os.environ["REPOSITORY"]\`.${planned ? '\nName these files in the plan. Without such a need, write no list.' : ''}`;
 export const offer = (media) => [...kindsOffered(media, true), ALL].join('\n\n');
@@ -69,6 +70,10 @@ const offerStarts = (media) => {
 };
 const typeOf = (path) => extname(path).slice(1);
 const isScript = (a) => a.source.endsWith('.py');
+// A document, a presentation or a workbook may be wanted as a PDF: its file is made first, then LibreOffice prints it. What a script
+// makes of any other kind is the file itself.
+const endsOf = (kind) => [...DOCUMENTS[kind].files, ...(DOCUMENTS[kind].source ? ['pdf'] : [])];
+const printed = (a) => typeOf(a.path) === 'pdf' && a.kind !== 'file'; const baseOf = (a) => (printed(a) ? DOCUMENTS[a.kind].files[0] : typeOf(a.path));
 // What a document is made from, kept beside it.
 const besideOf = (a) => (isScript(a) ? `${a.path}.py` : sourceOf(a.path, a.kind));
 // A picture that a document names, from its own folder: one of the repository, or one of the same list, made or not yet.
@@ -80,12 +85,13 @@ const picturesOf = (doc, list, found) => (path) => {
 export const readList = (text, media, read = () => null) => {
   let list; try { list = JSON.parse(text); } catch { return { problem: '`.peer-task/assets.json` is not JSON.' }; }
   if (Array.isArray(list) && list.length === 0) return { list, texts: {} };
-  const wrong = assetProblems(list, { paths: media.paths, extensions: Object.fromEntries(Object.entries(media.made).map(([k, m]) => [k, m.file])), pictured: needsPicture(media), starts: startsFrom(media), documents: { paths: media.documents.paths, files: Object.fromEntries(media.documents.kinds.map((k) => [k, DOCUMENTS[k].files])) } });
+  const wrong = assetProblems(list, { paths: media.paths, extensions: Object.fromEntries(Object.entries(media.made).map(([k, m]) => [k, m.file])), pictured: needsPicture(media), starts: startsFrom(media), documents: { paths: media.documents.paths, files: Object.fromEntries(media.documents.kinds.map((k) => [k, k === 'file' ? otherEnding : endsOf(k)])) } });
   const texts = {}; const written = wrong.length > 0 ? [] : list.filter((a) => isDocument(a.kind));
   for (const a of written) {
     texts[a.source] = read(a.source); if (texts[a.source] === null) { wrong.push(`${a.path}: there is no text at .peer-task/${a.source}`); continue; }
-    if (isScript(a)) { wrong.push(...(isScripted(a.kind) && typeOf(a.path) !== 'md' && typeOf(a.path) !== 'csv' ? scriptProblems(texts[a.source]) : [`a .${typeOf(a.path)} file is not made by a script: write its text`]).map((w) => `${a.source}: ${w}`)); continue; }
-    wrong.push(...documentProblems(a.kind, typeOf(a.path), texts[a.source], { picture: picturesOf(a, list, () => plainPicture([0, 0, 0], 8)) }).map((w) => `${a.source}: ${w}`));
+    if (printed(a) && !officeProgram()) { wrong.push(`${a.path}: a .pdf is printed by LibreOffice, which is not on this computer. Ask for .${baseOf(a)}, or for a .pdf of the kind "file" that your script draws by itself`); continue; }
+    if (isScript(a)) { wrong.push(...(isScripted(a.kind) && typeOf(a.path) !== 'md' && typeOf(a.path) !== 'csv' ? scriptProblems(texts[a.source], { bare: a.kind === 'file' }) : [`a .${typeOf(a.path)} file is not made by a script: write its text`]).map((w) => `${a.source}: ${w}`)); continue; }
+    wrong.push(...documentProblems(a.kind, baseOf(a), texts[a.source], { picture: picturesOf(a, list, () => plainPicture([0, 0, 0], 8)) }).map((w) => `${a.source}: ${w}`));
   }
   if (wrong.length === 0) wrong.push(...protectedPaths(list.flatMap((a) => [a.path, isDocument(a.kind) && besideOf(a)].filter(Boolean)), project().protected).map((p) => `${p}: only a human changes this file`));
   return wrong.length > 0 ? { problem: `\`.peer-task/assets.json\` is refused:\n- ${wrong.slice(0, 20).join('\n- ')}` } : { list, texts };
@@ -169,14 +175,16 @@ export const refuseTakes = (list, media, folder, paths) => {
 };
 // The pictures of the same list, where a script finds them: the real ones once they are made, a grey square before.
 const beside = (list, made) => Object.fromEntries(generated(list).filter((a) => a.kind === 'image').map((a) => { const m = made?.find((x) => x.path === a.path); return [a.path, m ? readFileSync(m.from) : plainPicture([128, 128, 128], 256)]; }));
-const script = (a, list, texts, made) => runScript(texts[a.source], typeOf(a.path), { given: beside(list, made), repository: P.work, title: a.words.slice(0, 100) });
+const script = (a, list, texts, made) => runScript(texts[a.source], baseOf(a), { given: beside(list, made), repository: P.work, title: a.words.slice(0, 100) });
+// A picture is read to its end, there where nothing of it can do harm; anything else, as its pages.
+const looked = async (bytes, type, most) => { const read = isMedia('image', bytes) ? await cleanPicture(bytes) : {}; return read.problem ? { errors: [], broken: true, problem: read.problem } : seen(bytes, type, most); };
 // Each script is run once while its author can still correct it. → null, or what is wrong.
 export const tryScripts = async (list, texts) => {
   const wrong = [];
   for (const a of list.filter((x) => isDocument(x.kind) && isScript(x))) {
     say(`trying ${a.source} for ${a.path}`); const r = await script(a, list, texts);
-    if (r.absent) { say(`the libraries of the trade cannot be had: ${r.absent}`); wrong.push(`${a.source}: the libraries it needs cannot be had on this computer. Write the text instead, as \`.peer-task/text-${a.kind}.md\` says, and name that file in "source"`); continue; }
-    const view = r.bytes && await seen(r.bytes, typeOf(a.path), 1); wrong.push(...(r.problems ?? [...(view.errors ?? []), ...(view.broken ? [view.problem] : [])]).map((w) => `${a.source}: ${w}`));
+    if (r.absent) { say(`the libraries of the trade cannot be had: ${r.absent}`); wrong.push(`${a.source}: the libraries it needs cannot be had on this computer. ${DOCUMENTS[a.kind].source ? `Write the text instead, as \`.peer-task/text-${a.kind}.md\` says, and name that file in "source"` : 'Write it with Python alone, or do without this file'}`); continue; }
+    const view = r.bytes && await looked(r.bytes, baseOf(a), 1); wrong.push(...(r.problems ?? [...(view.errors ?? []), ...(view.broken ? [view.problem] : [])]).map((w) => `${a.source}: ${w}`));
   }
   return wrong.length === 0 ? null : `\`.peer-task/assets.json\` is refused:\n- ${wrong.slice(0, 20).join('\n- ')}\nIf a script cannot be made to work, write the text of the document as \`.peer-task/text-<kind>.md\` says.`;
 };
@@ -186,13 +194,15 @@ export const makeDocuments = async (list, media, texts, made, folder, author = '
   for (const a of list.filter((x) => isDocument(x.kind))) {
     const { path, kind, words, source } = a; const text = texts[source]; const from = besideOf(a); const type = typeOf(path); mkdirSync(folder, { recursive: true });
     const keep = (at, bytes, more) => { const sha256 = hash(bytes); const file = join(folder, `${sha256.slice(0, 16)}${extname(at)}`); writeFileSync(file, bytes); return { path: at, sha256, from: file, ...more }; };
-    const r = isScript(a) ? await script(a, list, texts, made) : { bytes: makeDocument(kind, type, text, { picture: picturesOf(a, list, (at) => readFileSync(made.find((m) => m.path === at).from)) }) };
+    const base = baseOf(a); const r = isScript(a) ? await script(a, list, texts, made) : { bytes: makeDocument(kind, base, text, { picture: picturesOf(a, list, (at) => readFileSync(made.find((m) => m.path === at).from)) }) };
     if (!r.bytes) unmade(`${path} is not made: ${r.absent ?? r.problems.join('\n')}`);
-    if (r.bytes.length > media.documents.max_mb * MB) unmade(`${path} weighs ${(r.bytes.length / MB).toFixed(1)} MB, ${media.documents.max_mb} at most (documents.max_mb in project.yaml)`);
     // Its pages, for the sessions that judge it.
-    const view = SCRIPTED.includes(type) ? await seen(r.bytes, type, 6) : {}; const pages = (view.pages ?? []).map((b) => keep('page.png', b).from);
-    say(`${path}: ${kind}, ${Math.ceil(r.bytes.length / 1024)} KB${view.count ? `, ${view.count} page(s)` : ''}`); if (view.problem) say(view.problem);
-    out.push(keep(path, r.bytes, { kind, words, name: from ? `Peer, from ${from}` : 'Peer', ...(from ? { source: from } : {}), ...(pages.length > 0 ? { pages } : {}) }), ...(from ? [keep(from, Buffer.from(text), { kind: 'text', words: `what ${path} is made from`, of: path, name: author })] : []));
+    const view = PAGED.includes(base) || isMedia('image', r.bytes) ? await looked(r.bytes, base, 6) : {}; const bytes = printed(a) ? view.pdf : r.bytes; if (!bytes) unmade(`${path} is not made: ${view.problem ?? 'LibreOffice printed nothing'}`);
+    if (bytes.length > media.documents.max_mb * MB) unmade(`${path} weighs ${(bytes.length / MB).toFixed(1)} MB, ${media.documents.max_mb} at most (documents.max_mb in project.yaml)`);
+    const pages = (view.pages ?? []).map((b) => keep('page.png', b).from);
+    const unread = kind === 'file' && !isKnown(bytes, type); if (unread) say(`${path}: Peer does not know this format, and nobody here has opened it`);
+    say(`${path}: ${kind}, ${Math.ceil(bytes.length / 1024)} KB${view.count ? `, ${view.count} page(s)` : ''}`); if (view.problem) say(view.problem);
+    out.push(keep(path, bytes, { kind, words, ...(unread ? { unread } : {}), name: from ? `Peer, from ${from}` : 'Peer', ...(from ? { source: from } : {}), ...(pages.length > 0 ? { pages } : {}) }), ...(from ? [keep(from, Buffer.from(text), { kind: 'text', words: `what ${path} is made from`, of: path, name: author })] : []));
   }
   return out;
 };

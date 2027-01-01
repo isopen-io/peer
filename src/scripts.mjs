@@ -6,7 +6,9 @@ import { delimiter, join } from 'node:path';
 import { settings } from './ask.mjs';
 import { HOME } from './config.mjs';
 import { APP, inFolder, now, run } from './host.mjs';
+import { fileProblems } from './office/any.mjs';
 import { errorsIn, inspect, seal } from './office/inspect.mjs';
+import { isMedia } from './rules.mjs';
 import { known, libraries, needsOf, unknownNeeds } from './toolbox.mjs';
 
 export const SCRIPTED = ['docx', 'pptx', 'xlsx'];
@@ -42,9 +44,10 @@ const drawn = async (bytes, file) => {
     const page = taken(at, 'page.png'); return page ? { pages: [page], count: 1, errors: [] } : { problem: `the browser showed nothing of it: ${r.output.trim().slice(-300)}` };
   });
 };
-export const PAGED = [...SCRIPTED, 'pdf', 'html', 'svg'];
+export const PAGED = [...SCRIPTED, 'odt', 'ods', 'odp', 'rtf', 'pdf', 'html', 'svg'];
 // Its pages as pictures, and what its formulas give, as LibreOffice shows them. → { pages, count, errors } or { problem }
 export const seen = async (bytes, file, most = 8) => {
+  if (isMedia('image', bytes)) return { pages: [bytes], count: 1, errors: [] }; if (!PAGED.includes(file)) return { pages: [], count: 0, errors: [], problem: `nothing here shows a .${file} file: nobody has seen it` };
   if (['html', 'svg'].includes(file)) return drawn(bytes, file);
   if (file === 'pdf') { const r = await reading(['pypdfium2'], { 'file.pdf': bytes }, ['pages', 'file.pdf', String(most)]); return r.problem ? { problem: `its pages could not be drawn: ${r.problem}` } : { pages: r.pages, count: Number(r.text.split('\n')[0]) || 0, errors: [] }; }
   const program = officeProgram(); if (!program) return { problem: 'LibreOffice is not here, so nobody saw its pages: brew install --cask libreoffice, or your system\'s package' };
@@ -59,15 +62,16 @@ export const seen = async (bytes, file, most = 8) => {
 };
 
 const HEAD = 'its first lines say what it needs:\n# /// script\n# dependencies = ["python-pptx"]\n# ///';
-export const scriptProblems = (script) => {
+// `bare`: Python alone may be enough, which it never is for an office file.
+export const scriptProblems = (script, { bare = false } = {}) => {
   if (!script?.trim()) return ['it is empty']; if (script.length > 200_000) return [`${script.length} characters, 200000 at most`];
-  const needs = needsOf(script); if (needs === null || needs.length === 0) return [HEAD];
+  const needs = needsOf(script); if (needs === null || (needs.length === 0 && !bare)) return [bare ? HEAD.replace('["python-pptx"]', '[]') : HEAD];
   const wrong = unknownNeeds(needs); return wrong.length > 0 ? [`this computer has no ${wrong.join(', ')}. It has: ${Object.entries(known()).map(([n, s]) => `${n} (${s})`).join('; ')}. Only the owner of this computer can add another one`] : [];
 };
 // → { bytes, parts }, { problems } that the author of the script corrects, or { absent }: the tools cannot be had here.
 // `given`: the files it finds beside it, by name; `repository`: a folder it may only read.
 export const runScript = async (script, file, { given = {}, repository, ai = true, title } = {}) => {
-  const wrong = scriptProblems(script); if (wrong.length > 0) return { problems: wrong };
+  const office = SCRIPTED.includes(file); const wrong = scriptProblems(script, { bare: !office }); if (wrong.length > 0) return { problems: wrong };
   const libs = await libraries(needsOf(script)); if (libs.problem) return { absent: libs.problem };
   return inside(async (at) => {
     writeFileSync(join(at, 'make.py'), script);
@@ -76,6 +80,7 @@ export const runScript = async (script, file, { given = {}, repository, ai = tru
     const r = await inFolder([libs.program, '-s', 'make.py', `result.${file}`], { work: at, read: [...libs.read, ...(repository ? [repository] : [])], env: { ...environment(libs), ...(repository ? { REPOSITORY: repository } : {}) }, minutes: MINUTES });
     if (r.code !== 0) return { problems: [`the script fails:\n${r.output.trim().split('\n').slice(-15).join('\n').slice(0, 2500)}`] };
     const bytes = taken(at, `result.${file}`); if (!bytes) return { problems: [`it wrote no file at sys.argv[1], which is result.${file}, or one above ${MOST / 1024 ** 2} MB`] };
+    if (!office) { const problems = fileProblems(bytes, file); return problems.length > 0 ? { problems } : { bytes }; }
     const { parts, problems } = inspect(bytes, file); return problems.length > 0 ? { problems } : { bytes: seal(parts, { ai, title }), parts };
   });
 };

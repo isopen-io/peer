@@ -58,7 +58,8 @@ const ASSETS = {
 };
 const written = shape({ ...asset, source: line(80) }, ['path', 'kind', 'words', 'source']);
 export const ASSET_KINDS = Object.keys(ASSETS);
-// `documents`: the kinds that Peer makes from a text, with where they may go. Each is written as one of several files.
+// `documents`: the kinds that Peer makes from a text, with where they may go. Each is written as one of several files, or as
+// any file that a function of its ending does not refuse.
 // `starts`: the kinds whose generator takes a picture to start from; `pictured`: those that are made from nothing else. That picture is
 // one of the same list, or another one that whoever calls looks for: of the repository, or given with the request.
 // Made before what starts from it: 0 for what starts from no other file of the list. A ring of them has no first one.
@@ -75,7 +76,7 @@ export const assetProblems = (raw, { paths, extensions, pictured = [], starts = 
     return [
       ...(!/^[\p{L}\p{N}_@.+ ()-]+(\/[\p{L}\p{N}_@.+ ()-]+)*$/u.test(a.path) || a.path.split('/').some((s) => /^[-.\s]|\s$/.test(s)) ? [`${at}.path: "${a.path}" must be a plain path inside the repository`]
         : !matches(a.path, places) ? [`${at}.path: "${a.path}" is not where this project keeps its ${text ? 'documents' : 'media'} (${places.join(', ')})`] : []),
-      ...(files.some((f) => a.path.endsWith(`.${f}`)) ? [] : [`${at}.path: ${a.kind} is written as .${files.join(' or .')} here`]),
+      ...(typeof files === 'function' ? [files(/\.([^./]*)$/.exec(a.path)?.[1] ?? '')].filter(Boolean).map((why) => `${at}.path: ${why}`) : files.some((f) => a.path.endsWith(`.${f}`)) ? [] : [`${at}.path: ${a.kind} is written as .${files.join(' or .')} here`]),
       ...(text && (!/^\w[\w.-]*$/.test(a.source) || ['plan.md', 'assets.json'].includes(a.source) || a.source.startsWith('make-')) ? [`${at}.source: the name of the file that you wrote in .peer-task, such as offer.md`] : []),
       ...(a.image !== undefined && !starts.includes(a.kind) ? [`${at}.image: what makes ${a.kind} here starts from no picture`]
         : a.image !== undefined && !/\.(png|jpe?g|webp)$/i.test(a.image) ? [`${at}.image: "${a.image}" is not a picture: png, jpg or webp`]

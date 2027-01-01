@@ -14,7 +14,7 @@ import { ask, settings, textAgent } from './ask.mjs';
 import { saw, sayAs, seer } from './sight.mjs';
 import { DEFAULT_MODEL, mermaidIn } from './rules.mjs';
 import { hostFailure, stop } from './config.mjs';
-import { answerOf, documentNamed, documentProblems, DOCUMENTS, makeDocument, sourceOf } from './documents.mjs';
+import { answerOf, documentNamed, documentProblems, DOCUMENTS, makeDocument, otherEnding, sourceOf } from './documents.mjs';
 import { APP, now, P, run, say } from './host.mjs';
 import { inspect } from './office/inspect.mjs';
 import { officeProgram, outlineOf, runScript, SCRIPTED, seen } from './scripts.mjs';
@@ -29,7 +29,7 @@ export const pictureIn = (folder) => (path) => {
   const real = realpathSync(at); if (!real.startsWith(`${realpathSync(folder)}${sep}`)) return null;
   const s = statSync(real); return s.isFile() && s.size <= HEAVY ? readFileSync(real) : null;
 };
-export const isScripted = (kind) => SCRIPTED.includes(DOCUMENTS[kind].files[0]);
+export const isScripted = (kind) => kind === 'file' || SCRIPTED.includes(DOCUMENTS[kind].files[0]);
 const kindOfFile = (file) => Object.keys(DOCUMENTS).find((k) => [...DOCUMENTS[k].files, DOCUMENTS[k].source].includes(file));
 // What another program of this computer makes of the file. Nothing here is a program that the model wrote.
 const programFor = (file, base) => {
@@ -64,19 +64,22 @@ export const planDocument = (word, prompt, { name, out, from, image, seed, lyric
   if (start === 'office' && (!DOCUMENTS[kind].files.includes(extname(source).slice(1).toLowerCase()) || !prompt)) stop(prompt ? `${from} is not a ${kind}` : 'say between quotes what to change in this file');
   if (start === 'script' && !isScripted(kind)) stop(`a ${kind} is not made by a script`);
   const given = out === undefined ? (source && !DOCUMENTS[kind].source ? extname(source).slice(1) : undefined) : extname(out).slice(1).toLowerCase();
-  const file = given ?? named ?? files[0];
-  if (![...files, ...also].includes(file)) stop(`--out: a ${kind} is written as ${[...files, ...also].map((f) => `.${f}`).join(', ')}, not .${file}${kindOfFile(file) ? `: peer make ${kindOfFile(file)}` : ''}`);
+  const file = given ?? named ?? files[0]; const free = kind === 'file';
+  // Any other file is the one that its name says, and its script is all there is to change.
+  if (free && !file) stop('a file is made under its name, which says what it is: --out agenda.ics'); if (free && otherEnding(file)) stop(`--out: ${otherEnding(file)}`);
+  if (free && start && start !== 'script') stop(`a .${file} file is changed by the script that made it: --from ${basename(from)}.py`);
+  if (!free && ![...files, ...also].includes(file)) stop(`--out: a ${kind} is written as ${[...files, ...also].map((f) => `.${f}`).join(', ')}, not .${file}${kindOfFile(file) ? `: peer make ${kindOfFile(file)}` : ''}`);
   const target = resolve(out ?? `${kind}-${new Date().toISOString().slice(0, 19).replace(/\D/g, '')}.${file}`);
   // What the text is made into first, when another program has the last word.
-  const base = files.includes(file) ? file : kind === 'diagram' && (named === 'puml' || (source && extname(source) === '.puml')) ? 'puml' : files[0];
+  const base = free || files.includes(file) ? file : kind === 'diagram' && (named === 'puml' || (source && extname(source) === '.puml')) ? 'puml' : files[0];
   const kept = file === base ? sourceOf(target, kind) : `${target}.${DOCUMENTS[kind].source ?? base}`;
   for (const f of [target, kept, `${target}.py`].filter(Boolean)) if (existsSync(f)) stop(`${f} already exists`);
   if (!existsSync(dirname(target))) stop(`no folder ${dirname(target)}`);
   const picture = image === undefined ? undefined : resolve(image);
-  if (picture && !['document', 'slides'].includes(kind)) stop(`a ${kind} takes no picture`);
+  if (picture && !['document', 'slides', 'file'].includes(kind)) stop(`a ${kind} takes no picture`);
   if (picture && !statSync(picture, { throwIfNoEntry: false })?.isFile()) stop(`no picture at ${image}`);
   if (picture && !prompt) stop('--image goes with a description: your own text names its pictures itself');
-  const chosen = name ?? all.use[kind === 'diagram' ? 'diagram' : 'document'] ?? all.use.text ?? DEFAULT_MODEL; const scripted = SCRIPTED.includes(base) && start !== 'text';
+  const chosen = name ?? all.use[kind === 'diagram' ? 'diagram' : 'document'] ?? all.use.text ?? DEFAULT_MODEL; const scripted = free || (SCRIPTED.includes(base) && start !== 'text');
   const model = chosen === DEFAULT_MODEL ? { kind: 'text', model: all.engine.model } : all.models[chosen] ?? stop(`unknown model "${chosen}": "peer models"`);
   if (prompt && model.kind !== 'text') stop(`${chosen} makes ${model.kind}, not the text of a ${kind}`);
   const program = file === base ? undefined : programFor(file, base);
@@ -151,6 +154,7 @@ export const writeDocument = async (prompt, plan) => {
     if (own && !own.bytes) stop(`${source} makes no .${base} file: ${own.absent ?? own.problems.join('\n')}`);
     const r = own ? { bytes: own.bytes, script: readFileSync(source, 'utf8') } : await byScript(plan, prompt);
     if (r) { made = file === 'pdf' ? r.view?.pdf ?? (await seen(r.bytes, base)).pdf ?? stop('LibreOffice made no .pdf file of it') : r.bytes; beside = [`${target}.py`, r.script]; } else if (start) stop('nothing was changed: the model wrote no script that works. Say it another way, or choose another model with --model');
+    else if (kind === 'file') stop(`the model wrote no script that makes this .${base} file. Say it another way, or choose another model with --model`);
     else say('Peer makes the file by itself, from a plain text');
   }
   if (!made) {

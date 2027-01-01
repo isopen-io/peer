@@ -60,7 +60,7 @@ test('people\'s words name a kind, and an answer loses the block of code around 
   assert.deepEqual(documentNamed('PowerPoint'), { kind: 'slides', file: 'pptx' }); assert.deepEqual(documentNamed('sheet'), { kind: 'sheet' }); assert.equal(documentNamed('opera'), null); assert.equal(documentNamed('__proto__'), null);
   assert.equal(sourceOf('docs/a.docx', 'document'), 'docs/a.docx.md'); assert.equal(sourceOf('docs/a.md', 'document'), null); assert.equal(sourceOf('a.mmd', 'diagram'), null);
   assert.equal(answerOf('Here it is:\n```markdown\n# A\n```js\n1\n```\nend\n```'), '# A\n```js\n1\n```\nend\n'); assert.equal(answerOf('# A\n\n```js\n1\n```\n\nb'), '# A\n\n```js\n1\n```\n\nb\n');
-  assert.ok(Object.values(DOCUMENTS).every((d) => d.files.length > 0));
+  assert.ok(Object.entries(DOCUMENTS).every(([k, d]) => d.files.length > 0 || k === 'file'));
 });
 
 test('a file that a script made is read before anybody opens it', () => {

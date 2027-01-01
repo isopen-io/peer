@@ -177,10 +177,11 @@ const shownAs = async (task, agent, mine, a, i) => {
   const eyes = !agent.vision && seer() !== null;
   const unseen = (what) => (mine ? `. Nobody here can ${what}` : `. Nobody here can ${what}: say what you could not verify as "minor"`);
   // An office file cannot be read by a tool that reads: what it was made from can, and so can its pages.
-  if (a.source) {
+  if (a.source || a.pages?.length > 0) {
+    const read = a.source ? `Peer made it from \`${a.source}\`. ${mine ? '' : 'Read that file whole: its words, its facts and its figures. '}` : '';
     const shown = (a.pages ?? []).filter(existsSync).map((f) => readFileSync(f)); const pages = agent.vision ? shown.map((b, n) => { const name = `document-${i + 1}-${n + 1}.png`; giveAgent(name, b); return `\`${NOTES}/${name}\``; }) : [];
-    if (eyes && shown.length > 0) return [`${a.path}: Peer made it from \`${a.source}\`. ${mine ? '' : 'Read that file whole: its words, its facts and its figures. '}${await through(task, shown, `These are the first pages of ${a.path}: "${a.words.replace(/\s+/g, ' ').slice(0, 600)}". Say how each page looks to a person: a text that is cut or covers another, a thing that leaves the page, an empty page, a table or a chart that cannot be read.`)}`];
-    return [`${a.path}: Peer made it from \`${a.source}\`. ${mine ? '' : 'Read that file whole: its words, its facts and its figures. '}${pages.length > 0 ? `Open each of its first pages, and judge what a person sees: ${pages.join(', ')}` : unseen('see its pages').slice(2)}`];
+    if (eyes && shown.length > 0) return [`${a.path}: ${read}${await through(task, shown, `These are the first pages of ${a.path}: "${a.words.replace(/\s+/g, ' ').slice(0, 600)}". Say how each page looks to a person: a text that is cut or covers another, a thing that leaves the page, an empty page, a table or a chart that cannot be read.`)}`];
+    return [`${a.path}: ${read}${pages.length > 0 ? `Open each of its first pages, and judge what a person sees: ${pages.join(', ')}` : unseen('see its pages').slice(2)}`];
   }
   const at = join(P.work, a.path); if (a.kind === 'image' && (eyes || a.start)) {
     const bytes = bytesFromWork(a.path); const from = startOf(task, a); if (!bytes) return [];
@@ -835,7 +836,7 @@ const offered = (task, step) => {
   takeFromAgent('assets.json');
   const media = takesFiles(task, step); if (!media || wantsOf(task, step).times >= LIMITS.ask) return '';
   guidesFor(media).forEach(([name, text]) => giveAgent(name, text)); giveAgent('files.md', offerLater(media));
-  return `If this step needs a file that you cannot write yourself and that is not there (${[...Object.keys(media.made), ...media.documents.kinds].join(', ')}), leave no placeholder and add no library for it: \`.peer-task/files.md\` says how to ask Peer for it.`;
+  return `If this step needs a file that you cannot write yourself and that is not there (${[...Object.keys(media.made), ...media.documents.kinds].map((k) => (k === 'file' ? 'or any other file that a script can write' : k)).join(', ')}), leave no placeholder and add no library for it: \`.peer-task/files.md\` says how to ask Peer for it.`;
 };
 // → { wants } for the step to wait with, { problem } in words that it can act on, or nothing when it asked for nothing.
 const askedNow = async (task, step, attempt) => {
@@ -1247,7 +1248,7 @@ export const kinds = {
       ...(isOwed(task) ? ['## Not played on this machine', 'Nobody has judged these yet: each one counts once it is green on this very commit.', '', ...notPlayedHere(task).map((l) => `- ${shown(l)}`), ''] : []),
       ...(media.length > 0 ? ['## Made by generators', `AI-generated. Peer checked that each file reads to its end and is neither empty nor silent; ${task.work === 'production' ? 'the person who asked for it approved this very file.' : reviewed.length > 0 ? `${reviewed.join(', ')} accepted ${media.length > 1 ? 'them' : 'it'}, which is a model\'s word: no person has judged it.` : 'nobody has judged it.'}${media.some((a) => a.kind === '3d') ? ' Of a 3D object it only read the structure, and that file does not say that a model made it.' : ''}`, '',
         ...media.map((a) => `- \`${a.path}\`: ${a.kind}, ${shown(`${a.model ?? a.name}${a.license ? ` (${a.license})` : ''}`)}${a.seed === undefined ? '' : `, seed ${a.seed}`}${a.marks ? `, marked with ${a.marks.join(', ')}` : ''}, from the words ${shown(a.words)}${a.image ? ` and ${a.image.startsWith(`${NOTES}/`) ? 'a picture that was given' : `the picture ${shown(a.image)}`}` : ''}`), ''] : []),
-      ...(documents.length > 0 ? ['## Documents', `What ${documents.length > 1 ? 'each' : 'this'} document says was written by a model. Peer made the file from it, and read it before it entered this branch${documents.some((a) => a.source?.endsWith('.py')) ? ': no macro, no link to another file' : ''}.`, '', ...documents.map((a) => `- \`${a.path}\`: ${a.kind}, ${shown(a.words)}${a.source ? `. Made from \`${a.source}\`, to read or to change` : ''}`), ''] : []),
+      ...(documents.length > 0 ? ['## Documents', `What ${documents.length > 1 ? 'each' : 'this'} document says was written by a model. Peer made the file from it, and read it before it entered this branch${documents.some((a) => a.source?.endsWith('.py')) ? ': no macro, no link to another file' : ''}.`, '', ...documents.map((a) => `- \`${a.path}\`: ${a.kind}, ${shown(a.words)}${a.source ? `. Made from \`${a.source}\`, to read or to change` : ''}${a.unread ? '. Peer does not know this format: it only saw that it is no program, and nobody has opened it' : ''}`), ''] : []),
       '## Left for a human', '- Read the change, and look at the screen when it touches an interface.', ...(media.length > 0 ? ['- Look at, or listen to, each file above.'] : []), ...(documents.length > 0 ? ['- Open each document above: check its facts, its figures and its names before you send it to anyone.'] : []),
       ...holds.map((h) => `- Peer does not merge it by itself: ${shown(h)}`), ...(asked ? [`- Asked with the work: ${asked}.`] : []),
       ...Object.entries(task.corrected ?? {}).map(([p, c]) => `- Test corrected while writing the code, then proven again: \`${p}\`. Reason given by the model: ${shown(reasonFor(p, c.why))}`),

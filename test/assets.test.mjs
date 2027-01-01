@@ -261,7 +261,7 @@ test('the code asks for a sound that its plan did not foresee: same approval, sa
   const { waysBack } = await import('../src/steer.mjs'); assert.deepEqual(waysBack(n), ['plan', 'test', 'code'], 'a person who does not want it may say so');
   await runTask(n, undefined, { assets: stopped.assets.hash });
   const done = readTask(n); assert.deepEqual([done.stage, done.wants, done.red], ['open', undefined, 'proven']); assert.deepEqual(calls(), ['bell a bell']); assert.deepEqual(done.assets.map((a) => [a.path, a.by]), [[BELL.path, 'code']]);
-  const codes = prompts('THE CODE.'); assert.equal(codes.length, 2); assert.match(codes[0], /image, sound, document, slides, sheet, diagram, design\), leave no placeholder[\s\S]*`\.peer-task\/files\.md`/); assert.match(codes[1], /# The files that you asked for\nThey are made, committed and in place: public\/media\/bell\.wav[\s\S]*2 time\(s\) at most/);
+  const codes = prompts('THE CODE.'); assert.equal(codes.length, 2); assert.match(codes[0], /image, sound, document, slides, sheet, diagram, design, or any other file that a script can write\), leave no placeholder[\s\S]*`\.peer-task\/files\.md`/); assert.match(codes[1], /# The files that you asked for\nThey are made, committed and in place: public\/media\/bell\.wav[\s\S]*2 time\(s\) at most/);
   assert.ok(journal(n).includes('code ask assets') && journal(n).includes('assets made code'), journal(n).join('\n')); assert.match(readFileSync(join(home, 'fake/pr.md'), 'utf8'), /bell\.wav`: sound/);
 });
 test('a file that a judge refused is asked again, with other words or for another take, and the one of the plan stays when the code begins again', { skip, timeout: 90_000 }, async () => {

@@ -6,6 +6,7 @@ import { blockProblems, blocksOf, plainOf, settingsOf } from './office/markdown.
 import { docx } from './office/docx.mjs';
 import { pptx, slideProblems } from './office/pptx.mjs';
 import { csv, sheetProblems, xlsx } from './office/xlsx.mjs';
+import { endingProblem, fileProblems } from './office/any.mjs';
 import { sizeOf } from './office/package.mjs';
 
 // `files`: what each kind is written as, the first one unless a name says otherwise. `source`: the text it is made from; none
@@ -16,11 +17,16 @@ export const DOCUMENTS = {
   sheet: { files: ['xlsx', 'csv'], source: 'yaml', also: ['pdf'], says: 'an Excel workbook with live formulas, or a CSV file' },
   diagram: { files: ['mmd', 'puml'], also: ['svg', 'png'], says: 'a diagram: Mermaid (.mmd) or PlantUML for UML (.puml)' },
   design: { files: ['html', 'svg'], says: 'a design: a screen, a page, a poster or a set of components as one HTML file, a logo or an icon as SVG' },
+  // No list of files says what else people need: a script writes it, and src/office/any.mjs reads it before anybody opens it.
+  file: { files: [], says: 'any other file that a script can write, whatever its name ends with: a PDF laid out by hand, a picture drawn from figures (.png), an OpenDocument, an e-book, a calendar' },
 };
 export const DOCUMENT_KINDS = Object.keys(DOCUMENTS);
+// What the name of a file that is asked for may end with, said otherwise when it may not. → null, or why
+const KIND_OF = Object.fromEntries(Object.entries(DOCUMENTS).flatMap(([kind, { files }]) => files.map((f) => [f, kind])));
+export const otherEnding = (end) => (Object.hasOwn(KIND_OF, end) ? `a .${end} file is of the kind "${KIND_OF[end]}"` : endingProblem(end));
 export const isDocument = (kind) => Object.hasOwn(DOCUMENTS, kind);
 // The words people use.
-const NAMES = { word: ['document', 'docx'], doc: ['document', 'docx'], docx: ['document', 'docx'], pdf: ['document', 'pdf'], powerpoint: ['slides', 'pptx'], ppt: ['slides', 'pptx'], pptx: ['slides', 'pptx'], presentation: ['slides', 'pptx'], excel: ['sheet', 'xlsx'], xlsx: ['sheet', 'xlsx'], spreadsheet: ['sheet', 'xlsx'], tableur: ['sheet', 'xlsx'], csv: ['sheet', 'csv'], mermaid: ['diagram', 'mmd'], uml: ['diagram', 'puml'], plantuml: ['diagram', 'puml'], mockup: ['design', 'html'], svg: ['design', 'svg'] };
+const NAMES = { word: ['document', 'docx'], doc: ['document', 'docx'], docx: ['document', 'docx'], pdf: ['document', 'pdf'], powerpoint: ['slides', 'pptx'], ppt: ['slides', 'pptx'], pptx: ['slides', 'pptx'], presentation: ['slides', 'pptx'], excel: ['sheet', 'xlsx'], xlsx: ['sheet', 'xlsx'], spreadsheet: ['sheet', 'xlsx'], tableur: ['sheet', 'xlsx'], csv: ['sheet', 'csv'], mermaid: ['diagram', 'mmd'], uml: ['diagram', 'puml'], plantuml: ['diagram', 'puml'], mockup: ['design', 'html'], svg: ['design', 'svg'], odt: ['file', 'odt'], ods: ['file', 'ods'], odp: ['file', 'odp'], epub: ['file', 'epub'], ebook: ['file', 'epub'], ics: ['file', 'ics'], calendar: ['file', 'ics'] };
 export const documentNamed = (word) => { const low = String(word).toLowerCase(); const [kind, file] = Object.hasOwn(NAMES, low) ? NAMES[low] : []; return kind ? { kind, file } : isDocument(word) ? { kind: word } : null; };
 // Beside the file, for whoever corrects it next: "offer.docx" is made from "offer.docx.md".
 export const sourceOf = (path, kind) => { const { source } = DOCUMENTS[kind]; return !source || path.endsWith(`.${source}`) ? null : `${path}.${source}`; };
@@ -73,6 +79,7 @@ export const documentProblems = (kind, file, text, { picture = () => null } = {}
   if (typeof text !== 'string' || text.trim() === '') return ['it is empty'];
   if (text.length > MOST) return [`${text.length} characters, ${MOST} at most`];
   const see = (path) => { const b = picture(path); return b && sizeOf(b) ? b : null; };
+  if (kind === 'file') return fileProblems(Buffer.from(text), file);
   if (kind === 'diagram') return diagramProblems(text, file);
   if (kind === 'design') return designProblems(text, file);
   if (kind === 'sheet') {
@@ -86,7 +93,7 @@ export const documentProblems = (kind, file, text, { picture = () => null } = {}
 };
 // Only what has no problem comes here. `ai`: a model wrote the text, and the file says so.
 export const makeDocument = (kind, file, text, { picture = () => null, ai = true } = {}) => {
-  if (['diagram', 'design'].includes(kind) || file === 'md') return Buffer.from(`${text.trim()}\n`);
+  if (['diagram', 'design', 'file'].includes(kind) || file === 'md') return Buffer.from(`${text.trim()}\n`);
   if (kind === 'sheet') { const { book } = bookOf(text); return file === 'csv' ? Buffer.from(csv({ book })) : xlsx({ book, settings: filled(book), ai }); }
   const { settings, body } = settingsOf(text); const s = filled(settings);
   return kind === 'slides' ? pptx({ settings: s, body, picture, ai }) : docx({ settings: s, blocks: blocksOf(body), picture, ai });

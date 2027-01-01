@@ -1,7 +1,7 @@
 // SETUP AND CHECK-UP: what each project needs on this machine, and whether everything answers.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { ensureAccount, simulatorNames } from './acceptance.mjs';
 import { BUILT_IN } from './agents.mjs';
@@ -10,6 +10,7 @@ import { HOME, machine, MACHINE_FILE, machineTemplate, setValue, Stop, stop } fr
 import { activity, agentNamed, APP, callAgent, cannotRefuse, engineReady, ensureWorkTree, fetchBase, freshNotes, gh, LOGS, must, P, policy, prepareSandbox, project, projectFile, readFromAgent, run, say, serve, sleep, taskFolder, useProject } from './host.mjs';
 import { OS, platform } from './platform.mjs';
 import { which } from './platform/common.mjs';
+import { accountsHere, addRemote, cloneProject, createProject, helpFor, placeOfProject, reachOf, STARTS } from './projects.mjs';
 import { plainPicture } from './rules.mjs';
 import { allDoctorLines, DOCTORS } from './seams.mjs';
 import { installServices, serviceState, startService } from './services.mjs';
@@ -29,8 +30,7 @@ const createSimulator = (name) => {
 
 const setupProject = async (name) => {
   useProject(name);
-  const { repo, base } = policy();
-  if (!existsSync(P.clone)) { say(`${name}: cloning ${repo}`); must('git', ['clone', '-q', '--no-tags', '--branch', base, `https://github.com/${repo}.git`, P.clone], { timeout: 3_600_000 }); }
+  const { repo, base, forge } = policy(); cloneProject(name);
   if (!projectFile()) {
     let found; let text = null;
     try { ({ found, text } = starterIn(P.clone)); } catch (e) { if (!(e instanceof Stop)) throw e; say(`${name}: ${e.message}`); }
@@ -39,7 +39,7 @@ const setupProject = async (name) => {
     if (text) { writeFileSync(join(P.root, 'peer-ci.yml'), workflowFor(base)); say(`${name}: its checks for GitHub's machines, to commit as .github/workflows/peer-ci.yml: ${join(P.root, 'peer-ci.yml')}`); }
   }
   const { issues } = project();
-  run('gh', ['label', 'create', issues.priority_label, '-R', repo, '--color', '5319E7', '--description', 'Peer takes it first']);
+  if (forge === 'github') run('gh', ['label', 'create', issues.priority_label, '-R', repo, '--color', '5319E7', '--description', 'Peer takes it first']);
   for (const sim of simulatorNames()) {
     if (OS !== 'macos') { say(`${name}: ${sim} is an iOS simulator, only a Mac has them`); continue; }
     if (hasSimulator(sim)) continue;
@@ -70,7 +70,7 @@ const askMode = async ({ input = process.stdin, output = process.stdout } = {}) 
   } finally { line.close(); }
 };
 export const nextSteps = ({ mode, projects }) => {
-  const add = Object.keys(projects).length === 0 ? ['peer init owner/name     add a project'] : [];
+  const add = Object.keys(projects).length === 0 ? ['peer init "My project"   start a project on this machine, from nothing', 'peer init owner/name     add one that is at GitHub'] : [];
   if (mode === 'companion') return [...add, 'peer start               work day and night, with its page', 'peer dashboard           the address of the page: your work, and Sonde for the machine'];
   if (mode === 'backend') return [...add, 'peer talk "<request>"    ask for something', 'peer run <issue>         do one issue now', 'peer make <kind> "<…>"   make one file', 'peer help                every command'];
   return [...add, 'peer start               work day and night', 'peer help                the rest'];
@@ -95,9 +95,18 @@ export const setup = async (mode) => {
   console.log(`\n  peer doctor              check everything\n${nextSteps(now).map((l) => `  ${l}`).join('\n')}\n`);
 };
 
-export const init = async (repo, base) => {
-  if (!/^[\w.-]+\/[\w.-]+$/.test(repo ?? '')) stop('usage: peer init owner/name [branch]');
+// `said`: owner/name at GitHub, the address of a repository anywhere else, or the name of a project that does not exist yet.
+export const init = async (said, base, { kind, from, about } = {}) => {
+  said ??= from && basename(resolve(from));
+  if (!said) stop(`usage: peer init "<name>" [--kind ${Object.keys(STARTS).join('|')}] [--from <folder>] | <owner/name> [branch] | <git address> [branch]`);
   ensureMachineFile();
+  const repo = /^(?:https:\/\/|(?:ssh:\/\/)?git@)github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(said)?.[1] ?? said;
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) {
+    const far = /[/\\:]/.test(repo); if (far && (kind || from)) stop('--kind and --from start a project on this machine: give it a name, not an address');
+    const made = far ? addRemote(repo, base) : createProject(repo, { kind: kind ?? 'web', from, about, ...(base && { base }) });
+    await setupProject(made); return say(far ? `next: "peer doctor", then "peer talk -p ${made}"` : `next: "peer talk -p ${made}" to ask for something; "peer connect -p ${made}" when it should go to GitHub or to a git server`);
+  }
+  if (kind || from) stop('--kind and --from start a project on this machine: give it a name, not owner/name');
   const branch = base ?? gh('repo', 'view', repo, '--json', 'defaultBranchRef', '-q', '.defaultBranchRef.name');
   const name = repo.split('/')[1].toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   if (!machine().projects[name]) setValue(`projects.${name}`, JSON.stringify({ repo, base: branch }));
@@ -123,6 +132,13 @@ export const modelSaid = ({ ready, busy }) => {
   if (busy) return { ok: null, text: 'the model is at work for a task, and had no answer to give within a minute: "peer status" says whether it moves' };
   return { ok: false, text: 'the model generates nothing: "peer logs engine"' };
 };
+const usesGithub = (m) => Object.values(m.projects).some((p) => (p.forge ?? 'github') === 'github');
+export const connectText = () => {
+  const needs = helpFor(accountsHere()); const all = Object.keys(machine().projects).map(placeOfProject);
+  return [...all.map((p) => `  ${p.name.padEnd(20)}${p.where === 'here' ? 'on this machine only' : p.address}${p.where === 'github' ? '' : ', tasks and pull requests in Peer'}`), ...(all.length === 0 ? nextSteps(machine()).slice(0, 2).map((l) => `  ${l}`) : []),
+    '', ...(needs.length === 0 ? ['  this machine is signed in to GitHub, and git knows who you are'] : needs.map((h) => `  · ${h.why}${h.run ? `\n      ${h.run}` : ''}`)),
+    ...(all.some((p) => p.where === 'here') ? ['', '  peer connect github -p <project>          a private repository of your account; --public opens it to everyone', '  peer connect <owner/name> -p <project>    that one', '  peer connect <git address> -p <project>   GitLab, Gitea, your own server: tasks and pull requests stay in Peer'] : [])].join('\n');
+};
 export const doctor = async () => {
   let missing = 0;
   const line = (ok, good, bad = good) => { console.log(`  ${ok ? '✓' : '✗'} ${ok ? good : bad}`); if (!ok) missing += 1; };
@@ -136,7 +152,7 @@ export const doctor = async () => {
   // An older Peer works: it is said, not counted as missing.
   console.log(`  ${asked && behind === 0 ? '✓' : '·'} ${!asked ? 'the latest version of Peer could not be read' : behind === 0 ? 'Peer is the latest' : `Peer is ${behind} change(s) behind: "peer update"`}`);
   const tools = [...new Set(Object.keys(m.projects).flatMap((n) => { useProject(n); const p = policy(); return p.flow.map((s) => agentNamed(s.agent).tool); }))].filter((t) => BUILT_IN.includes(t));
-  ['git', 'gh', ...platform().needs, ...tools, m.engine.serve.split(' ')[0]].forEach((t) => line(present(t), t, `${t} is missing`));
+  ['git', ...(usesGithub(m) ? ['gh'] : []), ...platform().needs, ...tools, m.engine.serve.split(' ')[0]].forEach((t) => line(present(t), t, `${t} is missing`));
   const model = modelSaid({ ready: await engineReady({ seconds: 60 }), busy: Boolean(activity()) });
   if (model.ok === null) console.log(`  · ${model.text}`); else line(model.ok, model.text, model.text);
   const eyes = Object.keys(m.projects).length > 0 && agentNamed();
@@ -144,6 +160,8 @@ export const doctor = async () => {
   else if (eyes) console.log('  – the model does not see pictures: remove --language-only from engine.serve');
   line(serviceState('engine') === 'running', 'engine service', 'engine service is off: "peer start"');
   (await allDoctorLines()).forEach((l) => line(l.ok, l.good, l.bad));
+  // What is not set up stops nothing here: it is said with the gesture that sets it up.
+  helpFor(accountsHere()).forEach((h) => console.log(`  · ${h.why}${h.run ? `: ${h.run}` : ''}`));
   for (const name of Object.keys(m.projects)) {
     console.log(name);
     useProject(name);
@@ -152,7 +170,7 @@ export const doctor = async () => {
       const p = project();
       line(true, `${file} is valid`);
       line(Object.keys(p.zones).length > 0, `zones: ${Object.keys(p.zones).join(', ')}`, 'no zone described: Peer would check nothing, so it refuses to work');
-      line(gh('api', `repos/${P.repo}`, '-q', '.permissions.push') === 'true', 'GitHub: read and write', 'GitHub: no right to push ("gh auth login")');
+      const at = reachOf(name); line(at.ok, at.text);
       for (const [server, s] of Object.entries(p.acceptance?.servers ?? {})) {
         const wrong = cannotRefuse(server, s); if (wrong) { line(false, '', wrong); continue; }
         const code = await fetch(s.health ?? s.url, { signal: AbortSignal.timeout(15_000) }).then((r) => r.status, (e) => e.message);
@@ -172,7 +190,7 @@ export const quickCheck = async () => {
   const each = await allDoctorLines(DOCTORS.filter((f) => f !== './fleet.mjs'));
   return [
     line(true, 'peer.yaml is valid'),
-    ...['git', 'gh', ...platform().needs, m.engine.serve.split(' ')[0]].map((t) => line(which(t) !== null, t, `${t} is missing`)),
+    ...['git', ...(usesGithub(m) ? ['gh'] : []), ...platform().needs, m.engine.serve.split(' ')[0]].map((t) => line(which(t) !== null, t, `${t} is missing`)),
     ...[['engine', 'the model server'], ['loop', 'the loop']].map(([name, words]) => line(serviceState(name) === 'running', `${words} runs`, `${words} is off: "peer start"`)),
     ...each.map((l) => line(l.ok, l.good, l.bad)),
     ...Object.keys(m.projects).map((name) => {

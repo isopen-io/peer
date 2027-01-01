@@ -6,6 +6,7 @@ import { serveChecks } from './handoff.mjs';
 import { reapOrphans, useProject } from './host.mjs';
 import { loop, turn } from './loop.mjs';
 import { platform } from './platform.mjs';
+import { projectWork } from './projects.mjs';
 import { engine, updated } from './services.mjs';
 
 const WORK = {
@@ -14,6 +15,7 @@ const WORK = {
   loop: async () => { await loop(); process.exit(); },
   turn: async (name) => { useProject(name); process.exitCode = await turn(); },
   'serve-checks': async (name) => { useProject(name); await serveChecks(); },
+  'project-work': (given) => projectWork(given),
   reap: () => reapOrphans(),
   updated: () => updated(),
 };

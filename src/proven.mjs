@@ -9,7 +9,7 @@ import { touchesScreen } from './acceptance.mjs';
 import { bringsDependencies, separate, zonesTouched } from './checks.mjs';
 import { hostFailure } from './config.mjs';
 import { jobFailed, machinesSay, owedJobs, readRuns } from './elsewhere.mjs';
-import { baseRef, fetchBase, gh, git, gitList, policy, project, readTask, say, taskFolder, tryGit, writeTask } from './host.mjs';
+import { baseRef, fetchBase, gh, git, gitList, hasCi, policy, project, readTask, say, taskFolder, tryGit, writeTask } from './host.mjs';
 import { decidedIn, holdsNoProgram, isProse, isWords, kindOf, lastJudges, partFor, sensitiveReasons, stripJournalSection, trailer, writerOf } from './rules.mjs';
 import { returnsOf } from './graph.mjs';
 import { routed } from './route.mjs';
@@ -66,7 +66,7 @@ export const baseMoved = (task, head, paths) => {
 const STARTS = 2 * 60_000;
 // A study or a set of documents often lives in a repository without any CI: nobody will ever answer there. Only the effort "sama"
 // goes on without that answer, since whoever chose it is not waited for (docs/efforts/sama.md). The base says it, never the branch.
-export const withoutCi = (task) => Boolean(task.shape?.ways) && tryGit('ls-tree', '--name-only', `${baseRef()}:.github/workflows`).text.trim() === '';
+export const withoutCi = (task) => !hasCi() || Boolean(task.shape?.ways) && tryGit('ls-tree', '--name-only', `${baseRef()}:.github/workflows`).text.trim() === '';
 // A check judged elsewhere refused this commit: the task goes back to its code, like after one played here.
 export const sentBack = (task, { name, details }) => {
   const { elsewhere: most } = returnsOf(task.shape);
@@ -104,7 +104,7 @@ export const settle = (task, number, { issue, waiting, pr, without = [], check =
   if (ci.red && !alone) return hold(ci.red);
   if (!ci.green && !alone) return { waits: ci.waits };
   // What is green may be the short run of a draft: the one that being ready starts is not listed at once.
-  if (!without.includes('ci') && Date.now() - (readied ?? 0) < STARTS) return { waits: 'the CI runs that start once a pull request is ready' };
+  if (!bare && !without.includes('ci') && Date.now() - (readied ?? 0) < STARTS) return { waits: 'the CI runs that start once a pull request is ready' };
   fetchBase();
   if (baseMoved(task, head, facts.paths)) {
     const moves = (task.moves ?? 0) + 1;
@@ -114,7 +114,7 @@ export const settle = (task, number, { issue, waiting, pr, without = [], check =
   }
   check();
   // GitHub refuses if the branch has moved since: what was proven is what is merged.
-  try { gh('pr', 'merge', url, '--merge', '--match-head-commit', head); } catch (e) { return hold(`GitHub refused the merge: ${e.message.split('\n').filter(Boolean).at(-1).slice(0, 200)}`); }
+  try { gh('pr', 'merge', url, '--merge', '--match-head-commit', head); } catch (e) { return hold(`${hasCi() ? 'GitHub refused the merge' : 'the merge was refused'}: ${e.message.split('\n').filter(Boolean).at(-1).slice(0, 200)}`); }
   say(`${url}: merged into ${base}`);
   return { merged: { head, base, ci: ci.green ?? (bare ? 'this project has none' : undefined) ?? `not waited for, as a person asked: ${ci.waits ?? ci.red}`, ...(without.length > 0 && { without }) } };
 };

@@ -73,7 +73,9 @@ curl -fsSL https://raw.githubusercontent.com/isopen-io/peer/main/installer-peer.
 ## First steps
 
 ```bash
-peer init owner/name     # add a repository
+peer init "My shop"      # start a project from nothing, on this machine alone
+peer init owner/name     # or add one that is at GitHub
+peer connect             # what is linked, what is missing, and how to get it
 peer config edit         # choose what Peer may do alone
 peer doctor              # check every part
 peer start               # work day and night, and come back with the Mac
@@ -84,7 +86,9 @@ peer back 42 code "…"    # send it back to a step, with your words
 peer help                # everything else
 ```
 
-`peer init` writes a starter `project.yaml` that says how to install, test and try your project. Correct it, check it with `peer doctor`, then commit it to your repository as `.peer/project.yaml`. `peer kinds` shows what it recognised. Beside it, `peer-ci.yml` plays the same checks on GitHub's machines: that is how Peer develops for a system it does not run on ([places](docs/settings/project.md#where-a-check-is-judged)).
+A project needs [no account and no server](docs/work/projects.md): without GitHub, Peer keeps its tasks and its pull requests, with the same branches, proofs, reviews and merges, and links it later to a private repository or to any git server.
+
+For a repository that exists, `peer init` writes a starter `project.yaml` that says how to install, test and try your project. Correct it, check it with `peer doctor`, then commit it to your repository as `.peer/project.yaml`. `peer kinds` shows what it recognised. Beside it, `peer-ci.yml` plays the same checks on GitHub's machines: that is how Peer develops for a system it does not run on ([places](docs/settings/project.md#where-a-check-is-judged)).
 
 The page is a [console](docs/interfaces/console.md): follow your other machines from one of them by a [link](docs/interfaces/links.md), and give [other people](docs/interfaces/console-people.md) their own address. `peer dashboard --demo` shows it on an invented fleet.
 

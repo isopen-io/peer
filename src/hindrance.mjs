@@ -7,7 +7,7 @@ import { existsSync, readFileSync, renameSync, statfsSync, writeFileSync } from 
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { HOME, Offline } from './config.mjs';
-import { PAUSE_FILE, run, say } from './host.mjs';
+import { P, PAUSE_FILE, run, say } from './host.mjs';
 import { platform } from './platform.mjs';
 import { networkLoss } from './rules.mjs';
 import { exclusively } from './slots.mjs';
@@ -55,7 +55,9 @@ export const observed = (found) => {
 const NETWORK = { text: 'network down — GitHub steps deferred', remedy: 'Peer tries again by itself' };
 // This address costs nothing of the hourly allowance. "No" is an answer: only silence, or GitHub being down, counts.
 export const networkDown = () => {
-  const r = probe('gh', ['api', 'rate_limit']);
+  // A project that Peer follows itself needs its own git server, if it has one, and GitHub for nothing.
+  const own = P?.forge === 'peer'; if (own && !P.origin) return false;
+  const r = own ? probe('git', ['ls-remote', '--heads', P.origin, 'HEAD']) : probe('gh', ['api', 'rate_limit']);
   const down = r.code !== 0 && networkLoss(r.output);
   if (down) hindered('network', NETWORK); else freed('network');
   return down;

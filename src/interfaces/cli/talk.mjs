@@ -63,7 +63,7 @@ const finish = (r) => {
   writeFileSync(file, r.proposal.body);
   gh('issue', 'edit', String(r.issue), '-R', P.repo, '--title', r.proposal.title, '--body-file', file);
   settled(P.name, r.number);
-  say(`#${r.issue} now says this; GitHub keeps the previous text in its history`);
+  say(`#${r.issue} now says this${P.forge === 'peer' ? '' : '; GitHub keeps the previous text in its history'}`);
   // The question that held its plan has its answer.
   const { stopped, stage } = readTask(r.issue);
   if (stopped && stage === 'plan') retry(r.issue);

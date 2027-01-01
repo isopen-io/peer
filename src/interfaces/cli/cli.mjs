@@ -45,7 +45,9 @@ import { approve, newProduction, produce, wayOfProduction } from '../../studio.m
 import { mediaFor } from '../../assets.mjs';
 import { toolboxCommand } from '../../toolbox.mjs';
 import { sync } from '../../sync.mjs';
-import { doctor, init, setup, testAgents } from '../../setup.mjs';
+import { homeOrigin, linkProject } from '../../projects.mjs';
+import { pullCommand } from './pulls.mjs';
+import { connectText, doctor, init, setup, testAgents } from '../../setup.mjs';
 
 const argv = process.argv.slice(2);
 const flag = (name) => { const i = argv.indexOf(name); if (i < 0) return undefined; const [, value] = argv.splice(i, 2); return value ?? stop(`${name} needs a value`); };
@@ -59,9 +61,10 @@ const choose = (named, { optional = false } = {}) => {
   const { projects } = machine();
   const names = Object.keys(projects);
   if (named) return useProject(named);
-  if (names.length === 0) return optional ? null : stop('no project yet: "peer init owner/name"');
+  if (names.length === 0) return optional ? null : stop('no project yet: peer init "My project", or peer init owner/name');
   const remote = run('git', ['remote', 'get-url', 'origin']).text.replace(/\.git$/, '').toLowerCase();
-  const here = names.find((n) => remote.endsWith(`/${projects[n].repo.toLowerCase()}`) || remote.endsWith(`:${projects[n].repo.toLowerCase()}`));
+  const here = names.find((n) => projects[n].forge === 'peer' && [projects[n].origin, homeOrigin(n)].some((o) => o && o.replace(/\.git$/, '').toLowerCase() === remote))
+    ?? names.find((n) => remote.endsWith(`/${projects[n].repo.toLowerCase()}`) || remote.endsWith(`:${projects[n].repo.toLowerCase()}`));
   if (!here && optional) return null;
   return useProject(here ?? (names.length === 1 ? names[0] : stop(`which project? -p ${names.join(' | -p ')}`)));
 };
@@ -113,6 +116,8 @@ export const main = async () => {
   const inCi = argv[0] === 'ci' ? { job: flag('--job'), file: flag('--file'), base: flag('--base') } : {};
   const take = argv[0] === 'approve' ? flag('--take') : undefined;
   const to = argv[0] === 'approve' ? flag('--to') : undefined;
+  const starting = argv[0] === 'init' ? { kind: flag('--kind'), from: flag('--from'), about: flag('--about') } : {};
+  const open = ['connect'].includes(argv[0]) && argv.includes('--public'); if (open) argv.splice(argv.indexOf('--public'), 1);
   const [command, ...args] = argv;
   const inProject = (work) => () => { choose(named); if (part) usePart(part); return work(); };
   // Outside any project, the machine's own models serve.
@@ -194,7 +199,7 @@ export const main = async () => {
     kinds: async () => (await import('../../ci.mjs')).kinds(args[0]),
     ci: async () => { const jobs = args.includes('--jobs'); if (args.length > (jobs ? 1 : 0)) stop(help('ci').split('\n')[0]); return (await import('../../ci.mjs')).ci({ ...inCi, jobs }); },
     // setup
-    init: () => init(args[0], args[1]), setup: () => setup(args[0]), doctor,
+    init: () => init(args[0], args[1], starting), connect: () => { if (args.length === 0 && !open) return console.log(connectText()); choose(named); linkProject(P.name, args[0] ?? 'github', { open }); return undefined; }, pull: inProject(() => pullCommand(args)), setup: () => setup(args[0]), doctor,
     fleet: () => console.log(fleetText(machine())),
     config: () => {
       const [action, key, value] = args;

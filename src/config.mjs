@@ -65,6 +65,18 @@ const words = list(text);
 const hours = (v, at) => (typeof v === 'string' && /^([01]?\d|2[0-3])-([01]?\d|2[0-3])$/.test(v) && Number(v.split('-')[0]) !== Number(v.split('-')[1]) ? [] : [`${at}: expected two different hours, such as "22-7"`]);
 export const schema = { shape, list };
 
+// Where the tasks and the pull requests of a project are kept: at GitHub, or by Peer itself (src/forge.mjs), whose git is then
+// at `origin`, or on this machine alone.
+export const FORGES = ['github', 'peer'];
+// An address that git is given: a web or ssh address, or a folder of this machine. None of the other forms, which may start a
+// program; and no password, which belongs to the keychain of git.
+const ADDRESS = /^(https:\/\/[\w.-]+(:\d+)?\/[\w./~+-]+|ssh:\/\/([\w.-]+@)?[\w.-]+(:\d+)?\/[\w./~+-]+|[\w.-]+@[\w.-]+:[\w./~+-]+|(\/|[A-Za-z]:[\\/])[^\0\r\n]+)$/;
+export const isAddress = (v) => typeof v === 'string' && !v.startsWith('-') && !/(^|\/)-/.test(v.split(':').at(-1)) && ADDRESS.test(v);
+const originFault = ({ origin: to, forge = FORGES[0] }) => (to === undefined ? [] : [
+  ...(forge !== 'peer' ? ['only with "forge: peer": GitHub gives its own address'] : []),
+  ...(typeof to === 'string' && /^\w+:\/\/[^/@]*:[^/@]*@/.test(to) ? ['no password in an address: git keeps it for you, "git credential approve"'] : typeof to === 'string' && !isAddress(to) ? ['expected an address such as https://git.example.com/team/shop.git or git@git.example.com:team/shop.git'] : []),
+]);
+
 const server = shape({ command: words, env: mapOf(text), url: text, headers: mapOf(text) });
 const commands = list((v, at) => { const why = commandProblem(v); return why ? [`${at}: ${why}`] : []; });
 // What the agents of one project may use: this machine lends it, and the project file may ask for less.
@@ -127,7 +139,7 @@ const machineShape = shape({
     agent_minutes: number, agent_silence_minutes: number, check_minutes: number, make_minutes: number, studio_minutes: number, studio_hours: hours, build_lock: text,
     effort_hours: shape({ low: number, medium: number, high: number }),
   }),
-  projects: mapOf(shape({ ...POLICY, parts, grants, repo: text, base: text, enabled: flag }, ['repo'])),
+  projects: mapOf(shape({ ...POLICY, parts, grants, repo: text, base: text, enabled: flag, forge: one(...FORGES), origin: text }, ['repo'])),
 });
 // A 3D object starts from a picture: a project asks for that kind by its name.
 const ASSETS = ['image', 'video', 'music', 'sound', 'voice'];
@@ -422,6 +434,7 @@ const checkMachine = (raw, at) => {
     ...names.filter((n) => !/^[a-z0-9][a-z0-9-]*$/.test(n)).map((n) => `projects.${n}: use lower-case letters, digits and dashes`),
     ...names.filter((n) => !/^[\w.-]+\/[\w.-]+$/.test(raw.projects[n]?.repo ?? '')).map((n) => `projects.${n}.repo: expected owner/name`),
     ...names.filter((n) => raw.projects[n]?.base !== undefined && !/^[\w][\w./-]*$/.test(raw.projects[n].base)).map((n) => `projects.${n}.base: not a branch name`),
+    ...names.flatMap((n) => originFault(raw.projects[n] ?? {}).map((w) => `projects.${n}.origin: ${w}`)),
     ...['before', 'after'].flatMap((when) => (Array.isArray(raw?.hooks?.[when]) ? raw.hooks[when] : []).flatMap((h, i) => {
       const at = `hooks.${when}[${i}]`;
       const knownAgents = Object.keys({ ...MACHINE_DEFAULTS.agents, ...(isMap(raw?.agents) ? raw.agents : {}) });
@@ -491,7 +504,7 @@ export const policyFor = (name, part) => {
   });
   return {
     ...m, ...choices, loops: merge(m.loops, own.loops ?? {}), parts: own.parts ?? [], part: piece.part, use: { ...m.use, ...own.use, ...piece.use },
-    agents: withTools(team), grants: own.grants, repo: own.repo, base: own.base ?? 'main', enabled: own.enabled !== false,
+    agents: withTools(team), grants: own.grants, repo: own.repo, base: own.base ?? 'main', enabled: own.enabled !== false, forge: own.forge ?? FORGES[0], ...(own.origin && { origin: own.origin }),
   };
 };
 

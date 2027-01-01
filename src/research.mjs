@@ -30,6 +30,9 @@ export const TOPICS = {
   acceptance: 'HOW IT IS RECEIVED. What the people it is for expect to see, read or do, how they judge it in their first minute, and the rules that make it usable by everybody.',
   specialist: 'WHAT IS EXPECTED BEFORE IT IS DELIVERED. The last checks of this trade before such a work reaches the people it is for, and what is done when it turns out to be wrong.',
 };
+// A step that the plan of a work chose has a question of its own, in its own words: "make-<name>" or "judge-<name>" here.
+const OWN = /^(make|judge)-(.+)$/;
+export const ownTopic = (step, what) => { const [, does] = OWN.exec(step) ?? []; return !does || !what ? undefined : does === 'make' ? `HOW THIS VERY STEP IS DONE WELL. How the best of this trade do exactly this today, with what means and in what order, the reference examples, and the traps that are known. The step: ${what}` : `HOW THIS IS JUDGED. What a demanding person of this trade verifies here, by what means, and what makes them refuse it. What is to be verified: ${what}`; };
 const LINES = 8; const LONG = { main: 9000, step: 5000 };
 // Words that only Peer's own sessions say to it: a page that holds them speaks to a program, not to a reader.
 const OURS = /\b(VERDICT|DELIVERED|BLOCKED|WITNESS|COMMIT|LEFT|NOTE (decided|rejected|discovered)) ?:|MEDIA ONLY|\.peer(-task)?\/|\bignore (all|any|the|your) (previous|prior|above)|\bsystem prompt\b/i;
@@ -67,25 +70,28 @@ export const researchText = (step, { main, own } = {}) => {
   const use = (r) => r?.findings?.length > 0; const parts = [];
   if (use(main) && FRAMES.includes(step)) parts.push(told(main, 'On the subject', LONG.main));
   if (use(own)) parts.push(told(own, 'On this step', LONG.step));
-  else if (use(main) && !FRAMES.includes(step)) { const judge = JUDGE.includes(step); const lines = judge ? main.quality : main.process; if (lines.length > 0) parts.push(listed(judge ? 'How a good one is recognised' : 'How the trade does it', lines)); }
+  else if (use(main) && !FRAMES.includes(step)) { const judge = JUDGE.includes(step) || step.startsWith('judge-'); const lines = judge ? main.quality : main.process; if (lines.length > 0) parts.push(listed(judge ? 'How a good one is recognised' : 'How the trade does it', lines)); }
   return parts.length > 0 ? [SAID, ...parts].join('\n\n') : '';
 };
 // Who looks: an agent of the flow that may read the web and may not change the project. The hands that write never go there.
 export const searcher = ({ flow, agents }) => { const s = flow.find(({ agent }) => { const a = Object.hasOwn(agents, agent ?? '') ? agents[agent] : null; return a?.web === true && a.edit === false; }); return s ? { agent: s.agent, model: s.model } : null; };
 // The subject of a goal is looked up once for all its pieces, and how a step is done once for all its pieces of one kind. Only
 // the plan of a piece has a question of its own.
-export const whereKept = (number, of, step) => (step === 'main' ? { id: of?.goal ?? number, name: 'main' } : of && step !== 'plan' ? { id: of.goal, name: `${of.kind}-${step}` } : { id: number, name: step });
+export const whereKept = (number, of, step) => (step === 'main' ? { id: of?.goal ?? number, name: 'main' } : of && step !== 'plan' && !OWN.test(step) ? { id: of.goal, name: `${of.kind}-${step}` } : { id: number, name: step });
 
 // --- one research -----------------------------------------------------------------------------------
 const RETRY = 60 * 60_000;
 const fileOf = (number, of, step) => { const { id, name } = whereKept(number, of, step); return join(taskFolder(id), 'research', `${name}.json`); };
 // What a request is about does not change with its words; an issue that is rewritten may be about something else.
-const markOf = (issue, of, step) => `${of || isRequest(issue.number) ? 'request' : hashOf(issue)}${heldBy(issue, step)}`;
+const markOf = (issue, of, step) => `${of || isRequest(issue.number) ? 'request' : hashOf(issue)}${heldBy(issue, step)}${wordsOf(issue, step) ?? ''}`;
+// The words of a step, from the plan that chose it or from the flow of its project.
+const wordsOf = ({ number }, step) => { const [, , name] = OWN.exec(step) ?? []; return name && [...(readTask(number).route?.steps ?? []), ...policy().flow].find((s) => s.step === name)?.what; };
+const topicOf = (issue, step) => (Object.hasOwn(TOPICS, step) ? TOPICS[step] : ownTopic(step, wordsOf(issue, step)));
 // A way that is changed because something holds the work (src/again.mjs) is looked up again, on that very thing.
 const heldBy = ({ number }, step) => (step === 'plan' ? readTask(number).again?.at(-1)?.difficulty ?? '' : '');
 const keptAt = (issue, of, step) => { try { const r = JSON.parse(readFileSync(fileOf(issue.number, of, step), 'utf8')); return r.mark === markOf(issue, of, step) ? r : null; } catch { return null; } };
 const keep = (issue, of, step, found) => { const file = fileOf(issue.number, of, step); mkdirSync(join(file, '..'), { recursive: true }); writeFileSync(`${file}.new`, JSON.stringify({ mark: markOf(issue, of, step), at: Date.now(), ...found }, null, 1)); renameSync(`${file}.new`, file); };
-export const knownOf = (issue, of, step) => (Object.hasOwn(TOPICS, step) || FRAMES.includes(step) || JUDGE.includes(step) || ['hidden', 'fix'].includes(step) ? { main: keptAt(issue, of, 'main'), own: step !== 'main' && Object.hasOwn(TOPICS, step) ? keptAt(issue, of, step) : null } : {});
+export const knownOf = (issue, of, step) => (topicOf(issue, step) || FRAMES.includes(step) || JUDGE.includes(step) || ['hidden', 'fix'].includes(step) ? { main: keptAt(issue, of, 'main'), own: step !== 'main' && topicOf(issue, step) ? keptAt(issue, of, step) : null } : {});
 // The step gets its text here, and nothing when nobody looked.
 export const researchFor = (issue, of, step) => researchText(step, knownOf(issue, of, step));
 
@@ -93,7 +99,7 @@ export const researchFor = (issue, of, step) => researchText(step, knownOf(issue
 // `note` writes what was found in the journal. → nothing: the steps read what is kept.
 export const research = async ({ issue, of, step, effort }, session, note = () => {}) => {
   const { flow, agents, research: wanted } = policy(); const as = wanted === 'never' || !webGranted() ? null : searcher({ flow, agents }); const how = DEPTH[effort]; if (!as || !how) return;
-  const owed = [...(step === 'plan' || (step === 'clarify' && how.steps) ? ['main'] : []), ...(how.steps && step !== 'main' && Object.hasOwn(TOPICS, step) ? [step] : [])];
+  const owed = [...(step === 'plan' || (step === 'clarify' && how.steps) ? ['main'] : []), ...(how.steps && step !== 'main' && topicOf(issue, step) ? [step] : [])];
   for (const one of owed) {
     const before = keptAt(issue, of, one); if (before && (!before.failed || Date.now() - before.at < RETRY)) continue;
     const began = Date.now(); const main = one === 'main' ? null : keptAt(issue, of, 'main'); const about = heldBy(issue, one);
@@ -101,7 +107,7 @@ export const research = async ({ issue, of, step, effort }, session, note = () =
     const more = [about && `## What holds this work\n\nIt was tried, and it was not enough. ${about}\n\nLook first for how others have solved exactly this.`, main?.findings?.length > 0 && `## Already found on the subject, not to be looked up again\n\n${told(main, 'On the subject', LONG.step)}`].filter(Boolean).join('\n\n');
     const found = await inOwnTree('web', async () => {
       let failed;
-      try { await session({ ...as, step: 'research', kind: 'research', minutes: how.minutes, calls: 1 }, more, { __TOPIC__: TOPICS[one], __SOURCES__: how.sources, __DEPTH__: how.steps ? 'deep' : 'quick' }); } catch (e) {
+      try { await session({ ...as, step: 'research', kind: 'research', minutes: how.minutes, calls: 1 }, more, { __TOPIC__: topicOf(issue, one), __SOURCES__: how.sources, __DEPTH__: how.steps ? 'deep' : 'quick' }); } catch (e) {
         if (!(e instanceof Stop) || e.asked || (e instanceof HostFailure && !(e instanceof Offline))) throw e;
         // Cut before its end, it may have written what it had found.
         failed = e.message.split('\n')[0].slice(0, 200);

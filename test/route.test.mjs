@@ -5,7 +5,7 @@ import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-const { placeText, readRoute, ROUTE, routed, usualOf } = await import('../src/route.mjs');
+const { CHANGES, placeText, readRoute, rerouted, ROUTE, routed, usualOf } = await import('../src/route.mjs');
 const { ceilingOf, graphOf, graphProblems, returnsFor } = await import('../src/graph.mjs');
 const { flowProblems, isProse, lastJudges, missingReview, nextStep, sequence, writerOf } = await import('../src/rules.mjs');
 const { MACHINE_DEFAULTS, MACHINE_FILE } = await import('../src/config.mjs');
@@ -77,6 +77,13 @@ test('the words of a session say which step is its own, and nothing when the ste
   assert.match(text, /## Your step: "figures"\n\nVerify what "figures"[\s\S]*sources → facts \(judges\) → compare → \*\*figures\*\* \(judges\) → reader \(judges\)/); assert.equal(placeText(FLOW, FLOW[1]), '');
 });
 
+test('a step under way may ask for other steps after it: counted, proved, and never to send away a judge that refused', () => {
+  const { route } = read([make('sources'), make('compare'), judge('reader')]); const other = (steps, more) => rerouted(JSON.stringify({ why: 'the sources contradict each other', steps }), FLOW, route, 'sources', more);
+  const now = other([make('measure'), judge('figures'), make('compare'), judge('reader')]).route; assert.deepEqual([now.steps.map((s) => s.step), now.changes], [['sources', 'measure', 'figures', 'compare', 'reader'], 1]);
+  assert.match(other([make('compare')]).problem, /nobody judges the whole/); assert.match(other([make('compare'), judge('friend')], { refused: ['reader'] }).problem, /"reader" has refused this work once/); assert.match(other('x').problem, /in this form/);
+  assert.match(rerouted(JSON.stringify({ why: WHY, steps: [judge('reader')] }), FLOW, { ...route, changes: CHANGES }, 'sources').problem, /changed 3 times already/); assert.match(rerouted('no', FLOW, route, 'sources').problem, /not JSON/);
+});
+
 // --- played to the end ----------------------------------------------------------------------------------
 const begin = (name, body, effort = 'medium') => {
   origin(name); put(home, 'fake/bin/gh', `#!/bin/sh\ncase "$1 $2" in "pr list"|"api "*) echo '[]';; "pr create") echo https://x/pull/1;; *) exit 1;; esac\n`); chmodSync(join(home, 'fake/bin/gh'), 0o755);
@@ -135,6 +142,12 @@ test('who reads the web leaves a note and nothing else, and steps that cannot be
   withWeb(); writeFileSync(MACHINE_FILE, `${readFileSync(MACHINE_FILE, 'utf8')}`); const t = await until(n); assert.equal(t.stopped, undefined, t.stopped?.reason);
   const plans = seen('.prompt').filter((p) => p.includes('Step: THE PLAN')); assert.equal(plans.length, 2); assert.match(plans[1], /The steps that you chose cannot be played:\nnobody judges the whole/);
   assert.ok(!git('ls-files').includes('stolen')); assert.match(git('show', 'HEAD:docs/price.md'), /recommend 9/); assert.equal(flowFor(t).find((s) => s.step === 'sources').agent, 'researcher');
+});
+test('what a step finds changes the steps after it, and the journal says so', { timeout: 120_000 }, async () => {
+  const n = begin('found', ASKED); const other = file('.peer-task/steps.json', JSON.stringify({ why: 'two sources contradict each other', steps: [make('measure'), make('compare'), judge('reader')] }));
+  agents({ plan: planned([make('sources'), make('compare'), judge('reader')]), make: cases({ sources: file('.peer-task/note-sources.md', 'A says 9, B says 12') + other, measure: file('docs/measure.md', 'it is 9'), compare: file('docs/price.md', 'We recommend 9') }), judge: ACCEPT });
+  const t = await until(n); assert.equal(t.stopped, undefined, t.stopped?.reason); assert.deepEqual(names(), ['THE PLAN', 'sources', 'measure', 'compare', 'reader']); assert.equal(t.route.changes, 1);
+  assert.match(readFileSync(join(taskFolder(n), 'journal.jsonl'), 'utf8'), /"from":"sources","steps":\["sources","measure","compare","reader"\]/);
 });
 test('"steps: flow" keeps those of the flow, whatever the plan writes', { timeout: 120_000 }, async () => {
   const n = begin('fixed', '## Context\nsrc/double.mjs returns 0\n\n## Done when\n- [ ] double(x) is twice x');

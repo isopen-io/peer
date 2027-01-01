@@ -20,31 +20,34 @@ const flowSaying = (test) => (repo) => flows(repo).find((f) => test.test(repo.re
 const either = (...ways) => (repo) => { for (const w of ways) { const f = w(repo); if (f) return f; } return null; };
 const saying = (list, test) => ({ files, read }) => files.filter((f) => list.test(f)).slice(0, 40).find((f) => test.test(read(f) ?? '')) ?? null;
 
+// What holds programs, whatever their kind. A repository of texts, studies or pictures owes no test and no lock file.
+const CODE = /\.(m?[jt]sx?|cjs|py|rb|go|rs|c|cc|cpp|h|hpp|m|mm|java|kt|swift|dart|php|cs|fs|scala|ex|exs|lua|pl|r|jl|sh|ps1|sql|vue|svelte)$/i;
+const coded = ({ kinds, files }) => kinds.length > 0 || files.some((f) => CODE.test(f));
 // `when`: the products that need it. `ask`: how to ask Peer for it, in a person's words.
 export const DELIVERABLES = [
   { phase: 'frame', name: 'product', what: 'who it is for and what they get', find: either(page('product|vision|brief|prd|pitch|cahier'), (r) => { const f = readme(r); return f && words(r.read(f)) >= 40 ? f : null; }),
     ask: 'Write docs/product.md: who this is for, the result they get and how it is measured, what the first version does and does not do, the constraints and the largest risk. One page.' },
   { phase: 'frame', name: 'scope', what: 'what is done first, and what is not done', find: either(page('roadmap|backlog|scope|requirements|specs?|specifications?'), page('product')),
     ask: 'Write docs/roadmap.md: the next steps in order, each with the result a person will see, what proves it, and what is left out on purpose.' },
-  { phase: 'design', name: 'architecture', what: 'the parts, how they talk, and why', find: either(page('architecture|adrs?|decisions?|c4'), first(/\.(puml|plantuml|mmd|dsl)$/i)),
+  { phase: 'design', name: 'architecture', what: 'the parts, how they talk, and why', when: coded, find: either(page('architecture|adrs?|decisions?|c4'), first(/\.(puml|plantuml|mmd|dsl)$/i)),
     ask: 'Write docs/architecture.md: the parts and what each one does, how they talk, where the data lives, the choices that cost much to change with their reasons, and a Mermaid diagram.' },
   { phase: 'design', name: 'screens', what: 'the screens and their states, before their code', when: ({ kinds }) => any(kinds, UI), find: first(/^(docs\/)?(design|designs|mockups?|wireframes?|ux)\/|\.(fig|sketch|penpot|xd)$|(^|\/)(\.storybook\/|design-tokens?|tokens\.(json|css))|\.stories\.\w+$/i),
     ask: 'Draw in design/ the main screen as a page (.html), with its empty, loading and error states, in the colours and components this product already has.' },
   { phase: 'design', name: 'contract', what: 'what the API accepts and answers', when: ({ kinds }) => any(kinds, ['node-server']), find: first(/(^|\/)(openapi|swagger|asyncapi)[^/]*\.(ya?ml|json)$|schema\.graphql$|\.proto$/i),
     ask: 'Write the contract of the API as openapi.yaml from the routes that exist, and have a test check that each route answers what it says.' },
-  { phase: 'build', name: 'set-up', what: 'how to install and run it', find: saying(/^(readme|contributing|docs\/.*(install|setup|getting|develop))[^/]*$/i, /```[\s\S]*?\b(install|build|run|start|dev|make|cargo|go|npm|pip|gradle|curl)\b[\s\S]*?```/i),
+  { phase: 'build', name: 'set-up', what: 'how to install and run it', when: coded, find: saying(/^(readme|contributing|docs\/.*(install|setup|getting|develop))[^/]*$/i, /```[\s\S]*?\b(install|build|run|start|dev|make|cargo|go|npm|pip|gradle|curl)\b[\s\S]*?```/i),
     ask: 'Say in the README how to install, run and test this project on a new machine, with commands that were played.' },
   { phase: 'build', name: 'versions', what: 'dependencies held at an exact version', when: ({ kinds }) => any(kinds, LOCKS), find: first(/(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Cargo\.lock|go\.sum|poetry\.lock|uv\.lock|Pipfile\.lock|pubspec\.lock|requirements[^/]*\.txt)$/),
     ask: 'Hold the dependencies at exact versions with the lock file of this project\'s package manager, and have the CI install from it.' },
-  { phase: 'build', name: 'conventions', what: 'the habits of the code, held by a tool or written', find: first(/(^|\/)(\.editorconfig|\.eslintrc[^/]*|eslint\.config\.\w+|biome\.jsonc?|\.prettierrc[^/]*|ruff\.toml|\.?rustfmt\.toml|\.clang-format|\.swiftlint\.yml|\.golangci\.ya?ml|detekt\.yml|contributing[^/]*|agents\.md|claude\.md)$/i),
+  { phase: 'build', name: 'conventions', what: 'the habits of the code, held by a tool or written', when: coded, find: first(/(^|\/)(\.editorconfig|\.eslintrc[^/]*|eslint\.config\.\w+|biome\.jsonc?|\.prettierrc[^/]*|ruff\.toml|\.?rustfmt\.toml|\.clang-format|\.swiftlint\.yml|\.golangci\.ya?ml|detekt\.yml|contributing[^/]*|agents\.md|claude\.md)$/i),
     ask: 'Write CONTRIBUTING.md with the habits this code already follows, and add the formatter of its language with its default settings to the checks.' },
-  { phase: 'verify', name: 'tests', what: 'tests that a program plays', find: first(/(^|\/)(tests?|__tests__|spec|specs|e2e|androidTest|\w+Tests)\/.+\.\w+$|\.(test|spec)\.\w+$|_test\.(go|py|cc|cpp|dart|exs?)$|_spec\.rb$|(^|\/)test_[^/]+\.py$/),
+  { phase: 'verify', name: 'tests', what: 'tests that a program plays', when: coded, find: first(/(^|\/)(tests?|__tests__|spec|specs|e2e|androidTest|\w+Tests)\/.+\.\w+$|\.(test|spec)\.\w+$|_test\.(go|py|cc|cpp|dart|exs?)$|_spec\.rb$|(^|\/)test_[^/]+\.py$/),
     ask: 'Write the first tests of this project: the path that must never break, from one end to the other, then the rules that hold the most cases.' },
-  { phase: 'verify', name: 'CI', what: 'the checks played at each change, on a clean machine', find: flowSaying(/\b(tests?|check|verify|lint)\b/i),
+  { phase: 'verify', name: 'CI', what: 'the checks played at each change, on a clean machine', when: coded, find: flowSaying(/\b(tests?|check|verify|lint)\b/i),
     ask: 'Play the checks of this project at each pull request with a workflow, on a clean machine.' },
   { phase: 'verify', name: 'on-screen', what: 'the product used on screen, as a person does', when: ({ kinds }) => any(kinds, UI), find: either(first(/(^|\/)(e2e|cypress|maestro|\w+UITests|integration_test)\/|playwright\.config\.\w+$/i), saying(/^\.peer\/project\.yaml$/, /^acceptance:/m)),
     ask: 'Add an end-to-end test that uses the application on screen for its main path, by keyboard too.' },
-  { phase: 'verify', name: 'known-flaws', what: 'dependencies watched for known flaws', find: either(first(/(^|\/)(\.github\/dependabot\.ya?ml|renovate\.json5?|\.renovaterc[^/]*)$/), flowSaying(/codeql|trivy|osv-scanner|npm audit|cargo (audit|deny)|govulncheck|pip-audit|dependency-review/i)),
+  { phase: 'verify', name: 'known-flaws', what: 'dependencies watched for known flaws', when: coded, find: either(first(/(^|\/)(\.github\/dependabot\.ya?ml|renovate\.json5?|\.renovaterc[^/]*)$/), flowSaying(/codeql|trivy|osv-scanner|npm audit|cargo (audit|deny)|govulncheck|pip-audit|dependency-review/i)),
     ask: 'Have known flaws in the dependencies found every week, with the tool of the place this repository lives on.' },
   { phase: 'release', name: 'licence', what: 'what others may do with it', find: first(/^(licen[cs]es?|copying|unlicense)([.\-/][^/]*)?$/i), ask: 'Add a LICENSE file. Ask me which licence first, with the three that fit this project and what each one allows.' },
   { phase: 'release', name: 'changes', what: 'what each version changed, for those who use it', find: either(page('changelog|changes|history|release-?notes'), first(/^\.changeset\//), ({ tags = [] }) => (tags.length > 0 ? `the tag ${tags[0]}` : null)),

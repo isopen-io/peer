@@ -15,7 +15,7 @@ import { isOwed, lookElsewhere, notPlayedHere } from './elsewhere.mjs';
 import { ifOnline } from './hindrance.mjs';
 import { wordsGiven } from './given.mjs';
 import { gathered, graphOf, graphProblems, JUDGES, moveOf, returnsFor, returnsOf } from './graph.mjs';
-import { placeText, readRoute, ROUTE, routeText, usualOf } from './route.mjs';
+import { placeText, readRoute, rerouted, ROUTE, routeText, usualOf } from './route.mjs';
 import { againText, ENDS, sameEnd, seeAgain, turning } from './again.mjs';
 import { loopsLine, loopsOf, limitsIn, OURS, reshaped, shapeText, withoutLoops } from './shape.mjs';
 import { dropNote, hashOf as askedOf, isSteered, noteLeft, sameText } from './change.mjs';
@@ -261,6 +261,8 @@ export const levelOf = (issue) => (issue.number ? readTask(issue.number).effort 
 const tradeIn = (work) => { const media = mediaFor(); return practicesHere({ documents: Boolean(media?.documents), media: Boolean(media?.made), ...(work === 'media' ? { kinds: [] } : {}) }); };
 const practised = ({ issue, work }, kind) => [stepText(kind), ['make', 'test', 'code', 'review', 'judge'].includes(kind) && ['high', 'max', 'sama'].includes(levelOf(issue)) && tradeIn(work)].filter(Boolean).join('\n\n');
 const pieceOf = ({ number }) => (isRequest(number) ? requestOf(P.name, number).of : undefined);
+// The question that a research answers for a step: that of its kind, or of its own words.
+const lookedAs = (step) => (step.what ? `${judgesOne(step) ? 'judge' : 'make'}-${step.step}` : kindOf(step));
 // What the web says of it, looked up once by a session that changes nothing (src/research.mjs). It sees the text, and neither the
 // pictures nor the documents that the person gave.
 // A person who speaks meanwhile ends it, and is heard once the task has its own tree again: that is no research that failed.
@@ -274,7 +276,7 @@ export const lookedUp = async ({ issue: { number, title, body }, stillAsked }, s
 const placed = (task, step) => (task.stage && (step.what || task.route) ? placeText(flowFor(task), step) : '');
 export const ask = async (task, step, more = '', holes = {}) => {
   const { issue } = task;
-  const stage = step.step; const calls = step.calls ?? CALLS; const known = issue.number && kindOf(step) !== 'research' ? researchFor(issue, pieceOf(issue), kindOf(step)) : '';
+  const stage = step.step; const calls = step.calls ?? CALLS; const known = issue.number && kindOf(step) !== 'research' ? researchFor(issue, pieceOf(issue), lookedAs(step)) : '';
   let resume = '';
   const seen = await picturesOf(issue); const given = await wordsGiven(P.name, issue.given);
   for (let call = 1; ; call += 1) {
@@ -751,6 +753,8 @@ const entering = (task, step) => {
 // What no command of the project can judge: files of generators, words, and whatever a step made beside the code.
 const unchecked = (task, paths) => Boolean(task.work) || staged(task) || workOf(task, paths).every(isProse);
 const mineSince = (task, at) => { const own = new Set(since(task.base)); return since(at).filter((p) => own.has(p)); };
+// Whether a step may read the web: by the hands of the plan, when they change no file.
+const webHere = (plan) => { if (!plan || !webGranted() || policy().research === 'never') return false; const as = agentNamed(plan.agent, plan.model); return as.web === true && as.edit === false; };
 // What the plan is told of the steps it may choose, and of what this machine and this project can do for them.
 const stepsText = (flow, media, web) => {
   const { zones, checks, acceptance } = project(); const made = Object.keys(media?.made ?? {}); const kinds = media?.documents?.kinds ?? [];
@@ -780,7 +784,7 @@ export const kinds = {
     // Its first version is there to be corrected, not written blind again.
     if (task.reread || again.lesson) handOver(number);
     // The steps are those of this plan: the ones of a former plan do not speak for it.
-    const whole = { ...again, work: undefined, route: undefined }; const flow = flowFor({ ...task, work: undefined, route: undefined }); const free = policy().steps === 'auto'; const as = agentNamed(step.agent, step.model); const web = as.web === true && as.edit === false && webGranted() && policy().research !== 'never'; const mixed = { ...task, work: undefined, route: undefined }; const after = () => nextStep(flowFor(mixed), step.step);
+    const whole = { ...again, work: undefined, route: undefined }; const flow = flowFor({ ...task, work: undefined, route: undefined }); const free = policy().steps === 'auto'; const web = webHere(step); const mixed = { ...task, work: undefined, route: undefined }; const after = () => nextStep(flowFor(mixed), step.step);
     for (let attempt = 1; attempt <= tries; attempt += 1) {
       doubted = false; now({ attempt, tries });
       if (media) guidesFor(media).forEach(([name, text]) => giveAgent(name, text));
@@ -861,7 +865,7 @@ export const kinds = {
   make: async (task, step) => {
     const { number } = task.issue; const attempts = step.tries ?? 4; const name = step.step; const { at, starts } = entering(task, name);
     const last = flowFor(task).findLast((s) => MAKERS.includes(kindOf(s))).step === name;
-    let feedback = task.feedback ?? ''; let noted = Object.hasOwn(notesOf(number), name) && task.played?.includes(name);
+    let { route } = task; let feedback = task.feedback ?? ''; let noted = Object.hasOwn(notesOf(number), name) && task.played?.includes(name);
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
       now({ attempt, tries: attempts });
       const begun = attempt === 1 && !task.told && feedback === '' && (changes().length > 0 || mineSince(task, at).length > 0);
@@ -871,6 +875,9 @@ export const kinds = {
       }
       if (changes().length === 0) blocked();
       noted = keepNote(number, name) || noted;
+      // What it has found may ask for other steps after it: read, counted and proved like those of the plan.
+      const other = route && policy().steps === 'auto' ? readFromAgent('steps.json') : null; let refused = '';
+      if (other !== null) { const r = rerouted(other, flowNow(), route, name, { web: webHere(flowFor(task).find((s) => kindOf(s) === 'plan')), refused: Object.keys(task.refusals ?? {}) }); refused = r.problem ? `The steps that you want after this one cannot be played:\n${r.problem}` : ''; route = r.route ?? route; }
       // Whoever reads the web writes a note, and never the project.
       if (step.web) restore(changes()); else { restore(changes().filter((p) => mediaOf(task).includes(p))); await regenerate(task.base, changes()); }
       const changed = changes();
@@ -880,9 +887,9 @@ export const kinds = {
         writeTask(number, { ...readTask(number), feedback: '', told: undefined });
       }
       const mine = mineSince(task, at); const paths = since(task.base);
-      const empty = mine.length === 0 && !noted ? `This step left nothing: neither a file of the repository nor \`${NOTES}/${noteName(name)}\`.` : last && paths.length === 0 ? 'This is the last step that makes something, and no file of the repository has changed: nothing would be delivered.' : '';
+      const empty = refused ? refused : mine.length === 0 && !noted ? `This step left nothing: neither a file of the repository nor \`${NOTES}/${noteName(name)}\`.` : last && paths.length === 0 ? 'This is the last step that makes something, and no file of the repository has changed: nothing would be delivered.' : '';
       if (empty) { feedback = [task.feedback, empty].filter(Boolean).join('\n\n'); continue; }
-      const done = { stage: next(task, paths), feedback: '', told: undefined, accepted: {}, entered: undefined, starts, played: [...new Set([...(task.played ?? []), name])], full: false };
+      const done = { stage: next({ ...task, route }, paths), route, feedback: '', told: undefined, accepted: {}, entered: undefined, starts, played: [...new Set([...(task.played ?? []), name])], full: false };
       if (paths.length === 0) return done;
       say(`checks of "${name}", attempt ${attempt}`);
       const head = git('rev-parse', 'HEAD'); const passed = task.passed?.head === head && task.passed.base === task.base ? task.passed.proofs : null;
@@ -1419,7 +1426,8 @@ export const advance = async (task, issue, branch, approved, until, between, lat
     let result; let refused = false;
     try {
       const stillAsked = () => { asks(); hoursLeft(task, issue, took()); };
-      if (step) await lookedUp({ issue, stillAsked }, kind, levelOf(issue));
+      // A step that reads the web is its own research.
+      if (step && !step.web) await lookedUp({ issue, stillAsked }, lookedAs(step), levelOf(issue));
       const own = await kinds[kind]({ ...task, issue, branch, approved, stillAsked }, step);
       refused = (JUDGES.includes(kind) && own.stage === codeStep(task)) || (kind === 'spec' && Boolean(own.reread));
       result = together({ ...task, issue }, step, own);
@@ -1434,6 +1442,7 @@ export const advance = async (task, issue, branch, approved, until, between, lat
     }
     await runHooks('after', { number, branch, step: step?.step, kind, agent: step?.agent });
     const by = moveOf(flowFor({ ...task, ...result }), from, result.stage, { restarted: (result.restarts ?? 0) > (task.restarts ?? 0), replanned: (result.replans ?? 0) > (task.replans ?? 0) });
+    if (kind === 'make' && result.route !== task.route) { say(`${nameOf(number)}: other steps after "${from}": ${routeText(result.route)}`); appendJournal(number, 'routed', { from, steps: result.route.steps.map((s) => s.step), why: result.route.why }); }
     task = writeTask(number, { ...task, branch, approved, ...result });
     appendJournal(number, 'step-done', { step: from, kind, branch, to: result.stage, by: by ?? 'unknown', seconds: took(), ...(refused && { refused }) });
     compact(number, task, issue.title);

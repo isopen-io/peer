@@ -61,6 +61,19 @@ export const readRoute = (text, flow, { web = false } = {}) => {
   const wrong = [...flowProblems(whole, whole.map((s) => s.agent).filter(Boolean))]; if (wrong.length === 0) wrong.push(...graphProblems(graphOf(whole)));
   return wrong.length > 0 ? { problem: wrong.join('\n') } : { route };
 };
+// A step that is under way finds that what should follow is something else: `text` holds those that come after it from now on. What
+// was played stays, a judge that has refused something is not sent away, and it is counted: a work that changes its steps for ever
+// would never end.
+export const CHANGES = 3;
+export const rerouted = (text, flow, route, at, { web, refused = [] } = {}) => {
+  let v; try { v = JSON.parse(text); } catch (e) { return { problem: `\`.peer-task/steps.json\` is not JSON: ${e.message}` }; }
+  if ((route.changes ?? 0) >= CHANGES) return { problem: `the steps of this work have changed ${CHANGES} times already: go on with those that are there, without that file` };
+  const i = route.steps.findIndex((s) => s.step === at); if (i < 0) return { problem: 'the steps of this work are not its own to change' };
+  if (!Array.isArray(v?.steps)) return { problem: 'Write `.peer-task/steps.json` in this form: {"why": "…", "steps": [ those that come after yours ]}' };
+  const read = readRoute(JSON.stringify({ why: v.why, steps: [...route.steps.slice(0, i + 1), ...v.steps] }), flow, { web }); if (read.problem) return read;
+  const gone = route.steps.slice(i + 1).filter((s) => refused.includes(s.step) && !read.route.steps.some((x) => x.step === s.step && x.does === s.does)).map((s) => s.step);
+  return gone.length > 0 ? { problem: `"${gone.join('", "')}" has refused this work once, and judges it again: keep it` } : { route: { ...read.route, changes: (route.changes ?? 0) + 1 } };
+};
 // Where a session stands in the work, and the words it has to act on.
 export const placeText = (flow, step) => {
   if (!flow.some((s) => s.what)) return '';

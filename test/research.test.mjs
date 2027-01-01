@@ -90,3 +90,9 @@ test('a person who stops the task meanwhile is heard: nothing goes on without th
   await assert.rejects(go(7, task, ['review'], { issue: issue(7) }), /you stopped it: not today/); assert.ok(!existsSync(join(taskFolder(7), 'research/main.json'))); assert.equal(seen('.prompt').length, 1);
   assert.doesNotMatch(readFileSync(join(taskFolder(7), 'journal.jsonl'), 'utf8'), /as the page says/);
 });
+
+test('a step that a plan chose is looked up with its own words, and a judge with what it verifies', async () => {
+  const { ownTopic, whereKept } = await import('../src/research.mjs');
+  assert.match(ownTopic('make-sources', 'Find three prices'), /HOW THIS VERY STEP IS DONE WELL[\s\S]*The step: Find three prices/); assert.match(ownTopic('judge-figures', 'Count them again'), /HOW THIS IS JUDGED[\s\S]*Count them again/);
+  assert.equal(ownTopic('code', 'x'), undefined); assert.equal(ownTopic('make-sources', undefined), undefined); assert.deepEqual(whereKept('r2', { goal: 'r1', kind: 'new' }, 'make-sources'), { id: 'r2', name: 'make-sources' }, 'the steps of one piece are not those of another');
+});

@@ -8,4 +8,6 @@ Then make what your step asks for, whole, with the means of its trade. Leave it 
 
 Another session, which did not make it, will judge it. Write so that each fact, figure and result can be verified: where it comes from, how it was obtained. Play what can be played, and read the output before you say that it works.
 
+If what you find shows that the steps after yours are no longer the right ones, write those that should follow in `.peer-task/steps.json`, in the same form as the plan: `{"why": "…", "steps": [ … ]}`, with the steps after yours only. Do it only when it changes the result.
+
 If you cannot do it without a decision or a means that only a person can give, write why in `.peer-task/blocked.md`.

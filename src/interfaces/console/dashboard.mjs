@@ -39,6 +39,7 @@ const FACTS = {
   'step-stopped': (f) => `stopped at "${f.step}"`, 'sent-back': (f) => moveWords({ ...f, by: 'person' }), amended: (f) => moveWords({ ...f, by: 'amend' }),
   again: (f) => (f.to ? `what holds it was seen again (round ${f.round}): ${f.difficulty}. ${moveWords({ ...f, by: 'round' })}` : `what holds it was seen again (round ${f.round}), and it stops: ${ENDS[f.course] ?? f.course}`), cut: (f) => `was cut at "${f.step}" and goes on from there`,
   'stage-notes': (f) => `noted ${f.notes?.length ?? 0} fact(s) at "${f.step}"`, 'auto-merge': () => 'merged by itself',
+  looked: (f) => `had ${f.files?.length ?? 0} file(s) looked at for "${f.step}", by ${f.by}`,
   routed: (f) => `chose its steps: ${(f.steps ?? []).join(' → ')}`,
   research: (f) => (f.findings > 0 ? `read the web ${f.step === 'main' ? 'on the subject' : `for "${f.step}"`}: ${f.findings} finding(s) from ${f.sites} site(s)` : 'looked on the web, and found nothing to use'),
 };

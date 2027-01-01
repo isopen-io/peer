@@ -52,7 +52,7 @@ export const offerLater = (media) => `# Files that Peer makes for this step
 Ask for a file only when your step needs it and you cannot write it yourself. Write the list below, leave the rest of your work as it is, and end your session: Peer keeps what you did, makes the files, and plays this step again with them in place.
 
 - List only what is new, or must change. To correct a file that Peer made, ask for the same "path" again: with words that say what was missed, or with the same words for another take. For a document, correct its "source".
-- Say nothing of a file as if you had seen it before it is there.
+- Say nothing of a file as if you had seen it before it is there. To see its pages, a film or what your tool does not open, write \`.peer-task/look.json\`, [{"file": "<its path>", "question": "<what you need to know of it>"}], and end your session: Peer calls you again with the answer.
 
 ${kindsOffered(media, false).join('\n\n')}`;
 const offerMedia = ({ paths, made, max_mb: most }, planned) => `If ${planned ? 'the change' : 'this step'} needs new media, such as ${Object.keys(made).join(', ')}, do not draw it, download it or leave a placeholder: ask for it. Write \`.peer-task/assets.json\`, a list of 1 to 12:

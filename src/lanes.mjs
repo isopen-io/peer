@@ -7,6 +7,7 @@
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { HOME, HostFailure, machine, Stop, stop } from './config.mjs';
+import { textAgent } from './ask.mjs';
 import { mayClaim } from './fleet.mjs';
 import { noted } from './hindrance.mjs';
 import { agentNamed, baseRef, cloneGit, doingIn, git, inTree, lives, localEntry, modelChanging, now, P, policy, project, readTask, replaceWorkTree, say, sleep, taskFolder, tryGit, wanted, writeTask } from './host.mjs';
@@ -14,6 +15,7 @@ import { runTask, setAside } from './pipeline.mjs';
 import { closesPorts, OS } from './platform.mjs';
 import { flowFor } from './proven.mjs';
 import { kindOf, nameOf, partOf, stripJournalSection } from './rules.mjs';
+import { seer } from './sight.mjs';
 import { announced, crowded, exclusively, mayStart, nameIn, SLOT, take, taken, WRITERS } from './slots.mjs';
 
 // The task goes on later, from where it is: nothing failed.
@@ -40,6 +42,8 @@ export const footprint = (number, part) => {
   try {
     const flow = flowFor(task); const p = project(); const step = flow.find((s) => s.step === task.stage);
     const models = [...new Set(flow.filter((s) => kindOf(s) !== 'assets').map((s) => localEntry(agentNamed(s.agent, s.model))).filter(Boolean))];
+    // One that sees looks for those that do not: that is another model to bring in.
+    const eyes = flow.some((s) => s.agent && !agentNamed(s.agent, s.model).vision) ? seer() : null; const also = eyes && localEntry(textAgent(policy(), eyes)); if (also && !models.includes(also)) models.push(also);
     const base = { project: P.name, number, stage: task.stage, models, screen: Object.keys(p.acceptance?.targets ?? {}).length > 0 };
     if (task.stage === 'ready' || (step && READS.includes(kindOf(step)))) return base;
     const read = (name) => { const f = join(taskFolder(number), name); return existsSync(f) ? readFileSync(f, 'utf8') : ''; };

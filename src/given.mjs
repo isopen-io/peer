@@ -22,7 +22,7 @@ export const picturesIn = (project, given) => given.filter(isPicture).map((g) =>
 // What was given all along a conversation, once each, as it was the last time.
 export const given = (events) => [...new Map(events.flatMap((e) => (Array.isArray(e.given) ? e.given : [])).map((g) => [g.id, g])).values()];
 
-// → [{ name, format, text } or { name, format, problem }]
+// → [{ id, name, format, text } or { id, name, format, problem }]
 export const wordsGiven = (project, list = []) => Promise.all(list.filter((g) => !isPicture(g)).map(async ({ id, name, format, revision }) => {
-  try { return { name, format, ...(isPaper(id) ? { text: paper(project, id, { revision }).text } : await wordsOf(project, id)) }; } catch (e) { return { name, format, problem: e.message }; }
+  try { return { id, name, format, ...(isPaper(id) ? { text: paper(project, id, { revision }).text } : await wordsOf(project, id)) }; } catch (e) { return { id, name, format, problem: e.message }; }
 }));

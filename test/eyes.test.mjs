@@ -104,6 +104,19 @@ test('a model that cannot see never passes for one that looked, and a difference
   const lazy = await run(async () => verdict({ looked: { 'visual-home.png': 'yes, I looked' }, differences: { home: { intended: true, why: 'fine' } } }), { sees: true });
   assert.equal(lazy.seen, 'no'); assert.match(JSON.stringify(lazy.findings), /read back the number of none/);
 });
+test('another model looks at the screen for one that reads words alone, and the number under it proves it', async () => {
+  const { lookedAt } = await import('../src/sight.mjs'); const questions = []; const watcher = createServer((q, r) => { let b = ''; q.on('data', (d) => { b += d; }); q.on('end', () => { const { messages } = JSON.parse(b); if (messages.length > 1) questions.push(messages[1].content); r.setHeader('content-type', 'application/json'); r.setHeader('connection', 'close'); r.end(JSON.stringify({ choices: [{ message: { content: 'the square is on the right' } }] })); }); });
+  await new Promise((done) => watcher.listen(0, '127.0.0.1', done));
+  try {
+    const run = phone(209, move(35)); writeFileSync(MACHINE_FILE, `${readFileSync(MACHINE_FILE, 'utf8')}\nmodels: { watcher: { kind: text, model: w, url: "http://127.0.0.1:${watcher.address().port}", vision: true } }\nuse: { vision: watcher }\n`);
+    const r = await run(async (more, holes) => {
+      assert.match(more, /then ask what it shows in `\.peer-task\/look\.json`/); assert.match(more, /Ask about each one/); const { text } = await screen(portOf(holes), 'shot');
+      const { words } = await lookedAt(JSON.stringify([text.replace('ok: open ', '').trim(), ...pathsIn(more)].map((f) => ({ file: f, question: 'where is the square?' }))), { number: 209, sees: false, turn: 1 }); const [one, other] = [...words.matchAll(/number under it: (\d+)/g)].map((m) => m[1]); assert.match(words, /on the right/);
+      return verdict({ looked: { 'screen-1.png': one, 'visual-home.png': other }, differences: { home: { intended: true, why: 'the square is on the right' } } });
+    }, { sees: false, through: true });
+    assert.equal(questions.length, 2); assert.equal(r.seen, 'yes', JSON.stringify(r.findings)); assert.match(JSON.stringify(r.findings), /2 of 2 pictures opened/);
+  } finally { watcher.close(); }
+});
 test('another size is a difference, and one the model did not open is not judged', async () => {
   const r = await phone(204, move(20, [300, 210]))(async () => verdict(), { sees: true });
   assert.match(r.findings.at(-1).seen, /300×200 became 300×210/);

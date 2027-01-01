@@ -8,7 +8,7 @@ import {
   appendFileSync, closeSync, constants, existsSync, readdirSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, delimiter, dirname, join, relative } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentCommand, opencodeConfig, resolveAgent } from './agents.mjs';
 import { BadSettings, HOME, HostFailure, hostFailure, machine, MACHINE_FILE, Offline, policyFor, readProjectFile, same, stop } from './config.mjs';
@@ -157,6 +157,13 @@ export const bytesFromAgent = (name) => {
   } finally { closeSync(fd); }
 };
 export const readFromAgent = (name) => bytesFromAgent(name)?.toString('utf8') ?? null;
+// A file of the work tree that a model named, to be shown to another one. No part of its path is a link, and git's own folder is not a file.
+export const bytesFromWork = (path) => {
+  const at = join(P.work, path); const inside = relative(P.work, at); if (inside === '' || inside.startsWith('..') || isAbsolute(inside) || inside.split(sep).includes('.git')) return null;
+  if (!lstatSync(at, { throwIfNoEntry: false })) return null; if (realpathSync(at) !== join(realpathSync(P.work), inside)) stop(`${path} goes through a link`);
+  const fd = openSync(at, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try { const s = fstatSync(fd); if (!s.isFile()) stop(`${path} is not a file`); if (s.size > 100 * 1024 ** 2) stop(`${path} is too large to be shown`); return readFileSync(fd); } finally { closeSync(fd); }
+};
 // What Peer gives the agent, next to the task's notes. The agent may have put a link there: it is not followed.
 export const giveAgent = (name, bytes) => {
   const folder = join(P.work, NOTES);
@@ -425,6 +432,9 @@ const aloneWithModel = async (work) => {
 };
 const entryOf = (agent, m) => (agent.entry && Object.hasOwn(m.models, agent.entry) ? agent.entry : DEFAULT_MODEL);
 export const localEntry = (agent, m = machine()) => (agent.url === `http://127.0.0.1:${m.engine.port}` ? entryOf(agent, m) : null);
+const inMemory = (entry) => (served() ? same(served().engine, engineFor(machine(), entry)) : entry === DEFAULT_MODEL);
+// Whether this program may work with that model now: `serve` brings it in for the main one alone. `entry`: null when it is elsewhere.
+export const fetchesModel = (entry) => entry === null || (!beside && SLOT === 0) || inMemory(entry);
 // Work beside a task takes the model it finds, even once that task has ended: the loop alone chooses the next one.
 export const serve = async (agent, options) => {
   const entry = crowded() && !beside ? localEntry(agent) : null;
@@ -433,8 +443,7 @@ export const serve = async (agent, options) => {
 };
 const answersAsItIs = async (agent, entry, { minutes = 30 } = {}) => {
   for (const start = Date.now(); Date.now() - start < minutes * 60_000; await sleep(3000)) {
-    const there = served() ? same(served().engine, engineFor(machine(), entry)) : entry === DEFAULT_MODEL;
-    if (there && await engineReady({ agent })) return true;
+    if (inMemory(entry) && await engineReady({ agent })) return true;
   }
   return false;
 };

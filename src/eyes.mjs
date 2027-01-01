@@ -9,6 +9,7 @@ import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { hostFailure } from './config.mjs';
 import { giveAgent, NOTES, P } from './host.mjs';
+import { numbered } from './sight.mjs';
 import { forModel, mark, readPicture, writePicture } from './visual.mjs';
 import { END, isAnswer, send } from '../tools/screen.mjs';
 
@@ -20,7 +21,7 @@ export const openEyes = async ({ session, port, folder, name }) => {
   const hand = (file, picture) => {
     const number = randomInt(1000, 10_000);
     giveAgent(file, writePicture(mark(forModel(picture), number)));
-    pictures.push({ name: file, mark: number });
+    pictures.push({ name: file, mark: number }); numbered(file, number);
     return join(P.work, NOTES, file);
   };
   let taken = 0;
@@ -48,13 +49,14 @@ export const openEyes = async ({ session, port, folder, name }) => {
   return {
     port, pictures, answers: () => answers, close: () => server.close(),
     // Said beside the prompt and not in it: a project's own prompt gets it too.
-    instructions: (command, sees, shots) => {
+    instructions: (command, sees, shots, through = false) => {
+      const open = through ? 'then ask what it shows in `.peer-task/look.json`, as said further down' : 'then open the file it names with your file-reading tool';
       if (!sees) return '## What only a picture shows\nYou cannot see pictures here. A colour, an overlap or a cut text is `unverifiable` for you: never deduce it from the names on screen.';
       const differing = shots.filter((s) => s.beyond).map((s) => ({ ...s, path: hand(s.picture, s.sheet) }));
       return [
-        `## Look at the screen\nNames and positions say nothing of a cut text, an overlap or a colour. To look as a person does: \`${command} shot\`, then open the file it names with your file-reading tool. Do it on each screen the task changed: cut or overlapping text, missing picture, wrong colour, unreadable contrast. Positions for \`xy\` come from \`read\`, not from a picture.`,
-        'Peer draws a number under each picture: it is not part of the application. Give it back for each picture you opened, in the JSON of your VERDICT line, beside "criteria": "looked":{"screen-1.png":"<the number under it>"}',
-        differing.length > 0 && `## Screens that differ from the base branch\nIn each picture, the base is on the left, the task on the right, and what differs is framed in red. Open each one.\n${differing.map((s) => `- "${s.name}": ${s.said}. Picture: ${s.path}`).join('\n')}\nA difference is not a defect: say whether the request asks for it, or whether it follows from what the request asks. A side effect nobody asked for is not intended. In the same JSON: "differences":{"<name>":{"intended":true or false,"why":"what you saw"}}`,
+        `## Look at the screen\nNames and positions say nothing of a cut text, an overlap or a colour. To look as a person does: \`${command} shot\`, ${open}. Do it on each screen the task changed: cut or overlapping text, missing picture, wrong colour, unreadable contrast. Positions for \`xy\` come from \`read\`, not from a picture.`,
+        'Peer draws a number under each picture: it is not part of the application. Give it back for each picture you opened or had looked at, in the JSON of your VERDICT line, beside "criteria": "looked":{"screen-1.png":"<the number under it>"}',
+        differing.length > 0 && `## Screens that differ from the base branch\nIn each picture, the base is on the left, the task on the right, and what differs is framed in red. ${through ? 'Ask about each one.' : 'Open each one.'}\n${differing.map((s) => `- "${s.name}": ${s.said}. Picture: ${s.path}`).join('\n')}\nA difference is not a defect: say whether the request asks for it, or whether it follows from what the request asks. A side effect nobody asked for is not intended. In the same JSON: "differences":{"<name>":{"intended":true or false,"why":"what you saw"}}`,
       ].filter(Boolean).join('\n\n');
     },
   };

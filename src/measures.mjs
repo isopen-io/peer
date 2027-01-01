@@ -193,7 +193,7 @@ export const addModel = async (name, address, id) => {
 export const listModels = () => {
   const m = machine(); const here = thisMachine(); const { bavail, bsize } = statfsSync(homedir());
   const line = (text) => `${' '.repeat(28)}${text}`;
-  const chosen = (use) => MODEL_KINDS.filter((k) => use?.[k]).map((k) => `${k} ${use[k]}`).join(' · ');
+  const chosen = (use) => [...MODEL_KINDS, 'vision'].filter((k) => use?.[k]).map((k) => `${k} ${use[k]}`).join(' · ');
   console.log(`this machine      ${here.chip}, ${here.memory} GB of memory, ${Math.floor((bavail * bsize) / 1e9)} GB of disk free\n`);
   console.log(`${DEFAULT_MODEL.padEnd(16)}${'text'.padEnd(12)}${m.engine.model}\n${line(sayMeasure(lastMeasure(m, DEFAULT_MODEL, here)))}`);
   Object.entries(m.models).forEach(([name, x]) => console.log([

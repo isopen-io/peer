@@ -1,7 +1,7 @@
 // AN OFFICE FILE MADE BY A SCRIPT that a model wrote, with the libraries of the trade. The script runs in the sandbox, in an
 // empty folder; its file is read before anybody opens it, then turned into pages that whoever judges it can look at.
 
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { settings } from './ask.mjs';
 import { HOME } from './config.mjs';
@@ -32,8 +32,21 @@ const reading = (names, files, args, { fetch = true } = {}) => inside(async (at)
 const LIBRARY = { docx: 'python-docx', pptx: 'python-pptx', xlsx: 'openpyxl', pdf: 'pypdfium2' };
 // What an existing file holds, in words, for the model that will change it or start from it. `rows`: of each table, at most.
 export const outlineOf = (bytes, file, { rows = 60, fetch } = {}) => reading([LIBRARY[file]], { [`file.${file}`]: bytes }, ['outline', `file.${file}`, String(rows)], { fetch });
+// A design is what a browser shows of it. It has no address to reach there, and loads nothing.
+const BROWSERS = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium', '/opt/google/chrome/chrome', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
+const drawn = async (bytes, file) => {
+  const program = BROWSERS.find((f) => existsSync(f)); if (!program) return { problem: 'no Chrome is here to show it' };
+  return inside(async (at) => {
+    writeFileSync(join(at, `file.${file}`), bytes);
+    const r = await inFolder([program, '--headless', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--no-first-run', `--user-data-dir=${join(at, 'profile')}`, '--window-size=1280,1600', `--screenshot=${join(at, 'page.png')}`, `file://${join(at, `file.${file}`)}`], { work: at, minutes: 2, read: program.startsWith('/Applications') ? [program.split('/Contents/')[0]] : [] });
+    const page = taken(at, 'page.png'); return page ? { pages: [page], count: 1, errors: [] } : { problem: `the browser showed nothing of it: ${r.output.trim().slice(-300)}` };
+  });
+};
+export const PAGED = [...SCRIPTED, 'pdf', 'html', 'svg'];
 // Its pages as pictures, and what its formulas give, as LibreOffice shows them. → { pages, count, errors } or { problem }
 export const seen = async (bytes, file, most = 8) => {
+  if (['html', 'svg'].includes(file)) return drawn(bytes, file);
+  if (file === 'pdf') { const r = await reading(['pypdfium2'], { 'file.pdf': bytes }, ['pages', 'file.pdf', String(most)]); return r.problem ? { problem: `its pages could not be drawn: ${r.problem}` } : { pages: r.pages, count: Number(r.text.split('\n')[0]) || 0, errors: [] }; }
   const program = officeProgram(); if (!program) return { problem: 'LibreOffice is not here, so nobody saw its pages: brew install --cask libreoffice, or your system\'s package' };
   const made = await inside(async (at) => {
     writeFileSync(join(at, `file.${file}`), bytes); const go = (to, out) => inFolder([program, `-env:UserInstallation=file://${join(at, 'profile')}`, '--headless', '--convert-to', to, '--outdir', join(at, out), join(at, `file.${file}`)], { work: at, minutes: MINUTES, read: program.startsWith('/Applications') ? ['/Applications/LibreOffice.app'] : [] });

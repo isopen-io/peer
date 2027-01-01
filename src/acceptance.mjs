@@ -266,7 +266,9 @@ const compareWithBase = async ({ number, name, target, platform, session, before
 const textual = (kind, command, { screen: whole }) => (kind === 'service'
   ? `## This is a service\nIt has no screen, and answers over HTTP. \`${command} open <path>\` asks for a path; \`${command} request POST <path> '<json>'\` sends something (GET, HEAD, POST, PUT, PATCH, DELETE); \`${command} header authorization 'Bearer <token>'\` goes with every request that follows; cookies are kept. Each one, and \`read\`, gives the status, the type and the body of the last answer. The other verbs do nothing here.`
   : `## This is a terminal\n\`${command} run '<command line>'\` plays a command line from the root of the repository and gives ${whole ? 'the screen it draws' : 'its exit code and what it wrote'}. \`type\` writes to the program that is running, \`key\` sends enter, tab, escape, up, down, left, right or ctrl-c, \`read\` shows the terminal again, \`wait\` waits. The other verbs do nothing here.`);
-export const accept = async (task, paths, ask, { sees = false } = {}) => {
+export const accept = async (task, paths, ask, { sees: own = false, through = false } = {}) => {
+  // `through`: another model of this computer looks for the one that drives the screen.
+  const sees = own || through;
   const { number } = task.issue;
   const { targets = {}, unsupported = [], server } = plan();
   const visible = visibleIn(paths);
@@ -300,7 +302,7 @@ export const accept = async (task, paths, ask, { sees = false } = {}) => {
       eyes = await openEyes({ session, port: PORTS[target.driver] + 2, folder: taskFolder(number), name });
       const command = `node ${join(APP, 'tools/screen.mjs')} ${eyes.port}`;
       const words = TEXT[target.driver];
-      const output = await ask(words ? textual(words, command, target) : eyes.instructions(command, sees, shots), { __SCREEN__: command, __PLATFORM__: platform, __LOOK__: '' });
+      const output = await ask(words ? textual(words, command, target) : eyes.instructions(command, sees, shots, !own), { __SCREEN__: command, __PLATFORM__: platform, __LOOK__: '' });
       await session.capture(join(taskFolder(number), `${name}-after.png`));
       const looks = readLooks(output, eyes.pictures);
       findings.push(...readAcceptance(output), ...(words ? (eyes.answers() > 0 ? [] : [{ criterion: `${platform}: the program was tried`, state: 'unverifiable', seen: 'the model asked it nothing that got an answer' }]) : [lookFinding(platform, sees, eyes.pictures, looks.opened)]), ...shots.map((s) => differenceFinding(s, { sees, ...looks })));

@@ -57,6 +57,12 @@ test('peer make has the script corrected, looks at the pages, and keeps the scri
   assert.match(asked[0][1].content, /B3='=SUM\(B2:B2\)'/); assert.match(Object.values(inspect(readFileSync(join(home, 'b.xlsx')), 'xlsx').parts).join('\n'), /Changed/);
   await assert.rejects(make('sheet', '', { from: out, out: join(home, 'c.xlsx') }), /what to change/);
 });
+test('an author that reads words alone has the pages looked at by another model, and corrects what it says', { timeout: 120_000 }, async (t) => {
+  if (needsTools(t)) return; machine(); writeFileSync(MACHINE_FILE, readFileSync(MACHINE_FILE, 'utf8').replace('vision: true }', 'vision: true }\n  blind: { kind: text, model: y, url: "http://127.0.0.1:' + model.address().port + '" }').replace('use: { document: far }', 'use: { document: blind, vision: far }'));
+  asked.length = 0; answers.length = 0; answers.push(BOOK, 'Page 1: the total is cut on the right', BOOK.replace("'Price'", "'Cost'"), 'RIGHT'); const out = join(home, 'blind.xlsx'); await make('sheet', 'our costs', { out }); const first = (await look(readFileSync(out), 'xlsx')); if (first.problem) return t.diagnostic(first.problem);
+  assert.equal(asked.length, 4); assert.deepEqual(asked.map((m) => Array.isArray(m.at(-1).content)), [false, true, false, true], 'the pictures go to the one that sees alone'); assert.match(asked[1][0].content, /You are the eyes of somebody/); assert.match(asked[2].at(-1).content, /says:\nPage 1: the total is cut/);
+  assert.match(readFileSync(`${out}.py`, 'utf8'), /'Cost'/);
+});
 test('without these tools, or when the model does not manage, Peer makes the file from a text', { timeout: 120_000 }, async () => {
   machine('toolbox: { download: never }\n'); answers.length = 0; asked.length = 0; answers.push(BOOK, 'sheets: 3', 'sheets:\n  - { name: A, columns: [{ header: X }], rows: [[one]] }'); const out = join(home, 'own.xlsx'); await make('sheet', 'x', { out });
   assert.ok(existsSync(`${out}.yaml`) && !existsSync(`${out}.py`)); assert.match(asked[2].at(-1).content, /it needs "sheets"/); assert.match(asked[1][0].content, /description of a workbook, in YAML/);

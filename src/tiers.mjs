@@ -60,7 +60,7 @@ export const largestCard = (output) => Math.round(Math.max(0, ...output.split('\
 export const linesFor = (settings, { gb, os, vram, closes = true }) => {
   const tier = tierOf(gb, settings.tier); const cap = capFor(tier, gb); const writers = closes ? writersFor(tier, settings.limits.writers) : 1;
   const own = gigabytes(settings.engine.memory);
-  const used = new Set([settings, ...Object.values(settings.projects ?? {})].flatMap((p) => [p, ...(p.parts ?? [])]).flatMap((p) => [p.use?.text, ...Object.values(p.agents ?? {}).map((a) => a?.model), ...(p.flow ?? []).map((s) => s?.model)]));
+  const used = new Set([settings, ...Object.values(settings.projects ?? {})].flatMap((p) => [p, ...(p.parts ?? [])]).flatMap((p) => [p.use?.text, p.use?.vision, ...Object.values(p.agents ?? {}).map((a) => a?.model), ...(p.flow ?? []).map((s) => s?.model)]));
   const advice = colibriAdvice({ os, ram: gb, vram });
   const said = (text) => ({ ok: true, good: text, bad: text });
   const model = (name) => { const { state, why } = verdict(settings, name, gb); return { ok: state !== 'refuse' || !(name === 'default' ? used.has(undefined) || used.has(name) : used.has(name)), good: why, bad: why }; };

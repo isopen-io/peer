@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ask, settings, textAgent } from './ask.mjs';
+import { saw, sayAs, seer } from './sight.mjs';
 import { DEFAULT_MODEL, mermaidIn } from './rules.mjs';
 import { hostFailure, stop } from './config.mjs';
 import { answerOf, documentNamed, documentProblems, DOCUMENTS, makeDocument, sourceOf } from './documents.mjs';
@@ -99,8 +100,8 @@ export const written = async ({ all, chosen, kind, base }, prompt, text, picture
 };
 const saidBeside = (source) => { const files = [`${source}.json`, `${source.slice(0, -extname(source).length)}.json`]; const f = files.find(existsSync); try { return JSON.parse(readFileSync(f, 'utf8')).ai_generated === true; } catch { return false; } };
 
-const pictureOf = (b) => ({ type: 'image_url', image_url: { url: `data:image/png;base64,${b.toString('base64')}` } });
 const LOOK = 'These are the pages of the file that your script made, as a person sees them. Look at each one: a text cut or over another, a thing that leaves the page, an empty page, a chart that cannot be read, words that say something else than what was asked. If all is right, answer with the one word RIGHT. Otherwise give the whole corrected script again, alone.';
+const FOR_ANOTHER = (words) => `These are the pages of a file that a script made for this request: "${words.slice(0, 600)}". Look at each one: a text cut or over another, a thing that leaves the page, an empty page, a chart that cannot be read, words that say something else than what was asked. If all is right, answer with the one word RIGHT. Otherwise say what is wrong, page by page, and where.`;
 const scriptIn = (answer) => (answer.match(/```(?:python|py)?[ \t]*\n([\s\S]*?)\n```/)?.[1] ?? answer).trim().concat('\n');
 const LOOKS = 2;
 // → { script, bytes, view }, or null once the other way has to serve.
@@ -112,7 +113,8 @@ const byScript = async ({ all, chosen, kind, base, source, start, picture }, pro
     { role: 'system', content: `${guideOf(kind, 'script')}\n\nAnswer with the script alone. Write the file in the language of the request. Never invent a fact, a name or a figure that you were not given: write in the file that it is to be confirmed.` },
     { role: 'user', content: [`A .${base} file: ${prompt}`, picture && `One picture stands beside the script, and may be used: ${basename(picture)}`, outline && `Open before.${base}, which stands beside the script, change what is asked and save it under sys.argv[1]. It holds:\n\n${outline.text}`, start === 'script' && `This script made the file as it is. Change it as asked above:\n\n${before}`].filter(Boolean).join('\n\n') },
   ];
-  const sees = textAgent(all, chosen).vision; let best = null; let looks = 0;
+  // Another model looks for an author that reads words alone.
+  const sees = textAgent(all, chosen).vision; const eyes = sees ? null : seer(all); let best = null; let looks = 0;
   for (let attempt = 1; attempt <= TRIES + LOOKS; attempt += 1) {
     now({ doing: `writing the script of a ${kind}`, attempt, tries: TRIES + LOOKS });
     const answer = await ask(all, chosen, messages); if (best && /^\W*RIGHT\b/.test(answer)) return best;
@@ -125,10 +127,14 @@ const byScript = async ({ all, chosen, kind, base, source, start, picture }, pro
       if (attempt >= TRIES) return best; messages.push({ role: 'user', content: `This is refused:\n- ${wrong.slice(0, 12).join('\n- ')}\nCorrect it, and give the whole script again, alone.` }); continue;
     }
     best = { script, bytes: r.bytes, view }; if (view.problem) say(view.problem);
-    if (!sees || !view.pages?.length || looks >= LOOKS) return best;
+    if ((!sees && !eyes) || !view.pages?.length || looks >= LOOKS) return best;
+    if (eyes) {
+      looks += 1; say(`${eyes} looks at ${view.pages.length} page(s) of it`); const said = await saw(view.pages, FOR_ANOTHER(prompt), { all, by: eyes }); if (/^\W*RIGHT\b/.test(said)) return best;
+      messages.push({ role: 'user', content: `Somebody who sees looked at the pages of the file that your script made, and says:\n${said.slice(0, 6000)}\n\nIf nothing of it has to change, answer with the one word RIGHT. Otherwise give the whole corrected script again, alone.` }); continue;
+    }
     // Only the last pages stay in the conversation: pictures weigh.
     looks += 1; messages.filter((m) => Array.isArray(m.content)).forEach((m) => { m.content = 'The pages of that version.'; });
-    say(`looking at ${view.pages.length} page(s) of it`); messages.push({ role: 'user', content: [{ type: 'text', text: LOOK }, ...view.pages.map(pictureOf)] });
+    say(`looking at ${view.pages.length} page(s) of it`); messages.push({ role: 'user', content: [{ type: 'text', text: LOOK }, ...view.pages.map(sayAs)] });
   }
   return best;
 };

@@ -95,7 +95,7 @@ const remoteProblems = (raw) => {
   ];
 };
 // Several marks may go into one file, each surviving what removes another; the rest is one model for each kind.
-const use = shape({ ...Object.fromEntries(MODEL_KINDS.map((k) => [k, k === 'mark' ? (v, at) => (typeof v === 'string' ? [] : words(v, at)) : text])), document: text });
+const use = shape({ ...Object.fromEntries(MODEL_KINDS.map((k) => [k, k === 'mark' ? (v, at) => (typeof v === 'string' ? [] : words(v, at)) : text])), document: text, vision: text });
 const parts = list(shape({ part: text, titles: patterns, labels: patterns, agents, use }, ['part']));
 const loops = shape({ most: number, limits: mapOf(number), large: shape({ from: number, limits: mapOf(number) }) });
 const POLICY = { agents, use, flow, loops, pick: one('auto', 'label'), merge: one('draft', 'auto', 'never'), native: one('ask', 'auto'), assets: one('ask', 'auto'), questions: one('ask', 'decide'), steps: one('auto', 'flow'), lead: one('ask', 'idle'), specialist: one('auto', 'ask'), effort: one(...EFFORTS), research: one('auto', 'never') };
@@ -362,8 +362,10 @@ const checkMachine = (raw, at) => {
   // A name that is not in the catalogue is refused: sent as it is, the model already in memory could answer in its place.
   const named = (name, kinds, at) => (name === undefined || (name === DEFAULT_MODEL && kinds.includes('text')) || (Object.hasOwn(catalogue, name) && kinds.includes(catalogue[name]?.kind)) ? []
     : [`${at}: "${name}" is not a ${kinds[0]} model (known: ${[...(kinds.includes('text') ? [DEFAULT_MODEL] : []), ...Object.keys(catalogue).filter((n) => kinds.includes(catalogue[n]?.kind))].join(', ') || 'none'})`]);
+  const blind = (name) => typeof name === 'string' && Object.hasOwn(catalogue, name) && catalogue[name]?.kind === 'text' && !(catalogue[name].vision ?? (catalogue[name].url === undefined && !/--language-only/.test(catalogue[name].serve ?? '')));
   const chosen = (own, where) => [
-    ...Object.entries(isMap(own?.use) ? own.use : {}).flatMap(([kind, names]) => (kind === 'mark' ? [names].flat() : [names]).flatMap((name) => named(name, kind === 'diagram' ? ['diagram', 'text'] : [kind === 'document' ? 'text' : kind], `${where}use.${kind}`))),
+    ...Object.entries(isMap(own?.use) ? own.use : {}).flatMap(([kind, names]) => (kind === 'mark' ? [names].flat() : [names]).flatMap((name) => named(name, kind === 'diagram' ? ['diagram', 'text'] : [['document', 'vision'].includes(kind) ? 'text' : kind], `${where}use.${kind}`))),
+    ...(blind(own?.use?.vision) ? [`${where}use.vision: "${own.use.vision}" sees no picture (vision, or --language-only in what serves it)`] : []),
     ...Object.entries(isMap(own?.agents) ? own.agents : {}).filter(([, a]) => typeof a?.model === 'string').flatMap(([n, a]) => {
       const listed = a.model === DEFAULT_MODEL || Object.hasOwn(catalogue, a.model);
       if (listed && a.url !== undefined) return [`${where}agents.${n}.url: "${a.model}" comes from the catalogue, give its url in models.${a.model}`];

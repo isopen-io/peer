@@ -28,8 +28,8 @@ test('twenty in a day remove the address; twenty in two days do not', () => {
   const run = (every) => { let r = NEW; let n = 0; for (let at = T0; r && n < 30; at += every) { const x = judge(r, at, bad(at)); if (x.refusal[0] === 429 && !x.alarm) continue; r = x.record; n += 1; } return [r, n]; };
   assert.deepEqual(run(MINUTE), [null, WRONG_A_DAY]); assert.notEqual(run(2 * 60 * MINUTE)[0], null);
 });
-test('the rights are those peer.yaml names, read by default, and never those of the phone alone', () => {
-  assert.deepEqual(rightsOf({}), ['read']); assert.deepEqual(rightsOf({ may: ['approve', 'admin', 'talk'] }), ['talk', 'admin']); assert.deepEqual(rightsOf({ may: [] }), []);
+test('the rights are those peer.yaml names, nothing by default, and never those of the phone alone', () => {
+  assert.deepEqual(rightsOf({}), []); assert.deepEqual(rightsOf({ may: ['approve', 'admin', 'talk'] }), ['talk', 'admin']); assert.deepEqual(rightsOf({ may: [] }), []);
 });
 test('twenty in an hour, then none until the first is an hour old', () => {
   let times = []; for (let i = 0; i < PER_HOUR; i += 1) times = oneMore(times, T0 + i);

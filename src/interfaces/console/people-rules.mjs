@@ -14,7 +14,7 @@ export const twoOf = (given) => /^([a-z0-9][a-z0-9-]{0,199})\.([0-9a-f]{64})$/.e
 // A session is good under the name the page was opened at. The port says nothing: it is this server's.
 export const hostOf = (headers) => String(headers.host ?? '').toLowerCase().replace(/:\d+$/, '');
 // `approve` is a word of the phone, and gives nothing at the console.
-export const rightsOf = ({ may = ['read'] }) => RIGHTS.filter((r) => may.includes(r));
+export const rightsOf = ({ may = [] }) => RIGHTS.filter((r) => may.includes(r));
 
 // One code of one person. `record` is what is kept beside their key: { key, since, last, wrong: [<when>], closed: <until> }.
 // → { record, step } when it is good, { record, refusal: [<code>, <words>], alarm? } otherwise; a record that is null is an

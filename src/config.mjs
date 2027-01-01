@@ -90,6 +90,8 @@ const remoteProblems = (raw) => {
       // It would answer itself for ever.
       ...(people.some(([, p]) => [p.sms, p.whatsapp].includes(c.number)) ? [`remote.channels.${n}.number: this is a person's number too`] : []),
     ]),
+    // Never guessed: one of them shows everybody's work.
+    ...people.filter(([, p]) => p.may === undefined).map(([n]) => `remote.people.${n}.may: say what ${n} may do, [talk] for who creates with Peer, [read, talk] for who also runs it`),
     ...['sms', 'whatsapp'].filter((m) => new Set(numbers(m)).size !== numbers(m).length).map((m) => `remote.people: two people have the same ${m} number`),
     ...(Array.isArray(raw?.notify) ? raw.notify : []).filter((n) => !people.some(([p]) => p === n)).map((n) => `remote.notify: "${n}" is not one of remote.people`),
   ];

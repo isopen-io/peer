@@ -125,6 +125,6 @@ limits:
 #     desk: { role: writer, os: macos }
 #     big: { role: model, model: owner/large-model, url: "http://192.168.1.20:8010" }   # then: use: { text: big }
 
-# "peer init owner/name" adds one. Each may override agents, use, flow, pick, merge and native, and have parts:
+# "peer init" adds one: from nothing with a name, from GitHub with owner/name, from any git server with its address. Each may override agents, use, flow, pick, merge and native, and have parts:
 #   parts: [{ part: web, labels: [web], use: { text: qwen4-35b } }]
 projects: {}

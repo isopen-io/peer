@@ -144,7 +144,7 @@ export const peopleRoute = async (request, url, caller) => {
   if (request.method !== 'GET') refuse(405, 'GET');
   if (caller.kind === 'link' || !caller.may.includes('admin')) refuse(403, 'only for whoever administers this instance');
   const invited = read(); const here = new Set(pairedPeople().map((p) => p.name));
-  return [200, { people: Object.entries(machine().remote.people).map(([name, p]) => ({ name, may: p.may ?? ['read'], paired: here.has(name), console: Object.hasOwn(invited, name), media: ['sms', 'whatsapp'].filter((m) => p[m] !== undefined) })) }];
+  return [200, { people: Object.entries(machine().remote.people).map(([name, p]) => ({ name, may: p.may ?? [], paired: here.has(name), console: Object.hasOwn(invited, name), media: ['sms', 'whatsapp'].filter((m) => p[m] !== undefined) })) }];
 };
 
 // --- at the machine ---------------------------------------------------------------------------------

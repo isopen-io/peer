@@ -21,7 +21,7 @@ const REMOTE = `remote:
     wa: { kind: twilio, number: "${PEER}", account: AC${'0'.repeat(32)}, whatsapp: true }
   people:
     ana: { sms: "${ANA}", whatsapp: "${ANA}", may: [read, control, talk, approve] }
-    bob: { sms: "${BOB}" }
+    bob: { sms: "${BOB}", may: [read] }
   notify: [ana]
 `;
 const T0 = 1_800_000_000_000; let clock = Date.now(); let count = 0;
@@ -90,7 +90,7 @@ test('good codes have a limit too', () => {
   for (let i = 0; i < 25; i += 1) { const at = T0 + i * 60_000; const r = judge({ id: `m${i}`, from: ANA, text: `resume ${code(at)}`, at }, state, { remote, medium: 'sms', at }); state = r.state; done.push(Boolean(r.act)); }
   assert.equal(done.filter(Boolean).length, PER_HOUR);
 });
-test('each person does what peer.yaml allows them, and reads by default', async () => {
+test('each person does what peer.yaml allows them, and nothing else', async () => {
   paired(['ana', 'bob']); assert.match(await heard(`pause ${code()}`, { from: BOB }), /may not do that/); assert.ok(!existsSync(PAUSED));
   assert.match(await heard('status', { from: BOB }), /Nothing is running/);
   const help = await heard('help', { from: BOB }); assert.match(help, /status/); assert.doesNotMatch(help, /pause|approve/);

@@ -283,6 +283,7 @@ const TOPICS = {
     research   auto: before the work, a session reads the web on your subject, and on each step from the effort max on · never
     effort     low, medium or high: how far Peer goes, within hours · max: until it is solved · sama: Peer works and merges by itself, in pieces, until
                your goal is reached (peer help effort)
+    steps      auto: the plan of each work chooses the steps it needs · flow: always those of "flow" (peer help steps)
     questions  ask: a product choice waits for you · decide: Peer takes the safest one, says so, and leaves you the merge
     native     ask: you approve each native build · auto: they run without asking, outside the sandbox
     assets     ask: you approve the media a task asks for · auto: Peer makes them, and the pull request waits for you
@@ -326,7 +327,20 @@ const TOPICS = {
   Published   the pull request holds the text you accepted. The conversation stays on this machine.
   Film, music peer talk --film "…", peer talk --music "…": peer help studio
   Programs    peer api`,
-  flow: `An issue becomes a proven pull request in these steps. Your flow orders the middle ones.
+  steps: `The model chooses the steps of each work when it writes its plan. Peer plays them, proves them and keeps the guards.
+
+  A correction of code keeps the usual steps (peer help flow). A study may have: sources → facts (judges) → compare → reader (judges).
+  A step makes one result, files or a note for the next ones, or judges in a session that made nothing.
+  A program refuses steps that might never end, that nobody judges after the last one, or that leave out what you always want.
+  A step may change those after it, three times at most. Code whose plan leaves the tests out is never merged by Peer itself.
+
+    steps: auto | flow        in peer.yaml, for the machine or one project. flow: always the steps of "flow"
+    always: true              on a step of "flow": no plan may leave it out
+    kind: make, what: "…"     a step of your own in "flow", that makes anything; kind: review, what: "…" judges it
+    peer graph 42             the steps of a work, and where it stands
+  docs/work/steps.md says more.`,
+  flow: `An issue becomes a proven pull request in these steps, when its plan asks for no others (peer help steps). Your flow orders
+  the middle ones.
 
   ready        the issue is complete, from a team member, claimed; a branch is pushed
   plan         an agent writes what it will change and how it will prove it
@@ -485,6 +499,7 @@ Topics
   peer help requests            Ask for work without an issue
   peer help remote              Command Peer from a phone
   peer help flow                What happens to an issue, step by step
+  peer help steps               The steps that the model chooses for each work
   peer help places              Develop for Windows, macOS or a device from this machine
   peer help safety              What the model can and cannot do
   peer help together            How several sessions and machines work at once

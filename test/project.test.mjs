@@ -16,6 +16,10 @@ const missing = (texts, more) => missingIn(of(texts, more)).map((i) => i.name);
 const evidence = (texts, more) => Object.fromEntries(of(texts, more).flatMap((p) => p.items).filter((i) => i.seen).map((i) => [i.name, i.seen]));
 const WORDS = 'word '.repeat(60);
 
+test('a repository that holds no program owes no test, no CI and no set-up', () => {
+  const study = missing({ 'README.md': 'x', 'studies/price.md': 'x' }); for (const n of ['tests', 'CI', 'set-up', 'conventions', 'known-flaws', 'architecture']) { assert.ok(!study.includes(n), n); assert.ok(missing({ 'a.py': 'x' }).includes(n), n); }
+  assert.ok(study.includes('product'));
+});
 test('each phase asks only for what this kind of product needs, and names the file it saw', () => {
   assert.deepEqual(of({}).map((p) => p.phase), PHASES); const bare = missing({}); for (const n of ['screens', 'contract', 'runbook', 'monitoring', 'on-screen', 'versions']) assert.ok(!bare.includes(n), n);
   assert.ok(['screens', 'on-screen', 'versions'].every((n) => missing({}, { kinds: ['web'] }).includes(n))); assert.ok(['contract', 'runbook', 'monitoring'].every((n) => missing({}, { kinds: ['node-server'] }).includes(n)));

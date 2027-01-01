@@ -42,15 +42,16 @@ With `questions: decide`, it never asks.
 
 ## For any subject
 
-What is delivered is what the subject needs:
+What is delivered is what the subject needs, and [the model chooses the steps](../work/steps.md) of each piece:
 
 | You ask for | What its pieces deliver | What judges them |
 |---|---|---|
 | software | code | tests that failed before, the checks, the screen, the reviews |
-| a study, an offer, a plan, a course | [documents](../work/documents.md): text, slides, workbooks, diagrams | the program that reads the file, the reviews, the specialist of documents |
+| a study, an offer, a plan, a course | a text in the repository, or [documents](../work/documents.md): slides, workbooks, diagrams | the judges that its plan chose, the program that reads the file, the specialist of documents |
+| anything else that a file can hold | what its plan says | the judges that its plan chose |
 | a film, a piece of music | [a production of the studio](../work/studio.md), outside the repository | the measures of the studio, and the model that sees when you have one |
 
-One goal may hold all three. A film or a piece of music asked for with `--film` or `--music` is such a goal too: the film is one of its pieces. Its plan is written when its turn comes, from what was delivered before it.
+One goal may hold all of these. A film or a piece of music asked for with `--film` or `--music` is such a goal too: the film is one of its pieces. Its plan is written when its turn comes, from what was delivered before it.
 
 ## When it stops
 

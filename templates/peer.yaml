@@ -88,6 +88,7 @@ merge: draft                  # draft: you merge · auto: it merges what is prov
 specialist: auto              # auto: a specialist made for it reads each open pull request · ask: only when you say "peer review"
 effort: medium                # low · medium · high · max: how far Peer goes · sama: by itself, to the goal (peer help effort)
 research: auto                # auto: reads the web on your subject before the work, and on each step from "max" on · never
+steps: auto                   # auto: the plan of each work chooses the steps that it needs · flow: always those of "flow"
 questions: ask                # ask: a product choice waits for you · decide: Peer takes the safest one and leaves you the merge
 lead: ask                     # ask: next steps when you say "peer lead" · idle: with nothing left to do, Peer proposes one
 native: ask                   # ask: you approve each native build · auto: they run outside the sandbox without asking

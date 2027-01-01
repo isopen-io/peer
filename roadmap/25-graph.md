@@ -28,7 +28,7 @@ test proves before a task runs, and that a person sees and steers from the dashb
 5. **The page and `peer graph`** show productions, and who asked for each limit.
 
 Left, by what the literature suggests: a critic that says what to change in a refused picture or shot, instead of another
-seed; a refused shot that has its key picture made again. Other domains can be described and proved, not run.
+seed; a refused shot that has its key picture made again; files of generators asked for by a later step than the plan.
 
 **An issue rewritten or closed under way** (`amended` in `src/pipeline.mjs`, `askedIn` in `src/shape.mjs`, `test/amend`). The
 engine used to keep the text it read at the start, and a task taken up again was judged on the new text with the tests of
@@ -44,7 +44,7 @@ the default model; answer a message of the page beside the task, as the terminal
 
 - One writer per task stays the rule. Only judges join, because they write nothing.
 - `join` and planning again are off by default: the calculation shows cases where each costs more.
-- The graph is data, never something the model changes on the way. A person may, between two steps, and it is proved again.
+- The graph is data, proved before it is followed. Since 1 January 2027 the plan of a work chooses its steps (`src/route.mjs`): the fixed row had a study in Markdown stop at "no failing test", whatever it held. What the model chooses is read by a program, and a step changes only what comes after it, three times at most. What guards the merge is not its to choose.
 - The page never writes a task: it leaves a note that the loop reads, so two writers never meet.
 
 ## Proof

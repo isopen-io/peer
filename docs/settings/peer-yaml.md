@@ -175,12 +175,12 @@ An MCP server started by `command` runs inside the sandbox too. Do not put a sec
 
 ## flow
 
-A list of steps, in order.
+A list of steps, in order: those of a work whose plan asks for no others. With `steps: auto`, the default, [the plan chooses the steps](../work/steps.md) that its need asks for, among these and its own. `steps: flow` always plays this list.
 
 | Key | Meaning |
 |---|---|
 | `step` | its name |
-| `kind` | `plan`, `spec` (a fresh session reads the plan before the tests), `test`, `code`, `hidden`, `review`, `security` or `acceptance`; not needed when the name says it |
+| `kind` | `plan`, `spec` (a fresh session reads the plan before the tests), `make` (makes anything, from the words of `what`), `test`, `code`, `hidden`, `review`, `security` or `acceptance`; not needed when the name says it |
 | `agent` | who plays it |
 | `model` | a text model of the catalogue for this step only |
 | `prompt` | your own prompt: an absolute path, or a path in the project's base branch; for `security`, it adds to Peer's own |
@@ -188,11 +188,14 @@ A list of steps, in order.
 | `restarts` | for the code: how many times the task starts again from its proven tests, another way, when its tries, the hidden checks or a review have all failed (1 in the default flow). For the plan: how many times the task is planned again once those starts have failed too, which throws away its tests and its code (0) |
 | `join` | for `hidden`, `review` and `security` steps that follow each other: those with the same name read one version, and the code gets one list of corrections |
 | `minutes` | longest call to the model |
+| `what` | for `make` and `review`: what this step makes, or what it verifies, in your words |
+| `back` | for a `review`: the step before it that corrects what it refuses (by default, the one that made something last) |
+| `always` | `true`: no plan may leave this step out |
 | `when` | for a review or an acceptance test: only when a changed file matches |
 
 These steps and their loops form [a graph](../engine/graph.md), which `peer graph` shows. Peer checks that every loop ends: whatever the flow, checks that fail on the merged tree send a task back three times at most, or as often as [`loops`](#loops) says.
 
-There is exactly one `code` step. `plan` and `test` come before it, hidden checks and reviews after it, and acceptance tests last.
+There is at most one `code` step, and at least one step that makes something, `code` or `make`. `plan` and `test` come before the code, hidden checks and reviews after it, and acceptance tests last. A `review` follows the last step that makes something.
 
 A `hidden` step has another session list the requirements of the issue and write a test for each, once the code exists. Peer keeps the files that depend on the task, out of the sandbox, and plays them; the builder only learns which requirement fails. When one fails, a session first says whether it asks more than the issue does, and an unfair one is set aside. They are played again on the merged tree. The pull request lists each requirement, proven or not. Without any usable hidden check, the task goes on and the pull request says so, but it never merges by itself. Its agent must be allowed to edit: use `examiner`, not `reviewer`. **If your `peer.yaml` already lists a `flow`, add this step yourself.**
 
@@ -219,7 +222,7 @@ It is a model's opinion and a list of patterns, not an audit.
 With `merge: auto`, or with [the effort `sama`](../efforts/sama.md#what-it-merges), a pull request merges by itself only if all of this is true of its last commit:
 
 - every check passes on the merged tree; one that fails there as it does on the base is not green;
-- its tests failed before the code, its hidden checks pass and none was doubtful;
+- its tests failed before the code, its hidden checks pass and none was doubtful, even when [its plan](../work/steps.md#code-without-its-tests) chose other steps. A change that holds only words owes neither these nor a check: its reviews judge it;
 - every review of the flow has accepted this very change, and the security review left no finding, even minor;
 - a screen it touches was verified, and nothing stayed unverifiable;
 - it is not sensitive, brings no media, corrects no proven test, changes no existing one, made no choice in your place, adds nothing that looks like a secret;
@@ -254,6 +257,7 @@ Hooks belong to the machine only: a repository cannot grant itself one, and `hoo
 | Key | Values |
 |---|---|
 | `pick` | `label`: only labelled issues · `auto`: any ready issue it can check by itself |
+| `steps` | `auto`: the plan of each work chooses [the steps that it needs](../work/steps.md) · `flow`: always those of `flow` |
 | `questions` | `ask`: a product choice stops the task until you answer, for example with `peer talk <issue>` · `decide`: Peer takes the option that is easiest to undo, says so in the pull request, and leaves you the merge. It still stops for security, personal data, money, or what cannot be undone |
 | `lead` | `ask`: next steps when you say `peer lead` · `idle`: with nothing left to do, the loop reads the project and proposes its next step, one at a time. You accept, change or drop it: [following a project](../work/hub.md) |
 | `merge` | `draft`: you merge, except with [the effort `sama`](../efforts/sama.md#what-it-merges) · `auto`: it merges what is proven here and green on your CI, under [these conditions](#the-automatic-merge) · `never`: you merge, whatever the effort |

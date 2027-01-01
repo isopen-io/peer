@@ -14,7 +14,7 @@ A step has one of five roles. They do not depend on the domain:
 
 What is made is always checked, by a program that measures it or by a judge that did not make it, and the end is always yours. A film is branches, since its voices do not wait for its pictures. Software is a row, since a task keeps one writer.
 
-**What covers what.** The engine runs software, films and music. For another domain, such as a report, `graphFrom` in `src/graph.mjs` gives the graph from a list of works, and the same proof applies; the programs that make and measure it must still be written.
+**What covers what.** The engine runs software, films, music, and any other work whose steps [its plan chose](../work/steps.md): a study, a procedure, a design. A program reads these steps, and the same proof applies before the first one is played.
 
 For software, the same words describe three levels:
 
@@ -80,7 +80,7 @@ Names: `plan`, `spec` (the reading of the plan), `test`, `code`, `hidden`, `revi
 
 The words win over the size, and the size over the settings. Nothing goes over `loops.most` (20), and a limit that was cut is said.
 
-**Changing, but stable.** The graph is fixed when the task starts, and proved with its limits. Only a person changes it afterwards, between two steps; each change is a numbered revision in the journal of the task, and is proved again. A step is never taken away under a task, and changing the settings does not touch what is under way.
+**Changing, but stable.** The graph is that of your flow when the task starts, then that of its plan when it chose other steps, and it is proved with its limits each time. A step that makes something may change those that come after it, three times at most. Anything else is for a person, between two steps; each change is a numbered revision in the journal of the task, and is proved again. A step is never taken away under a task, and changing the settings does not touch what is under way.
 
 A high limit is rarely worth it: in the [study](https://arxiv.org/abs/2607.05197) cited below, almost nothing was gained after 5 to 7 repairs.
 

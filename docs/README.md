@@ -14,6 +14,7 @@ Start with the [README](../README.md): it installs Peer and has it do a first pi
 
 - [Requests](work/requests.md): work without an issue, by chat or from your programs.
 - [Following a project](work/hub.md): its phases, from the idea to its life in production, and the next steps.
+- [The steps of a work](work/steps.md): what the model chooses, what Peer keeps.
 - [The specialist of a pull request](work/specialist.md): who reads it, what you may order.
 - [Documents](work/documents.md): texts, slides, workbooks, and what you give Peer to start from.
 - [The studio](work/studio.md): films and music.

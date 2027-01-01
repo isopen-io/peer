@@ -12,7 +12,7 @@ import { giveAgent, inOwnTree, readFromAgent, say } from './host.mjs';
 import { COURSES, twins } from './pieces.mjs';
 import { nameOf } from './rules.mjs';
 import { secretIn } from './trust.mjs';
-import { sameFailure } from './ways.mjs';
+import { markOf } from './ways.mjs';
 
 // --- without input or output ------------------------------------------------------------------------
 // `same`: rounds in a row that end on the same thing, which is going round. Each took another way: fewer would stop a hard subject early.
@@ -39,10 +39,12 @@ export const readAgain = (text, { rounds = [], to = ['plan'] } = {}) => {
   if ([difficulty, why, first, ...learned, ...ways.flatMap((w) => Object.values(w))].some((s) => secretIn(s))) bad.push('it holds what looks like a secret: say it without');
   return bad.length > 0 ? { problem: `\`.peer-task/again.json\` is refused:\n${bad.map((b) => `- ${b}`).join('\n')}` } : { course: { state, why }, difficulty, learned, ways, best, first, to: v.to };
 };
-// The same question answered without a model, from the rounds with this one last. → { state, why }, or null while it moves.
+// Each round keeps the mark of what made it begin. The same question answered without a model, from the rounds with this one last.
+// → { state, why }, or null while it moves.
+export const sameEnd = (rounds, mark) => mark !== '' && rounds.every((r) => r.mark === mark);
 export const turning = (rounds) => {
   const last = rounds.slice(-AGAIN.same); if (last.length < AGAIN.same) return null; const [a, ...others] = last;
-  if (others.every((r) => sameFailure(r.reason, a.reason))) return { state: 'loop', why: `${last.length} rounds in a row ended on the same failure, each by another way` };
+  if (sameEnd(others, a.mark)) return { state: 'loop', why: `${last.length} rounds in a row ended on the same failure, each by another way` };
   return others.every((r) => twins(r.difficulty, a.difficulty)) ? { state: 'loop', why: `${last.length} rounds in a row were held by the same difficulty, each by another way` } : null;
 };
 // What the rounds before this one were, for the session that looks: a model that is told nothing of the past repeats it.

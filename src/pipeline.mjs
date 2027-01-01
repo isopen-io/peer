@@ -15,7 +15,7 @@ import { isOwed, lookElsewhere, notPlayedHere } from './elsewhere.mjs';
 import { ifOnline } from './hindrance.mjs';
 import { wordsGiven } from './given.mjs';
 import { gathered, graphOf, graphProblems, JUDGES, moveOf, returnsFor, returnsOf } from './graph.mjs';
-import { againText, ENDS, seeAgain, turning } from './again.mjs';
+import { againText, ENDS, sameEnd, seeAgain, turning } from './again.mjs';
 import { loopsLine, loopsOf, limitsIn, OURS, reshaped, shapeText, withoutLoops } from './shape.mjs';
 import { dropNote, hashOf as askedOf, isSteered, noteLeft, sameText } from './change.mjs';
 import { forgetSent, sentTo } from './steer.mjs';
@@ -41,7 +41,7 @@ import { DISCIPLINES } from './practices.mjs';
 import { practicesHere, practicesText, stepText } from './standing.mjs';
 import { linesIn, ordersFrom, orderWords, persists, WHOLE } from './orders.mjs';
 import { research, researchFor } from './research.mjs';
-import { lessonOf, sameFailure, withWay } from './ways.mjs';
+import { lessonOf, markOf, sameFailure, withWay } from './ways.mjs';
 import { follows, readingOwed, specialistHolds } from './specialist.mjs';
 import { foldersOf, guardedPaths, pullHolds, readSecurity } from './trust.mjs';
 
@@ -1272,7 +1272,7 @@ export const heldFast = (number, reason, level) => {
   say(`${nameOf(number)} has used all its tries: another session looks at what really holds it, and it goes on`); return true;
 };
 const seenAgain = async (task, issue, stillAsked) => {
-  const { number } = issue; const { reason } = task.hard; const flow = flowFor(task); const began = Date.now(); const from = task.stage;
+  const { number } = issue; const { reason } = task.hard; const mark = markOf(reason); const flow = flowFor(task); const began = Date.now(); const from = task.stage;
   const rounds = task.again ?? []; const own = rounds.slice(task.againFrom ?? 0); const round = rounds.length + 1; const to = upAgain(task, from);
   now({ doing: `looking again at what holds it, round ${round}` }); say(`${nameOf(number)}: what holds it is looked at again, round ${round}`);
   const ends = ({ state, why }, difficulty) => {
@@ -1281,17 +1281,17 @@ const seenAgain = async (task, issue, stillAsked) => {
     const { hard, ...rest } = readTask(number); writeTask(number, rest); halted(number, said, { course: state }); stop(said);
   };
   // The program does not ask the session: the same failure that always comes back speaks first.
-  const before = turning([...own, { reason, difficulty: '' }]); if (before) ends(before);
+  const before = turning([...own, { mark, difficulty: '' }]); if (before) ends(before);
   const plan = join(taskFolder(number), 'plan.md'); const change = task.base ? tryGit('diff', `${task.base}...HEAD`).text : '';
   const left = Object.assign(new Stop('a person spoke about this task'), { asked: true });
-  const facts = [`## How the last round ended\n\nAt "${from}":\n${reason}`, task.ways?.length > 0 && `## The ways taken in that round\n\n${lessonOf(task.ways)}`, own.length > 1 && own.slice(-2).every((r) => sameFailure(r.reason, reason)) && 'A program sees the same failure come back, whatever the way.'].filter(Boolean).join('\n\n');
+  const facts = [`## How the last round ended\n\nAt "${from}":\n${reason}`, task.ways?.length > 0 && `## The ways taken in that round\n\n${lessonOf(task.ways)}`, own.length > 1 && sameEnd(own.slice(-2), mark) && 'A program sees the same failure come back, whatever the way.'].filter(Boolean).join('\n\n');
   const as = flow.find((s) => kindOf(s) === 'plan') ?? flow[0]; let found;
   try {
     found = await seeAgain({ number, reason, rounds: own, to, facts, files: { 'plan.md': existsSync(plan) ? stripJournalSection(readFileSync(plan, 'utf8')) : '', 'tried.patch': change.slice(0, 400_000) }, as: { agent: as.agent, ...(as.model && { model: as.model }), ...(as.minutes && { minutes: as.minutes }) } },
       (step, more, holes) => ask({ issue, stillAsked: () => { throw left; } }, step, more, holes));
   } catch (e) { if (e !== left) throw e; stillAsked(); return task; }
   const { course, difficulty, ways, best } = found; if (course.state !== 'forward') ends(course, difficulty);
-  const one = { at: Date.now(), from, to: found.to, reason: reason.slice(0, 1500), difficulty, way: ways[best - 1].way };
+  const one = { at: Date.now(), from, to: found.to, reason: reason.slice(0, 600), mark, difficulty, way: ways[best - 1].way };
   const after = turning([...own, one]); if (after) ends(after, difficulty);
   // Somebody spoke while it looked: they are heard first.
   stillAsked();

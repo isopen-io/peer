@@ -7,6 +7,7 @@ import { test } from 'node:test';
 
 const { AGAIN, againText, readAgain, roundsText, turning } = await import('../src/again.mjs');
 const { persists } = await import('../src/orders.mjs');
+const { markOf } = await import('../src/ways.mjs');
 const { walkOf } = await import('../src/graph.mjs');
 const { checkText, MACHINE_FILE } = await import('../src/config.mjs');
 const { retry, turn } = await import('../src/loop.mjs');
@@ -31,9 +32,9 @@ test('what the session writes is read by a program: a way that is another one, a
   assert.match(bad({ difficulty: 'the price that is meant is not written anywhere', course: { state: 'ask' } }), /as a question that the person can answer/); assert.equal(bad({ difficulty: 'the price that is meant is not written anywhere', course: { state: 'ask', why: 'With or without tax? With tax seems best, as on the other pages.' } }), '');
 });
 test('a program sees what goes round without asking anybody: the same failure, or the same difficulty, round after round', () => {
-  const round = (i, more) => ({ reason: `test ${'abcdef'[i]} is red`, difficulty: word(i).difficulty + WAYS[i], way: WAYS[i], ...more }); const many = (n, more = () => ({})) => Array.from({ length: n }, (_, i) => round(i, more(i)));
+  const round = (i, { reason = `test ${'abcdef'[i]} is red`, ...more } = {}) => ({ mark: markOf(reason), difficulty: word(i).difficulty + WAYS[i], way: WAYS[i], ...more }); const many = (n, more = () => ({})) => Array.from({ length: n }, (_, i) => round(i, more(i)));
   assert.equal(turning([]), null); assert.equal(turning(many(6)), null, 'what moves is never stopped');
-  assert.equal(turning(many(AGAIN.same - 1, () => ({ reason: 'the same' }))), null); assert.match(turning(many(AGAIN.same, (i) => ({ reason: `still red after ${i} ms` }))).why, /5 rounds in a row ended on the same failure/);
+  assert.equal(turning(many(AGAIN.same - 1, () => ({ reason: 'the same' }))), null); assert.match(turning(many(AGAIN.same, (i) => ({ reason: `still red after ${i * 111} ms` }))).why, /5 rounds in a row ended on the same failure/);
   assert.match(turning(many(AGAIN.same, () => ({ difficulty: 'nothing reads the argument' }))).why, /held by the same difficulty/);
   assert.equal(turning([...many(4, () => ({ reason: 'the same' })), round(4), round(5, { reason: 'the same' })]), null, 'one that ended otherwise is a step');
 });
@@ -89,6 +90,11 @@ test('the session ends it when it goes round or needs somebody, and says so; the
 test('a piece of a goal is left to its goal, and what never began has nothing to see again', () => {
   const n = begin('whose', 'max'); assert.equal(heldFast(n, 'x'), false, 'not begun'); writeTask(n, { stage: 'code', branch: 'b', base: 'x', tests: [] }); note('demo', 'r1', { type: 'proposed', revision: 2, read: 2, title: 'x', body: 'x' });
   assert.equal(heldFast('r99', 'x'), false, 'unknown'); assert.equal(heldFast(n, 'x'), true); assert.deepEqual([readTask(n).stage, readTask(n).hard.reason], ['code', 'x']);
+});
+test('five rounds in a row on the same failure end it, whatever the session says, and no session is asked for the last', { timeout: 120_000 }, async () => {
+  const n = begin('round', 'max'); agents(scripts(99), { tries: 1 }); let turns = 0; while (!readTask(n).stopped && turns < 9) { turns += 1; await turn(); }
+  const t = readTask(n); assert.match(t.stopped.reason, /^it goes round: 5 rounds in a row ended on the same failure, each by another way\nafter 4 other way\(s\), it ended on: the checks still fail[\s\S]*"peer retry r1" goes on by other ways/); assert.equal(t.again.length, 4); assert.equal(sessions(SEEN).length, 4); assert.match(sessions(SEEN)[2], /A program sees the same failure come back/);
+  retry(n); await turn(); await turn(); assert.equal(readTask(n).again.length, 5, 'the word of a person gives it new rounds');
 });
 test('a session that cannot say it in the form that is asked does not end the work', { timeout: 120_000 }, async () => {
   const n = begin('mute', 'max'); rmSync(join(home, 'fake/third'), { force: true }); const write = `if [ -e ${home}/fake/third ]; then ${file('src/double.mjs', RIGHT)}else echo "export const double = () => $$;" > src/double.mjs; fi`; agents(scripts(0, { again: 'echo nothing > .peer-task/other.txt', code: write, fix: write }));

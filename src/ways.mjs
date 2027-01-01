@@ -25,3 +25,5 @@ export const lessonOf = (ways = []) => {
 // A test that fails twice does not take the same time, nor work in the same folder: that is still the same failure.
 const bare = (text) => String(text ?? '').replace(/\/[\w./-]+/g, '/').replace(/\b[0-9a-f]{7,40}\b/gi, '').replace(/\d+(\.\d+)?/g, '').replace(/\s+/g, ' ').trim();
 export const sameFailure = (a, b) => bare(a) !== '' && bare(a) === bare(b);
+// What is kept of a failure to know it again months later, when its text is long gone.
+export const markOf = (text) => bare(text).slice(0, 600);

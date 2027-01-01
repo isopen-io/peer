@@ -56,5 +56,6 @@ It stops:
 
 - It is long. A piece of work that goes through every step has up to eight researches of up to 30 minutes each, and a dozen readings or more.
 - Whether a round brings something new is a model's opinion, next to what the program counts. Nobody has measured how often a subject that failed three rounds is solved by the tenth.
+- The program compares failures without their figures. A measure that improves a little at each round, and is still refused, looks the same to it: after five rounds it asks for your word, and `peer retry 42` gives it.
 - It costs the work of your machine, or of the model that you pay for, as long as it goes on. Put `peer hold` on what you no longer want.
 - More readings find more, and nobody has measured how much is left. What a model cannot see, ten models of the same kind may all miss: the tests and your own eyes stay.

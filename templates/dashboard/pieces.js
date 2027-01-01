@@ -14,8 +14,8 @@ export const age = (since, { before = '', after = '' } = {}) => (when(since) ===
 // The bar for a glance, the list for a screen reader; `named` writes each step out.
 export const steps = (task, { named = false } = {}) => {
   const all = track(task); if (all.length === 0) return null; const at = all.findIndex((s) => s.state === 'now');
-  return h('ol', { class: named ? 'steps named' : 'steps', 'aria-label': at < 0 ? 'Steps, all done' : `Steps: ${all[at].name}, ${at + 1} of ${all.length}` },
-    all.map((s) => h('li', { key: s.name, 'data-state': s.state, 'aria-current': s.state === 'now' ? 'step' : undefined, 'data-stopped': task.stopped ? '' : undefined }, h('span', { class: named ? '' : 'unseen' }, s.name))));
+  return h('ol', { class: named ? `steps named${all.length > 8 ? ' many' : ''}` : 'steps', 'aria-label': at < 0 ? 'Steps, all done' : `Steps: ${all[at].name}, ${at + 1} of ${all.length}` },
+    all.map((s, i) => h('li', { key: s.name, 'data-state': s.state, 'data-late': i >= all.length / 2 ? '' : undefined, 'aria-current': s.state === 'now' ? 'step' : undefined, 'data-stopped': task.stopped ? '' : undefined }, h('span', { class: named ? '' : 'unseen' }, s.name))));
 };
 export const stepWord = (task) => { const all = track(task); const at = all.findIndex((s) => s.state === 'now'); return at < 0 ? null : `step ${at + 1} of ${all.length}`; };
 

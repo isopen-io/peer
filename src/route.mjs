@@ -42,7 +42,7 @@ export const readRoute = (text, flow, { web = false } = {}) => {
   if (v.steps.length === 0 || v.steps.length > ROUTE.most) bad.push(`"steps": 1 to ${ROUTE.most}. A work that needs more is several works`);
   v.steps.slice(0, ROUTE.most).forEach((raw, i) => {
     const s = typeof raw === 'string' ? { step: raw } : raw; const at = `step ${i + 1}`;
-    if (s === null || typeof s !== 'object' || typeof s.step !== 'string' || !/^[a-z][a-z0-9-]{1,30}$/.test(s.step)) { bad.push(`${at}: "step" is a short name, in lower-case letters, digits and dashes`); return; }
+    if (s === null || typeof s !== 'object' || typeof s.step !== 'string' || !/^[a-z][a-z0-9-]{1,18}$/.test(s.step)) { bad.push(`${at}: "step" is a short name, in lower-case letters, digits and dashes, 19 characters at most`); return; }
     if (s.does === undefined) { if (usual.includes(s.step)) steps.push({ step: s.step }); else bad.push(`${at}, "${s.step}": ${ALWAYS.includes(s.step) || FIRST.includes(s.step) ? 'Peer places it by itself, leave it out' : `say what it "does": "make" or "judge". Only ${usual.join(', ')} ${usual.length > 1 ? 'are' : 'is'} known by name`}`); return; }
     if (!['make', 'judge'].includes(s.does)) { bad.push(`${at}, "${s.step}": "does" is "make" or "judge"`); return; }
     if (flow.some((x) => x.step === s.step)) { bad.push(`${at}: "${s.step}" is the name of a usual step. Take it as it is, by its name alone, or choose another name`); return; }

@@ -7,6 +7,7 @@ import { createServer, request as call } from 'node:http';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 
+const { setValue } = await import('../src/config.mjs');
 const { apiServer, token } = await import('../src/interfaces/api.mjs');
 const { clarify } = await import('../src/clarify.mjs');
 const { allProjects, retry, tasks, turn } = await import('../src/loop.mjs');
@@ -63,6 +64,9 @@ test('a film is talked over like a feature, then its accepted plan is the approv
   const picture = join(home, 'ana.png'); writeFileSync(picture, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
   assert.throws(() => openRequest('demo', 'x', undefined, { kind: 'opera' }), /film or music/);
   assert.throws(() => openRequest('demo', 'x', undefined, { kind: 'music', files: [picture] }), /says nothing to a music model/);
+  // Neither the one that writes nor a generator opens a picture: the session does not support it. A generator that takes one is enough.
+  assert.throws(() => openRequest('demo', 'a woman on a quay', undefined, { kind: 'film', files: [picture] }), /does not support pictures \(ana\.png\)/);
+  setValue('models.move.with_image', 'sh x {image} {out}');
   const { number } = openRequest('demo', 'a woman on a quay', undefined, { kind: 'film', files: [picture] });
   answers = [{ questions: [{ question: 'Does she speak?', options: ['yes', 'no'] }] }];
   assert.deepEqual((await clarify(number)).questions, [{ question: 'Does she speak?', options: ['yes', 'no'] }]);

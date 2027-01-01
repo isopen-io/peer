@@ -16,6 +16,7 @@ import { ignoredSettings, isMedia, languageName, networkLoss, placeholdersIn, pl
 import { assetProblems, depthIn, framesFor, judge, plain, plainLines, refusals, seedFor } from './studio-rules.mjs';
 import { isKnown } from './office/any.mjs';
 import { officeProgram, PAGED, runScript, scriptProblems, seen } from './scripts.mjs';
+import { lackOf } from './senses.mjs';
 import { cleanPicture } from './sight.mjs';
 import { guideOf, isScripted, pictureIn } from './write.mjs';
 
@@ -30,7 +31,9 @@ export const unmade = (reason) => { throw Object.assign(new Stop(reason), { file
 export const mediaFor = () => {
   const { assets = { paths: [], kinds: [] }, documents } = project(); const all = policy();
   const made = Object.fromEntries(assets.kinds.map((kind) => [kind, all.use[kind]]).filter(([, name]) => name).map(([kind, name]) => [kind, { name, ...all.models[name] }]));
-  return Object.keys(made).length + documents.kinds.length === 0 ? null : { ...assets, made, documents };
+  // A generator that is chosen and not installed makes nothing: whoever plans is told before the file is counted on.
+  const lacking = Object.fromEntries(Object.entries(made).map(([kind, m]) => [kind, lackOf(m.name, m)]).filter(([, why]) => why));
+  return Object.keys(made).length + documents.kinds.length === 0 ? null : { ...assets, made, documents, lacking };
 };
 const ALL = `Each step that makes something may ask for files of its own later: list here what is sure already.
 
@@ -58,7 +61,7 @@ Ask for a file only when your step needs it and you cannot write it yourself. Wr
 - Say nothing of a file as if you had seen it before it is there. To see its pages, a film or what your tool does not open, write \`.peer-task/look.json\`, [{"file": "<its path>", "question": "<what you need to know of it>"}], and end your session: Peer calls you again with the answer.
 
 ${kindsOffered(media, false).join('\n\n')}`;
-const offerMedia = ({ paths, made, max_mb: most }, planned) => `If ${planned ? 'the change' : 'this step'} needs new media, such as ${Object.keys(made).join(', ')}, do not draw it, download it or leave a placeholder: ask for it. Write \`.peer-task/assets.json\`, a list of 1 to 12:
+const offerMedia = ({ paths, made, max_mb: most, lacking = {} }, planned) => `${Object.keys(lacking).length > 0 ? `This session does not support making these, whose program is missing: ${Object.entries(lacking).map(([kind, why]) => `${kind} (${why})`).join('; ')}. If the request cannot be met without one, write that sentence in \`.peer-task/blocked.md\` and end. Of the others:\n\n` : ''}If ${planned ? 'the change' : 'this step'} needs new media, such as ${Object.keys(made).join(', ')}, do not draw it, download it or leave a placeholder: ask for it. Write \`.peer-task/assets.json\`, a list of 1 to 12:
 [{"path": "…", "kind": "…", "words": "…"}]
 - "kind" and the end of "path": ${Object.entries(made).map(([kind, m]) => `${kind} (.${m.file})`).join(', ')}. "path" must match one of: ${paths.join(', ')}. ${most} MB at most.
 - "words" describe the result to a generator, in English; for a voice, they are the words to say, in their own language, with "language" such as "fr".
@@ -81,11 +84,12 @@ const picturesOf = (doc, list, found) => (path) => {
   const at = posix.normalize(posix.join(posix.dirname(doc.path), path)); if (at.startsWith('..') || posix.isAbsolute(at)) return null;
   return list.some((a) => a.kind === 'image' && a.path === at) ? found(at) : pictureIn(P.work)(at);
 };
+const lackingIn = (list, { lacking = {} }) => (Array.isArray(list) ? list : []).filter((a) => Object.hasOwn(lacking, a?.kind ?? '')).map((a) => `${a.path}: this session does not support making ${a.kind} files, ${lacking[a.kind]}. Do without it; if the request cannot be met without it, say exactly that in \`.peer-task/blocked.md\` and end`);
 // `read` gives the text of a document by the name of its file. → { list, texts } or { problem }
 export const readList = (text, media, read = () => null) => {
   let list; try { list = JSON.parse(text); } catch { return { problem: '`.peer-task/assets.json` is not JSON.' }; }
   if (Array.isArray(list) && list.length === 0) return { list, texts: {} };
-  const wrong = assetProblems(list, { paths: media.paths, extensions: Object.fromEntries(Object.entries(media.made).map(([k, m]) => [k, m.file])), pictured: needsPicture(media), starts: startsFrom(media), documents: { paths: media.documents.paths, files: Object.fromEntries(media.documents.kinds.map((k) => [k, k === 'file' ? otherEnding : endsOf(k)])) } });
+  const wrong = lackingIn(list, media); wrong.push(...assetProblems(list, { paths: media.paths, extensions: Object.fromEntries(Object.entries(media.made).map(([k, m]) => [k, m.file])), pictured: needsPicture(media), starts: startsFrom(media), documents: { paths: media.documents.paths, files: Object.fromEntries(media.documents.kinds.map((k) => [k, k === 'file' ? otherEnding : endsOf(k)])) } }));
   const texts = {}; const written = wrong.length > 0 ? [] : list.filter((a) => isDocument(a.kind));
   for (const a of written) {
     texts[a.source] = read(a.source); if (texts[a.source] === null) { wrong.push(`${a.path}: there is no text at .peer-task/${a.source}`); continue; }

@@ -13,6 +13,7 @@ import { answersText, standWords } from '../../pieces.mjs';
 import { accept, answer, cancel, openRequest, requestOf, requests, settled, standIn } from '../../requests.mjs';
 import { exact, fromTeam, isRequest, KIND_WORDS, listed, nameOf } from '../../rules.mjs';
 import { productionOf } from '../../productions.mjs';
+import { needsAnother } from '../../senses.mjs';
 import { productionText } from '../../status.mjs';
 
 // A goal, once accepted: its pieces in order, then what the last look found of each criterion.
@@ -37,6 +38,11 @@ const answered = async (id) => {
     // The studio holds the memory: it gives it back after the asset it is making.
     if (busy?.stage === 'studio' && !isAside()) {
       if (!told) { say(`Peer is making ${busy.number}, and answers you when it gives the memory back, after the asset under way. You may leave with Ctrl-C, then: peer talk ${id} -p ${P.name}`); told = true; }
+      await sleep(3000); continue;
+    }
+    // Another model than the one in memory has to read what was given: the loop changes models, and only between two steps.
+    if (busy && !isAside() && needsAnother(r.given, r.pictures)) {
+      if (!told) { say(`another model has to read what you gave: Peer answers you between two steps of the work under way. You may leave with Ctrl-C, then: peer talk ${id} -p ${P.name}`); told = true; }
       await sleep(3000); continue;
     }
     if (!busy && !isAside()) {

@@ -102,7 +102,9 @@ const TOPICS = {
 
   models     the catalogue, by name; "default" is the engine's own model
   use        which one serves each kind: use.text writes the plans, the tests and the code; use.vision sees for a text model that does
-             not: it is shown the pictures, the pages and the films, and its answers go to the session (docs/work/pictures.md)
+             not: it is shown the pictures, the pages and the films, and its answers go to the session. use.transcript hears what is
+             said in a sound or a film. "peer models" says who reads each kind of file here; a session that has nobody for one says
+             that it does not support it, as soon as you send it (docs/work/pictures.md)
   Closer to the work wins: machine < project < part of the project < step of the flow.
   At each level, an agent that names its own model keeps it.
 
@@ -179,7 +181,8 @@ const TOPICS = {
   runs the platform, until its switch opens it to everyone.
 
   Peer reads the words in what you give, in the sandbox, and starts nothing that is inside. A model gets the words, not the file,
-  and may ask to see its pages.
+  and may ask to see its pages. A picture or a film goes to a model that sees, a sound to one that listens: without one, the
+  session says that it does not support that kind of file.
 
   In a task, ask for them as for anything else: "peer talk", or an issue. The files, and what each is made from, come in
   the pull request. A project says where they may go: documents.paths in project.yaml, docs/** and design/** by default.

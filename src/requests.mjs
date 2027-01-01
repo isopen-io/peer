@@ -12,6 +12,7 @@ import { given, giving, isPicture, picturesIn } from './given.mjs';
 import { EFFORTS, linesIn, orderLines, ordersFrom, WHOLE } from './orders.mjs';
 import { goalStand, hasFailed, inStudio, isLost, mayStart, pieceText, statesOf } from './pieces.mjs';
 import { conversationOf, formatOf, isMedia, isRequest, KIND_WORDS, nameOf } from './rules.mjs';
+import { ELSE, forFilm, notSupported } from './senses.mjs';
 import { loopsLine, loopsOf } from './shape.mjs';
 
 const stateOf = (project) => join(HOME, 'projects', Object.hasOwn(machine().projects, project) ? project : stop(`unknown project "${project}"`), 'state');
@@ -56,6 +57,8 @@ export const requests = (project) => {
 export const unanswered = (project) => { const all = requests(project); return all.filter((r) => r.status === 'thinking' && r.last >= 0 && isDue(project, r, all)); };
 
 const noPicture = (kind, files, list) => { if (kind === 'music' && (files.length > 0 || list.some(isPicture))) stop('a picture says nothing to a music model: describe what it makes you hear'); };
+// Said to whoever sends it, before anything is written: no session here would read it.
+const readHere = (project, part, kind, files, list) => { const all = policyFor(project, part); const sent = [...files.map((f) => ({ name: basename(f), sense: 'picture' })), ...list]; const no = notSupported(kind === 'film' ? forFilm(sent, all) : sent, all); if (no) stop(`${no}\n${ELSE}`); };
 // Creating the folder takes the name: two programs cannot both succeed.
 const newName = (state) => {
   mkdirSync(state, { recursive: true });
@@ -77,6 +80,7 @@ export const openRequest = (project, text, part, { files = [], given: ids, issue
   const words = worded(text); const pictures = readPictures(files); const state = stateOf(project);
   const { parts } = policyFor(project);
   if (part !== undefined && !parts.some((p) => p.part === part)) stop(`part: ${parts.map((p) => p.part).join(' or ') || `${project} has none`}`);
+  readHere(project, part, kind, files, list);
   const id = newName(state);
   note(project, id, { type: 'opened', key: randomBytes(3).toString('hex'), ...(part === undefined ? {} : { part }), ...(issue === undefined ? {} : { issue }), ...(about === undefined ? {} : { about }), ...(apart ? { apart: true } : {}), ...(effort === undefined ? {} : { effort }), ...(kind === undefined ? {} : { kind }), ...(wants ? { wants } : {}), ...(lead ? { lead: true } : {}), ...(by ? { by, ...(by.hub ? { link: true } : {}) } : {}) });
   note(project, id, { type: 'said', text: words, pictures: keepPictures(project, id, pictures), ...(list.length > 0 ? { given: list } : {}) });
@@ -86,9 +90,10 @@ export const openRequest = (project, text, part, { files = [], given: ids, issue
 const started = (project, id) => existsSync(join(stateOf(project), id, 'task.json'));
 export const answer = (project, id, text, { files = [], given: ids, person, apart } = {}) => {
   const pictures = readPictures(files);
-  const { status, kind } = requestOf(project, id); const words = worded(text); const list = giving(project, ids);
+  const { status, kind, part: opened } = requestOf(project, id); const words = worded(text); const list = giving(project, ids);
   noPicture(kind, files, list);
   if (['accepted', 'cancelled'].includes(status)) stop(`${id} is ${status}: make another request`);
+  readHere(project, opened, kind, files, list);
   note(project, id, { type: 'said', text: words, pictures: keepPictures(project, id, pictures), ...(list.length > 0 ? { given: list } : {}), ...(person ? { person } : {}), ...(apart ? { apart: true } : {}) });
   wake();
   return requestOf(project, id);

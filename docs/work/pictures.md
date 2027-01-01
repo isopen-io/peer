@@ -1,22 +1,46 @@
 # What Peer sees, and what it gives back
 
-A model reads words. Some also read pictures; few models that write well on your machine do both, and none of them makes one. So Peer puts several models in one piece of work, each for what it can: one thinks and writes, one sees, one draws.
+Each kind of file goes to a model made for it. One thinks and writes, one sees, one listens, one draws: Peer puts them in one piece of work, and passes what each one found to the others. **Where there is no model for a kind, the session says that it does not support it**, before anything is done.
 
 ```yaml
-use: { text: nemochonk-nano, vision: default, image: flux2-klein }
+use: { text: nemochonk-nano, vision: default, transcript: whisper, image: flux2-klein }
 ```
 
-`use.vision` names the model that sees for those that do not. Without it, Peer takes the model that writes when it sees, then the one Peer comes with. Nothing to do when one model does both.
+| kind of file | who reads it | when nobody does |
+|---|---|---|
+| words, Office files, PDF with a text | `use.text` | |
+| pictures, scanned pages | `use.vision`; without it, the model that writes if it sees, then the one Peer comes with | not supported |
+| films (`.mp4`, `.mov`, `.webm`) | the one that sees, for three moments; the one that listens, for what is said | not supported without one that sees |
+| sounds (`.mp3`, `.wav`, `.m4a`, `.flac`, `.ogg`) | `use.transcript`, which writes the words that are said: `peer config set use.transcript whisper` | not supported |
+
+`peer models` shows this table for your computer, with the model that reads each kind, or what is missing.
+
+## What a session does not support
+
+A file that no model here can read is refused the moment you send it, in the terminal, on the page and through the API:
+
+```
+This session does not support sounds (call.mp3): no model that listens is chosen here: peer config set use.transcript whisper.
+Choose such a model and send it again, or ask without this file.
+```
+
+- The file stays in the [documents](documents.md) of the project: give it again once the model is there.
+- The same words stop a work whose model was taken away since you accepted it. `peer retry` goes on once it is back.
+- In a film, a picture may be what a shot starts from: the generator that opens it is enough, and the plan is told that nobody saw it.
+- A scanned PDF is known for one when a session opens it: that session then answers with the same words.
+- Pictures in an issue of GitHub do not stop its work, since its author is not there to be told: the pull request says that it was done without them.
+- A generator that is chosen and not installed is said too: the plan is told that this session cannot make that kind, and with what command to install it.
+- Beside a task under way, a file that needs another model is read between two steps of it: only one large model is in memory.
 
 ## Seeing
 
-You send a photo, a page or a film with your request, or the work makes one. What each session gets of it:
+You send a photo, a page or a film with your request, or the work makes one. What each session gets of it, "nobody" being for what the work itself made:
 
 | | its own model sees | another one sees for it | nobody sees here |
 |---|---|---|---|
 | a picture that you give, or that was made | opens it | is told what it shows, before it starts | is told that it is there, and not to guess |
 | a page: Word, PowerPoint, Excel, OpenDocument, RTF, PDF, HTML, SVG | asks for it, and opens its pages | asks a question about it, and gets the answer | its words only |
-| a film (`.mp4`, `.mov`, `.webm`) | asks for it, and opens its beginning, middle and end | asks, and gets the answer | its length and its size |
+| a film that the work made | asks for it, and opens its beginning, middle and end | asks, and gets the answer | its length and its size |
 
 **A session asks its own questions.** One description made beforehand never says all that it would have looked for. At any step but the research, it writes what it wants to know in `.peer-task/look.json` and ends:
 
@@ -30,6 +54,13 @@ Peer turns the file into pictures, shows them to the model that sees, and calls 
 - Only a file of the work tree or one that you gave is shown, never through a link. Pages and films are opened in the sandbox.
 - For [the screens of your application](../settings/project.md#acceptance-test), the number that proves that a picture was read comes back with the answer of the model that saw it. The proof is the same.
 - On one computer, the models take turns in memory: each change of model takes the time of loading it. Two that fit together, or one on [another machine](../settings/peer-yaml.md#models), cost nothing more.
+
+## Hearing
+
+What is said in a sound or a film is written down once by the model that listens, and every session reads it with what you gave. A session may ask for a sound of the work in the same `look.json`; the judge of a voice that was made compares its words with those that were asked for.
+
+- The transcriber is a program that you installed, and it runs with your rights. So it never gets the file you sent: ffmpeg opens that one in the sandbox, and writes a plain sound, of 25 minutes at most.
+- It writes words, and may be wrong in places. Nobody here tells a tune, a noise or who speaks: the session is told so.
 
 ## Giving back a picture
 
@@ -58,4 +89,4 @@ A document, a presentation or a workbook may also be asked as a `.pdf`: LibreOff
 ## What is not proven
 
 - That a model sees right. Its words are those of a model: the pull request still waits for a person when it holds media or documents.
-- How much is lost when one model looks for another. It was played with models that imitate both, never measured with real ones.
+- How much is lost when one model looks or listens for another. It was played with models that imitate them, never measured with real ones.

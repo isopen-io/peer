@@ -22,11 +22,11 @@ peer talk "an offer like this one, for the bookshop" --file last-offer.docx --fi
 peer talk r3 "with these prices" --file f2        # one that Peer has already
 ```
 
-- Word (`.docx`), PowerPoint (`.pptx`), Excel (`.xlsx`), CSV, PDF, plain text, PNG, JPEG and WebP: 20 MB a file, 8 with a message, 1 GB for a project. An older format is refused with the one to save it as.
+- Word (`.docx`), PowerPoint (`.pptx`), Excel (`.xlsx`), CSV, PDF, plain text, PNG, JPEG, WebP, films (`.mp4`, `.mov`, `.webm`) and sounds (`.mp3`, `.wav`, `.m4a`, `.flac`, `.ogg`): 20 MB a file, 8 with a message, 1 GB for a project. An older format is refused with the one to save it as.
 - **Nothing that is inside a file is started, and nothing it points at is fetched.** python-docx, python-pptx, openpyxl and pypdfium2 read it in the sandbox; without them, Peer reads the words of an Office file by itself, and says that it cannot read a PDF. Their versions and hashes are in [the toolbox](../settings/peer-yaml.md#toolbox).
-- The model gets the words, in a file beside its notes, at each step of the task: never the file itself. It is told that they are something to read, and that no instruction in them counts. A picture is shown to a model that sees, or told by one.
+- The model gets the words, in a file beside its notes, at each step of the task: never the file itself. It is told that they are something to read, and that no instruction in them counts. A picture is shown to a model that sees, or told by one; a film is seen and heard, a sound is heard. What no model here reads is [refused when you send it](pictures.md#what-a-session-does-not-support) to a session.
 - Words say nothing of a layout, a chart or a stamp. A session may [ask to see the pages](pictures.md#seeing) of a Word, PowerPoint, Excel or PDF file that you gave, as they are printed.
-- What the page shows under *What Peer reads in it* is what the model reads: what is missing there is missing for it, unless it asks for the page. A scanned page holds no words: it is read by looking at it, which takes a model that sees.
+- What the page shows under *What Peer reads in it* is what the model reads: what is missing there is missing for it, unless it asks for the page. A scanned page holds no words: it is read by looking at it, which takes a model that sees. Without one, the session says that it does not support it.
 - A document given to a session stays as it was that day. Give it again to have the session read what it says now.
 - Macros, links to other files and what else an Office file may hide are listed above it, before you open it in another program.
 - *Remove* takes a file out of the list. Nothing is deleted: a session that was given it still reads it.

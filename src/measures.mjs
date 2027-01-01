@@ -14,6 +14,7 @@ import { settings, textAgent } from './ask.mjs';
 import { generate } from './make.mjs';
 import { ffmpeg, measure, needFfmpeg } from './media.mjs';
 import { DEFAULT_MODEL, engineFor, MODEL_KINDS, takes } from './rules.mjs';
+import { sayReaders } from './senses.mjs';
 import { framesFor, judge, refusals } from './studio-rules.mjs';
 
 const FILE = join(HOME, 'measures.jsonl');
@@ -200,6 +201,7 @@ export const listModels = () => {
     `${name.padEnd(16)}${x.kind.padEnd(12)}${x.model ?? x.run.split('\n')[0].slice(0, 80)}`, ...[x.license, x.install && `install: ${x.install}`, testable(x.kind) && sayMeasure(lastMeasure(m, name, here))].filter(Boolean).map(line),
   ].join('\n')));
   console.log(`\nused everywhere   ${chosen(m.use)}`);
+  console.log(`\n${sayReaders(m)}\n`);
   Object.entries(m.projects).forEach(([name, p]) => {
     if (p.use) console.log(`${name}   ${chosen(p.use)}`);
     (p.parts ?? []).forEach((x) => console.log(`${name}, ${x.part}   ${chosen(x.use) || 'its own agents'}`));

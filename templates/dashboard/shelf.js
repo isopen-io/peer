@@ -53,7 +53,7 @@ export const sizeLine = (n) => (n === null || n === undefined ? '' : n < 1024 ? 
 
 // --- giving ------------------------------------------------------------------------------------------
 export const GIVEN = 8; export const LARGEST = 20 * 1024 ** 2;
-const ENDS = { document: /\.(docx|pdf)$/i, slides: /\.pptx$/i, sheet: /\.(xlsx|csv|tsv)$/i, image: /\.(png|jpe?g|webp)$/i };
+const ENDS = { document: /\.(docx|pdf)$/i, slides: /\.pptx$/i, sheet: /\.(xlsx|csv|tsv)$/i, image: /\.(png|jpe?g|webp)$/i, video: /\.(mp4|mov|webm)$/i, sound: /\.(mp3|wav|m4a|flac|ogg)$/i };
 // What a file of this computer looks like before Peer has read it: a name, and no more.
 export const kindByName = (name) => Object.keys(ENDS).find((k) => ENDS[k].test(name)) ?? 'text';
 // Why one cannot be given, before it is sent; Peer looks inside once it has it.

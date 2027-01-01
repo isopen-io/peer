@@ -67,6 +67,7 @@ export const MEASURED = 2;
 const PICTURES = { png: 'png_pipe', jpg: 'jpeg_pipe', webp: 'webp_pipe' }; const FILMS = { mp4: 'mov', webm: 'matroska' };
 // A file that a model may have written names its reader too: left to guess, ffmpeg would take a list of addresses for a film, and open them.
 export const readerOf = (bytes) => PICTURES[formatOf(bytes)] ?? FILMS[formatOf(bytes)] ?? null;
+const PLAYED = { ...FILMS, m4a: 'mov', mp3: 'mp3', wav: 'wav', flac: 'flac', ogg: 'ogg' }; export const soundReaderOf = (bytes) => PLAYED[formatOf(bytes)] ?? null;
 export const opening = (format) => (PICTURES[format] ? ['-f', PICTURES[format]] : []);
 // The null output complains about uneven timestamps, and ffmpeg 6 about the end of every Opus sound: neither says anything of
 // the file. A sound that is really damaged also ends ffmpeg with a code.

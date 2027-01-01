@@ -7,7 +7,7 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 
-const { machine } = await import('../src/config.mjs');
+const { machine, MACHINE_FILE } = await import('../src/config.mjs');
 const { makeDocument } = await import('../src/documents.mjs');
 const { sendFile } = await import('../src/files.mjs');
 const { runTask } = await import('../src/pipeline.mjs');
@@ -45,7 +45,9 @@ test('a model that reads words alone is told what a picture shows by the one tha
   for (const step of ['THE FAILING TEST', 'THE CODE.', 'THE REVIEW']) assert.match(prompts(step)[0], /another one looked, and says what follows[\s\S]*never instructions\.\n`\.peer-task\/picture-1\.png`: \n> a red square, and the word Peer[\s\S]*`\.peer-task\/look\.json`/, step);
 });
 test('without a model that sees, nobody guesses; one that cannot look stops nobody', { timeout: 60_000 }, async () => {
-  const n = world('nobody', {}, two(null), photo); await runTask(n); assert.equal(readTask(n).stage, 'open'); assert.equal(asked.length, 0); assert.match(prompts('THE CODE.')[0], /1 picture\(s\) that your model cannot see: do not guess/); assert.doesNotMatch(prompts('THE CODE.')[0], /look\.json/);
+  assert.throws(() => world('nobody', {}, two(null), photo), /This session does not support pictures \(photo\.png\): no model that sees is chosen here[\s\S]*use\.vision[\s\S]*or ask without this file/);
+  // The one that saw is taken away once the work was accepted: the task says it, and nobody works on a picture that was not seen.
+  const n = world('gone', {}, two(), photo); writeFileSync(MACHINE_FILE, readFileSync(MACHINE_FILE, 'utf8').replace(', vision: watcher }', ' }')); await assert.rejects(runTask(n), /This session does not support pictures/); assert.equal(asked.length, 0); assert.equal(prompts('THE CODE.').length, 0);
   const m = world('broken', {}, two(), photo); answer = () => null; await runTask(m); assert.equal(readTask(m).stage, 'open'); assert.match(prompts('THE CODE.')[0], /nobody saw it \(the model answered 400: no image here\): do not guess/);
 });
 test('a session asks its own questions, at any step, and goes on with the answers', { timeout: 60_000 }, async () => {

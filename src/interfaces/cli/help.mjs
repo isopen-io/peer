@@ -47,7 +47,8 @@ export const COMMANDS = {
   },
   Models: {
     models: ['[try <name> | test <name> | test all | add <name> <url> [<model>]]', 'This machine, the models you may choose, where each is used, and what each was measured to do here. try loads a text model and downloads it the first time. test runs one small job and keeps its time and memory; all takes the models in use. add measures a server that already runs, here or elsewhere, and writes it in the catalogue'],
-    make: ['<kind> ["<description>"] [--part <part>] [--model <name>] [--out <file>] [--from <file>] [--seed <n>] [--lyrics <file>] [--image <file>]', 'Make one file: a document (.docx, .pdf), slides (.pptx), a sheet (.xlsx, .csv), a diagram (Mermaid, UML, .svg), a design (.html, .svg), an image, video, music, sound, voice or 3d. word, powerpoint, excel, csv, uml and pdf are understood too. --from starts from an Office file, a script or a text that exists. peer help documents'],
+    make: ['<kind> ["<description>"] [--part <part>] [--model <name>] [--out <file>] [--from <file>] [--seed <n>] [--lyrics <file>] [--image <file>] [--voice <name>]', 'Make one file: a document (.docx, .pdf), slides (.pptx), a sheet (.xlsx, .csv), a diagram (Mermaid, UML, .svg), a design (.html, .svg), an image, video, music, sound, voice or 3d. word, powerpoint, excel, csv, uml and pdf are understood too. --from starts from an Office file, a script or a text that exists. peer help documents'],
+    voice: ['[add <name> <recording> --consent "<who agreed, and when>" [--words "<what is said in it>"] [--about "<what it is like>"] | remove <name>] [-p <project>]', 'The voices a film, a task or peer make voice --voice may speak with. add keeps a recording of 3 to 30 seconds that a model lends to new words: yours, or that of a person who agreed. -p keeps it for one project'],
     toolbox: ['[add <name>...]', 'The libraries a model may ask for to make a file, which are here, and which were asked for and are not in the list. add fetches one now'],
   },
   Studio: {
@@ -102,8 +103,8 @@ const TOPICS = {
 
   models     the catalogue, by name; "default" is the engine's own model
   use        which one serves each kind: use.text writes the plans, the tests and the code; use.vision sees for a text model that does
-             not: it is shown the pictures, the pages and the films, and its answers go to the session. use.transcript hears what is
-             said in a sound or a film. "peer models" says who reads each kind of file here; a session that has nobody for one says
+             not: it is shown the pictures, the pages and the films, and its answers go to the session. use.transcript writes what
+             is said in a sound or a film, use.listen tells its noises and its music. "peer models" says who reads each kind of file here; a session that has nobody for one says
              that it does not support it, as soon as you send it (docs/work/pictures.md)
   Closer to the work wins: machine < project < part of the project < step of the flow.
   At each level, an agent that names its own model keeps it.

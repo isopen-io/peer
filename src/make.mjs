@@ -14,6 +14,7 @@ import { marksOf, needMarks, putMarks } from './marks.mjs';
 import { isMarked } from './media.mjs';
 import { now, onHost, P, run, say, serve, withoutModel } from './host.mjs';
 import { DEFAULT_MODEL, fill, formatOf, FROM_FILE, glbProblem, isMedia, MODEL_KINDS, placeholdersIn, takes, templateFor } from './rules.mjs';
+import { voicesFor, voiceValues, whoseVoice } from './voices.mjs';
 import { planDocument, writeDocument } from './write.mjs';
 
 const numbered = (file, i) => (i === 0 ? file : join(dirname(file), `${basename(file, extname(file))}-${i + 1}${extname(file)}`));
@@ -23,7 +24,7 @@ export const commandFor = (model, values, folder, name = model.model ?? model.ki
   const known = Object.fromEntries(Object.entries({ ...values, model: model.model ?? '', folder, out: join(folder, `result.${model.file}`), config: join(folder, 'generator.conf') }).filter(([, v]) => v !== undefined));
   const { run, options } = templateFor(model, values);
   // A setting this work does not give: "options" leaves such a piece out, a command cannot.
-  for (const [key, text] of [[run === model.with_image ? 'with_image' : 'run', run], ['config', model.config]]) {
+  for (const [key, text] of [[['with_image', 'with_voice'].find((k) => run === model[k]) ?? 'run', run], ['config', model.config]]) {
     const absent = placeholdersIn(text).find((p) => !Object.hasOwn(known, p));
     if (absent) stop(`models.${name}.${key} names {${absent}}, and this work gives no such value: write the piece that names it in models.${name}.options, which leaves it out`);
   }
@@ -52,7 +53,7 @@ export const generate = async (model, values, folder, minutes, name) => {
 
 // Everything that can be refused without the model, so that nobody waits an hour for the model to read it.
 export const planMake = (kind, prompt, choices = {}) => {
-  const { name, out, seed, lyrics, image, from: text } = choices; const all = settings();
+  const { name, out, seed, lyrics, image, from: text, voice } = choices; const all = settings();
   // A program may draw the diagrams of this machine: it is then a generator like another.
   if (documentNamed(kind) && !(kind === 'diagram' && all.models[name ?? all.use.diagram]?.kind === 'diagram')) return planDocument(kind, prompt, choices);
   if (['text', ...FROM_FILE].includes(kind) || !MODEL_KINDS.includes(kind)) stop(`kind: ${[...new Set([...MODEL_KINDS.filter((k) => !['text', ...FROM_FILE].includes(k)), ...DOCUMENT_KINDS])].join(', ')}`);
@@ -70,6 +71,7 @@ export const planMake = (kind, prompt, choices = {}) => {
   const from = takes(model, 'image');
   if (picture && !from) stop(`${chosen} has no place for a picture`);
   if (!picture && from && !model.with_image && placeholdersIn(model.run).includes('image')) stop(`${chosen} starts from a picture: --image <file>`);
+  if (voice !== undefined) { if (kind !== 'voice') stop('--voice is for a voice'); const known = Object.keys(voicesFor(model, P?.name)); if (!known.includes(voice)) stop(`${chosen} has no voice "${voice}"${known.length > 0 ? ` (known: ${known.join(', ')})` : ''}: peer voice`); }
   const worded = takes(model, 'prompt');
   if (!prompt && worded) stop('describe what you want between quotes');
   const target = resolve(out ?? `${kind}-${new Date().toISOString().slice(0, 19).replace(/\D/g, '')}.${model.file}`);
@@ -78,10 +80,11 @@ export const planMake = (kind, prompt, choices = {}) => {
   return { all, chosen, model, target, picture, shown, worded };
 };
 export const make = async (kind, prompt, choices = {}) => {
-  const { seed, lyrics } = choices;
+  const { seed, lyrics, voice } = choices;
   const plan = planMake(kind, prompt, choices); if (plan.document) return writeDocument(prompt, plan);
   const { all, chosen, model, target, picture, shown, worded } = plan;
   if (prompt && !worded) say(`${chosen} takes no words: yours are only kept beside the file`);
+  const lent = voiceValues(model, voice, P?.name); const whose = whoseVoice(model, voice, P?.name); if (whose) say(whose);
   const values = { ...(prompt ? { prompt } : {}), seed: seed ?? String(Math.floor(Math.random() * 1e9)) };
   // Told where it comes from: which model, under which licence, from which words. It can be made again.
   // The mark goes in before the hash is taken. Without ffmpeg, a sound or a video gets none, and that is said.
@@ -102,7 +105,7 @@ export const make = async (kind, prompt, choices = {}) => {
     let layers;
     try { content(aside); layers = await layersOf(aside, file); copyFileSync(aside, file, constants.COPYFILE_EXCL); } finally { rmSync(aside, { force: true }); }
     writeFileSync(`${file}.json`, `${JSON.stringify({
-      ai_generated: true, ...(layers ? { marks: layers } : {}), kind, name: chosen, model: model.model, license: model.license, command: picture && model.with_image ? model.with_image : model.run, ...values, ...(picture ? { image: { file: basename(picture), format: formatOf(shown), sha256: createHash('sha256').update(shown).digest('hex') } } : {}), ...(lyrics ? { lyrics: readFileSync(lyrics, 'utf8') } : {}),
+      ai_generated: true, ...(layers ? { marks: layers } : {}), kind, name: chosen, model: model.model, license: model.license, command: templateFor(model, { ...(picture ? { image: picture } : {}), ...lent }).run, ...values, ...(voice === undefined ? {} : { voice, ...(whose ? { cloned: whose } : {}) }), ...(picture ? { image: { file: basename(picture), format: formatOf(shown), sha256: createHash('sha256').update(shown).digest('hex') } } : {}), ...(lyrics ? { lyrics: readFileSync(lyrics, 'utf8') } : {}),
       project: P?.name, part: P?.part, made: new Date().toISOString(), sha256: createHash('sha256').update(readFileSync(file)).digest('hex'),
     }, null, 2)}\n`);
     say(`${kind}: ${file}`);
@@ -114,7 +117,7 @@ export const make = async (kind, prompt, choices = {}) => {
   mkdirSync(join(HOME, 'made'), { recursive: true });
   const folder = mkdtempSync(join(HOME, 'made', `${kind}-`));
   writeFileSync(join(folder, 'lyrics.txt'), lyrics ? readFileSync(lyrics) : '[Instrumental]\n');
-  const files = await withoutModel(() => generate(model, { ...values, ...(picture ? { image: picture } : {}), lyrics: join(folder, 'lyrics.txt') }, folder, all.limits.make_minutes, chosen));
+  const files = await withoutModel(() => generate(model, { ...values, ...lent, ...(picture ? { image: picture } : {}), lyrics: join(folder, 'lyrics.txt') }, folder, all.limits.make_minutes, chosen));
   for (const [i, f] of files.entries()) await keep(numbered(target, i), (to) => copyFileSync(f, to));
   rmSync(folder, { recursive: true, force: true });
 };

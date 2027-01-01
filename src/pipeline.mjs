@@ -15,7 +15,7 @@ import { isOwed, lookElsewhere, notPlayedHere } from './elsewhere.mjs';
 import { ifOnline } from './hindrance.mjs';
 import { bytesOf } from './files.mjs';
 import { heard as heardBy, readGiven, sayHeard } from './heard.mjs';
-import { FILMS, listener, notSupported, SOUNDS } from './senses.mjs';
+import { describer, FILMS, notSupported, readers, SOUNDS } from './senses.mjs';
 import { lookedAt, LOOKS, mayLook, seer, told } from './sight.mjs';
 import { PAGED } from './scripts.mjs';
 import { gathered, graphOf, graphProblems, JUDGES, LIMITS, moveOf, returnsFor, returnsOf } from './graph.mjs';
@@ -173,8 +173,8 @@ const SHOW = (a) => `It was asked for with these words: "${a.words.replace(/\s+/
 // A picture changed from another one is judged beside it: what had to stay is half of what was asked.
 const CHANGED = (a) => `The first picture is what the second one was made from, with these words: "${a.words.replace(/\s+/g, ' ').slice(0, 600)}". Say what changed, what stayed, which of these words are there, which are missing or different, and every defect: a deformed thing, a text that cannot be read, something cut.`;
 const startOf = (task, a) => { const at = a.start && join(taskFolder(task.issue.number), 'assets', basename(a.start)); return at && existsSync(at) ? readFileSync(at) : null; };
-// A voice says words, which a model that listens writes down; nobody hears a tune or a noise.
-const spoken = async (task, a) => { const bytes = a.kind === 'voice' && bytesFromWork(a.path); const said = bytes && await hears(task.issue.number, bytes, a.path); return said ? `. ${said}\nCompare them with the words that were asked for` : null; };
+// A sound says words, a tune or a noise: what the models that listen here can tell of it.
+const spoken = async (task, a) => { const ears = policy(); const bytes = (a.kind === 'voice' || (['sound', 'music'].includes(a.kind) && !describer(ears).why)) && bytesFromWork(a.path); const said = bytes && await hears(task.issue.number, bytes, a.path); return said ? `. ${said}\nCompare them with the words that were asked for` : null; };
 const shownAs = async (task, agent, mine, a, i) => {
   if (mine && a.by !== mine) return [];
   const eyes = !agent.vision && seer() !== null;
@@ -296,7 +296,7 @@ const ONLY = 'its words only: neither its layout nor its pictures are there'; co
   ...Object.fromEntries(FILMS.map((f) => [f, 'a film, told by the models that saw and heard it'])), ...Object.fromEntries(SOUNDS.map((f) => [f, 'a sound, as a model heard it'])) };
 
 // What is said in a file of the work, for a session that only reads; null where no model listens.
-const hears = async (number, bytes, at) => { const r = await heardBy(number, bytes, at); return r.deaf ? null : r.silent ? 'It holds no sound.' : r.problem ? `Nobody heard it: ${r.problem}.` : `${sayHeard(r)}.\n${r.text.replace(/^/gm, '> ')}`; };
+const hears = async (number, bytes, at, ask) => { const r = await heardBy(number, bytes, at, { ask }); return r.deaf ? null : r.silent ? 'It holds no sound.' : r.problem ? `Nobody heard it: ${r.problem}.` : sayHeard(r); };
 const CALLS = 3;
 // The issue was rewritten while a session was at work for its former text: what comes next would be for nobody.
 class Amended extends Error {}
@@ -338,7 +338,7 @@ export const ask = async (task, step, more = '', holes = {}) => {
     const notesKind = ['plan', 'make', 'test', 'code', 'hidden'].includes(kindOf(step));
     const text = [
       Object.entries({ __BASE__: task.base ?? '', ...holes }).reduce((t, [k, v]) => t.replaceAll(k, v), promptOf(step)), placed(task, step), practised(task, judgesOne(step) ? 'judge' : kindOf(step)),
-      `# ${isRequest(issue.number) ? 'Request' : 'Issue'} ${nameOf(issue.number)}: ${issue.title}\n\n<issue>\n${issue.body}\n</issue>`, pictured, showGiven(given, pages), media, pages && turn < LOOKS && mayLook(agent.vision, !listener(policy()).why), known, more, resume,
+      `# ${isRequest(issue.number) ? 'Request' : 'Issue'} ${nameOf(issue.number)}: ${issue.title}\n\n<issue>\n${issue.body}\n</issue>`, pictured, showGiven(given, pages), media, pages && turn < LOOKS && mayLook(agent.vision, !readers(policy()).sound.why), known, more, resume,
       ...(notesKind ? ['End with up to 8 lines of the form `NOTE decided: …`, `NOTE rejected: …` or `NOTE discovered: …` — the only part of your session a later call will keep.'] : []),
     ].filter(Boolean).join('\n\n');
     say(`${stage}: ${agent.name} is working with ${agent.tool}, ${agent.entry ?? agent.model}${call > 1 ? ` (call ${call})` : ''}`);
@@ -353,7 +353,7 @@ export const ask = async (task, step, more = '', holes = {}) => {
       const notes = kindOf(step) === 'research' ? [] : stageNotes(r.output);
       if (notes.length > 0) appendJournal(issue.number, 'stage-notes', { step: stage, kind: kindOf(step), notes });
       const asked = looks && turn < LOOKS ? takeFromAgent('look.json') : null; if (asked === null) return r.output;
-      turn += 1; const shown = await lookedAt(asked, { number: issue.number, sees: agent.vision, turn, hear: (bytes, at) => hears(issue.number, bytes, at), given: Object.fromEntries(given.flatMap((g, i) => (pagedIn(g) ? [[`given-${i + 1}.${g.format}`, () => bytesOf(P.name, g.id)]] : []))) });
+      turn += 1; const shown = await lookedAt(asked, { number: issue.number, sees: agent.vision, turn, hear: (bytes, at, ask) => hears(issue.number, bytes, at, ask), given: Object.fromEntries(given.flatMap((g, i) => (pagedIn(g) ? [[`given-${i + 1}.${g.format}`, () => bytesOf(P.name, g.id)]] : []))) });
       say(`${stage}: asked to see ${shown.files.length} file(s), I start it again with the answer`); appendJournal(issue.number, 'looked', { step: stage, files: shown.files, by: agent.vision ? agent.name : seer() });
       resume = shown.words; continue;
     }

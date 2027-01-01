@@ -44,6 +44,7 @@ import { agree, drop, showGoal, talk } from './talk.mjs';
 import { approve, newProduction, produce, wayOfProduction } from '../../studio.mjs';
 import { mediaFor } from '../../assets.mjs';
 import { toolboxCommand } from '../../toolbox.mjs';
+import { voiceCommand } from '../../voices.mjs';
 import { sync } from '../../sync.mjs';
 import { doctor, init, setup, testAgents } from '../../setup.mjs';
 
@@ -100,7 +101,8 @@ export const main = async () => {
   const passes = argv[0] === 'bench' ? flag('--passes') : undefined;
   const musicModel = argv[0] === 'bench' && argv[1] === 'music' ? flag('--model') : undefined;
   // Only `make` knows these: anywhere else, they belong to the request.
-  const choices = argv[0] === 'make' ? { name: flag('--model'), out: flag('--out'), seed: flag('--seed'), lyrics: flag('--lyrics'), image: flag('--image'), from: flag('--from') } : {};
+  const choices = argv[0] === 'make' ? { name: flag('--model'), out: flag('--out'), seed: flag('--seed'), lyrics: flag('--lyrics'), image: flag('--image'), from: flag('--from'), voice: flag('--voice') } : {};
+  const voice = argv[0] === 'voice' ? { consent: flag('--consent'), words: flag('--words'), about: flag('--about'), project: named } : {};
   const pictures = [];
   while (argv[0] === 'talk' && argv.includes('--image')) pictures.push(resolve(flag('--image')));
   const given = []; while (argv[0] === 'talk' && argv.includes('--file')) given.push(flag('--file') ?? '');
@@ -171,6 +173,7 @@ export const main = async () => {
     link: async () => (await import('../links/links.mjs')).linkCommand(args),
     // models
     models: () => (args[0] === 'add' ? alone(() => addModel(args[1], args[2], args[3]), { wait: true }) : ['try', 'test'].includes(args[0]) && args[1] ? alone(() => (args[0] === 'try' ? tryModel : testModels)(args[1]), { wait: true }) : args[0] ? stop(help('models').split('\n')[0]) : listModels()),
+    voice: () => { if (named) choose(named); return args[0] === 'add' ? alone(() => voiceCommand(args, voice), { wait: true }) : voiceCommand(args, voice); },
     toolbox: () => { chooseModels(); return toolboxCommand(args); },
     make: () => {
       chooseModels(); planMake(args[0], args.slice(1).join(' '), choices);

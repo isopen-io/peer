@@ -57,6 +57,23 @@ An asset is known by what made it: model, command, words, seed, settings and inp
 
 With `storyboard: approve` in the plan of a film, the first approval covers the pictures too: `peer produce` first makes only the reference and key pictures, writes `storyboard.jpg` and stops. Look at it, then `peer approve` approves the plan and that sheet together, and `peer produce` makes the rest. A wrong picture costs seconds, a wrong shot costs minutes. For a film asked for in the chat, write the key in its `production.yaml` after `peer go`; the loop then leaves it to you: `peer produce r3` makes the pictures, `peer approve r3` approves them, and the loop goes on.
 
+## The voices of people
+
+A model that clones lends a recorded voice to new words, in any language it speaks. `qwen3-tts`, which Peer comes with, does it from a few seconds:
+
+```bash
+peer voice add ana ana.wav --consent "Ana Diaz, in writing, 3 May 2026" --about "low and calm"
+peer make voice "Bonjour, et bienvenue." --voice ana
+peer voice                     # the voices a work may choose, and who agreed
+peer voice remove ana
+```
+
+- **Yours, or that of a person who agreed.** Peer asks who, keeps the answer, and adds no voice without it. Most countries forbid the rest, and no check replaces your word.
+- Only you add one, in a terminal of this computer. No request, no model and no page can. Once it is there, a film (`voice: ana`), a task and `peer make` may choose it. `-p <project>` keeps it for that project: whoever may ask for work there may then have it speak.
+- A clean recording of 3 to 30 seconds: one person, no music, no echo. ffmpeg opens it in the sandbox and writes it again. Its exact words are needed: `--words "…"`, or the model of `use.transcript` writes them, for you to check.
+- It stays in `~/.peer/voices`, readable by you alone. What is made with it carries [the marks](#the-mark) of any generated sound. The list that you approve, the file beside the sound and the report of a film say whose voice it is.
+- Another model clones when its entry has `with_voice`: [the catalogue](../settings/peer-yaml.md#models).
+
 ## production.yaml, for a film
 
 | Key | Meaning |
@@ -65,7 +82,7 @@ With `storyboard: approve` in the plan of a film, the first approval covers the 
 | `language` | the language of the dialogue: `en`, `fr`… |
 | `style` | one look for every shot |
 | `format` | `width`, `height`, `fps`; 1280, 704 and 24 by default |
-| `characters` | `name`, `look`, `voice` (a name the voice model knows), `voice_notes`, `picture` (your own file, in this folder) |
+| `characters` | `name`, `look`, `voice` (a name the voice model knows, or [the voice of a person](#the-voices-of-people)), `voice_notes`, `picture` (your own file, in this folder) |
 | `shots` | `seconds` (20 at most), `image`, `motion`, `characters`, `dialogue` (`speaker`, `line`), `sound`, `scene`, `seed`, `picture` |
 | `music` | `brief`, `bpm`, `key`, `seed` |
 | `seed` | changes everything; the `seed` of a shot changes that shot |

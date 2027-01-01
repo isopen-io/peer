@@ -91,8 +91,8 @@ export const lookedAt = async (text, { number, sees, given = {}, turn, hear = as
   const { list = [], left = 0, problem } = readAsked(text); const out = []; const files = [];
   for (const [i, { file, question }] of list.entries()) {
     const at = (isAbsolute(file.trim()) ? relative(P.work, file.trim()) : file.trim()).replace(/^\.\//, ''); const asked = question.replace(/\s+/g, ' ').trim().slice(0, 600); let r; let bytes;
-    try { bytes = Object.hasOwn(given, at) ? given[at]() : bytesFromWork(at); r = bytes ? (SOUNDS.includes(endOf(at)) ? { words: await hear(bytes, at) ?? 'Nobody heard it: no model here listens.' } : await picturesIn(bytes, at)) : { problem: 'there is no such file' }; } catch (e) { if (e instanceof HostFailure || !(e instanceof Stop)) throw e; r = { problem: e.message.slice(0, 300) }; }
-    files.push(at); const words = r.pictures && FILMS.includes(endOf(at)) ? await hear(bytes, at) : null; const also = words ? `\n${words}` : ''; const head = `## ${at.replace(/[`\s]+/g, ' ').slice(0, 200)}${r.says ? `: ${r.says}` : ''}\n`;
+    try { bytes = Object.hasOwn(given, at) ? given[at]() : bytesFromWork(at); r = bytes ? (SOUNDS.includes(endOf(at)) ? { words: await hear(bytes, at, asked) ?? 'Nobody heard it: no model here listens.' } : await picturesIn(bytes, at)) : { problem: 'there is no such file' }; } catch (e) { if (e instanceof HostFailure || !(e instanceof Stop)) throw e; r = { problem: e.message.slice(0, 300) }; }
+    files.push(at); const words = r.pictures && FILMS.includes(endOf(at)) ? await hear(bytes, at, asked) : null; const also = words ? `\n${words}` : ''; const head = `## ${at.replace(/[`\s]+/g, ' ').slice(0, 200)}${r.says ? `: ${r.says}` : ''}\n`;
     if (r.words) { out.push(`${head}You asked: ${asked}\n${r.words}`); continue; }
     if (r.problem) { out.push(`${head}Nobody saw it: ${r.problem}.`); continue; }
     if (sees) { out.push(`${head}Open ${r.pictures.map((b, n) => { const name = `look-${turn}-${i + 1}-${n + 1}.${formatOf(b)}`; giveAgent(name, b); return `\`${NOTES}/${name}\``; }).join(', ')} with your file-reading tool, and answer yourself: ${asked}${also}`); continue; }

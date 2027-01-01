@@ -321,22 +321,22 @@ export const decidedIn = (plan) => {
 export const fromTeam = (issue) => TEAM.has(issue.authorAssociation);
 
 // --- the choice of models ---------------------------------------------------------------------------
-export const MODEL_KINDS = ['text', 'image', 'video', 'music', 'sound', 'voice', '3d', 'diagram', 'stems', 'transcript', 'mark'];
+export const MODEL_KINDS = ['text', 'image', 'video', 'music', 'sound', 'voice', '3d', 'diagram', 'stems', 'transcript', 'listen', 'mark'];
 // Tools of `peer produce` and `peer mark`: they start from a file, not from a description.
-export const FROM_FILE = ['stems', 'transcript', 'mark'];
+export const FROM_FILE = ['stems', 'transcript', 'listen', 'mark'];
 // What a generator's command may name. The second list is only filled when the work asks for it.
 export const PLACEHOLDERS = ['prompt', 'seed', 'model', 'lyrics', 'out', 'folder', 'config'];
-export const SETTINGS = ['image', 'audio', 'width', 'height', 'seconds', 'frames', 'fps', 'voice', 'voice_notes', 'language', 'language_name', 'bpm', 'key'];
+export const SETTINGS = ['image', 'audio', 'width', 'height', 'seconds', 'frames', 'fps', 'voice', 'voice_notes', 'voice_sample', 'voice_words', 'language', 'language_name', 'bpm', 'key'];
 // What the commands of a mark may name: the file to read, the one to write, Peer's own small programs, and the key of this machine.
 export const MARK_PLACEHOLDERS = ['file', 'out', 'config', 'model', 'programs', 'signing_key', 'signing_certificate'];
 export const placeholdersIn = (template = '') => [...template.matchAll(/(?<!\$)\{([a-z_]+)\}/g)].map((m) => m[1]);
-// The command for this work: with a picture when there is one, then each option whose every value is known.
+// The command for this work: with a picture or a recorded voice when there is one, then each option whose every value is known.
 export const templateFor = (model, values) => ({
-  run: values.image !== undefined && model.with_image ? model.with_image : model.run,
+  run: values.image !== undefined && model.with_image ? model.with_image : values.voice_sample !== undefined && model.with_voice ? model.with_voice : model.run,
   options: (model.options ?? []).filter((o) => placeholdersIn(o).every((n) => values[n] !== undefined)),
 });
 // Whether this model has a place for a value, such as a picture to start from.
-export const takes = (model, name) => [model.run, model.with_image, model.config, ...(model.options ?? [])].some((t) => placeholdersIn(t).includes(name));
+export const takes = (model, name) => [model.run, model.with_image, model.with_voice, model.config, ...(model.options ?? [])].some((t) => placeholdersIn(t).includes(name));
 // The settings this generator has no place for: said in the report rather than believed. Two names of one thing count once.
 export const ignoredSettings = (model, values) => {
   const { run, options } = templateFor(model, values);
@@ -376,7 +376,7 @@ export const plainPicture = ([r, g, b], side = 128) => {
 const SOUNDS = ['wav', 'flac', 'mp3', 'ogg', 'm4a'];
 const FORMATS = { image: ['png', 'jpg', 'webp'], video: ['mp4', 'webm'], music: SOUNDS, sound: SOUNDS, voice: SOUNDS, stems: SOUNDS };
 // Nothing heard is an answer too.
-export const isMedia = (kind, bytes) => kind === 'transcript' || (FORMATS[kind] ? FORMATS[kind].includes(formatOf(bytes)) : bytes.length > 0);
+export const isMedia = (kind, bytes) => ['transcript', 'listen'].includes(kind) || (FORMATS[kind] ? FORMATS[kind].includes(formatOf(bytes)) : bytes.length > 0);
 
 // A 3D object in one file: its header, its own length, then a description in JSON that holds a mesh. Null when all is there.
 export const glbProblem = (b) => {

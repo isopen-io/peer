@@ -18,6 +18,7 @@ import { isKnown } from './office/any.mjs';
 import { officeProgram, PAGED, runScript, scriptProblems, seen } from './scripts.mjs';
 import { lackOf } from './senses.mjs';
 import { cleanPicture } from './sight.mjs';
+import { voicesFor, voiceValues, whoseVoice } from './voices.mjs';
 import { guideOf, isScripted, pictureIn } from './write.mjs';
 
 const hash = (x) => createHash('sha256').update(x).digest('hex');
@@ -61,10 +62,10 @@ Ask for a file only when your step needs it and you cannot write it yourself. Wr
 - Say nothing of a file as if you had seen it before it is there. To see its pages, a film or what your tool does not open, write \`.peer-task/look.json\`, [{"file": "<its path>", "question": "<what you need to know of it>"}], and end your session: Peer calls you again with the answer.
 
 ${kindsOffered(media, false).join('\n\n')}`;
-const offerMedia = ({ paths, made, max_mb: most, lacking = {} }, planned) => `${Object.keys(lacking).length > 0 ? `This session does not support making these, whose program is missing: ${Object.entries(lacking).map(([kind, why]) => `${kind} (${why})`).join('; ')}. If the request cannot be met without one, write that sentence in \`.peer-task/blocked.md\` and end. Of the others:\n\n` : ''}If ${planned ? 'the change' : 'this step'} needs new media, such as ${Object.keys(made).join(', ')}, do not draw it, download it or leave a placeholder: ask for it. Write \`.peer-task/assets.json\`, a list of 1 to 12:
+const offerMedia = ({ paths, made, max_mb: most, lacking = {} }, planned, voices = voicesFor(made.voice, P?.name)) => `${Object.keys(lacking).length > 0 ? `This session does not support making these, whose program is missing: ${Object.entries(lacking).map(([kind, why]) => `${kind} (${why})`).join('; ')}. If the request cannot be met without one, write that sentence in \`.peer-task/blocked.md\` and end. Of the others:\n\n` : ''}If ${planned ? 'the change' : 'this step'} needs new media, such as ${Object.keys(made).join(', ')}, do not draw it, download it or leave a placeholder: ask for it. Write \`.peer-task/assets.json\`, a list of 1 to 12:
 [{"path": "…", "kind": "…", "words": "…"}]
 - "kind" and the end of "path": ${Object.entries(made).map(([kind, m]) => `${kind} (.${m.file})`).join(', ')}. "path" must match one of: ${paths.join(', ')}. ${most} MB at most.
-- "words" describe the result to a generator, in English; for a voice, they are the words to say, in their own language, with "language" such as "fr".
+- "words" describe the result to a generator, in English; for a voice, they are the words to say, in their own language, with "language" such as "fr"${Object.keys(voices).length > 0 ? `, and "voice", one of: ${Object.entries(voices).map(([n, v]) => `${n} (${v})`).join('; ')}` : ''}.
 - image and video: "width" and "height", multiples of 64. video, music and sound: "seconds".${offerStarts({ made })}${planned ? '\nName these files in the plan, and say what uses them. Peer makes them before the next step. Without such a need, write no list.' : ''}`;
 
 const offerStarts = (media) => {
@@ -90,6 +91,7 @@ export const readList = (text, media, read = () => null) => {
   let list; try { list = JSON.parse(text); } catch { return { problem: '`.peer-task/assets.json` is not JSON.' }; }
   if (Array.isArray(list) && list.length === 0) return { list, texts: {} };
   const wrong = lackingIn(list, media); wrong.push(...assetProblems(list, { paths: media.paths, extensions: Object.fromEntries(Object.entries(media.made).map(([k, m]) => [k, m.file])), pictured: needsPicture(media), starts: startsFrom(media), documents: { paths: media.documents.paths, files: Object.fromEntries(media.documents.kinds.map((k) => [k, k === 'file' ? otherEnding : endsOf(k)])) } }));
+  if (wrong.length === 0) { const known = Object.keys(voicesFor(media.made.voice, P.name)); wrong.push(...list.filter((a) => a.voice !== undefined && !known.includes(a.voice)).map((a) => `${a.path}: "${a.voice}" is no voice here${known.length > 0 ? ` (${known.join(', ')})` : ', leave "voice" out'}`)); }
   const texts = {}; const written = wrong.length > 0 ? [] : list.filter((a) => isDocument(a.kind));
   for (const a of written) {
     texts[a.source] = read(a.source); if (texts[a.source] === null) { wrong.push(`${a.path}: there is no text at .peer-task/${a.source}`); continue; }
@@ -127,7 +129,7 @@ const named = (list, media) => generated(list).map((a) => ({ ...a, model: media.
 // It covers the words, the places and the model of each file: any other list is another approval.
 export const listHash = (list, media) => hash(JSON.stringify(named(list, media))).slice(0, 12);
 const exists = (p) => tryGit('cat-file', '-e', `HEAD:${p}`).code === 0;
-export const sayList = (list, media) => named(list, media).map((a) => `${a.kind} ${a.path}${exists(a.path) ? ' (REPLACES the one there)' : ''}, with ${a.model}${a.image ? `, from ${a.image}` : ''}: ${plain(a.words)}`);
+export const sayList = (list, media) => named(list, media).map((a) => `${a.kind} ${a.path}${exists(a.path) ? ' (REPLACES the one there)' : ''}, with ${a.model}${a.image ? `, from ${a.image}` : ''}${a.voice ? `, in the voice "${a.voice}"` : ''}: ${plain(a.words)}${(whose => (whose ? `. ${whose}` : ''))(whoseVoice(media.made.voice, a.voice, P.name))}`);
 
 // --- Git LFS ----------------------------------------------------------------------------------------
 // The project says which paths it keeps there, in .gitattributes, which no agent may change. Git's own settings, written once
@@ -162,13 +164,13 @@ const likeOf = (a, list) => {
   const ratio = (own.width ?? 1024) / (own.height ?? 1024); const points = a.kind === 'video' ? 1024 * 576 : 1024 ** 2; const near = (n) => Math.min(2048, Math.max(256, Math.round(n / 64) * 64));
   return { width: a.width ?? near(a.height ? a.height * ratio : Math.sqrt(points * ratio)), height: a.height ?? near(a.width ? a.width / ratio : Math.sqrt(points / ratio)) };
 };
-const valuesOf = ({ kind, words, width, height, seconds, language }) => ({
+const valuesOf = ({ kind, words, width, height, seconds, language, voice }, model) => ({
   prompt: kind === 'voice' ? plainLines(words).trim() : plain(words),
   ...(['image', 'video'].includes(kind) ? { width: width ?? 1024, height: height ?? (kind === 'video' ? 576 : 1024) } : {}),
   ...(seconds === undefined ? {} : { seconds }), ...(kind === 'video' ? { fps: 24, frames: framesFor(seconds, 24) } : {}),
-  ...(kind === 'voice' && language ? { language, language_name: languageName(language) } : {}),
+  ...(kind === 'voice' && language ? { language, language_name: languageName(language) } : {}), ...(kind === 'voice' ? voiceValues(model, voice, P.name) : {}),
 });
-const jobsOf = (list, media) => list.map((a) => { const model = media.made[a.kind]; const values = valuesOf(a.image === undefined || a.kind === '3d' ? a : { ...a, ...likeOf(a, list) }); const { kind, model: id, run, options, config, with_image: withImage } = model; return { ...a, model, values, key: hash(JSON.stringify([kind, id, run, options, config, values, ...(a.image ? [...(withImage ? [withImage] : []), a.start ? `start ${a.start.sha256}` : a.image] : [])])).slice(0, 16) }; });
+const jobsOf = (list, media) => list.map((a) => { const model = media.made[a.kind]; const values = valuesOf(a.image === undefined || a.kind === '3d' ? a : { ...a, ...likeOf(a, list) }, model); const { kind, model: id, run, options, config, with_image: withImage, with_voice: withVoice } = model; return { ...a, model, values, key: hash(JSON.stringify([kind, id, run, options, config, values, ...(values.voice_sample ? [withVoice ?? ''] : []), ...(a.image ? [...(withImage ? [withImage] : []), a.start ? `start ${a.start.sha256}` : a.image] : [])])).slice(0, 16) }; });
 const madeIn = (folder) => { const file = join(folder, 'made.json'); const kept = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}; return { kept, save: () => writeFileSync(file, JSON.stringify(kept, null, 2)) }; };
 // What a judge refused is not proposed again: the same words give another take, from another seed. `paths`: those it named.
 export const refuseTakes = (list, media, folder, paths) => {

@@ -50,12 +50,13 @@ A catalogue, by name. `peer models` prints it, with what each project uses. Your
 
 | Key | Meaning |
 |---|---|
-| `kind` | `text`, `image`, `video`, `music`, `sound`, `voice`, `3d`, `diagram`, `stems`, `transcript` or `mark` |
+| `kind` | `text`, `image`, `video`, `music`, `sound`, `voice`, `3d`, `diagram`, `stems`, `transcript`, `listen` or `mark` |
 | `model` | its identifier |
 | `context`, `memory`, `serve` | text: replaces the same key of `engine` while this model is served |
 | `url` | text: it already runs elsewhere, for example on another machine; Peer then starts nothing |
 | `run` | other kinds: the command that writes the file |
 | `with_image` | the command used instead of `run` when the work starts from pictures: `{image}` holds their paths |
+| `with_voice` | voice: the command used instead of `run` to lend [the recorded voice of a person](../work/studio.md#the-voices-of-people): `{voice_sample}` holds the recording, `{voice_words}` what is said in it |
 | `options` | a list of pieces, each added at the end of the command, or of `config` when there is one, if every value it names is known |
 | `voices` | voice: the names it accepts, each with a few words the text model reads to choose |
 | `file` | other kinds: the extension it writes, such as `png` |
@@ -64,7 +65,7 @@ A catalogue, by name. `peer models` prints it, with what each project uses. Your
 
 `run` and `config` receive `{prompt}`, `{seed}`, `{model}`, `{lyrics}` (a file), `{out}` (the file to write), `{folder}` (its folder, for a program that chooses its own names) and `{config}`. In `run` they are already quoted.
 
-`options` and `with_image` may also name `{width}`, `{height}`, `{seconds}`, `{frames}`, `{fps}`, `{voice}`, `{voice_notes}`, `{language}` (`fr`), `{language_name}` (`french`), `{bpm}` and `{key}`. [`peer produce`](../work/studio.md) fills them; its report says which settings a generator has no place for. `stems` and `transcript` receive `{audio}`, the sound to read. `run` and `config` may name them too, but the work must then give each one: otherwise Peer stops and names the model and the key. In `options`, such a piece is left out. To change a built-in command, describe your own under another name: a changed `run` would keep the built-in `options` and `with_image`.
+`options` and `with_image` may also name `{width}`, `{height}`, `{seconds}`, `{frames}`, `{fps}`, `{voice}`, `{voice_notes}`, `{language}` (`fr`), `{language_name}` (`french`), `{bpm}` and `{key}`. [`peer produce`](../work/studio.md) fills them; its report says which settings a generator has no place for. `stems`, `transcript` and `listen` receive `{audio}`, the sound to read; `listen` also gets a `{prompt}`, what to tell of it. `run` and `config` may name them too, but the work must then give each one: otherwise Peer stops and names the model and the key. In `options`, such a piece is left out. To change a built-in command, describe your own under another name: a changed `run` would keep the built-in `options` and `with_image`.
 
 ```yaml
 models:

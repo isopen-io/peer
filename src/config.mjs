@@ -108,7 +108,7 @@ const machineShape = shape({
   mode: one('companion', 'backend'),
   tier: one('auto', ...TIERS),
   tools: mapOf(shape({ run: text, env: mapOf(text), read: words }, ['run'])),
-  models: mapOf(shape({ kind: one(...MODEL_KINDS), model: text, url: text, context: number, vision: flag, memory: text, serve: text, run: text, with_image: text, options: words, voices: mapOf(text), config: text, file: text, install: text, license: text,
+  models: mapOf(shape({ kind: one(...MODEL_KINDS), model: text, url: text, context: number, vision: flag, memory: text, serve: text, run: text, with_image: text, with_voice: text, options: words, voices: mapOf(text), config: text, file: text, install: text, license: text,
     layer: one('signature', 'watermark'), find: text, takes: words, answers: shape({ found: pattern, absent: pattern, other: pattern, broken: pattern }, ['found', 'absent']) }, ['kind'])),
   // What a script may ask for, and whether Peer fetches it: toolbox.mjs. A repository has no say in it.
   toolbox: shape({ download: one('auto', 'ask', 'never'), python: list((v, at) => (typeof v === 'string' && /^[A-Za-z0-9][\w.-]*==[\w.!+-]+$/.test(v) ? [] : [`${at}: expected a package and its exact version, such as reportlab==4.2.5`])) }),
@@ -244,16 +244,22 @@ export const MACHINE_DEFAULTS = {
     'qwen3-tts': {
       kind: 'voice', model: 'mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit', file: 'wav', license: 'Apache 2.0', install: 'uv tool install --force mlx-audio --prerelease=allow',
       run: 'mlx_audio.tts.generate --model {model} --voice Vivian --join_audio --output_path {folder} --file_prefix voice --text {prompt}',
+      // Only its "Base" version clones, and it takes no name of a voice.
+      with_voice: 'mlx_audio.tts.generate --model mlx-community/Qwen3-TTS-12Hz-0.6B-Base-bf16 --ref_audio {voice_sample} --ref_text {voice_words} --join_audio --output_path {folder} --file_prefix voice --text {prompt}',
       options: ['--voice {voice}', '--lang_code {language_name}'],
       voices: {
         Vivian: 'young woman, bright', Serena: 'young woman, warm and gentle', Uncle_Fu: 'older man, low and mellow', Dylan: 'young man, clear', Eric: 'man, lively, slightly husky',
         Ryan: 'man, dynamic', Aiden: 'man, sunny, American', Ono_Anna: 'young woman, playful, Japanese', Sohee: 'woman, warm, Korean',
       },
     },
-    // Not used until you ask: peer config set use.transcript whisper, peer config set use.stems demucs.
+    // Not used until you ask: peer config set use.transcript whisper, peer config set use.listen qwen2-audio, peer config set use.stems demucs.
     whisper: {
       kind: 'transcript', model: 'mlx-community/whisper-large-v3-turbo', file: 'txt', install: 'uv tool install --force mlx-audio --prerelease=allow',
       run: 'mlx_audio.stt.generate --model {model} --audio {audio} --output-path {folder}/transcript --format txt', options: ['--language {language}'],
+    },
+    'qwen2-audio': {
+      kind: 'listen', model: 'mlx-community/Qwen2-Audio-7B-Instruct-4bit', file: 'txt', license: 'Apache 2.0', install: 'uv tool install --force mlx-audio --prerelease=allow',
+      run: 'mlx_audio.stt.generate --model {model} --audio {audio} --prompt {prompt} --output-path {folder}/heard --format txt',
     },
     // Marks: not used until you ask, peer config set use.mark '[audioseal, trustmark, c2patool]'. docs/work/studio.md says what was
     // checked, where and when. The version of torch is held: audioseal 0.2.1 does not start with torch 2.16.
@@ -407,7 +413,7 @@ const checkMachine = (raw, at) => {
       ...(m?.kind === 'text' && !m.model ? [`models.${n}.model: missing`] : []),
       ...(m?.kind === 'mark' ? ['layer', 'run', 'find', 'takes', 'answers'].filter((k) => !m[k]).map((k) => `models.${n}.${k}: missing, a mark is a command that writes a marked file, and another that finds the mark again`) : []),
       ...(MODEL_KINDS.includes(m?.kind) && !['text', 'mark'].includes(m.kind) ? ['run', 'file'].filter((k) => !m[k]).map((k) => `models.${n}.${k}: missing, a ${m.kind} model is a command that writes a file`) : []),
-      ...(m?.kind === 'text' ? [] : [['run', m?.run], ['find', m?.find], ['with_image', m?.with_image], ['config', m?.config], ...(Array.isArray(m?.options) ? m.options : []).map((o, i) => [`options[${i}]`, o])]
+      ...(m?.kind === 'text' ? [] : [['run', m?.run], ['find', m?.find], ['with_image', m?.with_image], ['with_voice', m?.with_voice], ['config', m?.config], ...(Array.isArray(m?.options) ? m.options : []).map((o, i) => [`options[${i}]`, o])]
         .flatMap(([k, t]) => (typeof t === 'string' ? placeholdersIn(t) : []).filter((p) => !placesFor(m).includes(p)).map((p) => `models.${n}.${k}: unknown placeholder {${p}} (known: ${placesFor(m).join(', ')})`))),
       ...(typeof m?.file === 'string' && !/^[a-z0-9]+$/.test(m.file) ? [`models.${n}.file: expected an extension, such as png`] : []),
     ]),

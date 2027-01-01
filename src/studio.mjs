@@ -11,7 +11,7 @@ import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path';
 import { parse, stringify } from 'yaml';
 import { HOME, Stop, stop } from './config.mjs';
-import { APP, now, say, withoutModel } from './host.mjs';
+import { APP, now, P, say, withoutModel } from './host.mjs';
 import { graphProblems, mostMade } from './graph.mjs';
 import { limitsIn, MADE } from './shape.mjs';
 import { ask, settings, textAgent } from './ask.mjs';
@@ -25,6 +25,7 @@ import {
   approvalState, filmPrompts, filmSeconds, framesFor, judge, judgeFinal, keyOf, lastTake, levelOf, musicPrompt, nextTake, placeLines, plain, plainLines, planIn, productionProblems,
   rankTakes, readFace, readSight, refusals, renderSize, reportOf, seedFor, sha256, sightChecks, srt, timeline, whoIsThere, withDefaults, wordCheck, wordErrors,
 } from './studio-rules.mjs';
+import { voicesFor, voiceValues, whoseVoice } from './voices.mjs';
 import { keyOfSound, RATE, tempoOf, tuneNotes } from './tune.mjs';
 
 const PLAN = 'production.yaml';
@@ -126,7 +127,7 @@ const limitsFor = (kind, words, loops, given, effort) => {
 // `pictures` are those the person showed: the plan may name them, and a model that sees looks at them.
 const writePlan = async (kind, said, { head, idea, pictures = [], more = '', questions = false, effort }) => {
   const all = settings();
-  const voices = kind === 'film' ? all.models[all.use.voice]?.voices ?? {} : {};
+  const voices = kind === 'film' ? voicesFor(all.models[all.use.voice], P?.name) : {};
   const seen = pictures.length > 0 && textAgent(all, all.use.text).vision;
   // Another model looks for one that reads words alone.
   const eyes = pictures.length > 0 && !seen ? seer(all) : null; const shown = [];
@@ -310,8 +311,8 @@ const production = (work, leave) => {
 
   // Everything that made the asset, and nothing else: a new licence text or folder makes nothing again.
   const identify = ({ model, prompt = '', lyrics, settings: asked = {}, inputs = {}, seed }) => {
-    const { kind, model: id, run, with_image: withImage, options, config, file } = model.entry;
-    return keyOf({ kind, id, run, withImage, options, config, file, prompt, lyrics, asked, inputs: Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, v.map((f) => f.sha256)])), seed });
+    const { kind, model: id, run, with_image: withImage, with_voice: withVoice, options, config, file } = model.entry;
+    return keyOf({ kind, id, run, withImage, ...(inputs.voice_sample ? { withVoice } : {}), options, config, file, prompt, lyrics, asked, inputs: Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, v.map((f) => f.sha256)])), seed });
   };
   const at = (f) => join(assets, f.file);
 
@@ -591,15 +592,16 @@ const film = async (p) => {
   ['video', ...(lines.length > 0 ? ['voice'] : []), ...(plan.shots.some((s) => s.sound) ? ['sound'] : []), ...(plan.music ? ['music'] : [])].forEach(needed);
   let voices = [];
   if (lines.length > 0) {
-    const model = needed('voice'); const known = Object.keys(model.entry.voices ?? {});
+    const model = needed('voice'); const known = Object.keys(voicesFor(model.entry, P?.name)); const own = Object.keys(model.entry.voices ?? {});
     const voiceOf = (name) => {
       const i = plan.characters.findIndex((c) => c.name === name); const { voice } = plan.characters[i];
       if (voice !== undefined && known.length > 0 && !known.includes(voice)) stop(`characters[${i}].voice: "${voice}" is not one of ${known.join(', ')}`);
-      return voice === undefined ? known[i % known.length] : plain(voice);
+      return voice === undefined ? own[i % own.length] : plain(voice);
     };
+    const lent = (name) => { const { voice_sample: path, voice_words: words, voice } = voiceValues(model.entry, voiceOf(name), P?.name); return path ? { settings: { voice_words: words }, inputs: { voice_sample: [{ path, sha256: basename(path) }] } } : { settings: { voice } }; };
     voices = await fulfil('voices', lines.map((d) => ({
       label: `shot ${d.shot + 1}, voice of ${d.speaker}`, model, prompt: plain(d.line), words: plain(d.line), language: plan.language, seed: plan.shots[d.shot].seed ?? plan.seed,
-      settings: { voice: voiceOf(d.speaker), voice_notes: plan.characters.find((c) => c.name === d.speaker).voice_notes, ...language },
+      inputs: lent(d.speaker).inputs, settings: { ...lent(d.speaker).settings, voice_notes: plan.characters.find((c) => c.name === d.speaker).voice_notes, ...language },
     })));
   }
   const starts = plan.shots.map((_, i) => placeLines(cuts[i].seconds, voices.filter((_v, j) => lines[j].shot === i).map((v) => v.measures.seconds)));
@@ -625,6 +627,7 @@ const film = async (p) => {
     ...(fromPicture ? { inputs: { image: [stills[i]] } } : {}), wanted: { ...size, fps, seconds: cuts[i].seconds },
     ...(eyes ? { eyes, shows: { text: { who: whoIsThere(plan, s), where: plain(s.image), doing: plain(s.motion) }, faces: plan.characters.filter((c) => (s.characters ?? []).includes(c.name) && seen[c.name]).map((c) => ({ name: c.name, path: seen[c.name].path, sha256: seen[c.name].sha256 })) } } : {}),
   })));
+  for (const c of plan.characters ?? []) { const whose = lines.some((l) => l.speaker === c.name) && whoseVoice(needed('voice').entry, c.voice, P?.name); if (whose) notes.push(whose.endsWith('.') ? whose : `${whose}.`); }
   if (clips.some((c) => c.measures.audio)) notes.push('The sound the video model made with its pictures is not used: voices, effects and music are made apart.');
 
   const cues = spoken.map((v, j) => ({ start: v.start, end: Math.min(v.start + v.seconds + 0.3, spoken[j + 1]?.start ?? total), text: lines[j].line }));

@@ -39,17 +39,19 @@ const planner = (all) => {
   const step = all.flow?.[0]; if (!step || (!step.model && !all.agents[step.agent]?.model && !all.agents[step.agent]?.url)) return null;
   try { const a = resolveAgent(step.agent, step.model ? { ...all, agents: { ...all.agents, [step.agent]: { ...all.agents[step.agent], model: step.model } } } : all); return a.vision ? a.entry ?? a.model : null; } catch { return null; }
 };
-// → { name, entry } of the one that listens, or { why }
-export const listener = (all) => {
-  const name = all.use.transcript; if (!name) return { why: 'no model that listens is chosen here: peer config set use.transcript whisper' };
-  const entry = Object.hasOwn(all.models, name) ? all.models[name] : null; if (entry?.kind !== 'transcript') return { why: `use.transcript names "${name}", which is no transcript model of the catalogue` };
+// Two models listen: one writes the words that are said, one tells noises and music. → { name, entry } of each, or { why }
+const earOf = (all, kind, why) => {
+  const name = all.use[kind]; if (!name) return { why };
+  const entry = Object.hasOwn(all.models, name) ? all.models[name] : null; if (entry?.kind !== kind) return { why: `use.${kind} names "${name}", which is no ${kind} model of the catalogue` };
   const lack = lackOf(name, entry); return lack ? { why: lack } : { name, entry };
 };
+export const listener = (all) => earOf(all, 'transcript', 'no model that listens is chosen here: peer config set use.transcript whisper');
+export const describer = (all) => earOf(all, 'listen', 'no model that tells noises and music is chosen here: peer config set use.listen qwen2-audio');
 const OPENS = () => (missingProgram('ffmpeg') ? 'ffmpeg, which opens them, is not on this computer' : null);
 // → for each kind of file, { by: the model that reads it } or { why: nobody does }
 export const readers = (all = settings()) => {
-  const [eyes = planner(all)] = thatSee(all); const ears = listener(all); const picture = eyes ? { by: eyes } : { why: 'no model that sees is chosen here. Describe one with "vision: true", then: peer config set use.vision <its name>' };
-  return { picture, scan: picture, film: eyes && OPENS() ? { why: OPENS() } : picture, sound: ears.why ? { why: ears.why } : OPENS() ? { why: OPENS() } : { by: ears.name } };
+  const [eyes = planner(all)] = thatSee(all); const words = listener(all); const noises = describer(all); const ears = words.why ? noises : words; const picture = eyes ? { by: eyes } : { why: 'no model that sees is chosen here. Describe one with "vision: true", then: peer config set use.vision <its name>' };
+  return { picture, scan: picture, film: eyes && OPENS() ? { why: OPENS() } : picture, sound: ears.why ? { why: words.why } : OPENS() ? { why: OPENS() } : { by: ears.name } };
 };
 // `files`: [{ name, format }], or { name, sense }. → what the person is told, or null when each has its reader
 export const notSupported = (files, all = settings()) => {
@@ -66,5 +68,5 @@ export const needsAnother = (given, pictures, all = settings()) => given.some((g
 // What `peer models` says of it.
 export const sayReaders = (all) => {
   const by = readers(all); const one = (sense, what) => `  ${what.padEnd(34)}${by[sense].by ?? `not supported: ${by[sense].why}`}`;
-  return ['a session here reads', `  ${'words, Office files, PDF'.padEnd(34)}${all.use.text}`, one('picture', 'pictures, and pages as they look'), one('film', 'films, in three pictures'), one('sound', 'what is said in a sound or a film')].join('\n');
+  return ['a session here reads', `  ${'words, Office files, PDF'.padEnd(34)}${all.use.text}`, one('picture', 'pictures, and pages as they look'), one('film', 'films, in three pictures'), one('sound', 'sounds: a model for one of these'), ...(by.sound.by ? [[listener(all), 'what is said in them'], [describer(all), 'their noises and their music']].map(([m, what]) => `    ${what.padEnd(32)}${m.name ?? `nobody: ${m.why}`}`) : [])].join('\n');
 };

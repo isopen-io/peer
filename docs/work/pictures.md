@@ -3,15 +3,15 @@
 Each kind of file goes to a model made for it. One thinks and writes, one sees, one listens, one draws: Peer puts them in one piece of work, and passes what each one found to the others. **Where there is no model for a kind, the session says that it does not support it**, before anything is done.
 
 ```yaml
-use: { text: nemochonk-nano, vision: default, transcript: whisper, image: flux2-klein }
+use: { text: nemochonk-nano, vision: default, transcript: whisper, listen: qwen2-audio, image: flux2-klein, voice: qwen3-tts }
 ```
 
 | kind of file | who reads it | when nobody does |
 |---|---|---|
 | words, Office files, PDF with a text | `use.text` | |
 | pictures, scanned pages | `use.vision`; without it, the model that writes if it sees, then the one Peer comes with | not supported |
-| films (`.mp4`, `.mov`, `.webm`) | the one that sees, for three moments; the one that listens, for what is said | not supported without one that sees |
-| sounds (`.mp3`, `.wav`, `.m4a`, `.flac`, `.ogg`) | `use.transcript`, which writes the words that are said: `peer config set use.transcript whisper` | not supported |
+| films (`.mp4`, `.mov`, `.webm`) | the one that sees, for three moments; those that listen, for what is heard | not supported without one that sees |
+| sounds (`.mp3`, `.wav`, `.m4a`, `.flac`, `.ogg`) | `use.transcript`, which writes the words that are said: `peer config set use.transcript whisper`. `use.listen`, which tells noises and music: `peer config set use.listen qwen2-audio` | not supported without one of the two |
 
 `peer models` shows this table for your computer, with the model that reads each kind, or what is missing.
 
@@ -57,10 +57,11 @@ Peer turns the file into pictures, shows them to the model that sees, and calls 
 
 ## Hearing
 
-What is said in a sound or a film is written down once by the model that listens, and every session reads it with what you gave. A session may ask for a sound of the work in the same `look.json`; the judge of a voice that was made compares its words with those that were asked for.
+Two models listen, each for its own part: `use.transcript` writes down the words that are said, `use.listen` tells the voices, the noises and the music. Each hears a sound once, and every session reads what they found with what you gave. A session may ask for a sound of the work in the same `look.json`, with its own question; the judge of a voice that was made compares its words with those that were asked for, and the judge of an effect or a piece of music reads what was heard in it.
 
-- The transcriber is a program that you installed, and it runs with your rights. So it never gets the file you sent: ffmpeg opens that one in the sandbox, and writes a plain sound, of 25 minutes at most.
-- It writes words, and may be wrong in places. Nobody here tells a tune, a noise or who speaks: the session is told so.
+- These are programs that you installed, and they run with your rights. So they never get the file you sent: ffmpeg opens that one in the sandbox, and writes a plain sound, of 25 minutes at most.
+- They may be wrong in places. The one that tells noises and music hears half a minute: of a longer sound, its beginning, and the session is told so. When only one of the two is there, the session is told what nobody heard.
+- To lend a recorded voice to new words: [the voices of people](studio.md#the-voices-of-people).
 
 ## Giving back a picture
 

@@ -54,7 +54,7 @@ const asset = { path: line(200), kind: line(20), words: line(900) };
 const ASSETS = {
   image: shape({ ...asset, width: side, height: side, image: line(200) }, ['path', 'kind', 'words']), video: shape({ ...asset, width: side, height: side, seconds: between(1, 20), image: line(200) }, ['path', 'kind', 'words', 'seconds']),
   sound: shape({ ...asset, seconds: between(0.5, 30) }, ['path', 'kind', 'words', 'seconds']), music: shape({ ...asset, seconds: whole(10, 300) }, ['path', 'kind', 'words', 'seconds']),
-  voice: shape({ ...asset, language }, ['path', 'kind', 'words']), '3d': shape({ ...asset, image: line(200) }, ['path', 'kind', 'words']),
+  voice: shape({ ...asset, language, voice: line(60) }, ['path', 'kind', 'words']), '3d': shape({ ...asset, image: line(200) }, ['path', 'kind', 'words']),
 };
 const written = shape({ ...asset, source: line(80) }, ['path', 'kind', 'words', 'source']);
 export const ASSET_KINDS = Object.keys(ASSETS);

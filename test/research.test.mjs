@@ -77,3 +77,9 @@ test('a request with the effort "max" is understood with the web already read, a
   const { number } = openRequest('demo', 'an export that everybody can read'); assert.equal((await clarify(number)).status, 'asks'); assert.equal(looked().length, 1); assert.match(looked()[0], /an export that everybody can read/); assert.match(step('CLARIFY THE REQUEST'), /## What the web says/);
   say('demo', number, 'everybody'); await clarify(number); assert.equal(looked().length, 1, 'what it is about has not changed');
 });
+test('a person who stops the task meanwhile is heard: nothing goes on without them, and nothing is kept', async () => {
+  const task = ready(7, 'medium', `${FOUND}echo 'NOTE decided: as the page says'; sleep 30`);
+  const wait = setInterval(() => { if (looked().length > 0) { clearInterval(wait); writeFileSync(join(taskFolder(7), 'hold.json'), JSON.stringify({ words: 'not today', at: Date.now() })); } }, 50);
+  await assert.rejects(go(7, task, ['review'], { issue: issue(7) }), /you stopped it: not today/); assert.ok(!existsSync(join(taskFolder(7), 'research/main.json'))); assert.equal(seen('.prompt').length, 1);
+  assert.doesNotMatch(readFileSync(join(taskFolder(7), 'journal.jsonl'), 'utf8'), /as the page says/);
+});

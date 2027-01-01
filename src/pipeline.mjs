@@ -249,7 +249,13 @@ const practised = ({ issue, work }, kind) => [stepText(kind), ['test', 'code', '
 const pieceOf = ({ number }) => (isRequest(number) ? requestOf(P.name, number).of : undefined);
 // What the web says of it, looked up once by a session that changes nothing (src/research.mjs). It sees the text, and neither the
 // pictures nor the documents that the person gave.
-export const lookedUp = ({ issue: { number, title, body }, stillAsked }, step, effort) => research({ issue: { number, title, body }, of: pieceOf({ number }), step, effort }, (as, more, holes) => ask({ issue: { number, title, body }, stillAsked }, as, more, holes), (facts) => appendJournal(number, 'research', facts));
+// A person who speaks meanwhile ends it, and is heard once the task has its own tree again: that is no research that failed.
+export const lookedUp = async ({ issue: { number, title, body }, stillAsked }, step, effort) => {
+  const issue = { number, title, body }; const left = Object.assign(new Stop('a person spoke about this task'), { asked: true });
+  try {
+    await research({ issue, of: pieceOf(issue), step, effort }, (as, more, holes) => ask({ issue, ...(stillAsked && { stillAsked: () => { throw left; } }) }, as, more, holes), (facts) => appendJournal(number, 'research', facts));
+  } catch (e) { if (e !== left) throw e; stillAsked(); }
+};
 export const ask = async (task, step, more = '', holes = {}) => {
   const { issue } = task;
   const stage = step.step; const calls = step.calls ?? CALLS; const known = issue.number && kindOf(step) !== 'research' ? researchFor(issue, pieceOf(issue), kindOf(step)) : '';
@@ -274,7 +280,8 @@ export const ask = async (task, step, more = '', holes = {}) => {
     // A person stopped the task, or gave it another text: this says which, and nothing of that session is kept.
     if (r.left) task.stillAsked();
     if (r.code === 0 && !r.cut) {
-      const notes = stageNotes(r.output);
+      // What the web made it say is read from its file alone, by a program.
+      const notes = kindOf(step) === 'research' ? [] : stageNotes(r.output);
       if (notes.length > 0) appendJournal(issue.number, 'stage-notes', { step: stage, kind: kindOf(step), notes });
       return r.output;
     }

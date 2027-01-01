@@ -120,9 +120,11 @@ const fromRepository = (request) => inTree('ask', () => orFailed(async () => {
   return reply(request);
 }));
 // A film or a piece of music has no step of its own here: what the web says of it goes to the session that writes its plan.
+// Its model needs no repository: one that cannot be reached today holds nothing.
 const webFor = async ({ number, events, effort, of }) => {
   const words = events.filter((e) => e.type === 'said').map((e) => e.text).join('\n'); const issue = { number, title: 'what a person asks for', body: words };
-  await lookedUp({ issue }, 'plan', ordersFrom([...(effort ? [{ effort }] : []), ...ordersIn(words)]).effort ?? policy().effort); return researchFor(issue, of, 'plan');
+  try { await lookedUp({ issue }, 'plan', ordersFrom([...(effort ? [{ effort }] : []), ...ordersIn(words)]).effort ?? policy().effort); } catch (e) { if (!(e instanceof Stop)) throw e; say(`${number}: no research on the web, ${e.message.split('\n')[0].slice(0, 200)}`); }
+  return researchFor(issue, of, 'plan');
 };
 const answerIn = (request) => (request.kind ? orFailed(async () => answerForStudio(request, { web: await webFor(request), said: transcript(request.events), silent: Boolean(request.of) || policy().questions === 'decide' })) : fromRepository(request));
 const answerOne = async (id) => {

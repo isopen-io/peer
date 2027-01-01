@@ -103,7 +103,7 @@ export const research = async ({ issue, of, step, effort }, session, note = () =
       ensureWorkTree(); git('checkout', '-q', '-f', '--detach', baseRef()); git('clean', '-ffdxq'); freshNotes();
       let failed;
       try { await session({ ...as, step: 'research', kind: 'research', minutes: how.minutes, calls: 1 }, more, { __TOPIC__: TOPICS[one], __SOURCES__: how.sources, __DEPTH__: how.steps ? 'deep' : 'quick' }); } catch (e) {
-        if (!(e instanceof Stop) || (e instanceof HostFailure && !(e instanceof Offline))) throw e;
+        if (!(e instanceof Stop) || e.asked || (e instanceof HostFailure && !(e instanceof Offline))) throw e;
         // Cut before its end, it may have written what it had found.
         failed = e.message.split('\n')[0].slice(0, 200);
       }

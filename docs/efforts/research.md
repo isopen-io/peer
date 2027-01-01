@@ -51,5 +51,6 @@ A film or a piece of music has the same research before its plan, although the m
 ## Limits
 
 - Peer does not open the addresses itself: a finding may be wrong, or not say what its page says. Whoever relies on one is asked to give its address in the plan or the pull request, where you can read it.
+- A page may be written to mislead a model. The session that reads it cannot change the project, and a program drops the lines that give orders, but it cannot recognise them all: the proofs and the reviews come after.
 - "The best" is what the search engine shows to a small model. Nobody has measured how often it helps.
 - Each one takes time on your machine before the step starts: see the table above.

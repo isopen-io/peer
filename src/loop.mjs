@@ -426,6 +426,7 @@ export const remind = (number, hours = machine().notify.remind_after || 12) => {
 export const retry = (number, { effort, by } = {}) => {
   const { stopped, ...rest } = readTask(number); if (effort !== undefined && !EFFORTS.includes(effort)) stop(`effort: ${EFFORTS.join(', ')}`);
   if (rest.stage === 'goal') { if (effort !== undefined && effort !== WHOLE) stop(`${number} is a goal, and "${WHOLE}" is how it is reached: "peer retry ${number}" goes on`); return goOn(number); }
+  if (effort !== undefined && rest.stage === 'studio') stop(`${number} is made in the studio, and its tries are those of its plan: "peer retry ${number}" gives it new ones`);
   if (!stopped && rest.stage === 'ready' && !rest.branch) stop(isRequest(number) ? `${number} has not started: peer talk ${number}` : `Peer does not know #${number}: "peer add ${number}" puts it first`);
   // The loop has in hand what is not stopped: two programs never write the same task.
   if (effort !== undefined && !stopped) stop(rest.stage === 'open' ? `${nameOf(number)} has an open pull request: peer review ${number} --effort ${effort}` : `${nameOf(number)} is not stopped: "peer hold ${number}", then "peer retry ${number} --effort ${effort}"`);

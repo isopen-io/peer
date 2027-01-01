@@ -12,6 +12,7 @@ export const FILE_WORDS = { docx: 'Word (.docx)', pptx: 'PowerPoint (.pptx)', xl
 const LOOKS = {
   ...PAPER_KINDS, text: { label: 'Plain text', many: 'Plain texts', icon: 'doc' }, image: { label: 'Picture', many: 'Pictures', icon: 'image' }, diagram: { label: 'Diagram', many: 'Diagrams', icon: 'diagram' }, design: { label: 'Design', many: 'Designs', icon: 'image' },
   sound: { label: 'Sound', many: 'Sounds', icon: 'music' }, voice: { label: 'Voice', many: 'Voices', icon: 'music' }, music: { label: 'Music', many: 'Music', icon: 'music' }, video: { label: 'Video', many: 'Videos', icon: 'film' }, '3d': { label: '3D model', many: '3D models', icon: 'box' },
+  program: { label: 'Program', many: 'Programs', icon: 'box' }, capture: { label: 'Capture', many: 'Captures', icon: 'doc' },
 };
 export const lookOf = (kind) => (Object.hasOwn(LOOKS, kind) ? LOOKS[kind] : { label: 'File', many: 'Other files', icon: 'doc' });
 
@@ -53,7 +54,7 @@ export const sizeLine = (n) => (n === null || n === undefined ? '' : n < 1024 ? 
 
 // --- giving ------------------------------------------------------------------------------------------
 export const GIVEN = 8; export const LARGEST = 20 * 1024 ** 2;
-const ENDS = { document: /\.(docx|pdf)$/i, slides: /\.pptx$/i, sheet: /\.(xlsx|csv|tsv)$/i, image: /\.(png|jpe?g|webp)$/i, video: /\.(mp4|mov|webm)$/i, sound: /\.(mp3|wav|m4a|flac|ogg)$/i };
+const ENDS = { document: /\.(docx|pdf)$/i, slides: /\.pptx$/i, sheet: /\.(xlsx|csv|tsv)$/i, image: /\.(png|jpe?g|webp)$/i, video: /\.(mp4|mov|webm)$/i, sound: /\.(mp3|wav|m4a|flac|ogg)$/i, capture: /\.(har|pcap|pcapng)$/i, program: /\.(exe|dll|so|dylib|wasm|jar|apk|ipa)$/i };
 // What a file of this computer looks like before Peer has read it: a name, and no more.
 export const kindByName = (name) => Object.keys(ENDS).find((k) => ENDS[k].test(name)) ?? 'text';
 // Why one cannot be given, before it is sent; Peer looks inside once it has it.

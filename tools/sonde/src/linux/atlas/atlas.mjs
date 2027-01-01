@@ -14,7 +14,7 @@ import { machineAt } from '../../root.mjs';
 import { device, devices, group, treeIn, veil } from './devices.mjs';
 import { diskUse, files, guards, path } from './files.mjs';
 import { memory, usedOf, zone } from './memory.mjs';
-import { link, linksIn } from './network.mjs';
+import { link, linksIn, neighboursIn } from './network.mjs';
 import { lookAtAll, mountsIn, openedBy, reading, talksIn } from './proc.mjs';
 import { one } from './processes.mjs';
 
@@ -31,6 +31,7 @@ export const atlas = ({ m = machineAt('/'), home, links, now = Date.now, count, 
   const nets = links ?? (here ? networkInterfaces : () => ({}));
   const ctx = {
     p, m, on, home: own, example: '/etc or ~/work', path, guarded, mounts, people, opened, veil, tree: keep('tree', 15_000, () => treeIn(p)), talks: keep('talks', 3000, async () => talksIn(p, await people(), await opened())), links: nets, count: count ?? counter({ guarded, on }), time,
+    neighbours: () => neighboursIn(p.text('proc/net/arp')),
     used: () => usedOf(p), disk: () => diskUse(ctx), cores: (all) => [...all.values()].filter((e) => e.kind === 'cpu' && /\/cpu\d+$/.test(e.at)).length,
     ways: () => [...linksIn(p.text('proc/net/dev')).keys()].filter((l) => l !== 'lo').map(veil), linkOf: (address) => { const name = Object.entries(nets()).find(([, list]) => list.some((a) => a.address === address))?.[0]; return name === undefined ? null : veil(name); },
   };

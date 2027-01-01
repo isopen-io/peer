@@ -94,6 +94,8 @@ const taskNamed = (n) => (n === undefined || isRequest(n) ? n : /^#?[1-9]\d*$/.t
 export const main = async () => {
   // All its words are those of the tool: none is read here.
   if (argv[0] === 'sonde') { process.exitCode = await (await import('../../../tools/sonde/index.mjs')).main(argv.slice(1)); return; }
+  // What follows "--" belongs to the program that is watched.
+  if (argv[0] === 'observe') return (await import('./observe.mjs')).observeCommand(argv.slice(1), { alone, sonde: async (words) => (await import('../../../tools/sonde/index.mjs')).main(words) });
   const named = flag('-p') ?? flag('--project');
   const approved = flag('--native');
   const listed = flag('--assets');

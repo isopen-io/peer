@@ -35,6 +35,7 @@ macOS gives no temperature to a program that is not its own: Sonde then says whe
 | `sonde keep [action]` | answers yes to "Keep it?" from any terminal: the change that waits stays |
 | `sonde actions` | what was done here |
 | `sonde look [object]` | one object and those next to it, such as `memory`, `process:1` or `path:/usr` |
+| `sonde watch [object] [--seconds 30]` | what comes and goes meanwhile: devices plugged in, programs, connections, ports, files open. Of the whole machine, or of a name, `process:1` or `port:3000` with what it starts |
 
 `<bus>` is `pci`, `usb`, `virtio` or `platform`. Reading needs no right; writing needs root, or an administrator on Windows. Names come from `pci.ids` and `usb.ids` (package `hwdata`) when they are installed, and from the numbers otherwise.
 

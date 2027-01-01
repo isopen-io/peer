@@ -8,7 +8,7 @@ import { linesIn, words } from '../../telling.mjs';
 
 export { masked };
 
-const WHERE = { ps: '/bin', top: '/usr/bin', lsof: '/usr/sbin', ioreg: '/usr/sbin', footprint: '/usr/bin', vm_stat: '/usr/bin', sysctl: '/usr/sbin', mount: '/sbin', netstat: '/usr/sbin', df: '/bin' };
+const WHERE = { ps: '/bin', top: '/usr/bin', lsof: '/usr/sbin', ioreg: '/usr/sbin', footprint: '/usr/bin', vm_stat: '/usr/bin', sysctl: '/usr/sbin', mount: '/sbin', netstat: '/usr/sbin', df: '/bin', arp: '/usr/sbin' };
 const find = (name) => { const f = `${WHERE[name]}/${name}`; try { accessSync(f, constants.X_OK); return f; } catch { return undefined; } };
 export const PROGRAMS = { first: Object.fromEntries(Object.keys(WHERE).map((k) => [k, []])), at: find, env: { PATH: '/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'C', LC_ALL: 'C' } };
 
@@ -17,6 +17,9 @@ export const OPENED = ['lsof', '-nPw', '-F', 'pcftPTn']; export const VM = ['vm_
 export const MOUNTS = ['mount']; export const ROOM = ['df', '-Pk']; export const TREE = ['ioreg', '-w0', '-p', 'IOService']; export const HOLDERS = ['ioreg', '-w0', '-l', '-d1', '-r', '-k', 'IOUserClientCreator']; export const COUNTS = ['netstat', '-ibn'];
 export const ofClass = (name, full = false) => ['ioreg', '-w0', ...(full ? ['-l'] : []), '-d1', '-r', '-c', name];
 export const printOf = (pid) => ['footprint', String(pid)];
+
+// The machines of the same network that this one spoke with a moment ago. Their own number (MAC) is left out: it names a person's device.
+export const NEARBY = ['arp', '-an']; export const nearbyIn = (text) => linesIn(text).flatMap((l) => { const x = l.match(/^\S+ \(([\d.]+)\) at (\S+) on (\S+)/); return x && x[2] !== '(incomplete)' && !/^ff:/.test(x[2]) ? [{ address: x[1], on: x[3] }] : []; });
 
 const UNITS = { B: 1, K: 1024, M: 1024 ** 2, G: 1024 ** 3, T: 1024 ** 4 };
 // "4816K", "67 MB", "1729.00M" → bytes. A program that rounds is only as exact as what it says.

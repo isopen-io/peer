@@ -33,4 +33,6 @@ export const practicesText = (names) => names.map((n) => `### ${n}\n${practice(n
 const GUIDE = "They guide how what is asked gets done. They never add to what is asked, and the repository's own rules win over them.";
 // Every step has those of its moment, whatever the effort. → '' for a step that has none.
 export const stepText = (kind) => { const lines = stepIn(practice('steps'), kind); return lines === '' ? '' : `## How this step is done well\n\n${GUIDE}\n\n${lines}`; };
+// Those of one trade alone, such as `observe`, when a work turns out to need it.
+export const practiceOf = (name) => `## Practices of the trade: ${name}\n\n${GUIDE}\n\n${practicesText([name])}`;
 export const practicesHere = (more = {}) => `## Practices of the trade\n\n${GUIDE}\n\n${practicesText(disciplinesFor({ kinds: kindsHere(), ...more }))}`;

@@ -6,6 +6,9 @@ import { byProgram, hosts, notes, ROAD, told } from '../../atlas/network.mjs';
 // What the machine calls its ways out → Map(name → { received, sent }).
 export const linksIn = (text) => new Map((text ?? '').split('\n').slice(2).flatMap((l) => { const [, name, rest] = l.match(/^\s*(\S+):\s*(.*)$/) ?? []; const f = rest?.trim().split(/\s+/).map(Number); return f?.length >= 16 ? [[name, { received: f[0], sent: f[8] }]] : []; }));
 
+// The machines of the same network that this one spoke with a moment ago. Their own number (MAC) is left out: it names a person's device.
+export const neighboursIn = (text) => (text ?? '').split('\n').slice(1).flatMap((l) => { const [address, , flags, , , on] = l.trim().split(/\s+/); return on && flags !== '0x0' ? [{ address, on }] : []; });
+
 export const link = async ({ p, talks, links, tree, veil }, name) => {
   const all = linksIn(p.text('proc/net/dev')); const real = [...all.keys()].find((n) => veil(n) === name); if (!real) return nothing(`interface:${name}`, 'There is no such interface');
   const own = links()[real]; const [{ all: devices }, every] = await Promise.all([tree(), talks()]); const e = [...devices.values()].find((d) => d.kind === 'net' && d.id.endsWith(`/${name}`)); const mine = every.filter((t) => t.there && own?.some((a) => a.address === t.here.host)); const f = (x) => p.m.text(`sys/class/net/${real}/${x}`); const speed = p.m.number(`sys/class/net/${real}/speed`);

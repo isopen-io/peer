@@ -6,6 +6,7 @@
 
 export const PHASES = ['frame', 'design', 'build', 'verify', 'release', 'operate'];
 // The first one holds for any subject: how good work goes, from its frame to what it teaches.
+// That of observing a program is only for a work that needs it (practiceOf, in src/standing.mjs).
 export const DISCIPLINES = ['process', 'software', 'interface', 'service', 'document', 'study', 'media'];
 
 const UI = ['web', 'xcode', 'android', 'flutter']; const LOCKS = ['web', 'node-server', 'node-cli', 'node', 'rust', 'go', 'flutter', 'python'];

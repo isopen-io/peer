@@ -12,6 +12,9 @@ import { stop } from './config.mjs';
 import { onDisk } from './kept.mjs';
 import { inspect } from './office/inspect.mjs';
 import { wordsIn } from './office/read.mjs';
+import { isProgram } from './observe/binary.mjs';
+import { observed } from './observe/observe.mjs';
+import { isCapture, readCapture } from './observe/traffic.mjs';
 import { cleaned } from './papers.mjs';
 import { formatOf, isMedia } from './rules.mjs';
 import { outlineOf } from './scripts.mjs';
@@ -24,7 +27,7 @@ const TYPES = {
   pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', csv: 'text/csv', md: 'text/markdown', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', flac: 'audio/flac', ogg: 'audio/ogg',
 };
 export const typeOf = (format) => TYPES[format] ?? 'text/plain';
-const TAKEN = 'a Word (.docx), PowerPoint (.pptx) or Excel (.xlsx) file, a PDF, a text such as .csv, .md or .txt, a PNG, JPEG or WebP picture, a film (.mp4, .mov, .webm), a sound (.mp3, .wav, .m4a, .flac, .ogg)';
+const TAKEN = 'a Word (.docx), PowerPoint (.pptx) or Excel (.xlsx) file, a PDF, a text such as .csv, .md or .txt, a PNG, JPEG or WebP picture, a film (.mp4, .mov, .webm), a sound (.mp3, .wav, .m4a, .flac, .ogg), a program, a capture of an exchange (.har, .pcap, .pcapng)';
 // What an older Office, or one with macros, writes: the same document is one command away in it.
 const NEAR = { doc: 'docx', dot: 'docx', dotx: 'docx', docm: 'docx', dotm: 'docx', odt: 'docx', rtf: 'docx', ppt: 'pptx', pps: 'pptx', ppsx: 'pptx', potx: 'pptx', pptm: 'pptx', odp: 'pptx', xls: 'xlsx', xlsm: 'xlsx', xlsb: 'xlsx', xltx: 'xlsx', ods: 'xlsx' };
 
@@ -45,6 +48,8 @@ export const readable = (name, bytes) => {
   if (played === 'mp4' || senseOf(played) === 'sound') return { format: played === 'mp4' ? 'm4a' : played, kind: 'sound', notes: [] };
   if (Object.hasOwn(OFFICE, end)) { const { parts, problems } = inspect(bytes, end, { most: UNPACKED }); const wrong = problems.find((p) => !parts || /^it is not a /.test(p)); return wrong ? stop(`${name} cannot be read: ${wrong}`) : { format: end, kind: OFFICE[end], notes: problems.slice(0, 5) }; }
   if (bytes.subarray(0, 1024).includes('%PDF-')) return { format: 'pdf', kind: 'document', notes: [] };
+  if (isCapture(bytes)) return { format: readCapture(bytes)?.format.toLowerCase() ?? stop(`${name} cannot be read: this capture is broken`), kind: 'capture', notes: ['what goes through it may hold keys and the words of people: a session only gets its names and its shapes'] };
+  if (isProgram(bytes)) return { format: end || 'bin', kind: 'program', notes: [] };
   if (Object.hasOwn(NEAR, end)) stop(`${name}: save it as .${NEAR[end]} first, which Peer reads`);
   const text = textOf(bytes); if (text === null || ['docx', 'pdf', 'png', 'jpg', 'jpeg', 'webp', ...FILMS, ...SOUNDS].includes(end)) stop(`${name} is none of what Peer reads: ${TAKEN}`);
   return { format: end || 'txt', kind: TABLES.includes(end) ? 'sheet' : 'text', notes: [] };
@@ -79,6 +84,7 @@ export const filesWith = (kept, { clock = Date.now, outline = outlineOf } = {}) 
   const readNow = async (project, id, fetch) => {
     const { format, kind } = known(project, id); const bytes = bytesOf(project, id); if (kind === 'image') return { problem: 'it is a picture: it holds no words' };
     if (['video', 'sound'].includes(kind)) return { problem: `it is a ${kind === 'video' ? 'film' : 'sound'}: a session that is given it has it ${kind === 'video' ? 'seen and ' : ''}heard by a model made for that` };
+    if (['program', 'capture'].includes(kind)) { const r = observed(bytes, known(project, id).name); return r ? { text: short(r.words), whole: true } : { problem: 'it can no longer be read' }; }
     if (!Object.hasOwn(OFFICE, format) && format !== 'pdf') return { text: short(textOf(bytes)) };
     const r = await outline(bytes, format, { rows: ROWS, fetch }).catch((e) => ({ problem: e.message })); if (r.text !== undefined && !r.problem) return r.text.trim() ? { text: short(cleaned(r.text)), whole: true } : { problem: format === 'pdf' ? 'it holds no words: these may be scanned pages, for a model that sees' : 'it holds no words', whole: true };
     if (format === 'pdf') return { problem: `it cannot be read: ${r.problem}` };

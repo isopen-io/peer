@@ -12,7 +12,7 @@ export const givingWith = ({ paper, file }) => (project, ids = []) => {
   if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string')) stop('"given" is a list of names such as "f3" or "d1"'); const once = [...new Set(ids)]; if (once.length > GIVEN) stop(`${GIVEN} documents at most with a message`);
   return once.map((id) => {
     const it = isPaper(id) ? paper(project, id) : file(project, id); if (it.gone) stop(`${id} was removed: bring it back first`);
-    return isPaper(id) ? { id, name: it.title, format: it.kind, revision: it.revision } : { id, name: it.name, format: it.format };
+    return isPaper(id) ? { id, name: it.title, format: it.kind, revision: it.revision } : { id, name: it.name, format: it.format, ...(['program', 'capture'].includes(it.kind) && { kind: it.kind }) };
   });
 };
 export const giving = givingWith({ paper, file });
@@ -23,6 +23,7 @@ export const picturesIn = (project, given) => given.filter(isPicture).map((g) =>
 export const given = (events) => [...new Map(events.flatMap((e) => (Array.isArray(e.given) ? e.given : [])).map((g) => [g.id, g])).values()];
 
 // → [{ id, name, format, text } or { id, name, format, problem }]
-export const wordsGiven = (project, list = []) => Promise.all(list.filter((g) => !isPicture(g)).map(async ({ id, name, format, revision }) => {
-  try { return { id, name, format, ...(isPaper(id) ? { text: paper(project, id, { revision }).text } : await wordsOf(project, id)) }; } catch (e) { return { id, name, format, problem: e.message }; }
+export const wordsGiven = (project, list = []) => Promise.all(list.filter((g) => !isPicture(g)).map(async ({ id, name, format, revision, kind }) => {
+  const as = { id, name, format, ...(kind && { kind }) };
+  try { return { ...as, ...(isPaper(id) ? { text: paper(project, id, { revision }).text } : await wordsOf(project, id)) }; } catch (e) { return { ...as, problem: e.message }; }
 }));

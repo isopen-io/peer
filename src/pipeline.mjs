@@ -43,7 +43,9 @@ import {
 } from './rules.mjs';
 import { sayPlace } from './places.mjs';
 import { DISCIPLINES } from './practices.mjs';
-import { practicesHere, practicesText, stepText } from './standing.mjs';
+import { canTrace } from './observe/live.mjs';
+import { mayObserve, OBSERVES, observedFor } from './observe/observe.mjs';
+import { practiceOf, practicesHere, practicesText, stepText } from './standing.mjs';
 import { linesIn, ordersFrom, orderWords, persists, WHOLE } from './orders.mjs';
 import { research, researchFor, withoutOrders } from './research.mjs';
 import { lessonOf, markOf, sameFailure, withWay } from './ways.mjs';
@@ -319,6 +321,10 @@ export const lookedUp = async ({ issue: { number, title, body }, stillAsked }, s
     await research({ issue, of: pieceOf(issue), step, effort }, (as, more, holes) => ask({ issue, ...(stillAsked && { stillAsked: () => { throw left; } }) }, as, more, holes), (facts) => appendJournal(number, 'research', facts));
   } catch (e) { if (e !== left) throw e; stillAsked(); }
 };
+// A work that is about a program or an exchange whose source is not there: it is told how to have one observed, and how that is done well.
+const OBSERVING = /\b(reverse[- ]engineer\w*|r[ée]tro-?ing[ée]nier\w*|undocumented|decompil\w*|d[ée]compil\w*|binar(?:y|ies)|protocols?|protocoles?|pcap(?:ng)?|\.?har file|wireshark|tcpdump|mitmproxy|strace|sniff\w*|network (?:traffic|calls?|capture)|trafic|interoperab\w*|interop[ée]rab\w*|closed[- ]source|legacy (?:program|binary|api|system))\b/i;
+const observesIn = (issue, given) => given.some((g) => ['program', 'capture'].includes(g.kind)) || OBSERVING.test(`${issue.title}\n${issue.body}`);
+const observable = (g) => ['program', 'capture'].includes(g.kind);
 // A step says where it stands only in a work whose steps were chosen: the usual ones have it in their prompts.
 const placed = (task, step) => (task.stage && (step.what || task.route) ? placeText(flowFor(task), step) : '');
 export const ask = async (task, step, more = '', holes = {}) => {
@@ -327,18 +333,19 @@ export const ask = async (task, step, more = '', holes = {}) => {
   let resume = '';
   const seen = await picturesOf(issue); const given = await readGiven(P.name, issue.number, issue.given, (issue.pictures ?? []).map((f) => basename(f)).filter((f) => f.startsWith('shown-')));
   const unread = unreadIn(issue); if (unread) say(unread);
+  const studies = kindOf(step) !== 'research' && observesIn(issue, given); let observes = 0;
   for (let call = 1, turn = 0; ;) {
     if (WRITES.includes(kindOf(step))) task.stillAsked?.();
     const agent = agentNamed(step.agent, step.model);
     // What another model has to look at comes first: this one is in memory once, for its session.
     const judges = [...JUDGES, 'specialist'].includes(kindOf(step)); const looks = kindOf(step) !== 'research' && (agent.vision || seer() !== null); const pages = looks && (!agent.vision || kindOf(step) === 'make' || pagesHere(given));
-    const pictured = await showPictures(seen, agent, issue); const media = await showMedia(task, agent, judges, step.step); if (looks) takeFromAgent('look.json');
+    const pictured = await showPictures(seen, agent, issue); const media = await showMedia(task, agent, judges, step.step); if (looks) takeFromAgent('look.json'); takeFromAgent('observe.json');
     if (!(await serve(agent))) hostFailure('the model does not answer: "peer status", then "peer logs engine"');
     prepareSandbox(agent);
     const notesKind = ['plan', 'make', 'test', 'code', 'hidden'].includes(kindOf(step));
     const text = [
       Object.entries({ __BASE__: task.base ?? '', ...holes }).reduce((t, [k, v]) => t.replaceAll(k, v), promptOf(step)), placed(task, step), practised(task, judgesOne(step) ? 'judge' : kindOf(step)),
-      `# ${isRequest(issue.number) ? 'Request' : 'Issue'} ${nameOf(issue.number)}: ${issue.title}\n\n<issue>\n${issue.body}\n</issue>`, pictured, showGiven(given, pages), media, pages && turn < LOOKS && mayLook(agent.vision, !readers(policy()).sound.why), known, more, resume,
+      `# ${isRequest(issue.number) ? 'Request' : 'Issue'} ${nameOf(issue.number)}: ${issue.title}\n\n<issue>\n${issue.body}\n</issue>`, pictured, showGiven(given, pages), media, studies && practiceOf('observe'), studies && observes < OBSERVES && mayObserve(WRITES.includes(kindOf(step)) && !canTrace()), pages && turn < LOOKS && mayLook(agent.vision, !readers(policy()).sound.why), known, more, resume,
       ...(notesKind ? ['End with up to 8 lines of the form `NOTE decided: …`, `NOTE rejected: …` or `NOTE discovered: …` — the only part of your session a later call will keep.'] : []),
     ].filter(Boolean).join('\n\n');
     say(`${stage}: ${agent.name} is working with ${agent.tool}, ${agent.entry ?? agent.model}${call > 1 ? ` (call ${call})` : ''}`);
@@ -352,6 +359,11 @@ export const ask = async (task, step, more = '', holes = {}) => {
       // What the web made it say is read from its file alone, by a program.
       const notes = kindOf(step) === 'research' ? [] : stageNotes(r.output);
       if (notes.length > 0) appendJournal(issue.number, 'stage-notes', { step: stage, kind: kindOf(step), notes });
+      const about = studies && observes < OBSERVES ? takeFromAgent('observe.json') : null;
+      if (about !== null) {
+        observes += 1; const seen = await observedFor(about, { turn: observes, runs: WRITES.includes(kindOf(step)), given: Object.fromEntries(given.flatMap((g, i) => (observable(g) ? [[`given-${i + 1}.${g.format}`, () => bytesOf(P.name, g.id)]] : []))) });
+        say(`${stage}: asked to observe ${seen.files.length} thing(s), I start it again with what was seen`); appendJournal(issue.number, 'observed', { step: stage, what: seen.files }); resume = seen.words; continue;
+      }
       const asked = looks && turn < LOOKS ? takeFromAgent('look.json') : null; if (asked === null) return r.output;
       turn += 1; const shown = await lookedAt(asked, { number: issue.number, sees: agent.vision, turn, hear: (bytes, at, ask) => hears(issue.number, bytes, at, ask), given: Object.fromEntries(given.flatMap((g, i) => (pagedIn(g) ? [[`given-${i + 1}.${g.format}`, () => bytesOf(P.name, g.id)]] : []))) });
       say(`${stage}: asked to see ${shown.files.length} file(s), I start it again with the answer`); appendJournal(issue.number, 'looked', { step: stage, files: shown.files, by: agent.vision ? agent.name : seer() });

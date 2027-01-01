@@ -18,6 +18,7 @@ Start with the [README](../README.md): it installs Peer and has it do a first pi
 - [The specialist of a pull request](work/specialist.md): who reads it, what you may order.
 - [Documents](work/documents.md): texts, slides, workbooks, and what you give Peer to start from.
 - [Pictures, pages, films and sounds](work/pictures.md): which model reads each kind, what Peer gives back, and what a session does not support.
+- [Understand a program without its source](work/observe.md): read at rest, captures, and what it does while it works.
 - [The studio](work/studio.md): films and music.
 
 ## efforts

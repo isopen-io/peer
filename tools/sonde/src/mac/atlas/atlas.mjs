@@ -5,14 +5,14 @@
 
 import { cpus, homedir } from 'node:os';
 import { runner } from '../../run.mjs';
-import { PROGRAMS } from './asks.mjs';
+import { NEARBY, nearbyIn, PROGRAMS } from './asks.mjs';
 import { device, devices, group, memberOf, treeOf } from './devices.mjs';
 import { counter, diskUse, files, guards, path } from './files.mjs';
 import { memory, usedOf, zone } from './memory.mjs';
 import { host, link, network, port, talksOf } from './network.mjs';
 import { deviceName } from './names.mjs';
 import { countOf, door, known, nothing, object, part, thing } from '../../atlas/object.mjs';
-import { familiesOf, family, nameOf, one, processes, processesOf, thingOf } from './processes.mjs';
+import { familiesOf, family, nameOf, one, openedOf, processes, processesOf, thingOf } from './processes.mjs';
 
 // The way in: five worlds, each drawn small with its own content.
 const WORLDS = ['processes', 'memory', 'files', 'devices', 'network']; const KIND_OF = { processes: 'process', memory: 'memory', files: 'folder', devices: 'device', network: 'host' };
@@ -52,8 +52,11 @@ export const atlas = ({ run = runner({ programs: PROGRAMS }), home = homedir(), 
   };
   const guarded = guards(home); const ctx = { ask, home, guarded, count: count ?? counter({ guarded }), tree: () => treeOf(ask), classOf: undefined, time };
   const members = memberOf(ask); ctx.classOf = members;
-  return async (key) => {
+  // One look at all that may come and go (src/watch.mjs). The doors that programs open on a device are not parts of it.
+  const seen = async () => { const [people, talks, tree, files, neighbours] = await Promise.all([processesOf(ask), talksOf(ask), treeOf(ask), openedOf(ask), ask(NEARBY, 2000, nearbyIn).catch(() => null)]); return { programs: [...people.values()].map((p) => ({ ...p, name: nameOf(p) })), talks, files: new Map([...files].map(([pid, list]) => [pid, list.filter((f) => f.type === 'REG' && f.name).map((f) => f.name)])), devices: [...tree.values()].filter((e) => e.up && !/UserClient/.test(e.kind)).map((e) => ({ ...e, name: deviceName(e) })), neighbours }; };
+  const look = async (key) => {
     if (Object.hasOwn(PLACES, key)) return PLACES[key](ctx); const cut = key.indexOf(':'); const [kind, rest] = [key.slice(0, cut), key.slice(cut + 1)];
     if (cut < 1 || !Object.hasOwn(KINDS, kind) || (FORM[kind] && !FORM[kind].test(rest))) return nothing(key.slice(0, 200), 'no object of this kind is known here'); return KINDS[kind](ctx, rest);
   };
+  return Object.assign(look, { seen });
 };

@@ -110,4 +110,4 @@ flowchart TD
 - **Next for the application**: an installer, starting with the session, notices from the widget.
 - **Next in Peer**: the search of the page finding what Sonde shows, and what to look at on every machine of a fleet at once.
 
-`peer sonde <command>` is the tool, on the machine where it is typed: `peer sonde scan`, `peer sonde report --json`.
+`peer sonde <command>` is the tool, on the machine where it is typed: `peer sonde scan`, `peer sonde report --json`, `peer sonde watch` for [what comes and goes](../work/observe.md#hot-while-it-works).

@@ -17,6 +17,7 @@ import { machineAt } from './root.mjs';
 import { apply, contextOf, heldId, plan, settle, settleAll, told } from './settings.mjs';
 import { savedState, stateOf } from './state.mjs';
 import { changedOf, here, LINUX, systemAt } from './systems.mjs';
+import { eventText, LONGEST, watch, watchText } from './watch.mjs';
 
 const PAGE = `
   sonde serve [--port 7333]                 the same in a browser, on this machine only, and read-only`;
@@ -36,6 +37,9 @@ const help = (system, page) => `sonde: how this machine is configured, its devic
   sonde keep [action]                       yes to "Keep it?", from any terminal: the change that waits stays
   sonde actions [--json]                    what was done here
   sonde look [object] [--json]              one object and those next to it, such as memory, process:1 or path:/usr${page ? PAGE : ''}
+  sonde watch [object] [--seconds 30] [--json]
+                                            what comes and goes meanwhile: devices plugged in, programs, connections, doors open
+                                            to calls. Of the whole machine, or of a name, process:1 or port:3000 and what it starts
   sonde collect                             a script for a device where this cannot run: it prints a copy to read with --root
 
   --apply             do it. A change of the network, a radio or a service then asks "Keep it?" for ${HOLD / 1000} seconds,
@@ -53,11 +57,11 @@ const help = (system, page) => `sonde: how this machine is configured, its devic
   It reads the machine it runs on: Linux, macOS or Windows. On Linux alone, a device may change drivers and a service
   may be stopped or started; <bus> is then pci, usb, virtio or platform, and <device> its name in "sonde scan".`;
 
-const options = { json: { type: 'boolean' }, apply: { type: 'boolean' }, keep: { type: 'boolean' }, 'i-know': { type: 'string' }, root: { type: 'string' }, demo: { type: 'boolean' }, port: { type: 'string' }, allow: { type: 'string' }, 'allow-bind': { type: 'boolean' }, state: { type: 'string' }, explore: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } };
+const options = { json: { type: 'boolean' }, apply: { type: 'boolean' }, keep: { type: 'boolean' }, 'i-know': { type: 'string' }, root: { type: 'string' }, demo: { type: 'boolean' }, port: { type: 'string' }, allow: { type: 'string' }, 'allow-bind': { type: 'boolean' }, state: { type: 'string' }, explore: { type: 'boolean' }, seconds: { type: 'string' }, help: { type: 'boolean', short: 'h' } };
 // How many words each command takes, at least and at most.
-const TAKES = { scan: [0, 0], report: [0, 0], drivers: [0, 0], settings: [0, 1], get: [1, 1], set: [2, 2], services: [0, 0], service: [2, 2], bind: [2, 3], unbind: [2, 3], undo: [0, 1], keep: [0, 1], actions: [0, 0], look: [0, 1], collect: [0, 0], serve: [0, 0] };
+const TAKES = { scan: [0, 0], report: [0, 0], drivers: [0, 0], settings: [0, 1], get: [1, 1], set: [2, 2], services: [0, 0], service: [2, 2], bind: [2, 3], unbind: [2, 3], undo: [0, 1], keep: [0, 1], actions: [0, 0], look: [0, 1], watch: [0, 1], collect: [0, 0], serve: [0, 0] };
 // The options that only mean something to some commands: elsewhere they would be a promise not kept.
-const ONLY = { keep: ['set'], allow: ['serve'], 'allow-bind': ['serve'], state: ['serve'], explore: ['serve'], apply: ['set', 'service', 'bind', 'unbind', 'undo'] };
+const ONLY = { seconds: ['watch'], keep: ['set'], allow: ['serve'], 'allow-bind': ['serve'], state: ['serve'], explore: ['serve'], apply: ['set', 'service', 'bind', 'unbind', 'undo'] };
 
 // Yes within the time, or no. A terminal that goes away is a no at once: it may be the change that cut it.
 const inTerminal = ({ wait, elsewhere }) => new Promise((done) => {
@@ -140,9 +144,15 @@ export const main = async (argv, { print = console.log, env = process.env, width
   const allow = allowed(v, changedOf(system)); if (allow.why) { print(allow.why); return 2; }
   if (command === 'settings' && rest[0] && !system.domains.some((d) => d.id === rest[0])) { print(`"${rest[0]}" is not one of ${system.domains.map((d) => d.id).join(', ')}`); return 2; }
 
-  if (v.demo && (command === 'look' || v.explore)) { print('Sonde explores a real machine, and not the demo'); return 1; }
+  const seconds = Number(v.seconds ?? 30); if (!(seconds >= 1 && seconds <= LONGEST)) { print(`--seconds: between 1 and ${LONGEST}`); return 2; }
+  if (v.demo && (['look', 'watch'].includes(command) || v.explore)) { print('Sonde explores a real machine, and not the demo'); return 1; }
   const atlasOf = ({ m, run }) => system.atlas({ m, run });
   if (command === 'look') { const f = here(root); if (!f) { print(`Sonde does not know how to read ${root}`); return 1; } const o = await atlasOf(f)(rest[0] ?? 'machine'); print(v.json ? JSON.stringify(o, null, 2) : objectText(o, width)); return o.kind === 'none' ? 1 : 0; }
+  if (command === 'watch') {
+    // A new answer at each look: for the atlas, a long time has gone by.
+    const f = here(root); if (!f) { print(`Sonde does not know how to read ${root}`); return 1; } let age = 0; const look = system.atlas({ m: f.m, run: f.run, first: 0, now: () => { age += 1e7; return age; } }); let over = false; const end = () => { over = true; }; process.once('SIGINT', end);
+    try { const r = await watch({ see: look.seen, object: rest[0], seconds, until: () => over, tell: (e) => { if (!v.json) print(eventText(e)); } }); print(v.json ? JSON.stringify(r, null, 2) : `\n${watchText(r, { events: false })}`); return r.found ? 0 : 1; } finally { process.off('SIGINT', end); }
+  }
   if (v.state !== undefined) {
     if (allow.list.length > 0 || v.explore || v.demo || v.root) { print('--state shows what was saved, and changes nothing: leave out --allow, --explore, --demo and --root'); return 2; }
     let saved; try { saved = savedState(readFileSync(v.state, 'utf8')); } catch (e) { print(`${v.state} cannot be shown: ${e.message}`); return 1; }

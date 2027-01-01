@@ -360,11 +360,11 @@ export const inSandbox = async (cmd, { minutes = 45, silence, trace, env, read, 
   follow(...sandboxed(cmd, { env, read, box }), { cwd: P.work, env: environment(), minutes, silence, trace, leave }).then(andNothingLeft);
 
 // A script that makes one file: it writes in `work`, an empty folder, and only reads what it is given. It needs no server and
-// no address: where the sandbox can take the network away, it has none.
-export const inFolder = async (cmd, { work, read = [], env = {}, minutes = 5, trace } = {}) => {
+// no address: where the sandbox can take the network away, it has none, unless a person asked for it.
+export const inFolder = async (cmd, { work, read = [], env = {}, minutes = 5, trace, offline = true } = {}) => {
   here(); const { sandbox } = platform(); const wrong = sandbox.problem(); if (wrong) throw new BadSettings(wrong);
   genuine(); markBoxes(); FOLDERS.forEach((d) => mkdirSync(join(CODE_BOX, d), { recursive: true }));
-  let made; try { made = sandbox.wrap({ cmd: ['/usr/bin/env', ...Object.entries({ ...sandboxEnvironment(CODE_BOX), ...env }).map(([k, v]) => `${k}=${v}`), ...cmd], box: CODE_BOX, mark: join(CODE_BOX, MARK), work, state: P?.state ?? HOME, home: HOME, read: [join(APP, 'tools'), ...read], deny: P ? refused() : [], closed: [...othersPorts(), ...keyPorts()], locked: false, offline: true }); } catch (e) { return hostFailure(e.message); }
+  let made; try { made = sandbox.wrap({ cmd: ['/usr/bin/env', ...Object.entries({ ...sandboxEnvironment(CODE_BOX), ...env }).map(([k, v]) => `${k}=${v}`), ...cmd], box: CODE_BOX, mark: join(CODE_BOX, MARK), work, state: P?.state ?? HOME, home: HOME, read: [join(APP, 'tools'), ...read], deny: P ? refused() : [], closed: [...othersPorts(), ...keyPorts()], locked: false, offline }); } catch (e) { return hostFailure(e.message); }
   return follow(...made, { cwd: work, env: environment(), minutes, trace }).then(andNothingLeft);
 };
 

@@ -51,6 +51,9 @@ export const COMMANDS = {
     voice: ['[add <name> <recording> --consent "<who agreed, and when>" [--words "<what is said in it>"] [--about "<what it is like>"] | remove <name>] [-p <project>]', 'The voices a film, a task or peer make voice --voice may speak with. add keeps a recording of 3 to 30 seconds that a model lends to new words: yours, or that of a person who agreed. -p keeps it for one project'],
     toolbox: ['[add <name>...]', 'The libraries a model may ask for to make a file, which are here, and which were asked for and are not in the list. add fetches one now'],
   },
+  'Understand a program': {
+    observe: ['<file> | run [--network] [--with <folder>] -- <command>... | machine | <name> | process:<n> | port:<n> [--seconds <n>] [--json] [--openapi <file>]', 'What a program is and does, without its source. A file is read at rest: a program (Linux, macOS, Windows, WebAssembly, jar, apk, ipa) or a capture (.har, .pcap, .pcapng). run starts a command in the sandbox and watches whom it calls, what it opens, reads and writes (Linux). Anything else is watched on this computer while it works: devices plugged in, programs, connections, ports'],
+  },
   Studio: {
     mark: ['check <file> | test <file>...', 'check says which layers a file still holds: metadata, watermark, signature. test marks copies of your own files, compresses them once and counts how often each watermark is found again'],
     new: ['music|film "<idea>" [folder]', 'The text model writes a plan, production.yaml, for you to read and correct. Nothing is made yet'],
@@ -82,6 +85,25 @@ export const COMMANDS = {
 };
 
 const TOPICS = {
+  observe: `Understand a program without its source: yours, or one that its licence or the law lets you study.
+
+  Cold, nothing of it runs
+    peer observe ./server                    its format, its libraries, the addresses, routes and settings written in it
+    peer observe trip.har                    a capture: whom it talks to, and the interface that the calls reveal
+    peer observe trip.har --openapi api.json the same interface, for your tools
+
+  Hot, while it works
+    peer observe run -- ./server --port 80   starts it in the sandbox, in an empty folder, 20 seconds without network
+    peer observe run --network -- ./client   the same, with the network of this computer: without it, no name is resolved
+    peer observe run --with app -- app/start a program that needs the folder around it, which it may only read
+    peer observe machine --seconds 60        what comes and goes on this computer: plug a device in, start a program
+    peer observe port:3000                   the program behind a port, whom it talks to and the files it has open
+
+  Keys, cookies and values are left out: a report holds names and shapes. Nothing encrypted is opened, no other machine is
+  asked anything, and nobody else's traffic is heard. Give a program or a capture to a request, and its session reads the same
+  report: peer talk "write a client for this" --file trip.har. In a task, a session asks for its own (.peer-task/observe.json), for
+  files of its work and programs of its sandbox, never for your computer. docs/work/observe.md
+`,
   places: `Peer can develop for a system it does not run on. Each check, and each screen, has a place where it is judged.
 
   In .peer/project.yaml, on a check or a target:

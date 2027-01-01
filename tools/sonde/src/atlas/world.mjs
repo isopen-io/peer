@@ -38,7 +38,12 @@ export const coresHere = () => cpus().length;
 // One answer is shared by all who ask at the same time, and kept `most` milliseconds.
 export const keeper = (now = Date.now) => { const kept = new Map(); return (name, most, make) => () => { const had = kept.get(name); if (had && (had.busy || Math.abs(now() - had.at) < most)) return had.is; const mine = { busy: true, at: now() }; kept.set(name, mine); mine.is = Promise.resolve().then(make).then((x) => { mine.busy = false; mine.at = now(); return x; }, (e) => { if (kept.get(name) === mine) kept.delete(name); throw e; }); return mine.is; }; };
 // → look(key): the object, or one that says it is not there. `form`: what the rest of a key may be, by kind.
-export const looking = ({ places, kinds, form }, ctx) => async (key) => {
+// `look.seen()`: one look at all that may come and go (src/watch.mjs).
+export const looking = (what, ctx) => Object.assign(lookingAt(what, ctx), { seen: async () => {
+  const [who, talks, { all }, files] = await Promise.all([ctx.people(), ctx.talks(), ctx.tree(), ctx.opened?.()]); const isFile = (f) => f.startsWith('/') && !/^\/(dev|proc|memfd:)/.test(f);
+  return { programs: [...who.values()], talks, files: files && new Map([...files].map(([pid, list]) => [pid, (list ?? []).filter(isFile)])), devices: [...all.values()].filter((d) => d.id !== '/'), neighbours: ctx.neighbours?.() ?? null };
+} });
+const lookingAt = ({ places, kinds, form }, ctx) => async (key) => {
   if (Object.hasOwn(places, key)) return places[key](ctx); const cut = key.indexOf(':'); const [kind, rest] = [key.slice(0, cut), key.slice(cut + 1)];
   if (cut < 1 || !Object.hasOwn(kinds, kind) || (form[kind] && !form[kind].test(rest))) return nothing(key.slice(0, 200), 'no object of this kind is known here'); return kinds[kind](ctx, rest);
 };

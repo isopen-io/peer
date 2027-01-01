@@ -39,6 +39,8 @@ Then, unless all is reached or `course` is not `forward`, cut what is missing in
 
 - `Serves` names criteria that are not reached, and each of them is served by a piece.
 - A criterion that other pieces have already served needs another way than theirs: say in the context what theirs could not do, and why yours will.
+- A piece that failed was too large, or stood on something false. Find out which: what really held it, in one sentence. Then cut it finer, and begin with the smallest thing that shows whether the new way can work.
+- A hard subject may take many looks: what counts is that each one knows something that the one before did not. Say in `missing` what is still missing today, not what was missing then.
 - Each piece can be delivered alone, and leaves everything working. `Depends on` names other pieces of this list, never in a circle; leave the line out when it waits for none.
 - This text is all that the next session will know.
 

@@ -105,7 +105,7 @@ export const main = async () => {
   const given = []; while (argv[0] === 'talk' && argv.includes('--file')) given.push(flag('--file') ?? '');
   const isKind = (k) => { const i = argv.indexOf(`--${k}`); if (argv[0] !== 'talk' || i < 0) return false; argv.splice(i, 1); return true; };
   const kinds = ['film', 'music'].filter(isKind); const apart = isKind('apart');
-  const effort = ['talk', 'review'].includes(argv[0]) ? flag('--effort') : undefined;
+  const effort = ['talk', 'review', 'retry'].includes(argv[0]) ? flag('--effort') : undefined;
   const about = argv[0] === 'talk' ? taskNamed(flag('--about')) : undefined;
   if (kinds.length > 1) stop('--film or --music, not both');
   // A runner has neither settings nor projects.
@@ -153,7 +153,7 @@ export const main = async () => {
     run: inProject(() => alone(() => runHere(software(), approved, { between: answerAll, assets: listed }))),
     graph: () => { if (args[0] && existsSync(join(args[0], 'production.yaml'))) { chooseModels(); return graphOfProduction(args[0], args[0]); } return inProject(() => (args[0] ? graphOfTask(task()) : graphOfProject()))(); }, back: inProject(() => sendBack(task(), args[1], args.slice(2).join(' '))),
     hold: inProject(() => holdTask(task(), args.slice(1).join(' '))),
-    retry: inProject(() => retry(task())), remind: inProject(() => remind(task(), args[1])), close: inProject(async () => { await others; return closeTask(software()); }),
+    retry: inProject(() => retry(task(), { effort })), remind: inProject(() => remind(task(), args[1])), close: inProject(async () => { await others; return closeTask(software()); }),
     draft: inProject(() => investigate(() => draftIssue(args.join(' ')))), open: inProject(() => openIssue(args[0], args[1])),
     design: inProject(() => investigate((again) => designProject(args.join(' '), { again }))),
     project: inProject(() => projectState(args[0])),

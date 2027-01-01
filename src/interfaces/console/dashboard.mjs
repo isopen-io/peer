@@ -18,6 +18,7 @@ import { note } from './console-journal.mjs';
 import { asked, codeRight } from './console-rules.mjs';
 import { waits } from './console-waits.mjs';
 import { HEADERS, movedTo, pageFile } from './console-page.mjs';
+import { ENDS } from '../../again.mjs';
 import { graphOf, moveWords } from '../../graph.mjs';
 import { P, readTask, say } from '../../host.mjs';
 import { doctorLines as linkLines, hello, linkCaller } from '../links/links.mjs';
@@ -34,7 +35,8 @@ import { codeKeeper, openAgain } from '../remote/tunnel-codes.mjs';
 // --- what the page shows ----------------------------------------------------------------------------
 const FACTS = {
   'step-done': (f) => (f.by && !['next', 'skip', 'unknown'].includes(f.by) ? `"${f.step}": ${moveWords(f)}` : f.refused ? `"${f.step}" refused, the next judge reads the same version` : `finished "${f.step}"`),
-  'step-stopped': (f) => `stopped at "${f.step}"`, 'sent-back': (f) => moveWords({ ...f, by: 'person' }), amended: (f) => moveWords({ ...f, by: 'amend' }), cut: (f) => `was cut at "${f.step}" and goes on from there`,
+  'step-stopped': (f) => `stopped at "${f.step}"`, 'sent-back': (f) => moveWords({ ...f, by: 'person' }), amended: (f) => moveWords({ ...f, by: 'amend' }),
+  again: (f) => (f.to ? `what holds it was seen again (round ${f.round}): ${f.difficulty}. ${moveWords({ ...f, by: 'round' })}` : `what holds it was seen again (round ${f.round}), and it stops: ${ENDS[f.course] ?? f.course}`), cut: (f) => `was cut at "${f.step}" and goes on from there`,
   'stage-notes': (f) => `noted ${f.notes?.length ?? 0} fact(s) at "${f.step}"`, 'auto-merge': () => 'merged by itself',
   research: (f) => (f.findings > 0 ? `read the web ${f.step === 'main' ? 'on the subject' : `for "${f.step}"`}: ${f.findings} finding(s) from ${f.sites} site(s)` : 'looked on the web, and found nothing to use'),
 };

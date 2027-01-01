@@ -13,7 +13,7 @@ import { sizeOf, withoutLoops } from './shape.mjs';
 
 // How much is cut at once, never how much is done. `first`: pieces at the start; `more`: those that one look may add; `boxes`:
 // criteria of one piece; `criteria`: those of the goal. `still`: looks in a row that reach nothing new, which is going round.
-export const BOUNDS = { first: 12, more: 6, boxes: 7, criteria: 40, still: 3 };
+export const BOUNDS = { first: 12, more: 6, boxes: 7, criteria: 40, still: 3, refines: 6 };
 // In the order they are taken when nothing else decides. They fit any subject: a product, a study, a course, a film.
 export const KINDS = { study: 'what must be known before the rest', base: 'what others stand on', fix: 'what is wrong', new: 'what does not exist yet', document: 'what people read', film: 'a film, of a minute at most', music: 'a piece of music', proof: 'a check that is missing', tidy: 'what only makes it cleaner' };
 const RANK = Object.keys(KINDS);
@@ -180,7 +180,10 @@ const reachedIn = (look) => new Set(look.answers.filter((a) => a.reached).map((a
 export const roundIn = (looks) => {
   const sets = looks.map(reachedIn); const last = looks.at(-1); if (!last || last.answers.every((a) => a.reached)) return null;
   const known = new Set(); const fresh = sets.map((s) => { const more = [...s].filter((c) => !known.has(c)); more.forEach((c) => known.add(c)); return more.length > 0; });
-  const still = fresh.length - 1 - fresh.lastIndexOf(true); if (still >= BOUNDS.still) return { state: 'loop', why: `${still} looks in a row have reached nothing new` };
+  const still = fresh.length - 1 - fresh.lastIndexOf(true); const lacks = (look) => look.answers.filter((a) => !a.reached); const before = looks.slice(-BOUNDS.still, -1);
+  // What is missing is no longer the same: a hard subject is refined for a while before one more criterion holds.
+  const moved = before.some((look) => lacks(last).some((a) => !lacks(look).some((b) => b.criterion === a.criterion && twins(a.missing, b.missing))));
+  if (still >= (moved ? BOUNDS.refines : BOUNDS.still)) return { state: 'loop', why: `${still} looks in a row have reached nothing new${moved ? '' : ', and miss the same things'}` };
   const swings = last.answers.map((a) => a.criterion).filter((c) => sets.filter((s, i) => i > 0 && !s.has(c) && sets[i - 1].has(c)).length >= 2);
   if (swings.length > 0) return { state: 'loop', why: `${swings.length > 1 ? 'criteria' : 'criterion'} ${swings.join(', ')} ${swings.length > 1 ? 'were' : 'was'} reached and lost twice: what one piece brings, another takes away` };
   const [a, b, c] = sets.slice(-3).map((s) => s.size); return sets.length >= 3 && a > b && b > c ? { state: 'drift', why: `each of the last two looks reaches less than the one before: ${a}, ${b}, then ${c} criteria` } : null;

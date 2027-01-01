@@ -123,6 +123,7 @@ const machineShape = shape({
     writers: number,
     open_prs: number, free_disk_gb: number, battery_percent: number,
     agent_minutes: number, agent_silence_minutes: number, check_minutes: number, make_minutes: number, studio_minutes: number, studio_hours: hours, build_lock: text,
+    effort_hours: shape({ low: number, medium: number, high: number }),
   }),
   projects: mapOf(shape({ ...POLICY, parts, grants, repo: text, base: text, enabled: flag }, ['repo'])),
 });
@@ -297,6 +298,8 @@ export const MACHINE_DEFAULTS = {
     writers: 1,
     open_prs: 8, free_disk_gb: 40, battery_percent: 40,
     agent_minutes: 90, agent_silence_minutes: 25, check_minutes: 150, make_minutes: 240, studio_minutes: 60, build_lock: BUILD_LOCK,
+    // The work that one subject may take at these efforts, since a person last spoke of it. 0: no end. "max" and "sama" have none.
+    effort_hours: { low: 2, medium: 8, high: 24 },
   },
   projects: {},
   hooks: { before: [], after: [] },

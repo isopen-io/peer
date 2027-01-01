@@ -62,6 +62,13 @@ test('from "max" on, each step has its own, once', async () => {
   // The practices: those of the step at any effort, those of the product for who makes and who judges from "high" on.
   assert.match(step('THE CODE.'), /## How this step is done well[\s\S]*The simplest thing that holds[\s\S]*### process\n[\s\S]*### software\n/);
 });
+test('a plan written again because something holds the work is looked up again, on that very thing', async () => {
+  const task = ready(8, 'max'); const way = { course: { state: 'forward', why: 'x' }, difficulty: 'nobody knows how the numbers come in', ways: [{ way: 'Read them as they are typed, then double them' }, { way: 'Ask for them one by one, and double each' }], best: 1, to: 'plan' };
+  agents({ plan: PLAN, research: FOUND, again: file('.peer-task/again.json', JSON.stringify(way)), test: file('test/double.test.mjs', VISIBLE), code: file('src/double.mjs', RIGHT), examiner, review: ACCEPT }, { extra: 'effort: max' }); withWeb();
+  const first = await go(8, task, ['test'], { issue: issue(8) }); assert.equal(looked().length, 2); const done = await go(8, { ...first, hard: { reason: 'still red' } }, ['review'], { issue: issue(8) }); assert.equal(done.again[0].to, 'plan');
+  assert.deepEqual(looked().map((p) => Object.entries(TOPICS).find(([, t]) => p.includes(t))[0]), ['main', 'plan', 'plan', 'test', 'code'], 'the subject itself is not'); assert.match(looked()[2], /## What holds this work\n\nIt was tried, and it was not enough\. nobody knows how the numbers come in/); assert.doesNotMatch(looked()[1], /What holds this work/);
+  assert.match(seen('.prompt').findLast((p) => p.includes('Step: THE PLAN')), /What holds this work, seen again[\s\S]*Read them as they are typed/); assert.match(step('THE DIFFICULTY, SEEN AGAIN'), /What the web says/);
+});
 test('without an answer, without a network or when nobody wants it, the work goes on', async () => {
   assert.equal((await go(3, ready(3, 'medium', 'echo nothing to say; exit 7'), ['review'], { issue: issue(3) })).stage, 'review'); assert.equal(looked().length, 1, 'asked once, not as often as a step'); assert.doesNotMatch(step('Step: THE PLAN'), /What the web says/);
   assert.match(JSON.parse(readFileSync(join(taskFolder(3), 'research/main.json'), 'utf8')).failed, /the agent failed/);

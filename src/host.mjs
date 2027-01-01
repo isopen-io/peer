@@ -69,6 +69,14 @@ export const inTree = async (folder, work, { described } = {}) => {
   P = { ...before, work: join(before.root, beside ? `${folder}-beside` : folder), part: undefined, described };
   try { return await work(); } finally { P = before; }
 };
+// A tree of its own on the base branch, clean, for a session that reads beside a task: that of the task is not touched.
+export const inOwnTree = (folder, work) => {
+  const { part } = P;
+  return inTree(nameIn(folder), async () => {
+    usePart(part); rmSync(join(P.common, 'worktrees', basename(P.work), 'index.lock'), { force: true });
+    ensureWorkTree(); git('checkout', '-q', '-f', '--detach', baseRef()); git('clean', '-ffdxq'); freshNotes(); return work();
+  });
+};
 export const policy = () => policyFor(P.name, P.part);
 // The models of one part of the project, from here on.
 export const usePart = (part) => {

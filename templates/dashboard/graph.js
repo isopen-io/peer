@@ -1,5 +1,5 @@
 // Where each step and each move of the graph is drawn. Numbers in, numbers out: nothing here touches the page.
-const BACK = ['back', 'restart', 'replan', 'again', 'person', 'amend'];
+const BACK = ['back', 'restart', 'replan', 'again', 'person', 'amend', 'round'];
 const LETTER = 7.2;
 
 // One arc for each pair of steps: how often it was taken, by whom, and how often it may be.

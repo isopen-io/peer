@@ -86,10 +86,13 @@ test('a piece that ended by itself leaves its work to another way; one that wait
 // Each look by the criteria it found reached, out of three.
 const looks = (...all) => all.map((reached) => ({ answers: [1, 2, 3].map((criterion) => (reached.includes(criterion) ? { criterion, reached: true, where: ['a'] } : { criterion, reached: false, missing: `criterion ${criterion} is not there at all` })), pieces: [{ title: 'A way' }] }));
 test('a program sees a goal that stands still, comes and goes, or loses ground; one that moves is never stopped', () => {
-  assert.equal(roundIn([]), null); assert.equal(roundIn(looks([1])), null); assert.equal(roundIn(looks([1], [1], [1])), null); assert.deepEqual(roundIn(looks([1], [1], [1], [1])), { state: 'loop', why: '3 looks in a row have reached nothing new' });
+  assert.equal(roundIn([]), null); assert.equal(roundIn(looks([1])), null); assert.equal(roundIn(looks([1], [1], [1])), null); assert.deepEqual(roundIn(looks([1], [1], [1], [1])), { state: 'loop', why: '3 looks in a row have reached nothing new, and miss the same things' });
   assert.equal(roundIn(looks([], [])), null); assert.equal(roundIn(looks([], [], [])).state, 'loop'); assert.equal(roundIn(looks([], [], [1], [1], [1], [1, 2], [1, 2], [1, 2], [1, 2, 3])), null, 'nine looks, each new thing in its time: nothing counts them');
   assert.match(roundIn(looks([1], [2], [1, 3], [3])).why, /criterion 1 was reached and lost twice/); assert.deepEqual(roundIn(looks([1, 2], [1], [])), { state: 'drift', why: 'each of the last two looks reaches less than the one before: 2, 1, then 0 criteria' });
   assert.equal(roundIn(looks([], [], [], [1, 2, 3])), null, 'reached is reached');
+  // What is missing changes: the subject is refined, and it goes on for longer, not for ever.
+  const LACK = ['no page asks for the address', 'the receipt forgets the discount', 'refunds keep a wrong currency', 'somebody signed out cannot pay', 'large orders freeze the browser', 'an expired card shows nothing', 'the last euro is rounded up'];
+  const refined = (n) => looks(...Array.from({ length: n }, () => [1, 2])).map((l, i) => ({ ...l, answers: l.answers.map((a) => (a.reached ? a : { ...a, missing: LACK[i] })) })); assert.equal(roundIn(refined(4)), null); assert.equal(roundIn(refined(6)), null); assert.deepEqual(roundIn(refined(7)), { state: 'loop', why: '6 looks in a row have reached nothing new' });
 });
 test('the session judges its own course, and is shown what was tried before', () => {
   const criteria = ['one']; const no = { criterion: 1, reached: false, missing: 'nothing shows the total' }; const say = (course, first = false) => readGoal(JSON.stringify({ criteria: [no], course }), { criteria, first });

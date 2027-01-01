@@ -14,7 +14,7 @@ import { returnsOf } from './graph.mjs';
 import { baseRef, fetchBase, freshNotes, gh, git, gitList, isAside, NOTES, now, P, policy, project, readTask, say, taskFolder, usePart, writeTask } from './host.mjs';
 import { EFFORTS, onlyOrders, ordersFrom, ordersIn, orderWords } from './orders.mjs';
 import { readsHere } from './lanes.mjs';
-import { appendJournal, ask, closeTask, lookedUp, readIssue } from './pipeline.mjs';
+import { appendJournal, ask, closeTask, heldFast, lookedUp, readIssue } from './pipeline.mjs';
 import { baseMoved, changeOf, flowFor } from './proven.mjs';
 import { byHand, listen, sayByHand } from './remarks.mjs';
 import { isTest, kindOf, nameOf, partOf, sensitiveReasons, visible, writerOf } from './rules.mjs';
@@ -109,13 +109,16 @@ const review = async (number, again) => {
 
   const { accepted, findings } = verdict; const count = accepted ? refusals : refusals + 1; const most = returnsFor(effort, task.shape); const writer = writerOf(flowFor(task));
   const goes = !accepted && writer && count <= most;
-  // `spent`: sent back as often as it may be. A goal then takes another way (src/goal.mjs); otherwise a person decides.
+  // `spent`: sent back as often as it may be. A goal then takes another way (src/goal.mjs), an effort that goes on sees the
+  // difficulty again (src/again.mjs), and otherwise a person decides.
   const specialist = { ...mark, accepted, findings, readings, refusals: count, ...(!accepted && writer && !goes ? { spent: true } : {}), at: Date.now() };
   // Another reading of the task may have moved it while this one read: what it says is about a pull request that is still open.
   if (readTask(number).stage !== 'open' || readTask(number).head !== head) return say(`${nameOf(number)} has moved while it was read: that review is left out`);
   appendJournal(number, 'specialist', { ...noted, accepted, findings: findings.length, ...(goes && { to: writer.step }), ...(orderWords(orders) && { orders: orderWords(orders) }) });
+  let held = false;
   if (!accepted) {
     writeTask(number, { ...readTask(number), specialist, merging: undefined, ...(goes && { stage: writer.step, feedback: backWith(who, verdict, remarks), accepted: {}, passed: undefined, readied: undefined, elsewhere: undefined }) });
+    held = !goes && writer && heldFast(number, `its pull request is refused by a specialist of ${who}:\n${JSON.stringify(findings, null, 2)}`, effort);
     if (!pr.isDraft) { try { gh('pr', 'ready', url, '--undo'); if (!goes) writeTask(number, { ...readTask(number), readied: undefined }); } catch (e) { if (!(e instanceof Stop) || e instanceof Offline) throw e; say('it stays out of its draft: GitHub refused to change that'); } }
   } else {
     writeTask(number, { ...readTask(number), specialist, merging: undefined });
@@ -123,12 +126,13 @@ const review = async (number, again) => {
     // The same look as at any turn: it merges now if nothing holds it.
     closeTask(number, { quiet: true });
   }
-  const { merged, merging, stage } = readTask(number); const held = merging?.holds ?? [];
+  const { merged, merging, stage } = readTask(number); const holds = merging?.holds ?? [];
   const outcome = goes ? `It goes back to its ${kindOf(writer)}: correction ${count} of ${most} at most.`
+    : held ? `It was sent back ${most} time(s) already: another session looks at what really holds it, and the work goes on.`
     : !accepted ? `${writer ? `It was sent back ${most} time(s) already` : 'Nobody here may change what a person approved'}: a person decides now.`
       : merged ? `Accepted, and merged${merged.without ? `, ${orderWords({ without: merged.without })}, as asked` : ''}.`
         : stage !== 'open' ? 'Accepted. The base moved meanwhile: it is judged again first.'
-          : held.length > 0 ? `Accepted. Peer does not merge it by itself: ${held.map(code).join(', ')}.` : `Accepted. Peer merges it by itself, and waits: ${code(merging?.waits ?? 'its CI')}.`;
+          : holds.length > 0 ? `Accepted. Peer does not merge it by itself: ${holds.map(code).join(', ')}.` : `Accepted. Peer merges it by itself, and waits: ${code(merging?.waits ?? 'its CI')}.`;
   const report = reportOf({ who, effort, head, readings, verdict, outcome, said: remarks, left, orders: orderWords(orders), dropped: orders.dropped.map(code), outside }, code);
   tellThere(task, number, report); say(`${nameOf(number)}: ${outcome}`);
   return report;

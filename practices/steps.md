@@ -48,3 +48,8 @@
 ## goal
 - Judge the result with the eyes of the person who asked, and with their words, not with the plan in hand.
 - The parts may each be good and the whole wrong: look at the joints, the order, the language and the look from one to the next.
+
+## again
+- What has failed several times rarely failed for the reason that was given last. Go back to the first thing that everybody took for granted.
+- Change one thing and say what it should change: a try that teaches nothing was not worth making.
+- A hard subject is cut: what is known to work, what is not known yet, and the smallest thing that would tell.

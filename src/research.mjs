@@ -6,13 +6,12 @@
 //
 // It helps the work and never holds it: without a network, an agent for the web or a usable answer, the work goes on without.
 
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { HostFailure, Offline, Stop } from './config.mjs';
 import { hashOf } from './change.mjs';
-import { baseRef, ensureWorkTree, freshNotes, git, inTree, now, P, policy, readFromAgent, say, taskFolder, usePart, webGranted } from './host.mjs';
+import { inOwnTree, now, P, policy, readFromAgent, readTask, say, taskFolder, webGranted } from './host.mjs';
 import { isRequest, nameOf } from './rules.mjs';
-import { nameIn } from './slots.mjs';
 import { secretIn } from './trust.mjs';
 
 // --- what is looked for, without input or output ----------------------------------------------------
@@ -63,7 +62,7 @@ const cut = (text, most) => (text.length <= most ? text : `${text.slice(0, text.
 const told = (r, title, most) => cut([`### ${title}`, listed('How the trade does it', r.process), listed('How a good one is recognised', r.quality), listed('What was found', r.findings.map((f) => `${f.claim}${f.why ? ` (${f.why})` : ''} <${f.source}>${f.date ? `, ${f.date}` : ''}`)), listed('What is not settled', r.open)].filter(Boolean).join('\n\n'), most);
 // What a step receives: all that was found on the subject for whoever frames the work, its own research for any other one. Without
 // one, the makers are told how the trade does it, and the judges how it recognises a good one.
-const FRAMES = ['clarify', 'plan', 'goal', 'design']; const JUDGE = ['spec', 'review', 'security', 'acceptance', 'specialist'];
+const FRAMES = ['clarify', 'plan', 'goal', 'design', 'again']; const JUDGE = ['spec', 'review', 'security', 'acceptance', 'specialist'];
 export const researchText = (step, { main, own } = {}) => {
   const use = (r) => r?.findings?.length > 0; const parts = [];
   if (use(main) && FRAMES.includes(step)) parts.push(told(main, 'On the subject', LONG.main));
@@ -81,9 +80,11 @@ export const whereKept = (number, of, step) => (step === 'main' ? { id: of?.goal
 const RETRY = 60 * 60_000;
 const fileOf = (number, of, step) => { const { id, name } = whereKept(number, of, step); return join(taskFolder(id), 'research', `${name}.json`); };
 // What a request is about does not change with its words; an issue that is rewritten may be about something else.
-const markOf = (issue, of) => (of || isRequest(issue.number) ? 'request' : hashOf(issue));
-const keptAt = (issue, of, step) => { try { const r = JSON.parse(readFileSync(fileOf(issue.number, of, step), 'utf8')); return r.mark === markOf(issue, of) ? r : null; } catch { return null; } };
-const keep = (issue, of, step, found) => { const file = fileOf(issue.number, of, step); mkdirSync(join(file, '..'), { recursive: true }); writeFileSync(`${file}.new`, JSON.stringify({ mark: markOf(issue, of), at: Date.now(), ...found }, null, 1)); renameSync(`${file}.new`, file); };
+const markOf = (issue, of, step) => `${of || isRequest(issue.number) ? 'request' : hashOf(issue)}${heldBy(issue, step)}`;
+// A way that is changed because something holds the work (src/again.mjs) is looked up again, on that very thing.
+const heldBy = ({ number }, step) => (step === 'plan' ? readTask(number).again?.at(-1)?.difficulty ?? '' : '');
+const keptAt = (issue, of, step) => { try { const r = JSON.parse(readFileSync(fileOf(issue.number, of, step), 'utf8')); return r.mark === markOf(issue, of, step) ? r : null; } catch { return null; } };
+const keep = (issue, of, step, found) => { const file = fileOf(issue.number, of, step); mkdirSync(join(file, '..'), { recursive: true }); writeFileSync(`${file}.new`, JSON.stringify({ mark: markOf(issue, of, step), at: Date.now(), ...found }, null, 1)); renameSync(`${file}.new`, file); };
 export const knownOf = (issue, of, step) => (Object.hasOwn(TOPICS, step) || FRAMES.includes(step) || JUDGE.includes(step) || ['hidden', 'fix'].includes(step) ? { main: keptAt(issue, of, 'main'), own: step !== 'main' && Object.hasOwn(TOPICS, step) ? keptAt(issue, of, step) : null } : {});
 // The step gets its text here, and nothing when nobody looked.
 export const researchFor = (issue, of, step) => researchText(step, knownOf(issue, of, step));
@@ -95,12 +96,10 @@ export const research = async ({ issue, of, step, effort }, session, note = () =
   const owed = [...(step === 'plan' || (step === 'clarify' && how.steps) ? ['main'] : []), ...(how.steps && step !== 'main' && Object.hasOwn(TOPICS, step) ? [step] : [])];
   for (const one of owed) {
     const before = keptAt(issue, of, one); if (before && (!before.failed || Date.now() - before.at < RETRY)) continue;
-    const began = Date.now(); const main = one === 'main' ? null : keptAt(issue, of, 'main'); const { part } = P;
+    const began = Date.now(); const main = one === 'main' ? null : keptAt(issue, of, 'main'); const about = heldBy(issue, one);
     say(`${nameOf(issue.number)}: looking on the web, ${one === 'main' ? 'on the subject' : `on how "${one}" is done today`}`); now({ doing: one === 'main' ? 'reading the web on the subject' : 'reading the web on this step' });
-    const more = main?.findings?.length > 0 ? `## Already found on the subject, not to be looked up again\n\n${told(main, 'On the subject', LONG.step)}` : '';
-    const found = await inTree(nameIn('web'), async () => {
-      usePart(part); rmSync(join(P.common, 'worktrees', basename(P.work), 'index.lock'), { force: true });
-      ensureWorkTree(); git('checkout', '-q', '-f', '--detach', baseRef()); git('clean', '-ffdxq'); freshNotes();
+    const more = [about && `## What holds this work\n\nIt was tried, and it was not enough. ${about}\n\nLook first for how others have solved exactly this.`, main?.findings?.length > 0 && `## Already found on the subject, not to be looked up again\n\n${told(main, 'On the subject', LONG.step)}`].filter(Boolean).join('\n\n');
+    const found = await inOwnTree('web', async () => {
       let failed;
       try { await session({ ...as, step: 'research', kind: 'research', minutes: how.minutes, calls: 1 }, more, { __TOPIC__: TOPICS[one], __SOURCES__: how.sources, __DEPTH__: how.steps ? 'deep' : 'quick' }); } catch (e) {
         if (!(e instanceof Stop) || e.asked || (e instanceof HostFailure && !(e instanceof Offline))) throw e;

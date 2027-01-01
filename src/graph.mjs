@@ -146,8 +146,10 @@ export const returnsFor = (flow, stage) => {
 export const walkOf = (entries) => {
   const steps = {}; const moves = []; let again = 0; let total = 0;
   for (const { type, facts: f = {} } of entries) {
+    // What held it was seen again (src/again.mjs): time spent, then a move by another way.
+    if (type === 'again') { total += f.seconds ?? 0; again += f.seconds ?? 0; if (!f.to) continue; }
     // A person moved it: with a word to the task, or by writing its issue again.
-    const person = { 'sent-back': 'person', amended: 'amend' }[type];
+    const person = { 'sent-back': 'person', amended: 'amend', again: 'round' }[type];
     if (person) { const m = moves.find((x) => x.from === f.from && x.to === f.to && x.by === person); if (m) m.times += 1; else moves.push({ from: f.from, to: f.to, by: person, times: 1 }); continue; }
     // Its specialist read the pull request: the task stands at "open", and goes back from there when it refuses.
     if (type === 'specialist') { const s = steps.open ??= { times: 0, seconds: 0, refused: 0 }; if (s.times > 0) again += f.seconds ?? 0; total += f.seconds ?? 0; s.times += 1; s.seconds += f.seconds ?? 0; if (!f.accepted) s.refused += 1; if (f.to) { const m = moves.find((x) => x.from === 'open' && x.to === f.to && x.by === 'back'); if (m) m.times += 1; else moves.push({ from: 'open', to: f.to, by: 'back', times: 1 }); } continue; }
@@ -183,7 +185,7 @@ export const issueGraph = (issues) => {
 };
 
 // --- what it says -----------------------------------------------------------------------------------
-const MOVES = { next: 'goes on to', skip: 'goes on to', back: 'sent back to', restart: 'started again from', replan: 'planned again from', again: 'judged again from', person: 'sent back by you to', amend: 'the issue was rewritten, back to' };
+const MOVES = { next: 'goes on to', skip: 'goes on to', back: 'sent back to', restart: 'started again from', replan: 'planned again from', again: 'judged again from', person: 'sent back by you to', amend: 'the issue was rewritten, back to', round: 'by another way, back to' };
 export const moveWords = ({ by, to }) => by === 'try' ? 'made again' : `${MOVES[by] ?? 'went to'} "${to}"`;
 export const flowText = (flow, more) => {
   const { nodes, edges } = graphOf(flow, more); const { starts, visits, attempts } = ceilingOf(flow, more) ?? {}; const plan = ofKind(flow, 'plan'); const code = ofKind(flow, 'code'); const joins = [...new Set(flow.map((s) => s.join).filter(Boolean))];

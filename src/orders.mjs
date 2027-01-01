@@ -8,6 +8,9 @@
 // src/shape.mjs, src/pieces.mjs and docs/efforts/sama.md.
 export const EFFORTS = ['low', 'medium', 'high', 'max', 'sama'];
 export const WHOLE = 'sama';
+// These two go on for as long as the work moves: what holds it is looked at again by another session (src/again.mjs). The others stop
+// when their tries or their hours are spent, and say what held them.
+export const persists = (effort) => ['max', WHOLE].includes(effort);
 export const rankOf = (effort) => EFFORTS.indexOf(effort);
 // What a person may do without, and how it is said. A red CI, a secret, a security finding, a sensitive file, a native suite and
 // a change asked by a person are not in this list: whoever wants those merged presses the button.

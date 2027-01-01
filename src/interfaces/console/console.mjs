@@ -197,14 +197,14 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     if (!found) refuse(link ? 403 : 404, `no project "${project}" here for you`);
     no(refusal(caller, what, { write: writes(ground), ...(one ? { repo: own[project].repo } : {}) }));
     if (one && !NUMBER.test(number)) refuse(404, `no task "${number}"`);
-    const { why, to, words } = await bodyOf(request); const loop = await import('../../loop.mjs');
+    const { why, to, words, effort } = await bodyOf(request); const loop = await import('../../loop.mjs');
     if (caller.kind === 'link' && !one) no(pauseProblem(caller.hub, what));
-    if (what === 'retry') { useProject(project); const t = readTask(number); if (!t.stopped && t.stage === 'ready' && !t.branch) refuse(409, `Peer does not know #${number}, or has not started it: there is nothing to try again`); }
+    if (what === 'retry') { useProject(project); const t = readTask(number); if (!t.stopped && t.stage === 'ready' && !t.branch) refuse(409, `Peer does not know #${number}, or has not started it: there is nothing to try again`); no(effortProblem(effort)); }
     if (what === 'back') { useProject(project); canSendBack(number, to, words); }
     if (what === 'hold') { useProject(project); canHold(number); }
     const noted = permit(caller, what, one ? openerOf(project, number, self()) : undefined);
     if (what === 'pause') { loop.pause(typeof why === 'string' ? plain(why).slice(0, 200) : ''); if (caller.kind === 'link') notePause(caller.hub); }
-    else if (what === 'resume') loop.resume(); else if (what === 'back') sendBack(number, to, words); else if (what === 'hold') holdTask(number, words); else { loop.retry(number); wake(); }
+    else if (what === 'resume') loop.resume(); else if (what === 'back') sendBack(number, to, words); else if (what === 'hold') holdTask(number, words); else { loop.retry(number, { effort }); wake(); }
     ground.look.forget?.();
     noted(self(), inWords({ what, number, to }, one ? own[project].repo : null));
     return [200, { done: true }];
@@ -257,7 +257,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
   };
   // A followed instance names this hub as its invitation did; the page knows it by its own name.
   const ours = (link, said) => (link.me && said?.by?.hub === link.me ? { ...said, by: { ...said.by, hub: self() } } : said);
-  const FIELDS = { open: ['text', 'part', 'kind', 'effort'], answer: ['text', 'apart'], accept: ['revision'], cancel: [], pause: ['why'], resume: [], retry: [], back: ['to', 'words'], hold: ['words'] };
+  const FIELDS = { open: ['text', 'part', 'kind', 'effort'], answer: ['text', 'apart'], accept: ['revision'], cancel: [], pause: ['why'], resume: [], retry: ['effort'], back: ['to', 'words'], hold: ['words'] };
   const conversationThere = async (link, caller, { path, mine, after, wait }, ground) => {
     const until = Date.now() + wait * 1000;
     // In short pieces: a page that leaves is noticed between two of them, on both machines.

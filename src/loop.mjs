@@ -21,7 +21,8 @@ import { answerAll } from './clarify.mjs';
 import { freed, hindered, hindrances, missed, modelRemedy, modelRestarted, networkDown, noted, observed, paused } from './hindrance.mjs';
 import { keepTold, notices, reminderFile, tell, waitingFor } from './notify.mjs';
 import { toPhones } from './outbox.mjs';
-import { closeTask, reopened, tidy } from './pipeline.mjs';
+import { EFFORTS, WHOLE } from './orders.mjs';
+import { closeTask, heldFast, reopened, spokenTo, tidy } from './pipeline.mjs';
 import { isDue, requests, standIn } from './requests.mjs';
 import { goalToRead, goOn, lookAtGoal, tendGoals } from './goal.mjs';
 import { advanceProduction, nextProduction, productionOf, toDeliver } from './productions.mjs';
@@ -29,6 +30,7 @@ import { latestEngine, refreshEngine, restart, serviceState } from './services.m
 import { issueGraph } from './graph.mjs';
 import { leadsOn } from './lead.mjs';
 import { readNext, toRead } from './pulls.mjs';
+import { sayByHand } from './remarks.mjs';
 import { standingHere } from './standing.mjs';
 import { keepIssues } from './steer.mjs';
 import { isRequest, nameOf, taskOrder, taskToResume } from './rules.mjs';
@@ -83,6 +85,8 @@ const noteStop = (number, reason, more = {}) => {
   writeTask(number, { ...readTask(number), retries: 0, stopped: { reason: reason.slice(0, 4000), ...more, when: new Date().toISOString() } });
   say(`${nameOf(number)} stopped: ${reason}`);
 };
+// What its effort could not do, a higher one may.
+const further = (number) => `\n"peer retry ${number}" tries again. "peer retry ${number} --effort max" does not stop there: it looks again at what holds it, for as long as it takes`;
 const SICK = join(HOME, nameIn('sick'));
 // The setting that could not be read during this turn, or what ended it, if any.
 let trouble;
@@ -93,6 +97,8 @@ const failed = (number, e, more) => {
   // Expected between several machines: nobody has to be told, and the next issue is taken.
   if (e instanceof Taken && machine().fleet) { writeTask(number, { stage: 'ready', taken: Date.now() }); say(`${nameOf(number)} belongs to another machine: ${e.message.split('\n')[0]}`); return WORKED; }
   const itsFault = e instanceof Stop && !(e instanceof HostFailure);
+  // A person stopped it, or what held it was seen again and ends it: that is written already, in better words.
+  if (itsFault && readTask(number).stopped) { say(`${nameOf(number)} stopped: ${readTask(number).stopped.reason}`); rmSync(SICK, { force: true }); return WORKED; }
   // Nobody can reach GitHub: whatever this machine failed to do, a dependency to download for example, may come from
   // there. The task does not pay for it.
   if (!itsFault && networkDown()) { say(`${nameOf(number)} waits for the network: ${e.message.slice(0, 300)}`); return RETRY; }
@@ -100,7 +106,9 @@ const failed = (number, e, more) => {
   if (!itsFault && retries < 3) { writeTask(number, { ...readTask(number), retries }); say(`${nameOf(number)}: this machine failed, I will try again: ${e.message.slice(0, 600)}`); return RETRY; }
   // `itself`: it had tried all it could, and no approval or decision of a person is missing. A goal then takes another way.
   const itself = itsFault && !more?.native && !more?.assets && !more?.delivered && !e.person;
-  noteStop(number, e instanceof Stop ? e.message : `Peer crashed: ${e.stack}`, { ...more, ...(itself ? { itself } : {}) });
+  // "max" and "sama" do not stop there: the next turn sees the difficulty again (src/again.mjs).
+  if (itself && e.tried && heldFast(number, e.message)) { rmSync(SICK, { force: true }); return WORKED; }
+  noteStop(number, e instanceof Stop ? `${e.message.slice(0, 3600)}${itself && e.tried ? further(number) : ''}` : `Peer crashed: ${e.stack}`, { ...more, ...(itself ? { itself } : {}) });
   // Two tasks in a row fell on the machine: it is not them. The queue waits for a human.
   if (itsFault) rmSync(SICK, { force: true });
   else if (existsSync(SICK)) { rmSync(SICK); pause('two failures in a row come from this Mac'); }
@@ -192,15 +200,20 @@ const softwareTurn = async () => {
   // What is almost delivered goes before anything new: its specialist reads it, in a tree of its own.
   const due = connected ? toRead(tasks()) : undefined;
   if (due !== undefined) { await alone(() => readNext(due), { wait: true }); finished(due); return WORKED; }
-  const current = taskToResume(known, existsSync(P.work) ? tryGit('symbolic-ref', '-q', '--short', 'HEAD').text : '');
+  // One that may take weeks leaves a turn to the others each time it is about to be seen again.
+  const later = known.filter(yields); const resumed = (all) => taskToResume(all, existsSync(P.work) ? tryGit('symbolic-ref', '-q', '--short', 'HEAD').text : ''); const current = resumed(known.filter((t) => !yields(t)));
   const waiting = stillOpen(known); const goal = connected && !current ? goalToRead() : undefined;
   if (goal !== undefined) return alone(() => goalRead(goal), { wait: true });
   // What you asked for yourself, and accepted, goes before the issues and does not wait for your other pull requests.
   const asked = current ? undefined : askedFor(known)[0];
-  if (!current && !asked && waiting >= limits.open_prs) { say(`${P.name}: ${waiting} pull requests wait for you, I open no other`); return IDLE; }
+  if (!current && !asked && waiting >= limits.open_prs && later.length === 0) { say(`${P.name}: ${waiting} pull requests wait for you, I open no other`); return IDLE; }
   if (!connected && (current ? NEEDS_GITHUB.includes(current.stage) : !asked)) return RETRY;
-  const { number } = current ?? asked ?? (await candidates())[0] ?? {};
-  if (!number) return alone(nothingLeft, { wait: true });
+  const { number } = current ?? asked ?? (waiting >= limits.open_prs ? undefined : (await candidates())[0]) ?? {};
+  if (!number) return later.length > 0 ? playOne(resumed(later).number) : alone(nothingLeft, { wait: true });
+  if (!current) later.forEach((t) => giveWay(t.number));
+  return playOne(number);
+};
+const playOne = async (number) => {
   writeFileSync(LAST(), 'software');
   try {
     await alone(() => runHere(number, undefined, { between: answerAll }), { wait: true });
@@ -224,6 +237,9 @@ const crowdTurn = async () => {
   if (!(SLOT === 0 ? await modelAnswers() : await engineReady({ agent: agentNamed() }))) return NO_MODEL;
   return alone(takeOne, { wait: true });
 };
+// Seen again only once the others had their turn: then it is its own.
+const yields = (t) => Boolean(t.hard) && !t.hard.waited && !t.stopped;
+const giveWay = (number) => { const task = readTask(number); if (task.hard) writeTask(number, { ...task, hard: { ...task.hard, waited: true } }); };
 const takeOne = async () => {
   choosing();
   try {
@@ -261,13 +277,16 @@ const pick = async (connected) => {
   const active = known.filter((t) => !['open', 'closed'].includes(t.stage) && !t.stopped); const current = taskToResume(active, mine);
   let waits = 0;
   const take = (number, issue) => { const may = reserve(number, issue); if (may !== true) { waits += 1; say(`${nameOf(number)} ${may}`); } return may === true; };
-  for (const t of [current, ...active.filter((x) => x !== current)].filter((x) => x && (connected || !NEEDS_GITHUB.includes(x.stage)))) if (take(t.number)) return { number: t.number };
-  for (const r of askedFor(known)) if (take(r.number, { ...r, title: r.proposal.title, labels: [] })) return { number: r.number };
+  const later = active.filter(yields); const other = (number) => { later.forEach((t) => giveWay(t.number)); return { number }; }; const left = () => later.find((t) => take(t.number));
+  for (const t of [current, ...active.filter((x) => x !== current)].filter((x) => x && !yields(x) && (connected || !NEEDS_GITHUB.includes(x.stage)))) if (take(t.number)) return { number: t.number };
+  for (const r of askedFor(known)) if (take(r.number, { ...r, title: r.proposal.title, labels: [] })) return other(r.number);
   if (!connected) return { code: RETRY };
-  if (stillOpen(known) >= limits.open_prs) { say(`${P.name}: as many pull requests wait for you as limits.open_prs allows, I open no other`); return { code: IDLE }; }
+  const full = stillOpen(known) >= limits.open_prs; const mineNow = full ? left() : undefined; if (mineNow) return { number: mineNow.number };
+  if (full) { say(`${P.name}: as many pull requests wait for you as limits.open_prs allows, I open no other`); return { code: IDLE }; }
   // Each task that waits for its turn holds an issue that nobody else can take: no more of them than there are slots.
   if (SLOT > 0 && waits >= limits.writers) return { code: RETRY };
-  for (const i of await candidates()) if (take(i.number, i)) return { number: i.number };
+  for (const i of await candidates()) if (take(i.number, i)) return other(i.number);
+  const again = left(); if (again) return { number: again.number };
   return { code: SLOT === 0 ? await nothingLeft() : IDLE };
 };
 
@@ -402,10 +421,15 @@ export const remind = (number, hours = machine().notify.remind_after || 12) => {
   keepTold(reminderFile(name, number), Date.now() + Number(hours) * 3_600_000);
   say(`${nameOf(number)}: you will be told again in ${Number(hours)} h if it still waits for you`);
 };
-export const retry = (number) => {
-  const { stopped, ...rest } = readTask(number); if (rest.stage === 'goal') return goOn(number);
+// `effort`: how far it goes from now on. It is kept with the task, and its specialist follows it too.
+export const retry = (number, { effort, by } = {}) => {
+  const { stopped, ...rest } = readTask(number); if (effort !== undefined && !EFFORTS.includes(effort)) stop(`effort: ${EFFORTS.join(', ')}`);
+  if (rest.stage === 'goal') { if (effort !== undefined && effort !== WHOLE) stop(`${number} is a goal, and "${WHOLE}" is how it is reached: "peer retry ${number}" goes on`); return goOn(number); }
   if (!stopped && rest.stage === 'ready' && !rest.branch) stop(isRequest(number) ? `${number} has not started: peer talk ${number}` : `Peer does not know #${number}: "peer add ${number}" puts it first`);
+  // The loop has in hand what is not stopped: two programs never write the same task.
+  if (effort !== undefined && !stopped) stop(rest.stage === 'open' ? `${nameOf(number)} has an open pull request: peer review ${number} --effort ${effort}` : `${nameOf(number)} is not stopped: "peer hold ${number}", then "peer retry ${number} --effort ${effort}"`);
   dropNote(P.state, number, 'hold');
-  writeTask(number, { ...rest, retries: 0 });
-  return say(stopped ? `${nameOf(number)} will start again at "${rest.stage}"` : `${nameOf(number)} was not stopped`);
+  if (effort !== undefined) sayByHand(number, { effort, ...(by && { by }) });
+  writeTask(number, { ...rest, retries: 0, ...(stopped ? spokenTo(rest) : {}), ...(effort === undefined ? {} : { effort }) });
+  return say(stopped ? `${nameOf(number)} will start again at "${rest.stage}"${effort ? `, with the effort "${effort}"` : ''}` : `${nameOf(number)} was not stopped`);
 };

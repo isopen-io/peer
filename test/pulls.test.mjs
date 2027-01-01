@@ -86,6 +86,13 @@ test('its refusal goes back to the code with what the team wrote, and the new ve
   const again = await go(2, back, ['open'], { issue: { ...issueOf(2), body: BODY, author: 'ana' } }); assert.notEqual(again.head, task.head); shows(again);
   const read = await turn(2); assert.equal(read.specialist.accepted, true); assert.match(readings()[0], /sent it back 1 time[\s\S]*a string is not a number/); assert.match(reports()[1], /done: `Refuse what is not a number\.`/);
 });
+test('with the effort max, one refused too often waits for nobody: what holds it is seen again, and the work goes on', async () => {
+  await opened(13, NO, { effort: 'max' }); put(host.P.state, '13/issue.json', JSON.stringify({ number: 13, title: 'Double', body: BODY })); const { shape } = readTask(13); writeTask(13, { ...readTask(13), shape: { ...shape, limits: { ...shape.limits, specialist: 1 } } });
+  const held = await turn(13); assert.deepEqual([held.stage, held.stopped, held.effort], ['pr', undefined, undefined]); assert.match(held.hard.reason, /refused by a specialist of[\s\S]*a string is not a number/); assert.match(reports()[0], /sent back 0 time\(s\) already: another session looks at what really holds it, and the work goes on/); assert.deepEqual(told(13), [], 'nobody is called');
+  const way = { course: { state: 'forward', why: 'x' }, difficulty: 'nothing says what it does of a text', ways: [{ way: 'Refuse what is not a number before anything is computed' }, { way: 'Turn what is given into a number, and refuse what cannot be' }], best: 1, to: 'code' };
+  settings({ again: file('.peer-task/again.json', JSON.stringify(way)), code: STRICT, specialist: YES }, { effort: 'max' }); const back = await go(13, held, ['open'], { issue: { ...issueOf(13), body: BODY, author: 'ana' } }); assert.deepEqual([back.again.length, back.again[0].to, back.specialist, back.hard], [1, 'code', undefined, undefined]); assert.notEqual(back.head, held.head); shows(back);
+  assert.equal((await turn(13)).specialist.accepted, true);
+});
 test('refused too often, it waits for a person, who is told; a word from the team starts the count again', async () => {
   await opened(3, NO, { effort: 'low' });
   const once = await turn(3); assert.equal(once.stage, 'code'); writeTask(3, { ...once, stage: 'open', specialist: { ...once.specialist, change: 'another', head: 'another' } }); shows(once, { isDraft: false });

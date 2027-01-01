@@ -2,6 +2,7 @@
 // team, and merges what its owner allows, never more.
 import { ACCEPT, agents, examiner, file, go, home, host, issueOf, put, RIGHT, seen, world } from './scene.mjs';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -127,6 +128,10 @@ test('with "merge: draft" it reads, takes it out of its draft and leaves the mer
   assert.deepEqual([read.merged, read.specialist.accepted], [undefined, true]); assert.match(read.merging.holds.join(), /"merge" was "draft"/); assert.ok(asked().includes('pr ready https://x/pull/7')); assert.match(statusText(picture(7)), /accepted by its specialist \(software, effort medium\)/);
   answers('comments', [comment(1, 'ana', 'merge it')]); assert.equal((await turn(7)).merged, undefined, 'a comment does not go over the setting of the machine');
   await reviewTask(7, { words: 'merge it, do not wait for the CI' }); assert.equal(readTask(7).merged.head, task.head);
+});
+test('"peer review" in the terminal says which pull request it does not know', () => {
+  const said = (...args) => { const r = spawnSync(process.execPath, [new URL('../src/cli.mjs', import.meta.url).pathname, 'review', ...args, '-p', 'demo'], { encoding: 'utf8', env: process.env }); return `${r.stdout}${r.stderr}`; };
+  assert.match(said('99'), /#99 has no pull request open: Peer does not know it/);
 });
 test('the more effort, the more sessions: one for each trade, the whole, then as long as one finds something new', async () => {
   // The first of the last sessions finds something small, the next one nothing: it stops there.

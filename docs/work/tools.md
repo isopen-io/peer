@@ -7,11 +7,13 @@ No list of means fits every work. When a session lacks one, it writes it: a read
 
 ## Before making a new one
 
-Peer shows each session the tools already made for the project, the nearest to its work first. The session goes down these steps, and a program holds it to them:
+Peer shows each session the tools already made for the project, those that serve its work first. The session goes down these steps, and a program holds it to them:
 
 1. **One does the work**: it uses it.
 2. **One does part of it**: it adds what is missing, in the same tool. The proof of the former version must still pass, since others rely on it.
-3. **None can**: it writes a new one. When its description is near that of a tool already there, it says why that one cannot serve, or Peer sends it back.
+3. **None can**: it writes a new one. When a tool already there does the same thing, it says why that one cannot serve, or Peer sends it back.
+
+The model of the session finds them **by their meaning**: two tools may do one thing in other words, or in another language. Before the step, it is asked which ones serve the work, whole or in part; before a new tool is kept, which ones already do it. Its answer serves until the work or the tools change. When it gives none, Peer compares their words.
 
 ## What a tool is
 

@@ -355,7 +355,7 @@ export const ask = async (task, step, more = '', holes = {}) => {
     const notesKind = ['plan', 'make', 'test', 'code', 'hidden'].includes(kindOf(step));
     const text = [
       Object.entries({ __BASE__: task.base ?? '', ...holes }).reduce((t, [k, v]) => t.replaceAll(k, v), promptOf(step)), placed(task, step), practised(task, judgesOne(step) ? 'judge' : kindOf(step)),
-      `# ${isRequest(issue.number) ? 'Request' : 'Issue'} ${nameOf(issue.number)}: ${issue.title}\n\n<issue>\n${issue.body}\n</issue>`, pictured, showGiven(given, pages), media, studies && practiceOf('observe'), studies && observes < OBSERVES && mayObserve(WRITES.includes(kindOf(step)) && !canTrace()), pages && turn < LOOKS && mayLook(agent.vision, !readers(policy()).sound.why), known, makes && ran < runs && mayRun({ computer: outside, tools: placeTools(`${issue.title}\n${issue.body}\n${step.what ?? ''}`) }), more, resume,
+      `# ${isRequest(issue.number) ? 'Request' : 'Issue'} ${nameOf(issue.number)}: ${issue.title}\n\n<issue>\n${issue.body}\n</issue>`, pictured, showGiven(given, pages), media, studies && practiceOf('observe'), studies && observes < OBSERVES && mayObserve(WRITES.includes(kindOf(step)) && !canTrace()), pages && turn < LOOKS && mayLook(agent.vision, !readers(policy()).sound.why), known, makes && ran < runs && mayRun({ computer: outside, tools: await placeTools(`${issue.title}\n${issue.body}\n${step.what ?? ''}`, agent) }), more, resume,
       ...(notesKind ? ['End with up to 8 lines of the form `NOTE decided: …`, `NOTE rejected: …` or `NOTE discovered: …` — the only part of your session a later call will keep.'] : []),
     ].filter(Boolean).join('\n\n');
     say(`${stage}: ${agent.name} is working with ${agent.tool}, ${agent.entry ?? agent.model}${call > 1 ? ` (call ${call})` : ''}`);
@@ -376,7 +376,7 @@ export const ask = async (task, step, more = '', holes = {}) => {
       }
       const wanted = makes ? takeFromAgent('run.json') : null;
       if (wanted !== null && ran < runs) {
-        ran += 1; const { request, problem } = readRun(wanted, { computer: outside }); const { tool, problem: unfit } = request ? toolLeft(request.tool) : {}; const wrong = problem ?? unfit;
+        ran += 1; const { request, problem } = readRun(wanted, { computer: outside }); const { tool, problem: unfit } = request ? await toolLeft(request.tool, agent) : {}; const wrong = problem ?? unfit;
         const same = tool && `${tool.hash} ${request.run}`; const left = `\n\nPeer may run something ${runs - ran} more time(s) for this step.`;
         if (wrong) { say(`${stage}: asked to run a program, refused: ${wrong.split('\n')[0].slice(0, 200)}`); resume = `# What you asked to run\n\n${wrong}${left}`; continue; }
         if (same === failed) { resume = `# What you asked to run\n\nIt is the very program and the very command that have just failed: nothing has changed, and Peer did not run it again. Correct it, or take another way.${left}`; continue; }
@@ -388,7 +388,7 @@ export const ask = async (task, step, more = '', holes = {}) => {
       const asked = looks && turn < LOOKS ? takeFromAgent('look.json') : null;
       if (asked === null) {
         // A judge has given its word, and a step its work: what its tools still lack is said once, and never holds them.
-        ended ??= r.output; const { kept, problems } = shelves ? await shelve(issue.number, stage) : { kept: [], problems: [] }; if (kept.length > 0) appendJournal(issue.number, 'kept', { step: stage, tools: kept });
+        ended ??= r.output; const { kept, problems } = shelves ? await shelve(issue.number, stage, agent) : { kept: [], problems: [] }; if (kept.length > 0) appendJournal(issue.number, 'kept', { step: stage, tools: kept });
         if (problems.length > 0) say(`${stage}: ${problems.length} tool(s) not kept: ${problems[0].split('\n')[0].slice(0, 200)}`);
         if (problems.length === 0 || !writes || told) return ended; told = true; resume = notKept(problems); continue;
       }

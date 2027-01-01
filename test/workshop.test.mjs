@@ -5,13 +5,14 @@ import { withoutSandbox } from './real-sandbox.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const { checkText, NeedsApproval } = await import('../src/config.mjs'); const { runTask } = await import('../src/pipeline.mjs'); const { accept, note, openRequest } = await import('../src/requests.mjs');
 const { readRun } = await import('../src/runs.mjs'); const { means, modules, programs } = await import('../src/toolbox.mjs');
-const { byNeed, CARD, nearTo, readCard, toolsOf } = await import('../src/workshop.mjs');
+const { byMeaning, byNeed, CARD, nearTo, readCard, readFound, toolsOf } = await import('../src/workshop.mjs');
 
 const card = (name, { does = 'Counts the words of a text file, for a report on how long a text is', try: proof = 'sh try.sh', more = '', body = 'It takes the path of a text file and gives the number of its words on one line.\nIt does not read a PDF.\n\n    sh count.sh letter.txt\n' } = {}) => `---\nname: ${name}\ndescription: ${does}.\nmetadata:\n  use: sh count.sh <file>\n  try: ${proof}\n${more}---\n${body}`;
 const at = (name) => `.peer-task/tools/${name}`; const COUNT = 'wc -w < "$1" | tr -d " "'; const TRY = 'printf "one two three" > in.tmp; test "$(sh count.sh in.tmp)" = 3';
@@ -68,6 +69,22 @@ test('who may not, and what is never kept', { timeout: 120_000 }, async () => {
   await runTask(n); assert.equal(host.readTask(n).stage, 'open'); assert.match(coded()[1], /this step runs nothing outside the sandbox/); assert.doesNotMatch(coded()[0], /computer of the person/); assert.match(coded()[2], /looks like a secret/); assert.match(coded()[2], /neither a file nor a folder/); assert.deepEqual(toolsOf('demo'), []);
   // A project held to a list of commands gets no way around it.
   const m = ask(); play([file('src/double.mjs', RIGHT)]); writeFileSync(join(home, 'peer.yaml'), readFileSync(join(home, 'peer.yaml'), 'utf8').replace('tool: fake }, reviewer', 'tool: fake, edit: true }, reviewer')); const { mayRun } = await import('../src/runs.mjs'); assert.equal(typeof mayRun, 'function'); await runTask(m);
+});
+
+// --- by meaning ---
+test('the model finds a tool by what it does, whatever its words and its language; without its answer, words decide', { timeout: 120_000 }, async (t) => {
+  assert.deepEqual(readFound('<think>{"tools": [] maybe}</think> ```json\n{"tools": [{"name": "b", "part": "some", "why": "a `part`\\n<x>"}, {"name": "b"}, {"name": "ghost", "part": "all"}]}\n```', ['a', 'b']), [{ name: 'b', part: 'some', why: 'a part x' }]); for (const no of ['', 'none', '{"tools": 3}', '{"tools": [', '{"tools":'.repeat(2000)]) assert.equal(readFound(no, ['a']), null); assert.deepEqual(readFound('{"tools": []}', ['a']), []);
+  const asked = []; let answer = () => null; const model = createServer((q, r) => { let b = ''; q.on('data', (d) => { b += d; }); q.on('end', () => { r.setHeader('connection', 'close'); r.setHeader('content-type', 'application/json'); if (!b) return r.end('{"data":[]}'); const text = String(JSON.parse(b).messages.at(-1).content); if (text.includes('<shelf>')) asked.push(text); const said = answer(text); r.end(JSON.stringify({ choices: said === null ? [] : [{ message: { content: said } }] })); }); });
+  await new Promise((d) => model.listen(0, '127.0.0.1', d)); t.after(() => model.close()); const url = `http://127.0.0.1:${model.address().port}`;
+  const yaml = () => { const f = join(home, 'peer.yaml'); writeFileSync(f, readFileSync(f, 'utf8').replace('builder: { tool: fake }', `builder: { tool: fake, url: "${url}" }`)); };
+  origin('meaning'); const one = ask(); play([`${counter()}${file('src/double.mjs', RIGHT)}`]); yaml(); await runTask(one); assert.equal(toolsOf('demo').length, 1); assert.equal(asked.length, 0, 'nothing is asked of an empty shelf');
+  // Not one word in common: French, and another trade.
+  const two = ask(); const french = (more) => counter('longueur-copie', { does: 'Dit combien de mots compte une copie, pour noter sa longueur', more });
+  answer = (q) => (q.includes('<what>\nlongueur-copie') ? '{"tools": [{"name": "word-counter", "part": "all", "why": "the same number"}]}' : '{"tools": [{"name": "word-counter", "part": "some", "why": "it counts words"}]}');
+  play([`${french('')}${wants({ ...RUN, tool: 'longueur-copie' })}`, `${french('  beyond: "word-counter: it cannot tell a title from the text of a copy"\n')}${file('src/double.mjs', RIGHT)}`]); yaml(); await runTask(two); assert.equal(host.readTask(two).stage, 'open', host.readTask(two).stopped?.reason);
+  assert.match(coded()[0], /by their meaning\. Look at these first:\n- `word-counter`, for a part of it: it counts words/); assert.match(coded()[1], /longueur-copie is near what is already there:\n- `word-counter`/); assert.equal(toolsOf('demo').length, 2); assert.equal(asked.filter((q) => q.includes('<what>\nlongueur-copie')).length, 1, 'the same question is asked once');
+  // A model that sees no kinship wins over words that look alike; one that does not answer leaves it to them.
+  const shelf = toolsOf('demo'); const agent = { url, model: 'x' }; answer = () => '{"tools": []}'; assert.deepEqual(await byMeaning(agent, 'same', 'word-counter-2: counts words', shelf), []); answer = () => 'I do not know'; assert.equal(await byMeaning(agent, 'serve', 'another need', shelf), null); assert.equal(await byMeaning({ url: 'http://127.0.0.1:9', model: 'x' }, 'serve', 'x', shelf), null);
 });
 
 // --- what Peer fetches ---

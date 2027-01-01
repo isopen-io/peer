@@ -105,10 +105,10 @@ export const proven = async (tool) => {
   return null;
 };
 // What a session leaves goes on the shelf, once proven. → { kept: [names], problems: [words] }
-export const shelve = async (number, step) => {
+export const shelve = async (number, step, agent) => {
   const kept = []; const problems = [];
   for (const name of changedTools()) {
-    const { tool, problem } = toolLeft(name); const wrong = problem ?? await proven(tool);
+    const { tool, problem } = await toolLeft(name, agent); const wrong = problem ?? await proven(tool);
     if (wrong) { problems.push(tool ? `${name}: ${wrong}` : wrong); continue; }
     const version = keepTool(tool, { by: nameOf(number), step }); kept.push(version > 1 ? `${name}, version ${version}` : name); say(`kept for the next sessions: ${kept.at(-1)}`);
   }

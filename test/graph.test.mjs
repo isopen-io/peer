@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ceilingOf, flowText, gathered, graphOf, graphProblems, issueGraph, joinProblems, moveOf, returnsFor, walkOf } from '../src/graph.mjs';
-import { partFor, flowProblems, mediaOnly, sequence, taskOrder, writerOf } from '../src/rules.mjs';
+import { partFor, flowProblems, mediaOnly, rowOf, sequence, taskOrder, writerOf } from '../src/rules.mjs';
 import { withSecurity } from '../src/trust.mjs';
 
 const FLOW = [{ step: 'plan' }, { step: 'test', tries: 4 }, { step: 'code', tries: 4, restarts: 1 }, { step: 'hidden', tries: 3 }, { step: 'review', tries: 3 }, { step: 'acceptance', tries: 3 }];
@@ -52,6 +52,14 @@ test('media alone has a graph of its own: no test, no code, and every refusal go
   assert.ok(graphOf(film).edges.every((e) => e.kind !== 'back')); assert.equal(partFor(FLOW, undefined), FLOW);
   assert.deepEqual(['MEDIA ONLY\n- x', '**MEDIA ONLY**', '# MEDIA ONLY: a logo', 'Change x\nMEDIA ONLY', 'MEDIA ONLYISH', 'no MEDIA ONLY'].map(mediaOnly), [true, true, true, false, false, false]);
   assert.match(flowText(FLOW), /media only ready → plan → assets → review → merge → acceptance → pr → open/);
+});
+test('a step that makes something may ask for files and goes on with them: counted, and no other step is reached that way', () => {
+  const g = graphOf(FLOW, { media: true }); assert.deepEqual(graphProblems(g), []); assert.equal(g.edges.find((e) => e.from === 'code' && e.to === 'assets').most, 3); assert.ok(!has(g, 'test', 'assets', 'ask') && has(g, 'assets', 'code', 'made'));
+  assert.deepEqual([moveOf(FLOW, 'code', 'assets', { asked: true }), moveOf(FLOW, 'assets', 'code', { asked: true }), moveOf(FLOW, 'assets', 'test'), moveOf(FLOW, 'review', 'assets', { asked: true })], ['ask', 'made', 'next', null]);
+  assert.match(graphProblems({ nodes: g.nodes, edges: [...g.edges, { from: 'assets', to: 'pr', kind: 'made' }] }).join('\n'), /"assets" goes on to "pr", which asked for nothing/);
+  assert.match(graphProblems({ nodes: g.nodes, edges: g.edges.map((e) => (e.kind === 'ask' ? { ...e, most: undefined } : e)) }).join('\n'), /the loop through "code" and "assets" may never end/);
+  assert.equal(ceilingOf(FLOW, { media: true }).attempts, 26 * 7); assert.match(flowText(FLOW, { media: true }), /code → assets → code, for files that it needs: 3 time/);
+  assert.deepEqual([rowOf(FLOW, { stage: 'assets' }), rowOf(FLOW, { stage: 'assets', wants: { step: 'code' } }), rowOf(FLOW, { stage: 'code' })].map((r) => r.indexOf('assets')), [2, 3, -1]);
 });
 test('the ceiling is counted from the flow', () => {
   // 2 starts, each with 1 visit and the 2 + 2 + 2 returns of its judges; then 3 from the merge, 3 from the other machines and 4 from the specialist.

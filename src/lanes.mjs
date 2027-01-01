@@ -45,7 +45,7 @@ export const footprint = (number, part) => {
     const read = (name) => { const f = join(taskFolder(number), name); return existsSync(f) ? readFileSync(f, 'utf8') : ''; };
     const mine = task.branch && list('for-each-ref', `refs/heads/${task.branch}`).length > 0;
     const changed = mine ? list('diff', '--name-only', '-z', '--no-renames', `${baseRef()}...refs/heads/${task.branch}`, '--') : [];
-    return { ...base, writes: taken(announced(`${stripJournalSection(read('plan.md'))}\n${read('assets.json')}`, list('ls-tree', '-r', '-z', '--name-only', baseRef()), changed), p) };
+    return { ...base, writes: taken(announced(`${stripJournalSection(read('plan.md'))}\n${read('assets.json')}\n${task.wants ? read('asked.json') : ''}`, list('ls-tree', '-r', '-z', '--name-only', baseRef()), changed), p) };
   } finally { P.part = before; }
 };
 

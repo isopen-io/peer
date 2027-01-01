@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join, posix } from 'node:path';
-import { HOME, stop } from './config.mjs';
+import { HOME, Stop, stop } from './config.mjs';
 import { documentProblems, DOCUMENTS, isDocument, makeDocument, sourceOf } from './documents.mjs';
 import { gitList, now, P, policy, project, remoteFailure, run, say, tryGit, withoutModel } from './host.mjs';
 import { generate } from './make.mjs';
@@ -20,6 +20,8 @@ import { guideOf, isScripted, pictureIn } from './write.mjs';
 const hash = (x) => createHash('sha256').update(x).digest('hex');
 const MB = 1024 ** 2;
 const TRIES = 3;
+// The file itself is at fault, and not this computer: whoever asked for it may ask for another one.
+export const unmade = (reason) => { throw Object.assign(new Stop(reason), { file: true }); };
 
 // What this project lets a task ask for, with the models chosen for it here. Null when it accepts nothing.
 // `made` needs a generator and your approval; `documents` are texts that Peer turns into files by itself.
@@ -30,24 +32,34 @@ export const mediaFor = () => {
   if (made['3d'] && takes(made['3d'], 'image') && !made.image) delete made['3d'];
   return Object.keys(made).length + documents.kinds.length === 0 ? null : { ...assets, made, documents };
 };
-const ALL = `When these files are ALL that is asked for, and no code, text or setting has to change, write \`MEDIA ONLY\` on the first line of the plan, and one line for each criterion that says which file meets it. There is then no test and no code: the files themselves are judged. If anything else has to change, do not write it.`;
+const ALL = `Each step that makes something may ask for files of its own later: list here what is sure already.
+
+When these files are ALL that is asked for, and no code, text or setting has to change, write \`MEDIA ONLY\` on the first line of the plan, and one line for each criterion that says which file meets it. There is then no test and no code: the files themselves are judged. If anything else has to change, do not write it.`;
 // How each kind is written, for the agent to read when it needs one.
 export const guidesFor = ({ documents }) => documents.kinds.flatMap((kind) => [[`make-${kind}.md`, guideOf(kind, isScripted(kind) ? 'script' : 'text')], ...(isScripted(kind) ? [[`text-${kind}.md`, guideOf(kind)]] : [])]);
-const offerDocuments = ({ kinds, paths }) => `If the change needs a new document, or another version of one, add no library to the project for it and leave no office file: Peer makes it from what you write. For each one:
+const offerDocuments = ({ kinds, paths }, planned) => `If ${planned ? 'the change' : 'this step'} needs a new document, or another version of one, add no library to the project for it and leave no office file: Peer makes it from what you write. For each one:
 1. read \`.peer-task/make-<kind>.md\`, which says how it is written and what the trade expects;
 2. write it in a file of \`.peer-task/\`: a Python script for a Word, PowerPoint or Excel file, such as \`.peer-task/offer.py\`. It names the libraries it needs, Peer fetches them, runs it, and gives you back what is wrong. For a CSV, a diagram or a design, and when these libraries cannot be had, the text itself, as \`text-<kind>.md\` or \`make-<kind>.md\` says;
 3. add it to \`.peer-task/assets.json\`, a list of 1 to 12: [{"path": "docs/offer.docx", "kind": "document", "words": "what it is for, in one line", "source": "offer.py"}].
 - "kind" and the end of "path": ${kinds.map((k) => `${k} (${DOCUMENTS[k].files.map((f) => `.${f}`).join(' or ')}), ${DOCUMENTS[k].says}`).join('; ')}. "path" must match one of: ${paths.join(', ')}.
 - What a document was made from stands beside it: \`offer.docx.py\` or \`offer.docx.md\` for \`offer.docx\`. To change that document, start from it. Without one, a script opens the file that exists and changes it.
-- A picture in a text is named from the folder of the document. A script finds the pictures of this list beside it, under their "path", and the repository in \`os.environ["REPOSITORY"]\`.
-Name these files in the plan. Without such a need, write no list.`;
-export const offer = (media) => [Object.keys(media.made).length > 0 && offerMedia(media), media.documents.kinds.length > 0 && offerDocuments(media.documents), ALL].filter(Boolean).join('\n\n');
-const offerMedia = ({ paths, made, max_mb: most }) => `If the change needs new media, such as ${Object.keys(made).join(', ')}, do not draw it, download it or leave a placeholder: ask for it. Write \`.peer-task/assets.json\`, a list of 1 to 12:
+- A picture in a text is named from the folder of the document. A script finds the pictures of this list beside it, under their "path", and the repository in \`os.environ["REPOSITORY"]\`.${planned ? '\nName these files in the plan. Without such a need, write no list.' : ''}`;
+export const offer = (media) => [...kindsOffered(media, true), ALL].join('\n\n');
+const kindsOffered = (media, planned) => [Object.keys(media.made).length > 0 && offerMedia(media, planned), media.documents.kinds.length > 0 && offerDocuments(media.documents, planned)].filter(Boolean);
+// The same for a step under way, which reads it only when it needs a file.
+export const offerLater = (media) => `# Files that Peer makes for this step
+
+Ask for a file only when your step needs it and you cannot write it yourself. Write the list below, leave the rest of your work as it is, and end your session: Peer keeps what you did, makes the files, and plays this step again with them in place.
+
+- List only what is new, or must change. To correct a file that Peer made, ask for the same "path" again: with words that say what was missed, or with the same words for another take. For a document, correct its "source".
+- Say nothing of a file as if you had seen it before it is there.
+
+${kindsOffered(media, false).join('\n\n')}`;
+const offerMedia = ({ paths, made, max_mb: most }, planned) => `If ${planned ? 'the change' : 'this step'} needs new media, such as ${Object.keys(made).join(', ')}, do not draw it, download it or leave a placeholder: ask for it. Write \`.peer-task/assets.json\`, a list of 1 to 12:
 [{"path": "…", "kind": "…", "words": "…"}]
 - "kind" and the end of "path": ${Object.entries(made).map(([kind, m]) => `${kind} (.${m.file})`).join(', ')}. "path" must match one of: ${paths.join(', ')}. ${most} MB at most.
 - "words" describe the result to a generator, in English; for a voice, they are the words to say, in their own language, with "language" such as "fr".
-- image and video: "width" and "height", multiples of 64. video, music and sound: "seconds".${made['3d'] ? '\n- 3d: "image", the "path" of a picture of this same list that shows the whole object alone on a plain background: the object is made from it.' : ''}
-Name these files in the plan, and say what uses them. Peer makes them before the tests. Without such a need, write no list.`;
+- image and video: "width" and "height", multiples of 64. video, music and sound: "seconds".${made['3d'] ? '\n- 3d: "image", the "path" of a picture of this same list that shows the whole object alone on a plain background: the object is made from it.' : ''}${planned ? '\nName these files in the plan, and say what uses them. Peer makes them before the next step. Without such a need, write no list.' : ''}`;
 
 const typeOf = (path) => extname(path).slice(1);
 const isScript = (a) => a.source.endsWith('.py');
@@ -136,18 +148,18 @@ export const tryScripts = async (list, texts) => {
   return wrong.length === 0 ? null : `\`.peer-task/assets.json\` is refused:\n- ${wrong.slice(0, 20).join('\n- ')}\nIf a script cannot be made to work, write the text of the document as \`.peer-task/text-<kind>.md\` says.`;
 };
 // A document and, beside it, the script or the text it is made from: what people read in the pull request, and change next time.
-export const makeDocuments = async (list, media, texts, made, folder) => {
+export const makeDocuments = async (list, media, texts, made, folder, author = 'the model that wrote the plan') => {
   const out = [];
   for (const a of list.filter((x) => isDocument(x.kind))) {
     const { path, kind, words, source } = a; const text = texts[source]; const from = besideOf(a); const type = typeOf(path); mkdirSync(folder, { recursive: true });
     const keep = (at, bytes, more) => { const sha256 = hash(bytes); const file = join(folder, `${sha256.slice(0, 16)}${extname(at)}`); writeFileSync(file, bytes); return { path: at, sha256, from: file, ...more }; };
     const r = isScript(a) ? await script(a, list, texts, made) : { bytes: makeDocument(kind, type, text, { picture: picturesOf(a, list, (at) => readFileSync(made.find((m) => m.path === at).from)) }) };
-    if (!r.bytes) stop(`${path} is not made: ${r.absent ?? r.problems.join('\n')}`);
-    if (r.bytes.length > media.documents.max_mb * MB) stop(`${path} weighs ${(r.bytes.length / MB).toFixed(1)} MB, ${media.documents.max_mb} at most (documents.max_mb in project.yaml)`);
+    if (!r.bytes) unmade(`${path} is not made: ${r.absent ?? r.problems.join('\n')}`);
+    if (r.bytes.length > media.documents.max_mb * MB) unmade(`${path} weighs ${(r.bytes.length / MB).toFixed(1)} MB, ${media.documents.max_mb} at most (documents.max_mb in project.yaml)`);
     // Its pages, for the sessions that judge it.
     const view = SCRIPTED.includes(type) ? await seen(r.bytes, type, 6) : {}; const pages = (view.pages ?? []).map((b) => keep('page.png', b).from);
     say(`${path}: ${kind}, ${Math.ceil(r.bytes.length / 1024)} KB${view.count ? `, ${view.count} page(s)` : ''}`); if (view.problem) say(view.problem);
-    out.push(keep(path, r.bytes, { kind, words, name: from ? `Peer, from ${from}` : 'Peer', ...(from ? { source: from } : {}), ...(pages.length > 0 ? { pages } : {}) }), ...(from ? [keep(from, Buffer.from(text), { kind: 'text', words: `what ${path} is made from`, of: path, name: 'the model that wrote the plan' })] : []));
+    out.push(keep(path, r.bytes, { kind, words, name: from ? `Peer, from ${from}` : 'Peer', ...(from ? { source: from } : {}), ...(pages.length > 0 ? { pages } : {}) }), ...(from ? [keep(from, Buffer.from(text), { kind: 'text', words: `what ${path} is made from`, of: path, name: author })] : []));
   }
   return out;
 };
@@ -179,7 +191,7 @@ export const makeAssets = async (list, media, folder) => {
         // The layers of use.mark, as `peer make` puts them; the metadata alone when none is chosen.
         const marks = kind === '3d' ? [] : (await putMarks(from)).filter((l) => l.state === 'found').map((l) => l.name);
         const size = statSync(from).size;
-        if (size > media.max_mb * MB && !large.includes(path)) stop(`${path} weighs ${(size / MB).toFixed(1)} MB, ${media.max_mb} at most (assets.max_mb in project.yaml). The file: ${from}`);
+        if (size > media.max_mb * MB && !large.includes(path)) unmade(`${path} weighs ${(size / MB).toFixed(1)} MB, ${media.max_mb} at most (assets.max_mb in project.yaml). The file: ${from}`);
         const name = `${key}${extname(from)}`; copyFileSync(from, join(folder, name));
         kept[key] = { file: name, sha256: hash(readFileSync(join(folder, name))), seed, tried: n, ...(marks.length > 0 ? { marks } : {}), ...(picture ? { picture: picture.sha256 } : {}), ignored: ignoredSettings(model, given), when: new Date().toISOString() };
         save(); rmSync(at, { recursive: true, force: true });
@@ -188,7 +200,7 @@ export const makeAssets = async (list, media, folder) => {
       say(`refused: ${why.join(' · ')}`);
       kept[key] = { refused: n + 1 }; save();
     }
-    stop(`no take of ${path} passes the checks: ${why.join(' · ')}\nChange its words, or choose another model for it`);
+    unmade(`no take of ${path} passes the checks: ${why.join(' · ')}\nChange its words, or choose another model for it`);
   };
   const go = async () => { for (const j of left) if (!ready(j)) await one(j); };
   if (left.some((j) => j.kind !== '3d')) await needMarks(policy());

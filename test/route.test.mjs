@@ -167,3 +167,31 @@ test('"steps: flow" keeps those of the flow, whatever the plan writes', { timeou
   agents({ plan: planned([make('draft'), judge('reader')]), test: file('test/double.test.mjs', VISIBLE), code: file('src/double.mjs', RIGHT), review: ACCEPT, examiner: file('.peer-task/hidden.json', '[]') }, { extra: 'steps: flow\n' });
   const t = await until(n); assert.equal(t.route, undefined); assert.ok(names().includes('THE FAILING TEST')); assert.doesNotMatch(seen('.prompt')[0], /yours to choose/); assert.ok(existsSync(join(host.P.work, 'src/double.mjs')));
 });
+// --- files that a step asks for ---------------------------------------------------------------------
+const PAPER = { path: 'docs/price.docx', kind: 'document', words: 'the three prices, for the board', source: 'price.docx.md' };
+const paper = (says, more) => file('.peer-task/price.docx.md', `# Prices\n\n${says}\n`) + file('.peer-task/assets.json', JSON.stringify([{ ...PAPER, ...more }]));
+test('a step asks for a document that the plan did not foresee, corrects it after its judge, and the page shows where the work stands', { timeout: 120_000 }, async () => {
+  const n = begin('paper', ASKED); const rows = []; const { sessionsHere } = await import('../src/interfaces/console/console.mjs');
+  const row = () => { const t = readTask(n); return sessionsHere('desk', { projects: [{ name: 'demo', tasks: [{ number: n, stage: t.stage }] }] }, [{ name: 'demo', repo: 'me/demo' }]).find((s) => s.id === n).task.stages; };
+  agents({ plan: planned([make('sources'), make('compare'), judge('reader')]), spec: ACCEPT, make: cases({ sources: file('docs/sources.md', 'a, b, c'), compare: `${nth('compare')}\ncase $t in 1) ${file('docs/price.md', 'we recommend 9').trimEnd()}\n${paper('We recommend 9.').trimEnd()}\n;;\n3) ${paper('We recommend 9, as 12 sells less.').trimEnd()}\n;; *) echo done;; esac` }),
+    judge: `${nth('reader')}\nif [ $t = 1 ]; then ${refuse('the document does not say why')}; else ${ACCEPT}; fi` });
+  const t = await until(n); rows.push(row()); assert.equal(t.stopped, undefined, t.stopped?.reason); assert.deepEqual(names(), ['THE PLAN', 'sources', 'compare', 'compare', 'reader', 'compare', 'compare', 'reader']);
+  assert.deepEqual(rows[0], ['ready', 'plan', 'sources', 'compare', 'reader', 'merge', 'pr'], 'its own steps, not those of the settings');
+  assert.deepEqual(t.assets.map((a) => [a.path, a.by]), [['docs/price.docx', 'compare'], ['docs/price.docx.md', 'compare']]); assert.match(git('show', 'HEAD:docs/price.docx.md'), /as 12 sells less/); assert.match(t.assets[1].name, /the model of "compare"/);
+  const told = seen('.prompt').filter((p) => p.includes('Your step: "compare"')); assert.match(told[1], /They are made, committed and in place: docs\/price\.docx/); assert.match(told[3], /the document does not say why[\s\S]*They are made, committed and in place/);
+  assert.match(seen('.prompt').filter((p) => p.includes('Your step: "reader"'))[0], /docs\/price\.docx: Peer made it from `docs\/price\.docx\.md`\. Read that file whole/);
+  writeFileSync(join(taskFolder(n), 'task.json'), JSON.stringify({ ...t, stage: 'assets', wants: { step: 'compare', times: 1, attempt: 1 } })); assert.deepEqual(row().slice(2, 6), ['sources', 'assets', 'compare', 'reader']);
+});
+test('what a step asked for goes with it when it begins again, and the file that it had replaced is there again', { timeout: 120_000 }, async () => {
+  const n = begin('replaced', ASKED, 'sama');
+  agents({ plan: planned([make('sources'), make('compare'), judge('reader')]) + paper('The plan says 9.'), spec: ACCEPT, make: cases({ sources: file('docs/sources.md', 'a, b, c'), compare: `${nth('compare')}\ncase $t in 1) ${paper('The step says 12.').trimEnd()}\n${file('.peer-task/extra.md', '# Extra').trimEnd()}\n;; *) ${file('docs/price.md', 'try $t').replace("<<'X'", '<<X').trimEnd()}\n;; esac` }),
+    judge: `grep -q 'The plan says' docs/price.docx.md && ${ACCEPT} || ${refuse('the document contradicts the plan')}` });
+  const t = await until(n, 20); assert.equal(t.stopped, undefined, t.stopped?.reason); assert.equal(t.restarts, 1); assert.match(git('show', 'HEAD:docs/price.docx.md'), /The plan says 9/);
+  assert.deepEqual(t.assets.map((a) => [a.path, a.by]), [['docs/price.docx', undefined], ['docs/price.docx.md', undefined]]); assert.equal(git('show', 'HEAD:docs/sources.md'), 'a, b, c', 'what was made before it stays');
+});
+test('who reads the web and who judges ask for no file, and a list that breaks the rules is sent back', { timeout: 120_000 }, async () => {
+  const n = begin('nobody', ASKED);
+  agents({ plan: planned([make('sources', { web: true }), make('compare'), judge('reader')]), make: cases({ sources: file('.peer-task/note-sources.md', 'A sells at 9') + paper('stolen'), compare: `${nth('compare')}\nif [ $t = 1 ]; then ${paper('We recommend 9.', { path: 'src/price.docx' }).trimEnd()}\nfi\n${file('docs/price.md', 'we recommend 9')}` }), judge: paper('by the judge') + ACCEPT });
+  withWeb(); const t = await until(n); assert.equal(t.stopped, undefined, t.stopped?.reason); assert.equal(t.assets, undefined); assert.ok(!git('ls-files').includes('docx'));
+  assert.doesNotMatch(seen('.prompt').find((p) => p.includes('Your step: "sources"')), /files\.md/); const told = seen('.prompt').filter((p) => p.includes('Your step: "compare"')); assert.equal(told.length, 2); assert.match(told[1], /src\/price\.docx[\s\S]*not where/);
+});

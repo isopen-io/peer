@@ -28,7 +28,7 @@ import * as made from '../../made.mjs';
 import { OS } from '../../platform.mjs';
 import { which } from '../../platform/common.mjs';
 import { routed } from '../../route.mjs';
-import { KIND_WORDS, partFor, sequence, shown } from '../../rules.mjs';
+import { KIND_WORDS, partFor, rowOf, shown } from '../../rules.mjs';
 import { openRequest, requests, standIn, wake, worded } from '../../requests.mjs';
 import { plain } from '../../status.mjs';
 import { canHold, canSendBack, holdTask, sendBack } from '../../steer.mjs';
@@ -65,11 +65,14 @@ const oneSession = (name, id, make) => {
   const key = `${name}/${id}`; if (!odd.has(key)) { odd.add(key); say(`${id} of ${name} cannot be shown by the page: ${plain(String(wrong)).slice(0, 200)}`); }
   return [];
 };
-const sessionsHere = (instance, view, projects) => { const pieces = new WeakSet(); return withAhead(projects.flatMap(({ name, repo }) => {
+const rowNow = (flow, task) => rowOf(partFor(routed(flow, task.route), task.work), task);
+// Its own steps, those that its plan chose, are not in what the page is told of a task.
+const taskOf = (project, number) => { try { return JSON.parse(readFileSync(join(HOME, 'projects', project, 'state', String(number), 'task.json'), 'utf8')); } catch { return {}; } };
+export const sessionsHere = (instance, view, projects) => { const pieces = new WeakSet(); return withAhead(projects.flatMap(({ name, repo }) => {
   const tasks = view.projects.find((p) => p.name === name)?.tasks ?? []; const flows = new Map();
   const stagesOf = (part) => { if (!flows.has(part)) flows.set(part, policyFor(name, part).flow); return flows.get(part); };
   const all = requests(name); const stand = standIn(name, all);
-  return all.flatMap((r) => { const mine = tasks.find((t) => t.number === r.number); const stages = r.proposal?.goal ? [] : sequence(partFor(routed(stagesOf(r.part), mine?.route), mine?.work)); const [s] = oneSession(name, r.number, () => sessionOf(telling(instance)(r, stand), { instance, repo, stages, later: Boolean(mine?.later), issue: r.issue ?? null })); if (s && r.of) pieces.add(s); return s ? [s] : []; });
+  return all.flatMap((r) => { const mine = tasks.find((t) => t.number === r.number); const stages = r.proposal?.goal ? [] : rowNow(stagesOf(r.part), mine ? taskOf(name, r.number) : {}); const [s] = oneSession(name, r.number, () => sessionOf(telling(instance)(r, stand), { instance, repo, stages, later: Boolean(mine?.later), issue: r.issue ?? null })); if (s && r.of) pieces.add(s); return s ? [s] : []; });
 }), (s) => pieces.has(s)); };
 
 const MINUTE = 60_000;

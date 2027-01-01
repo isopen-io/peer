@@ -35,14 +35,14 @@ const calls = () => (existsSync(CALLS) ? readFileSync(CALLS, 'utf8').split('\n')
 const PLAN = file('.peer-task/plan.md', 'Change src/double.mjs, show public/media/cart.png and play public/media/done.wav');
 const LIST = [{ path: 'public/media/cart.png', kind: 'image', words: "a red cart'; touch HACKED #", width: 256, height: 256 }, { path: 'public/media/done.wav', kind: 'sound', words: 'a soft bell', seconds: 1 }];
 const REQUEST = file('.peer-task/request.md', '# Any number is doubled\n\n## Context\nx\n\n## Done when\n- [ ] double(x) is twice x');
-const world = async (name, { assets = 'assets: { paths: ["public/media/**"], kinds: [image, sound] }', plan, spec, code = file('src/double.mjs', RIGHT) } = {}) => {
+const world = async (name, { assets = 'assets: { paths: ["public/media/**"], kinds: [image, sound] }', plan, spec, code = file('src/double.mjs', RIGHT), fix = code } = {}) => {
   const from = origin(name); writeFileSync(CALLS, '');
   put(home, 'fake/bin/gh', `#!/bin/sh\ncase "$1 $2" in "pr list") echo '[]';; "pr create") echo https://x/pull/1; while [ $# -gt 0 ]; do [ "$1" = --body-file ] && cp "$2" ${home}/fake/pr.md; shift; done;; "pr ready"|"pr merge") echo "$2" >> ${home}/fake/merged;; "api repos/me/demo/issues?state=open"*) echo '[]';; *) exit 1;; esac\n`); put(home, 'fake/merged', '');
   chmodSync(join(home, 'fake/bin/gh'), 0o755);
   if (!process.env.PATH.startsWith(home)) process.env.PATH = `${home}/fake/bin:${process.env.PATH}`;
   put(home, 'draw.sh', `echo "$1 $3" >> ${CALLS}\ncase $1 in *silent) f="anullsrc=d=1";; *bell) f="sine=frequency=600:duration=1";; *) f="testsrc=size=$4";; esac\n[ "\${1#draw}" = "$1" ] || set -- "$1" "$2" "$3" "$4" -frames:v 1\nout=$2; shift 4\nexec ffmpeg -v error -y -f lavfi -i "$f" "$@" "$out"\n`);
   const model = (n, kind, extension, option) => `  ${n}: { kind: ${kind}, file: ${extension}, license: MIT, run: "/bin/sh ${home}/draw.sh ${n} {out} {prompt}", options: ["${option}"] }\n`;
-  agents({ plan: plan ?? `${PLAN}\n${file('.peer-task/assets.json', JSON.stringify(LIST))}`, clarify: REQUEST, spec, test: file('test/double.test.mjs', VISIBLE), code, examiner, fair: ACCEPT, review: ACCEPT },
+  agents({ plan: plan ?? `${PLAN}\n${file('.peer-task/assets.json', JSON.stringify(LIST))}`, clarify: REQUEST, spec, test: file('test/double.test.mjs', VISIBLE), code, fix, examiner, fair: ACCEPT, review: ACCEPT },
     { extra: `models:\n${model('draw-one', 'image', 'png', '{width}x{height}')}${model('draw-web', 'image', 'png', '{width}x{height}')}${model('bell', 'sound', 'wav', '{seconds}')}${model('silent', 'sound', 'wav', '{seconds}')}use: { image: draw-one, sound: bell }\n` });
   writeFileSync(MACHINE_FILE, readFileSync(MACHINE_FILE, 'utf8').replace('base: main }', 'base: main, merge: auto, parts: [{ part: web, use: { image: draw-web } }] }'));
   writeFileSync(join(host.P.root, 'project.yaml'), `${sh(from, 'show', 'HEAD:.peer/project.yaml')}\n${assets}\n`);
@@ -241,4 +241,36 @@ test('the plan of a task of media is read before anything is made, and another t
   await runTask(n, undefined, { assets: waits.assets.hash });
   assert.match(prompts('Step: THE PLAN').at(-1), /The issue was rewritten[\s\S]*set aside/); assert.doesNotMatch(prompts('Step: THE PLAN').at(-1), /judged, and refused/);
   assert.deepEqual([readTask(n).stage, readTask(n).work, readTask(n).asked.revision], ['open', 'media', 2]);
+});
+
+// --- files that a step asks for, once the work is under way --------------------------------------------
+const BELL = { path: 'public/media/bell.wav', kind: 'sound', words: 'a bell', seconds: 1 };
+const asks = (list) => file('.peer-task/assets.json', JSON.stringify(list));
+// The nth time that a step is played.
+const nth = (name, ways) => `mkdir -p ${home}/fake/times; echo x >> ${home}/fake/times/${name}; case $(wc -l < ${home}/fake/times/${name} | tr -d ' ') in\n${ways.map((w, i) => `${i === ways.length - 1 ? '*' : i + 1}) ${w.trimEnd()}\n;;`).join('\n')}\nesac`;
+const again = () => rmSync(join(home, 'fake/times'), { recursive: true, force: true });
+
+test('the code asks for a sound that its plan did not foresee: same approval, same place, then it goes on', { skip, timeout: 60_000 }, async () => {
+  again(); const n = await world('later', { plan: file('.peer-task/plan.md', 'Change src/double.mjs and play public/media/bell.wav'), code: nth('code', [`${file('src/half.mjs', 'export const half = 1;')}${asks([BELL])}`, file('src/double.mjs', RIGHT)]) });
+  const stopped = await stopOf(runTask(n)); assert.match(stopped.message, /"code" asks for 1 file\(s\), made with your rights/); assert.deepEqual(calls(), []);
+  const t = readTask(n); assert.equal(t.stage, 'assets'); assert.deepEqual(t.wants, { step: 'code', times: 1, attempt: 1 }); assert.match(git('show', 'HEAD:src/half.mjs'), /half/, 'what the step had done is kept');
+  const { waysBack } = await import('../src/steer.mjs'); assert.deepEqual(waysBack(n), ['plan', 'test', 'code'], 'a person who does not want it may say so');
+  await runTask(n, undefined, { assets: stopped.assets.hash });
+  const done = readTask(n); assert.deepEqual([done.stage, done.wants, done.red], ['open', undefined, 'proven']); assert.deepEqual(calls(), ['bell a bell']); assert.deepEqual(done.assets.map((a) => [a.path, a.by]), [[BELL.path, 'code']]);
+  const codes = prompts('THE CODE.'); assert.equal(codes.length, 2); assert.match(codes[0], /image, sound, document, slides, sheet, diagram, design\), leave no placeholder[\s\S]*`\.peer-task\/files\.md`/); assert.match(codes[1], /# The files that you asked for\nThey are made, committed and in place: public\/media\/bell\.wav[\s\S]*2 time\(s\) at most/);
+  assert.ok(journal(n).includes('code ask assets') && journal(n).includes('assets made code'), journal(n).join('\n')); assert.match(readFileSync(join(home, 'fake/pr.md'), 'utf8'), /bell\.wav`: sound/);
+});
+test('a file that a judge refused is asked again, with other words or for another take, and the one of the plan stays when the code begins again', { skip, timeout: 90_000 }, async () => {
+  again(); const same = [LIST[1]]; const n = await world('take', { plan: `${PLAN}\n${asks(same)}`, code: nth('code', [file('src/double.mjs', RIGHT), asks(same), 'true']) }); auto(); reviewBy(refusing(1, 'public/media/done.wav'));
+  await runTask(n); const t = readTask(n); assert.equal(t.stage, 'open', t.stopped?.reason); assert.equal(calls().length, 2); const [a] = t.assets;
+  assert.deepEqual([t.assets.length, a.by, a.before.seed, a.before.by, a.seed !== a.before.seed], [1, 'code', 1, undefined, true], 'the same words give another take');
+  const fixes = prompts('THE FIX.'); assert.equal(fixes.length, 2); assert.match(fixes[1], /the cart is not red[\s\S]*They are made, committed and in place/, 'it still knows what was refused');
+});
+test('what cannot be made goes back to whoever asked, who does without; and nobody asks for ever', { skip, timeout: 90_000 }, async () => {
+  again(); const n = await world('without', { plan: file('.peer-task/plan.md', 'Change src/double.mjs'), code: nth('code', [asks([BELL]), file('src/double.mjs', RIGHT)]) }); auto((t) => t.replace('sound: bell }', 'sound: silent }'));
+  await runTask(n); assert.equal(readTask(n).stage, 'open'); assert.match(prompts('THE CODE.')[1], /Peer could not make them:\nno take of public\/media\/bell\.wav passes the checks/); assert.ok(!git('ls-files').includes('bell.wav'));
+  again(); const m = await world('forever', { plan: file('.peer-task/plan.md', 'Change src/double.mjs'), code: `${asks([{ ...BELL, words: 'bell $RANDOM' }]).replace("<<'X'", '<<X')}` }); auto();
+  assert.match((await stopOf(runTask(m))).message, /asked for files 3 times already/); assert.equal(calls().length % 3, 0);
+  const wrong = await world('elsewhere', { plan: file('.peer-task/plan.md', 'Change src/double.mjs'), code: nth('other', [`${asks([{ ...BELL, path: 'src/bell.wav' }])}${file('src/double.mjs', RIGHT)}`, 'true']) }); auto();
+  await runTask(wrong); assert.equal(readTask(wrong).stage, 'open'); assert.match(prompts('THE FIX.')[0], /src\/bell\.wav[\s\S]*not where this project keeps its media/); assert.deepEqual(calls(), []);
 });

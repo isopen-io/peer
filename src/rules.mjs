@@ -436,6 +436,13 @@ export const partFor = (flow, work) => {
   if (work === 'production') return [assets];
   return work === 'media' ? [...flow.filter((s) => ['plan', 'spec'].includes(kindOf(s))), assets, ...flow.filter((s) => ['review', 'security', 'acceptance'].includes(kindOf(s)))] : flow;
 };
+// Where a task stands on the row of its steps. Files are made for the plan, or for the step that asked for them: `wants`.
+export const standsAt = ({ stage, wants }) => (stage === 'assets' && wants ? wants.step : stage);
+export const rowOf = (flow, { stage, wants } = {}) => {
+  const row = sequence(flow); if (stage !== 'assets' || row.includes('assets')) return row;
+  const at = wants ? row.indexOf(wants.step) : row.indexOf((flow.find((s) => kindOf(s) === 'spec') ?? flow.findLast((s) => kindOf(s) === 'plan'))?.step) + 1;
+  return at < 1 ? row : row.toSpliced(at, 0, 'assets');
+};
 // Words for a person: nothing runs them, so no test can fail before they exist. Whoever reads them is their proof. Any other file
 // counts as code, and so do the words that a model obeys, and those that a test or a program reads.
 const OBEYED = /(^|\/)(prompts?|skills?|agents?|commands|rules|instructions|tests?|__\w+__|fixtures|snapshots|templates?|\.[^/]+)\/|(^|\/)\.?(claude|agents?|gemini|skill|copilot|cursor|windsurf|rules)[^/]*$|(prompt|instruction)[^/]*$/i;

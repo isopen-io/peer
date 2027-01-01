@@ -165,6 +165,8 @@ export const giveAgent = (name, bytes) => {
   rmSync(join(folder, name), { recursive: true, force: true });
   writeFileSync(join(folder, name), bytes, { flag: 'wx' });
 };
+// Read once: what is left there would speak again after the next session.
+export const takeFromAgent = (name) => { const text = readFromAgent(name); if (text !== null) rmSync(join(P.work, NOTES, name), { force: true }); return text; };
 export const freshNotes = () => { rmSync(join(P.work, NOTES), { recursive: true, force: true }); mkdirSync(join(P.work, NOTES), { recursive: true }); };
 
 // --- environments -----------------------------------------------------------------------------------

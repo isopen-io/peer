@@ -26,7 +26,7 @@ import { waitingFor } from '../../notify.mjs';
 import { forgetCommand, inviteCommand, personCaller, proofFor, signin } from './people.mjs';
 import { platform } from '../../platform.mjs';
 import { routed } from '../../route.mjs';
-import { nameOf, partFor, sequence, shown } from '../../rules.mjs';
+import { nameOf, partFor, rowOf, shown } from '../../rules.mjs';
 import { shapedFlow } from '../../shape.mjs';
 import { mergesLater, plain } from '../../status.mjs';
 import { issuesHere, walkHere } from '../../steer.mjs';
@@ -35,7 +35,7 @@ import { codeKeeper, openAgain } from '../remote/tunnel-codes.mjs';
 
 // --- what the page shows ----------------------------------------------------------------------------
 const FACTS = {
-  'step-done': (f) => (f.by && !['next', 'skip', 'unknown'].includes(f.by) ? `"${f.step}": ${moveWords(f)}` : f.refused ? `"${f.step}" refused, the next judge reads the same version` : `finished "${f.step}"`),
+  'step-done': (f) => (f.by && !['next', 'skip', 'made', 'unknown'].includes(f.by) ? `"${f.step}": ${moveWords(f)}` : f.refused ? `"${f.step}" refused, the next judge reads the same version` : `finished "${f.step}"`),
   'step-stopped': (f) => `stopped at "${f.step}"`, 'sent-back': (f) => moveWords({ ...f, by: 'person' }), amended: (f) => moveWords({ ...f, by: 'amend' }),
   again: (f) => (f.to ? `what holds it was seen again (round ${f.round}): ${f.difficulty}. ${moveWords({ ...f, by: 'round' })}` : `what holds it was seen again (round ${f.round}), and it stops: ${ENDS[f.course] ?? f.course}`), cut: (f) => `was cut at "${f.step}" and goes on from there`,
   'stage-notes': (f) => `noted ${f.notes?.length ?? 0} fact(s) at "${f.step}"`, 'auto-merge': () => 'merged by itself',
@@ -88,8 +88,8 @@ export const stateNow = async () => {
   for (const { name } of seen.projects) {
     // The task under way is drawn with its own limits.
     const own = seen.now?.project === name && seen.now.number && existsSync(join(P.state, String(seen.now.number), 'task.json')) ? readTask(seen.now.number) : {};
-    const here = seen.now?.project === name ? { shape: own.shape, work: own.work, route: own.route, stage: seen.now.stage } : {};
-    const flow = partFor(shapedFlow(routed(flowOf(name), here.route), here.shape), here.work); flows[name] = sequence(flow); graphs[name] = taskGraph(name, here); issues[name] = issuesHere()?.issues.length ?? 0;
+    const here = seen.now?.project === name ? { shape: own.shape, work: own.work, route: own.route, wants: own.wants, stage: seen.now.stage } : {};
+    const flow = partFor(shapedFlow(routed(flowOf(name), here.route), here.shape), here.work); flows[name] = rowOf(flow, here); graphs[name] = taskGraph(name, here); issues[name] = issuesHere()?.issues.length ?? 0;
     if (seen.now?.project === name && seen.now.number) walk = walkHere(seen.now.number);
   }
   return viewOf(seen, { machine: profile(), flows, graphs, issues, walk, made, journal: recent(seen.projects) });

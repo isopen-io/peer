@@ -172,6 +172,27 @@ export const giveAgent = (name, bytes) => {
   rmSync(join(folder, name), { recursive: true, force: true });
   writeFileSync(join(folder, name), bytes, { flag: 'wx' });
 };
+// The files of a folder that an agent left among its notes, by their path in it. → { files } or { problem }. Nothing is read through a link.
+export const folderFromAgent = (name, { skip = [], files: most = 60, each = 1024 ** 2, all = 5 * 1024 ** 2 } = {}) => {
+  const root = join(P.work, NOTES, name); if (!lstatSync(root, { throwIfNoEntry: false })?.isDirectory()) return { files: {} };
+  const files = {}; let size = 0;
+  const walk = (at) => { for (const e of readdirSync(join(root, at), { withFileTypes: true })) {
+    const path = at ? `${at}/${e.name}` : e.name; if (skip.includes(path) || e.name === '__pycache__' || e.name === 'node_modules') continue;
+    if (!/^[\w][\w.+-]{0,80}$/.test(e.name) || path.split('/').length > 5) return `"${path.slice(0, 120)}": plain names, in 5 folders at most`;
+    if (e.isDirectory()) { const wrong = walk(path); if (wrong) return wrong; continue; }
+    if (!e.isFile()) return `"${path}" is neither a file nor a folder`;
+    const bytes = bytesFromWork(`${NOTES}/${name}/${path}`); size += bytes.length; files[path] = bytes;
+    if (Object.keys(files).length > most || bytes.length > each || size > all) return `${most} files at most, of ${each / 1024 ** 2} MB each and ${all / 1024 ** 2} MB together`;
+  } return null; };
+  const problem = walk(''); return problem ? { problem } : { files };
+};
+export const foldersFromAgent = (name) => { const root = join(P.work, NOTES, name); return lstatSync(root, { throwIfNoEntry: false })?.isDirectory() ? readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name) : []; };
+export const giveFolder = (name, files) => {
+  const root = join(P.work, NOTES, name); for (const at of [join(P.work, NOTES), dirname(root)]) if (!genuineFolder(at)) stop(`${relative(P.work, at)} was replaced by a link`);
+  rmSync(root, { recursive: true, force: true });
+  mkdirSync(root, { recursive: true }); for (const [path, bytes] of Object.entries(files)) { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), bytes, { flag: 'wx' }); }
+};
+const genuineFolder = (at) => { mkdirSync(at, { recursive: true }); return realpathSync(at) === join(realpathSync(P.work), relative(P.work, at)); };
 // Read once: what is left there would speak again after the next session.
 export const takeFromAgent = (name) => { const text = readFromAgent(name); if (text !== null) rmSync(join(P.work, NOTES, name), { force: true }); return text; };
 export const freshNotes = () => { rmSync(join(P.work, NOTES), { recursive: true, force: true }); mkdirSync(join(P.work, NOTES), { recursive: true }); };
@@ -184,8 +205,17 @@ const here = () => { if (platform().refuses) throw new BadSettings(platform().re
 export const hostValues = () => ({ home: homedir(), derived: P.derived, udid: process.env.PEER_UDID ?? '' });
 const hostEnvironment = () => ({ ...environment(), ...Object.fromEntries(Object.entries(project().host_env).map(([k, v]) => [k, fill(v, hostValues(), { quoted: false })]).filter(([, v]) => v !== '')) });
 // Set INSIDE the sandbox only: nono keeps its own state under XDG_STATE_HOME and refuses to start if the agent could write there.
+// The languages that this project names (`runtimes`), and what a session under way was given beside them (src/runs.mjs).
+const NOTHING = { folders: [], read: [], env: {} }; let brought = NOTHING; let broughtFor = '';
+const bring = async () => {
+  if (!P) return; const names = project().runtimes; const key = `${P.name} ${JSON.stringify(names)}`; if (key === broughtFor) return;
+  brought = NOTHING; broughtFor = key; if (names.length === 0) return;
+  const got = await (await import('./toolbox.mjs')).programs(names, policy()); if (got.problem) { broughtFor = ''; hostFailure(`${P.name} asks for ${names.join(', ')}: ${got.problem}`); }
+  brought = { folders: got.path, read: got.read, env: got.env };
+};
+export const pathWith = (folders) => [join(APP, 'tools/bin'), ...folders, ...brought.folders, PATH].join(delimiter);
 const sandboxEnvironment = (box) => ({
-  PATH: `${join(APP, 'tools/bin')}:${PATH}`,
+  PATH: pathWith([]),
   MAC_CHROMIUM_TMPDIR: join(box, 'tmp'), TMPDIR: join(box, 'tmp'), XDG_CONFIG_HOME: join(box, 'config'), XDG_DATA_HOME: join(box, 'data'),
   XDG_CACHE_HOME: join(box, 'cache'), XDG_STATE_HOME: join(box, 'state'), BUN_INSTALL_CACHE_DIR: join(box, 'cache/bun'), npm_config_cache: join(box, 'cache/npm'),
   GIT_CONFIG_GLOBAL: '/dev/null', GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0',
@@ -193,7 +223,7 @@ const sandboxEnvironment = (box) => ({
   // The tree is written by the model: a plugin or a setting left there would speak in the reviewer's place.
   OPENCODE_DISABLE_PROJECT_CONFIG: '1',
   NODE_OPTIONS: '--max-old-space-size=8192',
-  ...platform().shell.env(box),
+  ...platform().shell.env(box), ...brought.env,
 });
 
 // --- the sandboxes ----------------------------------------------------------------------------------
@@ -277,7 +307,7 @@ const sandboxed = (cmd, { box = CODE_BOX, env = {}, read = [], direct = false, l
   markBoxes();
   if (box === CODE_BOX) FOLDERS.forEach((d) => mkdirSync(join(box, d), { recursive: true }));
   // Beside a task: the ports of its acceptance test are out of reach, where the test account's password is typed.
-  const where = { box, mark: join(box, MARK), work: P.work, state: P.state, home: HOME, read: [P.common, join(APP, 'tools'), ...read], deny: direct ? [] : refused(), closed: [...othersPorts(), ...keyPorts()], locked };
+  const where = { box, mark: join(box, MARK), work: P.work, state: P.state, home: HOME, read: [P.common, join(APP, 'tools'), ...brought.read, ...read], deny: direct ? [] : refused(), closed: [...othersPorts(), ...keyPorts()], locked };
   try { return sandbox.wrap({ cmd: ['/usr/bin/env', ...Object.entries({ ...sandboxEnvironment(box), ...env }).map(([k, v]) => `${k}=${v}`), ...cmd], ...where }); } catch (e) { return hostFailure(e.message); }
 };
 
@@ -326,7 +356,7 @@ export const open = (cmd, args, { host = false, trace, env = {} }) => {
 const LOOK = 5000;
 // Time is read from the clock, not from a timer: a Mac that slept wakes with a dead call, and it is cut at once.
 // `leave` says that nobody wants the rest: the call is ended like one that lasts too long, and `left` tells them apart.
-const follow = (cmd, args, { cwd, env, minutes, silence, trace, leave }) => new Promise((done) => {
+const follow = (cmd, args, { cwd, env, minutes, silence, trace, leave, whole = false }) => new Promise((done) => {
   let output = ''; let cut = false; let left = false;
   const started = Date.now(); let heard = started;
   const p = spawn(cmd, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
@@ -346,7 +376,7 @@ const follow = (cmd, args, { cwd, env, minutes, silence, trace, leave }) => new 
   const finish = (code) => {
     // Whatever is missing from the output, nothing may be concluded from the rest.
     if (output.length > LONG && !cut) { cut = true; output += '\nTIMED OUT (more output than anyone can read)'; }
-    children.delete(p.pid); clearInterval(watch); done({ code: code ?? 137, output, cut, left });
+    children.delete(p.pid); clearInterval(watch); if (whole) signalGroup(p.pid, 'SIGKILL'); done({ code: code ?? 137, output, cut, left });
   };
   p.on('error', (e) => { output += `\n${e.message}`; finish(1); });
   p.on('close', finish);
@@ -356,8 +386,7 @@ const follow = (cmd, args, { cwd, env, minutes, silence, trace, leave }) => new 
 
 // When a call ends, nothing it started is left: whatever Peer then reads, compares or removes no longer moves.
 const andNothingLeft = (r) => { reapOrphans(); return r; };
-export const inSandbox = async (cmd, { minutes = 45, silence, trace, env, read, box, leave } = {}) =>
-  follow(...sandboxed(cmd, { env, read, box }), { cwd: P.work, env: environment(), minutes, silence, trace, leave }).then(andNothingLeft);
+export const inSandbox = async (cmd, { minutes = 45, silence, trace, env, read, box, leave } = {}) => bring().then(() => follow(...sandboxed(cmd, { env, read, box }), { cwd: P.work, env: environment(), minutes, silence, trace, leave })).then(andNothingLeft);
 
 // A script that makes one file: it writes in `work`, an empty folder, and only reads what it is given. It needs no server and
 // no address: where the sandbox can take the network away, it has none, unless a person asked for it.
@@ -368,11 +397,14 @@ export const inFolder = async (cmd, { work, read = [], env = {}, minutes = 5, tr
   return follow(...made, { cwd: work, env: environment(), minutes, trace }).then(andNothingLeft);
 };
 
-export const callAgent = (agent, prompt, { title, minutes, trace, leave }) => {
+// Outside the sandbox, with the rights of the person who read these very words and agreed (src/runs.mjs). Nothing it started outlives it.
+export const onComputer = (cmd, { cwd, env = {}, minutes, trace }) => { here(); return follow(cmd[0], cmd.slice(1), { cwd, env: { ...environment(), ...env }, minutes, trace, whole: true }); };
+
+export const callAgent = (agent, prompt, { title, minutes, trace, leave, more = NOTHING }) => {
   const { tools, limits } = policy();
   const loose = cannotHold(agent); if (loose) stop(loose);
   const { cmd, env, read } = agentCommand(agent, tools, { prompt, title, box: AGENT_BOX });
-  return inSandbox(cmd, { env, read, box: AGENT_BOX, minutes: minutes ?? limits.agent_minutes, silence: limits.agent_silence_minutes, trace, leave });
+  return inSandbox(cmd, { env: { ...env, ...more.env, ...(more.folders.length > 0 ? { PATH: pathWith(more.folders) } : {}) }, read: [...(read ?? []), ...more.read], box: AGENT_BOX, minutes: minutes ?? limits.agent_minutes, silence: limits.agent_silence_minutes, trace, leave });
 };
 
 // The next check would load the libraries that this one has made, and git does not see them.
@@ -382,7 +414,7 @@ const withoutNewLibraries = (known) => {
 };
 // A heavy check waits its turn behind the other builds of this machine, never next to them.
 export const check = async (shell, { host = false, trace, cwd = '', locked = false, silence } = {}) => {
-  here();
+  here(); if (!host) await bring();
   const { limits } = machine();
   const cmd = ['/bin/sh', '-c', cwd ? `cd ${quote(cwd)} && ${shell}` : shell];
   const known = locked && !host ? librariesNow(P.work) : null;

@@ -51,6 +51,7 @@ run for real, on the machine it is meant for.
 | Word, PowerPoint, Excel, CSV, diagrams and designs, alone or in a task | yes, with the libraries of the trade fetched when a script asks for them | the files, opened by LibreOffice on Linux; no script written by a real model, no Mac | 27 |
 | A recorded voice that says new words, and noises or music told by a model made for it | yes, each with its own model | small programs in place of the models; no real one has run | 29 |
 | A program understood without its source: at rest, by a capture, while it runs | yes; while it runs, on Linux only, and the computer itself on the three systems | real programs and a real capture on Linux; no real model has worked from a report | 30 |
+| A session writes the program that it lacks, and the next ones find it and add to it; any package or language; on the computer when the person accepts | yes | agents that are scripts; real packages in the real sandbox on Linux; no real model | 31 |
 | Fully local, open models | yes; LTX-2.5 and Stable Audio have conditions | no | 15 |
 | Large models with colibri | yes, offered where it helps | no | 21 |
 | `peer update` and `peer upgrade` | yes | not on a Mac | 15 |

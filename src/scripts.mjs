@@ -66,7 +66,7 @@ const HEAD = 'its first lines say what it needs:\n# /// script\n# dependencies =
 export const scriptProblems = (script, { bare = false } = {}) => {
   if (!script?.trim()) return ['it is empty']; if (script.length > 200_000) return [`${script.length} characters, 200000 at most`];
   const needs = needsOf(script); if (needs === null || (needs.length === 0 && !bare)) return [bare ? HEAD.replace('["python-pptx"]', '[]') : HEAD];
-  const wrong = unknownNeeds(needs); return wrong.length > 0 ? [`this computer has no ${wrong.join(', ')}. It has: ${Object.entries(known()).map(([n, s]) => `${n} (${s})`).join('; ')}. Only the owner of this computer can add another one`] : [];
+  const wrong = unknownNeeds(needs); return wrong.length > 0 ? [`this computer has no ${wrong.join(', ')}, and fetches nothing outside its list. It has: ${Object.entries(known()).map(([n, s]) => `${n} (${s})`).join('; ')}. Only the owner of this computer can add another one`] : [];
 };
 // → { bytes, parts }, { problems } that the author of the script corrects, or { absent }: the tools cannot be had here.
 // `given`: the files it finds beside it, by name; `repository`: a folder it may only read.

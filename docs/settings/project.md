@@ -18,6 +18,10 @@ prepare:
 
 `run` installs dependencies and builds what the checks need. It is played before a task, before its final judgement, and whenever a file in `when` has changed.
 
+## Languages
+
+`runtimes: [go@1.24, java@21]` names what this project is built with, each with its version. Peer fetches them once with [mise](https://mise.jdx.dev) (`brew install mise`), into its own folder, and the agents and the checks of the sandbox find them first. Checks that run outside the sandbox use those of your system. Without this line, everything is that of your system.
+
 ## Zones and checks
 
 ```yaml

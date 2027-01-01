@@ -55,7 +55,7 @@ export const wayOf = (project, number) => {
   useProject(project); if (!existsSync(join(P.state, number, 'task.json'))) return null;
   const t = readTask(number); const { stopped } = t; if (t.goal) return null; // a goal has pieces, and no steps
   // What waits for an approval is approved on the machine, after reading it there.
-  const approval = Boolean(stopped?.native || stopped?.assets); const why = whyOf(stopped?.reason);
+  const approval = Boolean(stopped?.native || stopped?.assets || stopped?.script); const why = whyOf(stopped?.reason);
   return {
     project, number, name: nameOf(number), title: oneLine(titleOf(number)), stage: t.stage, url: link(t.url), stopped: !stopped ? null : why.length > 0 ? why : ['stopped'],
     graph: taskGraph(project, t), walk: walkHere(number), ways: waysBack(number), retry: Boolean(stopped) && !stopped.delivered && !approval, approval, sent: existsSync(join(P.state, number, 'sent-back.json')),

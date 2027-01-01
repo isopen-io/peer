@@ -21,7 +21,7 @@ const needsTools = (t) => { if (absent) t.skip(absent); return Boolean(absent); 
 
 test('a script names what it needs, and only what is in the list is fetched', () => {
   assert.deepEqual(needsOf(script('', '"Python_Pptx>=1.0", \'openpyxl\', "pillow"')), ['python-pptx', 'openpyxl', 'pypdfium2']); assert.equal(needsOf('import os'), null);
-  assert.match(scriptProblems('import os')[0], /first lines say what it needs/); assert.match(scriptProblems(script('', '"evil", "openpyxl"'))[0], /no evil\. It has: python-docx/);
+  assert.match(scriptProblems('import os')[0], /first lines say what it needs/); assert.deepEqual(scriptProblems(script('', '"lxml==5.3.0", "capstone"')), [], 'any package, unless the owner says otherwise'); assert.deepEqual(needsOf(script('', '"lxml==5.3.0", "openpyxl==3.1.0", "Pandas[excel]>=2"')), ['lxml==5.3.0', 'openpyxl', 'pandas']); writeFileSync(MACHINE_FILE, 'toolbox: { packages: listed }\n'); assert.match(scriptProblems(script('', '"evil", "openpyxl"'))[0], /no evil, and fetches nothing outside its list\. It has: python-docx/);
   assert.equal(askedFor().evil.times, 1); assert.deepEqual(unknownNeeds(['reportlab'], { toolbox: { python: ['reportlab==4.2.5'] } }), []);
   assert.equal(checkText('machine', 'toolbox: { download: ask, python: [reportlab==4.2.5] }').toolbox.download, 'ask'); assert.equal(checkText('machine', '').toolbox.download, 'auto');
   for (const p of ['reportlab', '"x==1 --index-url=http://e"', '"-r==1"']) assert.throws(() => checkText('machine', `toolbox: { python: [${p}] }`), /exact version/, p);

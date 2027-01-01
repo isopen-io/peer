@@ -8,7 +8,7 @@ import sys
 file.save(sys.argv[1])
 
 - `sys.argv[1]` is the only file to write. The script runs in an empty folder, without a network, in 5 minutes at most, and nothing else is kept. Files you were told about stand beside it. With a repository, `os.environ["REPOSITORY"]` is its folder, to read real data from: never retype a figure that a file holds.
-- `python-docx` for Word, `python-pptx` for PowerPoint, `openpyxl` for Excel; `matplotlib` only for a chart these cannot draw themselves. Use nothing else unless you were told that it is there.
+- `python-docx` for Word, `python-pptx` for PowerPoint, `openpyxl` for Excel; `matplotlib` only for a chart these cannot draw themselves. Name another package of PyPI only when these cannot do it: Peer fetches it, or says that it cannot.
 - To change an existing file, open it and change what is asked: its other pages, its styles and its masters stay.
 - Set the title and the language of the file in its properties. No macro, no link to another file, no picture from the network.
 

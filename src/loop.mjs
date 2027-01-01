@@ -105,7 +105,7 @@ const failed = (number, e, more) => {
   const retries = itsFault ? 0 : (readTask(number).retries ?? 0) + 1;
   if (!itsFault && retries < 3) { writeTask(number, { ...readTask(number), retries }); say(`${nameOf(number)}: this machine failed, I will try again: ${e.message.slice(0, 600)}`); return RETRY; }
   // `itself`: it had tried all it could, and no approval or decision of a person is missing. A goal then takes another way.
-  const itself = itsFault && !more?.native && !more?.assets && !more?.delivered && !e.person;
+  const itself = itsFault && !more?.native && !more?.assets && !more?.script && !more?.delivered && !e.person;
   // "max" and "sama" do not stop there: the next turn sees the difficulty again (src/again.mjs).
   if (itself && e.tried && heldFast(number, e.message)) { rmSync(SICK, { force: true }); return WORKED; }
   const further = Boolean(itself && e.tried && mayGoFurther(number));
@@ -271,7 +271,7 @@ const takeOne = async () => {
   } finally { letGo(); }
 };
 // What an approval, or a proof of delivery, needs to be read later.
-const kept = (e) => ({ ...(e.native && { native: e.native }), ...(e.assets && { assets: e.assets }), ...(e.delivered && { delivered: e.delivered }) });
+const kept = (e) => ({ ...(e.native && { native: e.native }), ...(e.assets && { assets: e.assets }), ...(e.script && { script: e.script }), ...(e.delivered && { delivered: e.delivered }) });
 const pick = async (connected) => {
   const known = tasks(); const { limits } = policy();
   const mine = existsSync(P.work) ? tryGit('symbolic-ref', '-q', '--short', 'HEAD').text : '';

@@ -6,6 +6,7 @@ Understand a program without its source, to replace it, talk to it or repair it.
 - **A guess is written as one.** For each: what was seen, what it suggests, what would prove it wrong. It becomes a fact once a trial of your own gives the same result.
 - **Write the contract down**: routes, fields, order, answers to what is wrong, in `openapi.yaml` or a page. A test checks it against the real thing, or against a recorded answer whose values are made up.
 - **Then write your own.** From the contract and the behaviour, never by copying its code, its texts or its pictures.
+- **Where the report stops, a program of your own goes on**: a reader for that format, a client that tries one call, a disassembly of one function.
 
 What it never is:
 

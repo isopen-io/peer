@@ -20,7 +20,7 @@ export const COMMANDS = {
     add: ['<issue>', 'Put an issue first (it adds the priority label)'],
     remove: ['<issue>', 'Take that priority away'],
     check: ['<issue>', 'Say whether an issue is ready, and what it lacks'],
-    run: ['<issue> [--native <commit>] [--assets <list>]', 'Carry one task now, or resume it. --native approves running that exact commit outside the sandbox, --assets making that exact list of media'],
+    run: ['<issue> [--native <commit>] [--assets <list>] [--script <run> | --script no]', 'Carry one task now, or resume it. --native approves running that exact commit outside the sandbox, --assets making that exact list of media, --script one run of that exact program on this computer; no refuses it, and the work goes on without'],
     graph: ['[<issue>|r3|<folder>]', 'The steps, their loops and how many times each may be taken, then the open issues and what holds what. With an issue, a request or the folder of a production: the way it went, and what its loops cost'],
     back: ['<issue> <plan|test|code> "<what is wrong>"', 'Send a task back to a step behind it, with your words: while it works, once it stopped, or when its pull request is open. No step ahead is ever skipped'],
     hold: ['<issue | request id> ["<why>"]', 'Stop this task alone, even in the middle of a session: the loop takes the next one. Its work is kept, and peer retry goes on from it'],
@@ -49,7 +49,8 @@ export const COMMANDS = {
     models: ['[try <name> | test <name> | test all | add <name> <url> [<model>]]', 'This machine, the models you may choose, where each is used, and what each was measured to do here. try loads a text model and downloads it the first time. test runs one small job and keeps its time and memory; all takes the models in use. add measures a server that already runs, here or elsewhere, and writes it in the catalogue'],
     make: ['<kind> ["<description>"] [--part <part>] [--model <name>] [--out <file>] [--from <file>] [--seed <n>] [--lyrics <file>] [--image <file>] [--voice <name>]', 'Make one file: a document (.docx, .pdf), slides (.pptx), a sheet (.xlsx, .csv), a diagram (Mermaid, UML, .svg), a design (.html, .svg), an image, video, music, sound, voice or 3d. word, powerpoint, excel, csv, uml and pdf are understood too. --from starts from an Office file, a script or a text that exists. peer help documents'],
     voice: ['[add <name> <recording> --consent "<who agreed, and when>" [--words "<what is said in it>"] [--about "<what it is like>"] | remove <name>] [-p <project>]', 'The voices a film, a task or peer make voice --voice may speak with. add keeps a recording of 3 to 30 seconds that a model lends to new words: yours, or that of a person who agreed. -p keeps it for one project'],
-    toolbox: ['[add <name>...]', 'The libraries a model may ask for to make a file, which are here, and which were asked for and are not in the list. add fetches one now'],
+    tools: ['[<name> | share <name> | remove <name>] [-p <project>]', 'The programs that sessions wrote for themselves, proven and documented, which the next ones look at before they write another. With a name, its documentation. share opens it to your other projects (docs/work/tools.md)'],
+    toolbox: ['[add <name>...]', 'The libraries a model may ask for to make a file or a tool, which are here, and which were asked for and are not in the list. add fetches one now'],
   },
   'Understand a program': {
     observe: ['<file> | run [--network] [--with <folder>] -- <command>... | machine | <name> | process:<n> | port:<n> [--seconds <n>] [--json] [--openapi <file>]', 'What a program is and does, without its source. A file is read at rest: a program (Linux, macOS, Windows, WebAssembly, jar, apk, ipa) or a capture (.har, .pcap, .pcapng). run starts a command in the sandbox and watches whom it calls, what it opens, reads and writes (Linux). Anything else is watched on this computer while it works: devices plugged in, programs, connections, ports'],
@@ -186,7 +187,7 @@ const TOPICS = {
     peer make file "the dates of the half-year, one a week" --out agenda.ics          any other file, under its own name
 
   1. The model writes a script with the libraries of the trade, and its first lines say which it needs.
-  2. Peer fetches those that are in its list, each with its exact version and its hash. "peer toolbox" shows them.
+  2. Peer fetches them: those of its list with their exact version and hash, any other one published for two weeks at least. "peer toolbox" shows them.
   3. The script runs in the sandbox. What fails goes back to the model, with the reason.
   4. Peer reads the file: no macro, no program, no link to another file. With LibreOffice, it counts the formulas and draws the pages,
      and a model that sees looks at them.
@@ -209,7 +210,9 @@ const TOPICS = {
 
   In a task, ask for them as for anything else: "peer talk", or an issue. The files, and what each is made from, come in
   the pull request. A project says where they may go: documents.paths in project.yaml, docs/** and design/** by default.
-  toolbox in peer.yaml: download is auto, ask or never; python adds packages of your own, name==version.`,
+  toolbox in peer.yaml: download is auto, ask or never; packages is any, or listed for the list alone; computer is ask, or never for
+  no program of a model on this computer; python adds packages of your own, name==version. runtimes in project.yaml names the
+  languages of a project, such as go@1.24: mise fetches them.`,
   studio: `A film of 60 seconds at most, or a piece of music, from one idea. You approve twice; Peer does the rest.
 
     peer new film "a lighthouse keeper finds a letter" keeper

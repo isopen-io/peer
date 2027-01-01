@@ -16,7 +16,7 @@ Peer drives the task and verifies each step with a program. Do the step you are 
 - The smallest change that meets the issue's criteria. No refactoring next to it, no new dependency, no TODO.
 - One source of truth. Strict types. Validate what comes from outside.
 - Keep old clients working: remove no route, event or field.
-- Do not touch build files, lockfiles, scripts, CI or tool settings. If the task needs it, say so: a human will do it.
+- Do not touch build files, lockfiles, scripts, CI or tool settings. If the task needs it, say so: a human will do it. Programs of your own in `.peer-task/` are not concerned.
 
 ## Prove
 - A test checks a behaviour through the public interface, never the text of the code. It depends neither on the language nor on the time of the machine.

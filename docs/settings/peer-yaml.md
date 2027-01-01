@@ -125,15 +125,18 @@ The command is a program you installed and it runs with your rights, outside the
 ```yaml
 toolbox:
   download: auto                 # auto, ask (peer toolbox add <name> first) or never
+  packages: any                  # or listed: nothing outside the list below and yours
+  computer: ask                  # or never: no program of a model leaves the sandbox
   python: [reportlab==4.2.5]     # yours, beside the list below
 ```
 
-What a script may ask for to make a file: `python-docx`, `python-pptx`, `openpyxl`, `matplotlib` and `pypdfium2`, which brings Pillow. The model names its need as [Python itself defines it](https://packaging.python.org/en/latest/specifications/inline-script-metadata/), Peer fetches it once from PyPI with `uv` or `pip`, and keeps it under `toolbox/` in its own folder. Nothing is installed in your system.
+What a script or [a tool](../work/tools.md) may ask for. The list that Peer comes with, for files: `python-docx`, `python-pptx`, `openpyxl`, `matplotlib` and `pypdfium2`, which brings Pillow. The model names its need as [Python itself defines it](https://packaging.python.org/en/latest/specifications/inline-script-metadata/), Peer fetches it once from PyPI with `uv` or `pip`, and keeps it under `toolbox/` in its own folder. Nothing is installed in your system.
 
 - Each package of the list, and each one it depends on, has its exact version and its hash in [toolbox/](../../toolbox). A package you add has its version only.
 - Only built packages are taken: one that must be compiled would run its code with your rights.
 - The script runs in the sandbox, in an empty folder. It reads the repository and writes one file. On Linux it has no network; the rule for macOS is written and was not run on a Mac yet.
-- A name that is not in the list is refused, and the model is told what there is. `peer toolbox` shows you what was asked for.
+- With `packages: any`, a name that is not in the list is fetched too: its latest version, or the one asked for, published for two weeks at least. It takes `uv`, and `npm` for a package of Node, whose own scripts never run. With `listed`, or where [agents have no web](project.md#what-agents-may-use), it is refused, and the model is told what there is. `peer toolbox` shows what was fetched, and what was asked for.
+- A language or a program that is missing is fetched with [mise](https://mise.jdx.dev), if you installed it, under the same setting.
 - It needs Python 3.10 or later. macOS brings an older one: `brew install uv`, and Peer has uv fetch it.
 
 ## tools

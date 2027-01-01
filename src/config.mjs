@@ -29,8 +29,8 @@ export const MACHINE_FILE = join(HOME, 'peer.yaml');
 
 export class Stop extends Error {}
 export const stop = (reason) => { throw new Stop(reason); };
-// The native gate and the list of media ask for an approval: it is a fact kept with the task, never read back from a text.
-export class NeedsApproval extends Stop { constructor(reason, { native, assets } = {}) { super(reason); this.native = native; this.assets = assets; } }
+// The native gate, the list of media and a script for the computer itself ask for an approval: it is a fact kept with the task, never read back from a text.
+export class NeedsApproval extends Stop { constructor(reason, { native, assets, script } = {}) { super(reason); this.native = native; this.assets = assets; this.script = script; } }
 // Another machine or another person has this task: nothing is wrong with it.
 export class Taken extends Stop {}
 // The base already does what the issue asks, and Peer has checked the proof: a person closes the issue.
@@ -111,7 +111,7 @@ const machineShape = shape({
   models: mapOf(shape({ kind: one(...MODEL_KINDS), model: text, url: text, context: number, vision: flag, memory: text, serve: text, run: text, with_image: text, with_voice: text, options: words, voices: mapOf(text), config: text, file: text, install: text, license: text,
     layer: one('signature', 'watermark'), find: text, takes: words, answers: shape({ found: pattern, absent: pattern, other: pattern, broken: pattern }, ['found', 'absent']) }, ['kind'])),
   // What a script may ask for, and whether Peer fetches it: toolbox.mjs. A repository has no say in it.
-  toolbox: shape({ download: one('auto', 'ask', 'never'), python: list((v, at) => (typeof v === 'string' && /^[A-Za-z0-9][\w.-]*==[\w.!+-]+$/.test(v) ? [] : [`${at}: expected a package and its exact version, such as reportlab==4.2.5`])) }),
+  toolbox: shape({ download: one('auto', 'ask', 'never'), packages: one('any', 'listed'), computer: one('ask', 'never'), python: list((v, at) => (typeof v === 'string' && /^[A-Za-z0-9][\w.-]*==[\w.!+-]+$/.test(v) ? [] : [`${at}: expected a package and its exact version, such as reportlab==4.2.5`])) }),
   mcp: mapOf(server),
   engine: shape({ model: text, port: number, context: number, vision: flag, memory: text, serve: text }),
   api: shape({ port: number }),
@@ -137,7 +137,7 @@ const where = { on: systems, needs: programs, ci: job };
 const command = { name: text, run: text, cwd: text, files: patterns, accept: list(number), ends: text, host: flag, slow: flag, ...where };
 const step = shape({ if: words, wait: words, gone: words, for: number, because: text, tap: text, type: text, password: flag, secure_field: flag, key: text, open: text, xy: list(number), pause: number, done: flag });
 const projectShape = shape({
-  instructions: text, language: text, max_file_lines: number, affected_tests: number, test_files: patterns, protected: patterns,
+  instructions: text, runtimes: list((v, at) => (typeof v === 'string' && /^[a-z][a-z0-9+_-]{0,40}@[\w.+-]{1,40}$/.test(v) ? [] : [`${at}: expected a language or a program and its version, such as go@1.24`])), language: text, max_file_lines: number, affected_tests: number, test_files: patterns, protected: patterns,
   issues: shape({ require_milestone: flag, required_sections: list(words), waiting_labels: words, priority_label: text }),
   selection: shape({ skip_titles: patterns, skip_labels: patterns, native_titles: patterns, native_labels: patterns }),
   sensitive: list(shape({ reason: text, match: patterns }, ['reason', 'match'])),
@@ -293,7 +293,7 @@ export const MACHINE_DEFAULTS = {
     model: 'unsloth/Muse-Glimmer-1.5-30B-GGUF:UD-IQ4_XS', port: 8010, context: 131072, memory: '28G',
     serve: SERVE,
   },
-  toolbox: { download: 'auto', python: [] },
+  toolbox: { download: 'auto', packages: 'any', computer: 'ask', python: [] },
   // 0: nothing listens.
   api: { port: 0 },
   dashboard: { port: 0, write: false, hosts: [], machine: false, change: [], terminal: false },
@@ -313,7 +313,7 @@ export const MACHINE_DEFAULTS = {
   hooks: { before: [], after: [] },
 };
 export const PROJECT_DEFAULTS = {
-  language: 'English', max_file_lines: 1200, affected_tests: 40, test_files: [], protected: [], sensitive: [],
+  language: 'English', runtimes: [], max_file_lines: 1200, affected_tests: 40, test_files: [], protected: [], sensitive: [],
   issues: {
     require_milestone: false, required_sections: [['Context'], ['Done when', 'Acceptance criteria']],
     waiting_labels: ['wontfix', 'duplicate', 'invalid', 'on-hold', 'needs-decision'], priority_label: 'peer',

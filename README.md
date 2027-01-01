@@ -119,6 +119,8 @@ The model chooses [the steps of each work](docs/work/steps.md) from what you ask
 
 When a subject is too hard, `low`, `medium` and `high` stop within hours and say what holds it. `max` goes on, for weeks if it takes that: another session sees the difficulty again, looks for several answers, and the work starts again by the best one. `peer retry 42 --effort max` gives that to a task that stopped: [how long it goes on](docs/efforts/README.md#how-long-it-goes-on).
 
+When a session lacks a program, it writes it, proves it, documents it and leaves it to the next ones, which look there first: [the tools that Peer makes for itself](docs/work/tools.md).
+
 `peer observe` says what a program is and does when its source is missing: its file, a capture of its traffic, or what it does while it runs. A request may start from it: [understand a program](docs/work/observe.md).
 
 For a whole goal, about any subject, `peer talk "..." --effort sama` works by itself: it asks only what is ambiguous, cuts the goal into pieces, makes them in order, merges what is proven, and tries another way when one fails. Then it compares the result with your goal, and goes on until it is reached, until you stop it, or until it sees that it goes round: [the effort "sama"](docs/efforts/sama.md).

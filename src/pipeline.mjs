@@ -16,6 +16,8 @@ import { ifOnline } from './hindrance.mjs';
 import { bytesOf } from './files.mjs';
 import { heard as heardBy, readGiven, sayHeard } from './heard.mjs';
 import { describer, FILMS, notSupported, readers, SOUNDS } from './senses.mjs';
+import { answered, askPerson, mayRun, notKept, readRun, RUNS, runInSandbox, shelve } from './runs.mjs';
+import { placeTools, toolLeft } from './workshop.mjs';
 import { lookedAt, LOOKS, mayLook, seer, told } from './sight.mjs';
 import { PAGED } from './scripts.mjs';
 import { gathered, graphOf, graphProblems, JUDGES, LIMITS, moveOf, returnsFor, returnsOf } from './graph.mjs';
@@ -39,6 +41,7 @@ import { byHand, listen, ordersOf } from './remarks.mjs';
 import { baseMoved, changeOf, factsOf, flowFor, flowNow, forgetSecrets, holdsOf, owedReview, secretsOf, sentBack, settle, withoutCi } from './proven.mjs';
 import { note, requestIssue, requestOf } from './requests.mjs';
 import {
+  visible,
   assertsFailure, branchName, compactPlan, dependsOn, draftDependencies, draftProblems, exact, fill, formatOf, hooksFor, imagesIn, interrupted, isMedia, isRequest, isWords, journalEntry, journalProblems, journalSection, linkDependencies, placeholdersIn, readRequirements, kindOf, matches, mediaOnly, nameOf, networkLoss, nextStep, notReady, partOf, protectedPaths, readReview, reasonFor, resumeBrief, sequence, signatures, MAKERS, stageNotes, standsAt, stripJournalSection, trailer, unannounced, readDelivered, writerOf,
 } from './rules.mjs';
 import { sayPlace } from './places.mjs';
@@ -334,9 +337,16 @@ export const ask = async (task, step, more = '', holes = {}) => {
   const seen = await picturesOf(issue); const given = await readGiven(P.name, issue.number, issue.given, (issue.pictures ?? []).map((f) => basename(f)).filter((f) => f.startsWith('shown-')));
   const unread = unreadIn(issue); if (unread) say(unread);
   const studies = kindOf(step) !== 'research' && observesIn(issue, given); let observes = 0;
+  const writes = WRITES.includes(kindOf(step)); let ran = 0; let failed = ''; let gained; let ended = null; let told = false;
   for (let call = 1, turn = 0; ;) {
-    if (WRITES.includes(kindOf(step))) task.stillAsked?.();
+    if (writes) task.stillAsked?.();
     const agent = agentNamed(step.agent, step.model);
+    // It writes the programs that it lacks, unless its owner holds it to a list of commands. What the web made it write serves nobody else.
+    const makes = issue.number && (writes || ['judge', 'review'].includes(kindOf(step))) && !agent.shell; const runs = makes ? RUNS[levelOf(issue)] ?? RUNS.medium : 0;
+    const outside = writes && agent.edit && !agent.web && issue.media !== false && policy().toolbox.computer === 'ask'; const shelves = makes && !agent.web;
+    const answer = makes && await answered(issue.number, stage, readTask(issue.number).scriptFor);
+    if (answer) { writeTask(issue.number, { ...readTask(issue.number), scriptFor: undefined, told: undefined }); appendJournal(issue.number, 'ran', { step: stage, tool: answer.request.tool, run: answer.request.run, where: 'computer', code: answer.code }); resume = answer.words; }
+    if (makes) takeFromAgent('run.json');
     // What another model has to look at comes first: this one is in memory once, for its session.
     const judges = [...JUDGES, 'specialist'].includes(kindOf(step)); const looks = kindOf(step) !== 'research' && (agent.vision || seer() !== null); const pages = looks && (!agent.vision || kindOf(step) === 'make' || pagesHere(given));
     const pictured = await showPictures(seen, agent, issue); const media = await showMedia(task, agent, judges, step.step); if (looks) takeFromAgent('look.json'); takeFromAgent('observe.json');
@@ -345,14 +355,14 @@ export const ask = async (task, step, more = '', holes = {}) => {
     const notesKind = ['plan', 'make', 'test', 'code', 'hidden'].includes(kindOf(step));
     const text = [
       Object.entries({ __BASE__: task.base ?? '', ...holes }).reduce((t, [k, v]) => t.replaceAll(k, v), promptOf(step)), placed(task, step), practised(task, judgesOne(step) ? 'judge' : kindOf(step)),
-      `# ${isRequest(issue.number) ? 'Request' : 'Issue'} ${nameOf(issue.number)}: ${issue.title}\n\n<issue>\n${issue.body}\n</issue>`, pictured, showGiven(given, pages), media, studies && practiceOf('observe'), studies && observes < OBSERVES && mayObserve(WRITES.includes(kindOf(step)) && !canTrace()), pages && turn < LOOKS && mayLook(agent.vision, !readers(policy()).sound.why), known, more, resume,
+      `# ${isRequest(issue.number) ? 'Request' : 'Issue'} ${nameOf(issue.number)}: ${issue.title}\n\n<issue>\n${issue.body}\n</issue>`, pictured, showGiven(given, pages), media, studies && practiceOf('observe'), studies && observes < OBSERVES && mayObserve(WRITES.includes(kindOf(step)) && !canTrace()), pages && turn < LOOKS && mayLook(agent.vision, !readers(policy()).sound.why), known, makes && ran < runs && mayRun({ computer: outside, tools: placeTools(`${issue.title}\n${issue.body}\n${step.what ?? ''}`) }), more, resume,
       ...(notesKind ? ['End with up to 8 lines of the form `NOTE decided: …`, `NOTE rejected: …` or `NOTE discovered: …` — the only part of your session a later call will keep.'] : []),
     ].filter(Boolean).join('\n\n');
     say(`${stage}: ${agent.name} is working with ${agent.tool}, ${agent.entry ?? agent.model}${call > 1 ? ` (call ${call})` : ''}`);
     const trace = join(taskFolder(issue.number), `${stage}.log`);
     now({ doing: `${agent.name}, with ${agent.tool}, ${agent.entry ?? agent.model}`, log: trace });
     if (agent.granted) appendJournal(issue.number, 'grants', { step: stage, agent: agent.name, ...grantFacts(agent) });
-    const r = await callAgent(agent, text, { title: `${nameOf(issue.number)} ${stage}`, minutes: step.minutes, trace, leave: task.stillAsked && (() => isSteered(P.state, issue.number)) });
+    const r = await callAgent(agent, text, { title: `${nameOf(issue.number)} ${stage}`, minutes: step.minutes, trace, more: gained, leave: task.stillAsked && (() => isSteered(P.state, issue.number)) });
     // A person stopped the task, or gave it another text: this says which, and nothing of that session is kept.
     if (r.left) task.stillAsked();
     if (r.code === 0 && !r.cut) {
@@ -364,7 +374,24 @@ export const ask = async (task, step, more = '', holes = {}) => {
         observes += 1; const seen = await observedFor(about, { turn: observes, runs: WRITES.includes(kindOf(step)), given: Object.fromEntries(given.flatMap((g, i) => (observable(g) ? [[`given-${i + 1}.${g.format}`, () => bytesOf(P.name, g.id)]] : []))) });
         say(`${stage}: asked to observe ${seen.files.length} thing(s), I start it again with what was seen`); appendJournal(issue.number, 'observed', { step: stage, what: seen.files }); resume = seen.words; continue;
       }
-      const asked = looks && turn < LOOKS ? takeFromAgent('look.json') : null; if (asked === null) return r.output;
+      const wanted = makes ? takeFromAgent('run.json') : null;
+      if (wanted !== null && ran < runs) {
+        ran += 1; const { request, problem } = readRun(wanted, { computer: outside }); const { tool, problem: unfit } = request ? toolLeft(request.tool) : {}; const wrong = problem ?? unfit;
+        const same = tool && `${tool.hash} ${request.run}`; const left = `\n\nPeer may run something ${runs - ran} more time(s) for this step.`;
+        if (wrong) { say(`${stage}: asked to run a program, refused: ${wrong.split('\n')[0].slice(0, 200)}`); resume = `# What you asked to run\n\n${wrong}${left}`; continue; }
+        if (same === failed) { resume = `# What you asked to run\n\nIt is the very program and the very command that have just failed: nothing has changed, and Peer did not run it again. Correct it, or take another way.${left}`; continue; }
+        if (request.where === 'computer') { writeTask(issue.number, { ...readTask(issue.number), told: true }); askPerson(issue.number, stage, request, tool); }
+        say(`${stage}: runs ${visible(request.run).slice(0, 200)} (${request.tool})`); const did = await runInSandbox(request, tool, join(taskFolder(issue.number), 'programs.log')); if (!writes) restore(changes());
+        appendJournal(issue.number, 'ran', { step: stage, tool: request.tool, run: request.run, where: 'sandbox', code: did.problem ? 'absent' : did.code }); failed = did.code === 0 ? '' : same; gained = did.got ?? gained;
+        resume = `${did.words ?? `# What you asked to run\n\n${did.problem}`}${left}`; continue;
+      }
+      const asked = looks && turn < LOOKS ? takeFromAgent('look.json') : null;
+      if (asked === null) {
+        // A judge has given its word, and a step its work: what its tools still lack is said once, and never holds them.
+        ended ??= r.output; const { kept, problems } = shelves ? await shelve(issue.number, stage) : { kept: [], problems: [] }; if (kept.length > 0) appendJournal(issue.number, 'kept', { step: stage, tools: kept });
+        if (problems.length > 0) say(`${stage}: ${problems.length} tool(s) not kept: ${problems[0].split('\n')[0].slice(0, 200)}`);
+        if (problems.length === 0 || !writes || told) return ended; told = true; resume = notKept(problems); continue;
+      }
       turn += 1; const shown = await lookedAt(asked, { number: issue.number, sees: agent.vision, turn, hear: (bytes, at, ask) => hears(issue.number, bytes, at, ask), given: Object.fromEntries(given.flatMap((g, i) => (pagedIn(g) ? [[`given-${i + 1}.${g.format}`, () => bytesOf(P.name, g.id)]] : []))) });
       say(`${stage}: asked to see ${shown.files.length} file(s), I start it again with the answer`); appendJournal(issue.number, 'looked', { step: stage, files: shown.files, by: agent.vision ? agent.name : seer() });
       resume = shown.words; continue;
@@ -835,6 +862,7 @@ const stepsText = (flow, media, web) => {
     played.length > 0 ? `- the checks of this project, played after each step that changes a file they cover: ${played.slice(0, 20).join(', ')}` : '- no check that plays by itself: what is made here is held by its judges',
     web ? '- the web, for a step that says `"web": true`: it reads and leaves a note, and changes no file' : '- no web for the steps: nobody here may read it',
     made.length > 0 && `- files made by generators: ${made.join(', ')}. Asked for with the plan, as said below, or by the step that finds it needs one`,
+    '- programs of its own: a step writes the one that it lacks, in any language, with the packages that it names, and has it run. Those made here before are in `.peer-task/tools.md`',
     kinds.length > 0 && `- documents made from a text or a script: ${kinds.join(', ')}. The same way`,
     drivers.length > 0 && `- somebody who uses the result at the end, through: ${drivers.join(', ')}`,
   ].filter(Boolean).join('\n');
@@ -1361,7 +1389,7 @@ const steered = (number) => {
   dropNote(P.state, number, 'change'); say(`${nameOf(number)} has the text you accepted (${given.from})`);
 };
 // `between` is played between two steps: the model is then free, and somebody may be waiting for an answer.
-export const runTask = async (number, approved, { between, assets } = {}) => {
+export const runTask = async (number, approved, { between, assets, script } = {}) => {
   // Whoever runs a task that was stopped has answered what stopped it.
   if (readTask(number).stopped) dropNote(P.state, number, 'hold');
   steered(number);
@@ -1395,7 +1423,7 @@ export const runTask = async (number, approved, { between, assets } = {}) => {
   // Whoever runs it has answered what stopped it.
   const { stopped, ...known } = readTask(number);
   let task = known;
-  if (stopped || assets) task = writeTask(number, { ...known, ...(assets ? { assetsFor: assets } : {}) });
+  if (stopped || assets || script) task = writeTask(number, { ...known, ...(assets ? { assetsFor: assets } : {}), ...(script ? { scriptFor: script } : {}) });
   // Kept with the task: worth this commit only, it survives an interruption.
   approved ??= task.approved;
   if (['open', 'closed'].includes(task.stage)) { say(`already done: ${task.url}`); return; }

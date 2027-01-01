@@ -41,6 +41,7 @@ A step may find that what was to follow is no longer right. It writes the steps 
 
 A step that makes something may find that it needs what it cannot do alone. It writes its need, ends, and Peer calls it again with the answer in place:
 
+- **A program that it lacks**: it writes it, runs it, and [leaves it to the next ones](tools.md). Peer fetches packages and languages for it, and asks you when it has to run on your computer.
 - **A file**: a picture, a sound, a voice, a film, a 3D object, a document, [any other file](pictures.md#any-file-not-a-list-of-files). The list, the places and your approval are those of [the plan](../settings/project.md#media). Three times for each visit of a step; what cannot be made goes back to it with the reason, and it does without.
 - **Eyes**: [what a picture, a page or a film shows](pictures.md#seeing). Judges may ask for this too.
 

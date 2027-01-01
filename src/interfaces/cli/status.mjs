@@ -21,7 +21,8 @@ const working = (now, at) => {
 };
 // The approval comes from what the native gate recorded, never from words found in a reason, and it says what is known.
 const why = (task) => {
-  const { reason = '', native, assets } = task.stopped;
+  const { reason = '', native, assets, script } = task.stopped;
+  if (script) return ['your approval, to run a program on this computer, outside the sandbox:', `    $ ${exact(script.run)}`, `    to: ${exact(script.why)}`, `    read it: ${script.folder}  (${script.files.slice(0, 8).map(exact).join(', ')})`, '    if you accept that run:', `    peer run ${task.number} -p ${task.project} --script ${script.hash}`, '    if you do not, the work goes on without it:', `    peer run ${task.number} -p ${task.project} --script no`].join('\n');
   if (assets) return [`your approval, to make ${assets.list.length} file(s) with the generators you installed:`, ...assets.list.map((l) => `    + ${exact(l)}`), '    if you accept:', `    peer run ${task.number} -p ${task.project} --assets ${assets.hash}`, `    to change the list: ${assets.file}`].join('\n');
   if (!native) return `stopped at ${task.stage}: ${plain(reason.split('\n')[0])}`;
   return [

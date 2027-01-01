@@ -44,6 +44,7 @@ import { agree, drop, showGoal, talk } from './talk.mjs';
 import { approve, newProduction, produce, wayOfProduction } from '../../studio.mjs';
 import { mediaFor } from '../../assets.mjs';
 import { toolboxCommand } from '../../toolbox.mjs';
+import { toolsCommand } from '../../workshop.mjs';
 import { voiceCommand } from '../../voices.mjs';
 import { sync } from '../../sync.mjs';
 import { doctor, init, setup, testAgents } from '../../setup.mjs';
@@ -99,6 +100,7 @@ export const main = async () => {
   const named = flag('-p') ?? flag('--project');
   const approved = flag('--native');
   const listed = flag('--assets');
+  const script = flag('--script');
   const part = flag('--part');
   const passes = argv[0] === 'bench' ? flag('--passes') : undefined;
   const musicModel = argv[0] === 'bench' && argv[1] === 'music' ? flag('--model') : undefined;
@@ -155,7 +157,7 @@ export const main = async () => {
     next: inProject(async () => { const asked = requests(P.name); const stand = standIn(P.name, asked); asked.filter((r) => r.status === 'accepted' && !r.proposal.goal && (r.kind ? productionOf(P.name, r).step === 'studio' : !readTask(r.number).branch)).map((r) => ({ ...r, ...stand(r) })).filter((r) => r.piece?.state !== 'blocked').sort((a, b) => Number(a.piece?.waits.length > 0) - Number(b.piece?.waits.length > 0)).forEach((r) => console.log(`${r.number}  ${r.piece?.waits.length > 0 ? `(after ${r.piece.waits.join(', ')}) ` : ''}${r.proposal.title.slice(0, 110)}`)); const list = await candidates(); console.log(list.slice(0, 15).map((i) => `#${i.number}  ${i.title.slice(0, 110)}`).join('\n') || 'no issue is ready'); if (list.length > 15) console.log(`… and ${list.length - 15} more`); }),
     add: inProject(() => label('add', 'goes first')), remove: inProject(() => label('remove', 'is no longer first')),
     check: inProject(() => { const n = software(); const reasons = notReady(readIssue(n), project().issues); if (reasons.length > 0) stop(`${nameOf(n)} is not ready:\n- ${reasons.join('\n- ')}`); say(`${nameOf(n)} is ready`); }),
-    run: inProject(() => alone(() => runHere(software(), approved, { between: answerAll, assets: listed }))),
+    run: inProject(() => alone(() => runHere(software(), approved, { between: answerAll, assets: listed, script }))),
     graph: () => { if (args[0] && existsSync(join(args[0], 'production.yaml'))) { chooseModels(); return graphOfProduction(args[0], args[0]); } return inProject(() => (args[0] ? graphOfTask(task()) : graphOfProject()))(); }, back: inProject(() => sendBack(task(), args[1], args.slice(2).join(' '))),
     hold: inProject(() => holdTask(task(), args.slice(1).join(' '))),
     retry: inProject(() => retry(task(), { effort })), remind: inProject(() => remind(task(), args[1])), close: inProject(async () => { await others; return closeTask(software()); }),
@@ -176,6 +178,7 @@ export const main = async () => {
     // models
     models: () => (args[0] === 'add' ? alone(() => addModel(args[1], args[2], args[3]), { wait: true }) : ['try', 'test'].includes(args[0]) && args[1] ? alone(() => (args[0] === 'try' ? tryModel : testModels)(args[1]), { wait: true }) : args[0] ? stop(help('models').split('\n')[0]) : listModels()),
     voice: () => { if (named) choose(named); return args[0] === 'add' ? alone(() => voiceCommand(args, voice), { wait: true }) : voiceCommand(args, voice); },
+    tools: inProject(() => toolsCommand(args, P.name)),
     toolbox: () => { chooseModels(); return toolboxCommand(args); },
     make: () => {
       chooseModels(); planMake(args[0], args.slice(1).join(' '), choices);

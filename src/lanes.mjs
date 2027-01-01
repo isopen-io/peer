@@ -129,14 +129,14 @@ const takeBack = async (number) => {
 };
 
 // One task in this slot, whoever asks for it. Alone, it is `runTask` and nothing else.
-export const runHere = async (number, approved, { between, assets } = {}) => {
+export const runHere = async (number, approved, { between, assets, script } = {}) => {
   if (!mayClaim(machine())) stop('this machine takes no task: fleet.machines in peer.yaml gives it another role');
-  if (!crowded()) { await takeBack(number); return runTask(number, approved, { between, assets }); }
+  if (!crowded()) { await takeBack(number); return runTask(number, approved, { between, assets, script }); }
   try {
     const may = reserve(number); if (may !== true) throw new Waits(`${nameOf(number)} ${may}`);
     await takeBack(number);
     const { waits, ...task } = readTask(number); if (waits) writeTask(number, task);
-    return await runTask(number, approved, { assets, between: async () => { await gate(number); await between?.(); } });
+    return await runTask(number, approved, { assets, script, between: async () => { await gate(number); await between?.(); } });
   } finally { letGo(); }
 };
 export const keepWaiting = (number, why) => { const task = readTask(number); if (task.branch) writeTask(number, { ...task, waits: why }); };

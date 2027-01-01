@@ -1,5 +1,5 @@
 // A model that reads words alone works with another one that sees: what is given is looked at for it, and it asks its own questions.
-import { ACCEPT, agents, file, home, host, origin, put, RIGHT, seen, VISIBLE } from './scene.mjs';
+import { ACCEPT, agents, file, home, host, origin, put, RIGHT, seen, sh, VISIBLE } from './scene.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -17,6 +17,7 @@ const { lookedAt, numbered, picturesIn, seer } = await import('../src/sight.mjs'
 const { officeProgram, seen: pagesOf } = await import('../src/scripts.mjs');
 const { readTask, taskFolder } = host;
 
+const film = (() => { try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
 // The model that sees: each question it was asked, with how many pictures.
 const asked = []; let answer = () => 'a red square, and the word Peer'; let url;
 const eyes = createServer((q, r) => { let all = ''; q.on('data', (d) => { all += d; }); q.on('end', () => {
@@ -66,7 +67,12 @@ test('who sees is chosen once, and a model that sees nothing is refused there', 
   world('chosen', {}, two()); assert.equal(seer(), 'watcher'); agents({}, { extra: two(null) }); assert.equal(seer(), null, 'a computer whose models are elsewhere may have no other'); agents({}); assert.equal(seer(), 'default');
   agents({}, { extra: two('reader') }); assert.throws(() => machine(), /use\.vision: "reader" sees no picture/); agents({});
 });
-const film = (() => { try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
+test('a picture made from the one of the person is judged beside it, by a model that sees neither', { skip: !film && 'ffmpeg is not here', timeout: 60_000 }, async () => {
+  const plan = `${file('.peer-task/plan.md', 'MEDIA ONLY\n- it is blue: public/media/a.png')}${file('.peer-task/assets.json', JSON.stringify([{ path: 'public/media/a.png', kind: 'image', words: 'the same square in blue', image: '.peer-task/picture-1.png' }]))}`; writeFileSync(join(home, 'blue.png'), plainPicture([0, 0, 200]));
+  const n = world('made', { plan }, `${two().replace('use: { text', `  brush: { kind: image, file: png, license: MIT, run: "false", with_image: "test -s {image} && cp ${home}/blue.png {out}" }\nuse: { image: brush, text`)}assets: auto\n`, photo); writeFileSync(join(host.P.root, 'project.yaml'), `${sh(join(home, 'origin-made'), 'show', 'HEAD:.peer/project.yaml')}\nassets: { paths: ["public/media/**"], kinds: [image] }\n`);
+  answer = ({ pictures }) => (pictures.length === 2 ? 'the red square became blue' : 'a red square'); await runTask(n); assert.equal(readTask(n).stage, 'open', readTask(n).stopped?.reason);
+  assert.match(prompts('THE REVIEW')[0], /public\/media\/a\.png: A model that sees says of it:\n {2}> the red square became blue/); assert.match(asked.find((a) => a.pictures.length === 2).text, /The first picture is what the second one was made from, with these words: "the same square in blue"/);
+});
 test('a film is its beginning, its middle and its end, for a session that opens pictures too', { skip: !film && 'ffmpeg is not here', timeout: 60_000 }, async () => {
   const clip = join(home, 'clip.mp4'); execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=256x256:rate=24:duration=1', '-pix_fmt', 'yuv420p', clip]); const r = await picturesIn(readFileSync(clip), 'a/clip.mp4'); assert.equal(r.pictures.length, 3); assert.match(r.says, /its beginning, its middle and its end, of 1\.0 s/);
   assert.match((await picturesIn(Buffer.from('no'), 'x.mp4')).problem, /./); assert.match((await picturesIn(Buffer.from('no'), 'x.exe')).problem, /cannot be shown/);

@@ -52,14 +52,18 @@ const music = (person) => shape({
 const side = (v, at) => (Number.isInteger(v) && v % 64 === 0 && v >= 256 && v <= 2048 ? [] : [`${at}: expected a multiple of 64, from 256 to 2048`]);
 const asset = { path: line(200), kind: line(20), words: line(900) };
 const ASSETS = {
-  image: shape({ ...asset, width: side, height: side }, ['path', 'kind', 'words']), video: shape({ ...asset, width: side, height: side, seconds: between(1, 20) }, ['path', 'kind', 'words', 'seconds']),
+  image: shape({ ...asset, width: side, height: side, image: line(200) }, ['path', 'kind', 'words']), video: shape({ ...asset, width: side, height: side, seconds: between(1, 20), image: line(200) }, ['path', 'kind', 'words', 'seconds']),
   sound: shape({ ...asset, seconds: between(0.5, 30) }, ['path', 'kind', 'words', 'seconds']), music: shape({ ...asset, seconds: whole(10, 300) }, ['path', 'kind', 'words', 'seconds']),
   voice: shape({ ...asset, language }, ['path', 'kind', 'words']), '3d': shape({ ...asset, image: line(200) }, ['path', 'kind', 'words']),
 };
 const written = shape({ ...asset, source: line(80) }, ['path', 'kind', 'words', 'source']);
 export const ASSET_KINDS = Object.keys(ASSETS);
 // `documents`: the kinds that Peer makes from a text, with where they may go. Each is written as one of several files.
-export const assetProblems = (raw, { paths, extensions, pictured = [], documents = { paths: [], files: {} } }) => {
+// `starts`: the kinds whose generator takes a picture to start from; `pictured`: those that are made from nothing else. That picture is
+// one of the same list, or another one that whoever calls looks for: of the repository, or given with the request.
+// Made before what starts from it: 0 for what starts from no other file of the list. A ring of them has no first one.
+export const depthIn = (list, a, met = []) => { const from = a.image !== undefined && a.image !== a.path && list.find((x) => x?.kind === 'image' && x.path === a.image); return !from ? 0 : met.includes(from) ? Infinity : 1 + depthIn(list, from, [...met, from]); };
+export const assetProblems = (raw, { paths, extensions, pictured = [], starts = pictured, documents = { paths: [], files: {} } }) => {
   if (!Array.isArray(raw) || raw.length > 12) return ['expected a list of 1 to 12 files'];
   const same = raw.map((a) => String(a?.path).normalize('NFKC').toLowerCase());
   return raw.flatMap((a, i) => {
@@ -73,8 +77,10 @@ export const assetProblems = (raw, { paths, extensions, pictured = [], documents
         : !matches(a.path, places) ? [`${at}.path: "${a.path}" is not where this project keeps its ${text ? 'documents' : 'media'} (${places.join(', ')})`] : []),
       ...(files.some((f) => a.path.endsWith(`.${f}`)) ? [] : [`${at}.path: ${a.kind} is written as .${files.join(' or .')} here`]),
       ...(text && (!/^\w[\w.-]*$/.test(a.source) || ['plan.md', 'assets.json'].includes(a.source) || a.source.startsWith('make-')) ? [`${at}.source: the name of the file that you wrote in .peer-task, such as offer.md`] : []),
-      ...(a.image !== undefined && !raw.some((x) => x?.kind === 'image' && x.path === a.image) ? [`${at}.image: "${a.image}" is not a picture of this list`]
-        : a.image === undefined && pictured.includes(a.kind) ? [`${at}.image: missing, the "path" of the picture of this list it starts from`] : []),
+      ...(a.image !== undefined && !starts.includes(a.kind) ? [`${at}.image: what makes ${a.kind} here starts from no picture`]
+        : a.image !== undefined && !/\.(png|jpe?g|webp)$/i.test(a.image) ? [`${at}.image: "${a.image}" is not a picture: png, jpg or webp`]
+          : a.image !== undefined && depthIn(raw, a) === Infinity ? [`${at}.image: "${a.image}" is made from this one: one of them has to start from something else`]
+            : a.image === undefined && pictured.includes(a.kind) ? [`${at}.image: missing, the "path" of the picture that it starts from`] : []),
       ...(same.indexOf(same[i]) !== i ? [`${at}.path: "${a.path}" appears twice`] : []),
     ];
   });

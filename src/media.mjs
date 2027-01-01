@@ -64,7 +64,9 @@ export const readLevels = (text) => {
 // Changes with the way of measuring: a measure kept from an older way is made again.
 export const MEASURED = 2;
 // A picture is opened by what it holds. By its name, ffmpeg would read %d as a series of pictures, and a jpg called .png as a broken png.
-const PICTURES = { png: 'png_pipe', jpg: 'jpeg_pipe', webp: 'webp_pipe' };
+const PICTURES = { png: 'png_pipe', jpg: 'jpeg_pipe', webp: 'webp_pipe' }; const FILMS = { mp4: 'mov', webm: 'matroska' };
+// A file that a model may have written names its reader too: left to guess, ffmpeg would take a list of addresses for a film, and open them.
+export const readerOf = (bytes) => PICTURES[formatOf(bytes)] ?? FILMS[formatOf(bytes)] ?? null;
 export const opening = (format) => (PICTURES[format] ? ['-f', PICTURES[format]] : []);
 // The null output complains about uneven timestamps, and ffmpeg 6 about the end of every Opus sound: neither says anything of
 // the file. A sound that is really damaged also ends ffmpeg with a code.

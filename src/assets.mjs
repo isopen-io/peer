@@ -5,16 +5,17 @@
 
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { extname, join, posix } from 'node:path';
+import { basename, extname, join, posix } from 'node:path';
 import { HOME, Stop, stop } from './config.mjs';
 import { documentProblems, DOCUMENTS, isDocument, makeDocument, sourceOf } from './documents.mjs';
-import { gitList, now, P, policy, project, remoteFailure, run, say, tryGit, withoutModel } from './host.mjs';
+import { bytesFromWork, gitList, now, P, policy, project, remoteFailure, run, say, tryGit, withoutModel } from './host.mjs';
 import { generate } from './make.mjs';
 import { needMarks, putMarks } from './marks.mjs';
 import { measure, needFfmpeg } from './media.mjs';
-import { ignoredSettings, languageName, networkLoss, plainPicture, protectedPaths, takes } from './rules.mjs';
-import { assetProblems, framesFor, judge, plain, plainLines, refusals, seedFor } from './studio-rules.mjs';
+import { ignoredSettings, languageName, networkLoss, placeholdersIn, plainPicture, protectedPaths, takes } from './rules.mjs';
+import { assetProblems, depthIn, framesFor, judge, plain, plainLines, refusals, seedFor } from './studio-rules.mjs';
 import { runScript, SCRIPTED, scriptProblems, seen } from './scripts.mjs';
+import { cleanPicture } from './sight.mjs';
 import { guideOf, isScripted, pictureIn } from './write.mjs';
 
 const hash = (x) => createHash('sha256').update(x).digest('hex');
@@ -28,13 +29,14 @@ export const unmade = (reason) => { throw Object.assign(new Stop(reason), { file
 export const mediaFor = () => {
   const { assets = { paths: [], kinds: [] }, documents } = project(); const all = policy();
   const made = Object.fromEntries(assets.kinds.map((kind) => [kind, all.use[kind]]).filter(([, name]) => name).map(([kind, name]) => [kind, { name, ...all.models[name] }]));
-  // An object starts from a picture of the same list: without pictures here, none can be asked for.
-  if (made['3d'] && takes(made['3d'], 'image') && !made.image) delete made['3d'];
   return Object.keys(made).length + documents.kinds.length === 0 ? null : { ...assets, made, documents };
 };
 const ALL = `Each step that makes something may ask for files of its own later: list here what is sure already.
 
 When these files are ALL that is asked for, and no code, text or setting has to change, write \`MEDIA ONLY\` on the first line of the plan, and one line for each criterion that says which file meets it. There is then no test and no code: the files themselves are judged. If anything else has to change, do not write it.`;
+// The kinds that may start from a picture here, and those that cannot do without one.
+const startsFrom = (media) => Object.keys(media.made).filter((k) => takes(media.made[k], 'image'));
+const needsPicture = (media) => startsFrom(media).filter((k) => k === '3d' || placeholdersIn(media.made[k].run).includes('image'));
 // How each kind is written, for the agent to read when it needs one.
 export const guidesFor = ({ documents }) => documents.kinds.flatMap((kind) => [[`make-${kind}.md`, guideOf(kind, isScripted(kind) ? 'script' : 'text')], ...(isScripted(kind) ? [[`text-${kind}.md`, guideOf(kind)]] : [])]);
 const offerDocuments = ({ kinds, paths }, planned) => `If ${planned ? 'the change' : 'this step'} needs a new document, or another version of one, add no library to the project for it and leave no office file: Peer makes it from what you write. For each one:
@@ -59,8 +61,12 @@ const offerMedia = ({ paths, made, max_mb: most }, planned) => `If ${planned ? '
 [{"path": "…", "kind": "…", "words": "…"}]
 - "kind" and the end of "path": ${Object.entries(made).map(([kind, m]) => `${kind} (.${m.file})`).join(', ')}. "path" must match one of: ${paths.join(', ')}. ${most} MB at most.
 - "words" describe the result to a generator, in English; for a voice, they are the words to say, in their own language, with "language" such as "fr".
-- image and video: "width" and "height", multiples of 64. video, music and sound: "seconds".${made['3d'] ? '\n- 3d: "image", the "path" of a picture of this same list that shows the whole object alone on a plain background: the object is made from it.' : ''}${planned ? '\nName these files in the plan, and say what uses them. Peer makes them before the next step. Without such a need, write no list.' : ''}`;
+- image and video: "width" and "height", multiples of 64. video, music and sound: "seconds".${offerStarts({ made })}${planned ? '\nName these files in the plan, and say what uses them. Peer makes them before the next step. Without such a need, write no list.' : ''}`;
 
+const offerStarts = (media) => {
+  const starts = startsFrom(media); const must = needsPicture(media); const may = starts.filter((k) => !must.includes(k)); if (starts.length === 0) return '';
+  return `\n- ${[may.length > 0 && `${may.join(' and ')} may start from a picture`, must.length > 0 && `${must.join(' and ')} ${must.length > 1 ? 'start' : 'starts'} from one`].filter(Boolean).join(', ')}: "image", its path. It is a picture of this same list, one of the repository, or one that the person gave, such as \`.peer-task/picture-1.png\`. "words" then say what changes, and what stays as it is. To change a picture that is there, give its own path as "path" and as "image".${must.includes('3d') ? ' For 3d, it shows the whole object alone on a plain background.' : ''}`;
+};
 const typeOf = (path) => extname(path).slice(1);
 const isScript = (a) => a.source.endsWith('.py');
 // What a document is made from, kept beside it.
@@ -74,7 +80,7 @@ const picturesOf = (doc, list, found) => (path) => {
 export const readList = (text, media, read = () => null) => {
   let list; try { list = JSON.parse(text); } catch { return { problem: '`.peer-task/assets.json` is not JSON.' }; }
   if (Array.isArray(list) && list.length === 0) return { list, texts: {} };
-  const wrong = assetProblems(list, { paths: media.paths, extensions: Object.fromEntries(Object.entries(media.made).map(([k, m]) => [k, m.file])), pictured: Object.keys(media.made).filter((k) => k === '3d' && takes(media.made[k], 'image')), documents: { paths: media.documents.paths, files: Object.fromEntries(media.documents.kinds.map((k) => [k, DOCUMENTS[k].files])) } });
+  const wrong = assetProblems(list, { paths: media.paths, extensions: Object.fromEntries(Object.entries(media.made).map(([k, m]) => [k, m.file])), pictured: needsPicture(media), starts: startsFrom(media), documents: { paths: media.documents.paths, files: Object.fromEntries(media.documents.kinds.map((k) => [k, DOCUMENTS[k].files])) } });
   const texts = {}; const written = wrong.length > 0 ? [] : list.filter((a) => isDocument(a.kind));
   for (const a of written) {
     texts[a.source] = read(a.source); if (texts[a.source] === null) { wrong.push(`${a.path}: there is no text at .peer-task/${a.source}`); continue; }
@@ -83,6 +89,27 @@ export const readList = (text, media, read = () => null) => {
   }
   if (wrong.length === 0) wrong.push(...protectedPaths(list.flatMap((a) => [a.path, isDocument(a.kind) && besideOf(a)].filter(Boolean)), project().protected).map((p) => `${p}: only a human changes this file`));
   return wrong.length > 0 ? { problem: `\`.peer-task/assets.json\` is refused:\n- ${wrong.slice(0, 20).join('\n- ')}` } : { list, texts };
+};
+// The pictures that a list starts from without making them. Each is kept as it was when it was asked for: what the person approves is
+// what the generator gets, and a picture changed in its own place is not changed twice after a stop. `start`: { sha256, width, height }.
+const startAt = (folder, sha256) => join(folder, `start-${sha256.slice(0, 16)}.png`);
+const startsIn = (folder) => { const file = join(folder, 'starts.json'); let kept = {}; try { kept = JSON.parse(readFileSync(file, 'utf8')); } catch { /* none yet */ } return { kept, save: () => writeFileSync(file, JSON.stringify(kept, null, 2)) }; };
+const askedAs = (a) => hash(JSON.stringify(a)).slice(0, 16);
+const starting = (list, a) => a.image !== undefined && !isDocument(a.kind) && (a.image === a.path || !list.some((x) => x.kind === 'image' && x.path === a.image));
+export const withStarts = (list, folder) => { const { kept } = startsIn(folder); return list.map((a) => { const start = starting(list, a) && kept[askedAs(a)]; return start && existsSync(startAt(folder, start.sha256)) ? { ...a, start } : a; }); };
+// `fresh`: whoever asks has just written the list, so the pictures are those of now. Another take of a change made in place starts from
+// the picture that it had changed, and not from its own result. → { list } or { problem }
+export const resolveStarts = async (list, media, folder, { fresh = false } = {}) => {
+  const { kept, save } = startsIn(folder); const known = withStarts(list, folder); const wrong = []; const out = [];
+  for (const [i, a] of list.entries()) {
+    if (!starting(list, a) || (!fresh && known[i].start)) { out.push(known[i]); continue; }
+    let bytes; try { bytes = bytesFromWork(a.image); } catch (e) { wrong.push(`${a.path}: ${e.message}`); continue; }
+    if (!bytes) { wrong.push(`${a.path}: there is no picture at "${a.image}", neither in this list nor in the repository`); continue; }
+    if (known[i].start && a.image === a.path && madeIn(folder).kept[jobsOf([known[i]], media)[0].key]?.sha256 === hash(bytes)) { out.push(known[i]); continue; }
+    const r = await cleanPicture(bytes); if (r.problem) { wrong.push(`${a.path}: "${a.image}": ${r.problem}`); continue; }
+    const start = { sha256: hash(r.bytes), width: r.width, height: r.height }; mkdirSync(folder, { recursive: true }); writeFileSync(startAt(folder, start.sha256), r.bytes); kept[askedAs(a)] = start; save(); out.push({ ...a, start });
+  }
+  return wrong.length > 0 ? { problem: `\`.peer-task/assets.json\` is refused:\n- ${wrong.join('\n- ')}` } : { list: out };
 };
 // Only what a generator makes: a document runs nothing here.
 export const generated = (list) => list.filter((a) => !isDocument(a.kind));
@@ -119,13 +146,19 @@ export const sendLarge = (branch, paths) => {
 };
 
 // --- making them ------------------------------------------------------------------------------------
+// What starts from a picture has its proportions, unless the list says otherwise, and about as many points as anything else of its kind.
+const likeOf = (a, list) => {
+  const from = a.start ?? list.find((x) => x.kind === 'image' && x.path === a.image && x !== a); if (!from) return {}; const own = a.start ?? { ...likeOf(from, list), ...JSON.parse(JSON.stringify({ width: from.width, height: from.height })) };
+  const ratio = (own.width ?? 1024) / (own.height ?? 1024); const points = a.kind === 'video' ? 1024 * 576 : 1024 ** 2; const near = (n) => Math.min(2048, Math.max(256, Math.round(n / 64) * 64));
+  return { width: a.width ?? near(a.height ? a.height * ratio : Math.sqrt(points * ratio)), height: a.height ?? near(a.width ? a.width / ratio : Math.sqrt(points / ratio)) };
+};
 const valuesOf = ({ kind, words, width, height, seconds, language }) => ({
   prompt: kind === 'voice' ? plainLines(words).trim() : plain(words),
   ...(['image', 'video'].includes(kind) ? { width: width ?? 1024, height: height ?? (kind === 'video' ? 576 : 1024) } : {}),
   ...(seconds === undefined ? {} : { seconds }), ...(kind === 'video' ? { fps: 24, frames: framesFor(seconds, 24) } : {}),
   ...(kind === 'voice' && language ? { language, language_name: languageName(language) } : {}),
 });
-const jobsOf = (list, media) => list.map((a) => { const model = media.made[a.kind]; const values = valuesOf(a); const { kind, model: id, run, options, config } = model; return { ...a, model, values, key: hash(JSON.stringify([kind, id, run, options, config, values, ...(a.image ? [a.image] : [])])).slice(0, 16) }; });
+const jobsOf = (list, media) => list.map((a) => { const model = media.made[a.kind]; const values = valuesOf(a.image === undefined || a.kind === '3d' ? a : { ...a, ...likeOf(a, list) }); const { kind, model: id, run, options, config, with_image: withImage } = model; return { ...a, model, values, key: hash(JSON.stringify([kind, id, run, options, config, values, ...(a.image ? [...(withImage ? [withImage] : []), a.start ? `start ${a.start.sha256}` : a.image] : [])])).slice(0, 16) }; });
 const madeIn = (folder) => { const file = join(folder, 'made.json'); const kept = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}; return { kept, save: () => writeFileSync(file, JSON.stringify(kept, null, 2)) }; };
 // What a judge refused is not proposed again: the same words give another take, from another seed. `paths`: those it named.
 export const refuseTakes = (list, media, folder, paths) => {
@@ -171,12 +204,12 @@ export const makeAssets = async (list, media, folder) => {
   const large = inLfs(list.map((a) => a.path));
   const jobs = jobsOf(list, media);
   // An object belongs to the very picture it was made from: another take of it, and the object is made again.
-  const pictureOf = ({ image }) => (image ? kept[jobs.find((j) => j.path === image).key] : undefined);
+  const pictureOf = ({ image, start }) => (start ? { file: basename(startAt(folder, start.sha256)), sha256: start.sha256 } : image ? kept[jobs.find((j) => j.path === image).key] : undefined);
   const ready = (j) => { const k = kept[j.key]; return Boolean(k?.file) && existsSync(join(folder, k.file)) && hash(readFileSync(join(folder, k.file))) === k.sha256 && k.picture === pictureOf(j)?.sha256; };
   // One model after the other, so that each is loaded once. The pictures come before what starts from them.
-  const left = jobs.filter((j) => !ready(j)).sort((a, b) => Boolean(a.image) - Boolean(b.image) || (a.model.name < b.model.name ? -1 : a.model.name > b.model.name ? 1 : 0));
-  const one = async ({ path, kind, model, values, key, image }) => {
-    let why = []; const picture = pictureOf({ image });
+  const left = jobs.filter((j) => !ready(j)).sort((a, b) => depthIn(list, a) - depthIn(list, b) || (a.model.name < b.model.name ? -1 : a.model.name > b.model.name ? 1 : 0));
+  const one = async ({ path, kind, model, values, key, image, start }) => {
+    let why = []; const picture = pictureOf({ image, start });
     for (let i = 0; i < TRIES; i += 1) {
       // A take that was refused is not made again, even after a stop.
       const n = kept[key]?.refused ?? 0; const seed = seedFor(1, n);
@@ -205,5 +238,5 @@ export const makeAssets = async (list, media, folder) => {
   const go = async () => { for (const j of left) if (!ready(j)) await one(j); };
   if (left.some((j) => j.kind !== '3d')) await needMarks(policy());
   if (left.length > 0) await withoutModel(go);
-  return jobs.map(({ path, kind, words, model, key }) => ({ path, kind, words, name: model.name, model: model.model, license: model.license, seed: kept[key].seed, ...(kept[key].marks ? { marks: kept[key].marks } : {}), sha256: kept[key].sha256, from: join(folder, kept[key].file), ...(large.includes(path) ? { lfs: true, size: statSync(join(folder, kept[key].file)).size } : {}) }));
+  return jobs.map(({ path, kind, words, model, key, image, start }) => ({ path, kind, words, ...(image ? { image, ...(start ? { start: basename(startAt(folder, start.sha256)) } : {}) } : {}), name: model.name, model: model.model, license: model.license, seed: kept[key].seed, ...(kept[key].marks ? { marks: kept[key].marks } : {}), sha256: kept[key].sha256, from: join(folder, kept[key].file), ...(large.includes(path) ? { lfs: true, size: statSync(join(folder, kept[key].file)).size } : {}) }));
 };

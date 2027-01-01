@@ -12,11 +12,11 @@ import { known, libraries, needsOf, unknownNeeds } from './toolbox.mjs';
 export const SCRIPTED = ['docx', 'pptx', 'xlsx'];
 const MOST = 50 * 1024 ** 2; const MINUTES = 5;
 // A file that hostile code left: never through a link, never a pipe that would hold Peer.
-const taken = (folder, name) => {
+export const taken = (folder, name) => {
   const at = join(folder, name); if (!lstatSync(at, { throwIfNoEntry: false })?.isFile()) return null; const fd = openSync(at, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try { const s = fstatSync(fd); return s.isFile() && s.size <= MOST ? readFileSync(fd) : null; } finally { closeSync(fd); }
 };
-const inside = async (work) => { mkdirSync(join(HOME, 'made'), { recursive: true }); const at = mkdtempSync(join(HOME, 'made', 'script-')); try { return await work(at); } finally { rmSync(at, { recursive: true, force: true }); } };
+export const inside = async (work) => { mkdirSync(join(HOME, 'made'), { recursive: true }); const at = mkdtempSync(join(HOME, 'made', 'script-')); try { return await work(at); } finally { rmSync(at, { recursive: true, force: true }); } };
 const environment = (libs) => ({ PYTHONPATH: libs.path.join(delimiter), PYTHONDONTWRITEBYTECODE: '1', PYTHONNOUSERSITE: '1', PYTHONHASHSEED: '0', PYTHONIOENCODING: 'utf-8', MPLBACKEND: 'Agg', LANG: 'C.UTF-8' });
 export const OFFICE = ['soffice', 'libreoffice', '/Applications/LibreOffice.app/Contents/MacOS/soffice'];
 let office; export const officeProgram = () => { office ??= OFFICE.find((n) => run(n, ['--version'], { timeout: 60_000 }).code === 0) ?? ''; return office || null; };

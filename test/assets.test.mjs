@@ -12,6 +12,7 @@ const { runTask } = await import('../src/pipeline.mjs');
 const { clarify } = await import('../src/clarify.mjs');
 const { accept, openRequest } = await import('../src/requests.mjs');
 const { assetProblems } = await import('../src/studio-rules.mjs');
+const { blank, readPicture, writePicture } = await import('../src/visual.mjs');
 const { statusText } = await import('../src/interfaces/cli/status.mjs');
 const { git, readTask } = host;
 const skip = ['ffmpeg', 'ffprobe'].every((p) => spawnSync(p, ['-version']).status === 0) ? false : 'ffmpeg is not installed here: brew install ffmpeg';
@@ -153,7 +154,10 @@ test('a 3D object is made from a picture of the same list, and again when that p
   const cart = { path: 'public/media/cart.glb', kind: '3d', words: 'a red cart', image: 'public/media/cart.png' };
   assert.deepEqual(assetProblems([cart, LIST[0]], where), []);
   assert.match(assetProblems([{ ...cart, image: undefined }, LIST[0]].map((a) => JSON.parse(JSON.stringify(a))), where)[0], /\[0\]\.image: missing/);
-  for (const image of ['public/media/other.png', '/etc/passwd', 'public/media/cart.glb']) assert.match(assetProblems([{ ...cart, image }, LIST[0]], where)[0], /not a picture of this list/);
+  for (const image of ['/etc/passwd', 'public/media/cart.glb']) assert.match(assetProblems([{ ...cart, image }, LIST[0]], where)[0], /is not a picture: png, jpg or webp/);
+  // A picture may start from another one, where the generator takes one, and a ring of them has no first one.
+  const a = { ...LIST[0], path: 'public/media/a.png', image: 'public/media/b.png' }; const b = { ...LIST[0], path: 'public/media/b.png', image: 'public/media/a.png' }; const both = { ...where, starts: ['3d', 'image'] };
+  assert.match(assetProblems([a], where)[0], /what makes image here starts from no picture/); assert.deepEqual(assetProblems([a], both), []); assert.deepEqual(assetProblems([{ ...a, image: a.path }], both), [], 'changed in its own place'); assert.match(assetProblems([a, b], both)[0], /is made from this one/);
   // The object is listed first, and still made last.
   const n = await world('solid', { assets: 'assets: { paths: ["public/media/**"], kinds: [image, 3d] }', plan: `${file('.peer-task/plan.md', 'Change src/double.mjs, show public/media/cart.glb')}\n${file('.peer-task/assets.json', JSON.stringify([cart, LIST[0]]))}` });
   const object = join(home, 'cart-object'); const json = '{"meshes":[{}]}  '.slice(0, 16); const head = Buffer.alloc(20); head.write('glTF'); [2, 36, 16].forEach((x, i) => head.writeUInt32LE(x, 4 + i * 4)); head.write('JSON', 16); writeFileSync(object, Buffer.concat([head, Buffer.from(json)]));
@@ -162,7 +166,7 @@ test('a 3D object is made from a picture of the same list, and again when that p
   const task = readTask(n); const [solid, picture] = task.assets; const made = calls();
   assert.equal(task.stage, 'open'); assert.match(made[0], /^draw/); assert.deepEqual(made.slice(1), [`solid ${picture.sha256}`]);
   assert.equal(git('show', `HEAD:${solid.path}`).slice(0, 4), 'glTF'); assert.match(readFileSync(join(home, 'fake/pr.md'), 'utf8'), /only read the structure[\s\S]*cart\.glb`: 3d, /);
-  assert.ok(seen('.prompt').some((p) => p.includes('- 3d: "image"')));
+  assert.ok(seen('.prompt').some((p) => p.includes('3d starts from one: "image", its path') && p.includes('whole object alone')));
   // An object made from another take of the picture is not kept.
   const { makeAssets, mediaFor } = await import('../src/assets.mjs'); const folder = join(host.P.root, 'made-3d'); const list = [cart, LIST[0]]; const media = mediaFor();
   await makeAssets(list, media, folder); const before = calls().length;
@@ -273,4 +277,38 @@ test('what cannot be made goes back to whoever asked, who does without; and nobo
   assert.match((await stopOf(runTask(m))).message, /asked for files 3 times already/); assert.equal(calls().length % 3, 0);
   const wrong = await world('elsewhere', { plan: file('.peer-task/plan.md', 'Change src/double.mjs'), code: nth('other', [`${asks([{ ...BELL, path: 'src/bell.wav' }])}${file('src/double.mjs', RIGHT)}`, 'true']) }); auto();
   await runTask(wrong); assert.equal(readTask(wrong).stage, 'open'); assert.match(prompts('THE FIX.')[0], /src\/bell\.wav[\s\S]*not where this project keeps its media/); assert.deepEqual(calls(), []);
+});
+
+// --- a picture that starts from another one ----------------------------------------------------------
+const EDIT = (t) => t.replace(/(draw-web: \{ kind: image, file: png, license: MIT,)/, `$1 with_image: "echo change $(shasum -a 256 {image} | cut -c1-64) {width}x{height} {prompt} >> ${CALLS}; ffmpeg -v error -y -i {image} -vf scale={width}:{height},negate -frames:v 1 {out}; :",`);
+const LOGO = 'public/media/logo.png'; const wide = (c) => writePicture(blank(400, 200, c)); const colour = (b) => { const p = readPicture(b); return [...p.data.subarray(0, 3)]; }; const near = (b, want) => colour(b).every((c, i) => Math.abs(c - want[i]) < 12);
+const held = (path) => spawnSync('git', ['-C', host.P.work, 'show', `HEAD:${path}`], { maxBuffer: 1 << 26 }).stdout;
+
+test('a step has a picture of the repository changed in its place: approved with its content, judged beside the former one', { skip, timeout: 90_000 }, async () => {
+  again(); const change = (words) => [{ path: LOGO, kind: 'image', words, image: LOGO }];
+  const n = await world('logo', { plan: file('.peer-task/plan.md', 'Change src/double.mjs and the logo'), code: nth('code', [`mkdir -p public/media; cp ${home}/red.png ${LOGO}; ${asks(change('the same logo, in blue'))}`, asks(change('the same logo, in blue')), asks(change('the same logo, darker')), file('src/double.mjs', RIGHT)]) });
+  writeFileSync(join(home, 'red.png'), wide([200, 40, 40])); auto((t) => EDIT(t).replace('reviewer: { tool: fake }', 'reviewer: { tool: fake, vision: true }'));
+  await runTask(n); const t = readTask(n); assert.equal(t.stage, 'open', t.stopped?.reason); const made = calls(); assert.equal(made.length, 3);
+  const [first, second, third] = made.map((l) => l.split(' ')); assert.equal(first[2], '1472x704', 'the proportions of the picture it starts from'); assert.equal(second[1], first[1], 'another take starts from the same picture, not from its own result'); assert.notEqual(third[1], first[1], 'other words start from what is there');
+  const [a] = t.assets; assert.deepEqual([t.assets.length, a.path, a.image, a.by, /^start-[0-9a-f]{16}\.png$/.test(a.start)], [1, LOGO, LOGO, 'code', true]);
+  assert.match(prompts('THE REVIEW')[0], /logo\.png: made from the picture `\.peer-task\/start-1\.png`\. Open both/); assert.match(readFileSync(join(home, 'fake/pr.md'), 'utf8'), /logo\.png`: image, .*from the words `the same logo, darker` and the picture `public\/media\/logo\.png`/);
+  assert.match(prompts('THE CODE.')[0], /`\.peer-task\/files\.md`/); assert.ok(near(held(LOGO), [200, 40, 40].map((c) => 255 - c)) || near(held(LOGO), [200, 40, 40]));
+});
+test('the picture that a person gives is where a new one starts, even for a model that sees nothing; another content is another approval', { skip, timeout: 90_000 }, async () => {
+  const { sendFile } = await import('../src/files.mjs'); const poster = { path: 'public/media/poster.png', kind: 'image', words: 'the same scene at night', image: '.peer-task/picture-1.png' }; const small = { path: 'public/media/small.png', kind: 'image', words: 'closer', image: poster.path, width: 256, height: 256 };
+  const go = async (name, colours) => {
+    await world(name, { assets: accepts, plan: `${file('.peer-task/plan.md', 'MEDIA ONLY\n- the scene is seen at night: public/media/poster.png')}\n${asks([small, poster])}` }); writeFileSync(MACHINE_FILE, EDIT(readFileSync(MACHINE_FILE, 'utf8')));
+    const { number } = openRequest('demo', 'the same scene at night', 'web', { given: [sendFile('demo', { name: 'scene.png', bytes: wide(colours) }).id] }); accept('demo', number, (await clarify(number)).proposal.revision); return { number, stopped: await stopOf(runTask(number)) };
+  };
+  const one = await go('photo', [10, 200, 10]); assert.match(one.stopped.message, /image public\/media\/poster\.png, with draw-web, from \.peer-task\/picture-1\.png: the same scene at night/); assert.deepEqual(calls(), []);
+  await runTask(one.number, undefined, { assets: one.stopped.assets.hash }); const t = readTask(one.number); assert.equal(t.stage, 'open', t.stopped?.reason);
+  const [near1, from1] = t.assets; const made = calls(); assert.equal(made.length, 2); assert.match(made[0], /the same scene at night$/, 'what the other one starts from is made first'); assert.equal(made[1].split(' ')[1], from1.sha256); assert.deepEqual([near1.start, near1.image], [undefined, poster.path]); assert.ok(near(held(poster.path), [245, 55, 245]));
+  assert.match(readFileSync(join(home, 'fake/pr.md'), 'utf8'), /poster\.png`: image, .* and a picture that was given/);
+  const two = await go('photo2', [10, 10, 200]); assert.notEqual(two.stopped.assets.hash, one.stopped.assets.hash);
+});
+test('a picture that is not there, is no picture, or is reached through a link starts nothing', { skip, timeout: 60_000 }, async () => {
+  again(); writeFileSync(join(home, 'red.png'), wide([200, 40, 40])); const from = (...images) => asks(images.map((image, i) => ({ path: `public/media/new${i}.png`, kind: 'image', words: 'x', image })));
+  const n = await world('nothing', { plan: file('.peer-task/plan.md', 'Change src/double.mjs'), code: nth('code', [`echo no > .peer-task/fake.png; ln -s ${home}/red.png .peer-task/link.png; ${from('public/none.png', '.peer-task/fake.png', '.peer-task/link.png')}${file('src/double.mjs', RIGHT)}`, 'true']) }); auto(EDIT);
+  await runTask(n); assert.equal(readTask(n).stage, 'open', readTask(n).stopped?.reason); assert.deepEqual(calls(), []);
+  assert.match(prompts('THE FIX.')[0], /there is no picture at "public\/none\.png"[\s\S]*fake\.png": it is no png, jpg or webp picture[\s\S]*goes through a link/);
 });

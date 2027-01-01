@@ -6,14 +6,15 @@
 // beforehand never says all that it would have looked for, and no program of the sandbox speaks to another model.
 
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { extname, isAbsolute, join, relative } from 'node:path';
 import { ask, settings, textAgent } from './ask.mjs';
-import { HOME, HostFailure, Stop } from './config.mjs';
-import { bytesFromWork, fetchesModel, giveAgent, localEntry, NOTES, now, P, say, taskFolder } from './host.mjs';
-import { measure, threePictures } from './media.mjs';
+import { HostFailure, Stop } from './config.mjs';
+import { bytesFromWork, fetchesModel, giveAgent, inFolder, localEntry, NOTES, now, P, say, taskFolder } from './host.mjs';
+import { readerOf } from './media.mjs';
 import { DEFAULT_MODEL, formatOf, isMedia } from './rules.mjs';
-import { PAGED, seen } from './scripts.mjs';
+import { inside, PAGED, seen, taken } from './scripts.mjs';
+import { readPicture, writePicture } from './visual.mjs';
 
 export const LOOKS = 3; const FILES = 6; const PAGES = 6; const LONG = 4000; const FILMS = ['mp4', 'mov', 'webm'];
 export const SHOWN = ['png', 'jpg', 'webp', ...PAGED, ...FILMS];
@@ -48,17 +49,30 @@ export const told = async (number, pictures, question) => {
 };
 
 // --- a file, as pictures ----------------------------------------------------------------------------
+// ffmpeg opens a file that a model may have written, so it does it in the sandbox. `go` runs one of its programs on `given` there.
+const opened = (bytes, work) => inside(async (at) => { writeFileSync(join(at, 'given'), bytes); return work(at, (program, ...args) => inFolder([program, '-v', 'error', ...args], { work: at, minutes: 3 })); });
+// A film is its beginning, its middle and its end, small enough for a model to read them fast.
+const stills = (bytes) => opened(bytes, async (at, go) => {
+  const reader = readerOf(bytes); if (!reader || isMedia('image', bytes)) return { problem: 'it is no film that can be read' };
+  const seconds = Number((await go('ffprobe', '-f', reader, '-show_entries', 'format=duration', '-of', 'csv=p=0', 'given')).output.trim().split('\n').at(-1)) || 0; const moments = seconds > 0 ? [0.1, 0.5, 0.9] : [0];
+  const r = await go('ffmpeg', '-nostdin', '-y', ...moments.flatMap((m) => ['-ss', (seconds * m).toFixed(3), '-f', reader, '-i', 'given']), ...moments.flatMap((_, i) => ['-map', `${i}:v:0`, '-vf', "scale='min(768,iw)':-2", '-frames:v', '1', '-c:v', 'mjpeg', '-q:v', '3', `still-${i}.jpg`]));
+  const pictures = moments.map((_, i) => taken(at, `still-${i}.jpg`)).filter((b) => b && isMedia('image', b));
+  return pictures.length === 0 ? { problem: `it is no film that can be read: ${r.output.trim().split('\n').at(-1).slice(0, 200)}` } : { pictures, says: seconds > 0 ? `its beginning, its middle and its end, of ${seconds.toFixed(1)} s` : 'its first moment' };
+});
+// A picture for a generator, which runs with the rights of the person: opened in the sandbox, then read and written again by Peer, so
+// that nothing but its points is left. → { bytes, width, height } or { problem }
+const WIDE = 2048;
+export const cleanPicture = (bytes) => (!isMedia('image', bytes) ? { problem: 'it is no png, jpg or webp picture' } : opened(bytes, async (at, go) => {
+  const r = await go('ffmpeg', '-nostdin', '-y', '-f', readerOf(bytes), '-i', 'given', '-frames:v', '1', '-vf', `scale='min(${WIDE},iw)':'min(${WIDE},ih)':force_original_aspect_ratio=decrease`, '-pix_fmt', 'rgba', 'clean.png');
+  const out = taken(at, 'clean.png'); if (!out) return { problem: `it cannot be read: ${r.output.trim().split('\n').at(-1).slice(0, 200)}` };
+  try { const p = readPicture(out); return { bytes: writePicture(p), width: p.width, height: p.height }; } catch (e) { return { problem: `it cannot be read: ${e.message}` }; }
+}));
 // → { pictures, says: what they are of it } or { problem }
 export const picturesIn = async (bytes, path) => {
   const end = extname(path).slice(1).toLowerCase();
   if (isMedia('image', bytes)) return { pictures: [bytes], says: '' };
   if (PAGED.includes(end)) { const r = await seen(bytes, end, PAGES); return r.pages?.length > 0 ? { pictures: r.pages, says: r.count > r.pages.length ? `its ${r.pages.length} first pages, of ${r.count}` : r.count > 1 ? `its ${r.count} pages` : '' } : { problem: r.problem ?? 'nothing of it can be shown' }; }
-  if (!FILMS.includes(end)) return { problem: `it cannot be shown: ${SHOWN.join(', ')} can` };
-  mkdirSync(join(HOME, 'made'), { recursive: true }); const at = mkdtempSync(join(HOME, 'made', 'look-'));
-  try {
-    const clip = join(at, `film.${end}`); writeFileSync(clip, bytes); const { seconds, video } = measure(clip); if (!video || !(seconds > 0)) return { problem: 'it is no film that can be read' };
-    return { pictures: threePictures(clip, seconds, at), says: `its beginning, its middle and its end, of ${seconds.toFixed(1)} s` };
-  } catch (e) { if (e instanceof HostFailure || !(e instanceof Stop)) throw e; return { problem: e.message.split('\n')[0].slice(0, 300) }; } finally { rmSync(at, { recursive: true, force: true }); }
+  return FILMS.includes(end) ? stills(bytes) : { problem: `it cannot be shown: ${SHOWN.join(', ')} can` };
 };
 
 // --- what a session asks to see ---------------------------------------------------------------------

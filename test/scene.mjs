@@ -32,7 +32,7 @@ export const ACCEPT = `echo 'VERDICT: {"accepted":true,"findings":[]}'`;
 // Each stage has its script. What every session could read is kept: the hidden checks must never be in it.
 let port;
 export const agents = (scripts, { restarts = 0, tries = 2, extra = '', specialist = 'ask' } = {}) => {
-  const cases = { 'Step: THE PLAN': 'plan', 'THE READING OF THE PLAN': 'spec', 'THE EXAMINER': 'examiner', 'IS THE CHECK FAIR': 'fair', 'THE FIX': 'fix', 'THE CODE.': 'code', 'THE FAILING TEST': 'test', 'THE REVIEW': 'review', 'THE SECURITY REVIEW': 'security', 'THE SPECIALIST': 'specialist', 'FROM AN IDEA': 'design', 'CLARIFY THE REQUEST': 'clarify', 'LEAD THE PROJECT': 'lead', 'IS THE GOAL REACHED': 'goal', 'THE ACCEPTANCE TEST': 'acceptance' };
+  const cases = { 'WHAT THE WORLD ALREADY KNOWS': 'research', 'Step: THE PLAN': 'plan', 'THE READING OF THE PLAN': 'spec', 'THE EXAMINER': 'examiner', 'IS THE CHECK FAIR': 'fair', 'THE FIX': 'fix', 'THE CODE.': 'code', 'THE FAILING TEST': 'test', 'THE REVIEW': 'review', 'THE SECURITY REVIEW': 'security', 'THE SPECIALIST': 'specialist', 'FROM AN IDEA': 'design', 'CLARIFY THE REQUEST': 'clarify', 'LEAD THE PROJECT': 'lead', 'IS THE GOAL REACHED': 'goal', 'THE ACCEPTANCE TEST': 'acceptance' };
   put(home, 'fake/agent.sh', `n=$(ls ${home}/fake/seen | wc -l | tr -d ' ')\nprintf '%s' "$1" > ${home}/fake/seen/$n.prompt\ncase "$1" in\n${Object.entries(cases).filter(([, k]) => scripts[k]).map(([words, k]) => `*"${words}"*) if [ ${k} = code ] || [ ${k} = fix ]; then grep -rl SECRET . ${home}/box > ${home}/fake/seen/$n.leak 2>/dev/null; fi\n${scripts[k]}\n;;`).join('\n')}\n*) echo "no script for this step"; exit 3;;\nesac\n`);
   rmSync(join(home, 'fake/seen'), { recursive: true, force: true }); mkdirSync(join(home, 'fake/seen'), { recursive: true });
   writeFileSync(MACHINE_FILE, `engine: { port: ${port} }
@@ -48,6 +48,8 @@ specialist: ${specialist}
 projects: { demo: { repo: me/demo, base: main } }
 ${extra}`);
 };
+// The plan goes to an agent that may read the web and change nothing, as the one Peer comes with. Needs a script for the plan.
+export const withWeb = () => writeFileSync(MACHINE_FILE, readFileSync(MACHINE_FILE, 'utf8').replace('agents: {', 'agents: { researcher: { tool: fake, edit: false, web: true },').replace('step: plan, agent: builder', 'step: plan, agent: researcher'));
 export const seen = (ending) => readdirSync(join(home, 'fake/seen')).filter((f) => f.endsWith(ending)).sort((a, b) => parseInt(a, 10) - parseInt(b, 10)).map((f) => readFileSync(join(home, 'fake/seen', f), 'utf8'));
 export const PROJECT = `zones:
   code:

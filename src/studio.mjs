@@ -176,10 +176,10 @@ export const newProduction = async (kind, words, folder) => {
 // --- a production asked for in a conversation --------------------------------------------------------
 // The same model, prompt and rules as `peer new`; the answer is a question or a plan, and nothing is written.
 const shown = (pictures) => pictures.map((file, i) => { const bytes = readFileSync(file); return { name: `pictures/${i + 1}.${formatOf(bytes)}`, bytes }; });
-export const planRequest = async ({ number, kind, words, said, pictures, effort }, { over }) => writePlan(kind, said, {
+export const planRequest = async ({ number, kind, words, said, pictures, effort }, { over, web }) => writePlan(kind, said, {
   effort,
   idea: plainLines(words).trim().slice(0, 4000), pictures: shown(pictures), questions: !over, head: `# Accepted in the conversation ${number}. Any later change asks for your approval again: peer approve ${number}\n# The keys are in docs/work/studio.md.`,
-  more: `You talk with the person: the conversation so far follows. When they ask to change a plan you proposed, keep the rest of it.\n${over ?? `If only they can say something the plan depends on, ask instead of planning: answer with {"questions":[{"question":"...","options":["...","..."]}]} and nothing else, ${QUESTIONS} questions at most. What you can choose well yourself is not a question.`}`,
+  more: `You talk with the person: the conversation so far follows. When they ask to change a plan you proposed, keep the rest of it.\n${over ?? `If only they can say something the plan depends on, ask instead of planning: answer with {"questions":[{"question":"...","options":["...","..."]}]} and nothing else, ${QUESTIONS} questions at most. What you can choose well yourself is not a question.`}${web ? `\n\n${web}` : ''}`,
 });
 // The text the person accepted becomes the folder, and their agreement is the approval of its plan.
 export const adoptPlan = (folder, text, pictures) => {

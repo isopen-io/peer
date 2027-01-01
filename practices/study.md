@@ -1,0 +1,7 @@
+- One question, written first, whose answer changes a decision. Who decides, and when.
+- The method is said before the results: what was looked at, over what period, how it was counted, what was left out and why.
+- Two sources that do not depend on each other for each fact that carries the conclusion. The first source, not the one that quotes it, with its date.
+- What is known, what is supposed and what nobody knows are three lists. A figure comes with its range, not with a false precision.
+- The options are compared on the same criteria, the one of doing nothing included: cost, gain, time, risk, what cannot be undone.
+- The best argument against the conclusion is in the text, with its answer.
+- The recommendation says who does what, by when, at what cost, and what would make one change one's mind.

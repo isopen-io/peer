@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 const { checkText, setValue } = await import('../src/config.mjs');
-const { DELIVERABLES, DISCIPLINES, disciplinesFor, missingIn, PHASES, readLead, standingLines, standingOf } = await import('../src/practices.mjs');
+const { DELIVERABLES, DISCIPLINES, disciplinesFor, missingIn, PHASES, readLead, standingLines, standingOf, stepIn } = await import('../src/practices.mjs');
 const { lastStanding, practicesHere, standingHere } = await import('../src/standing.mjs');
 const { lastLead, lead, leadsOn, takeStep } = await import('../src/lead.mjs'); const { turn } = await import('../src/loop.mjs');
 const { cancel, note, requests } = await import('../src/requests.mjs'); const { investigate } = await import('../src/beside.mjs');
@@ -36,8 +36,9 @@ test('the project says where something is, or that it does without it, and the n
   assert.throws(() => checkText('machine', 'lead: always'), /lead/); assert.equal(checkText('machine', '').lead, 'ask');
 });
 test('a session gets the practices of its product, and those of the project first', () => {
-  assert.deepEqual(disciplinesFor(), ['software']); assert.deepEqual(disciplinesFor({ kinds: ['web', 'node-server'], documents: true, media: true }), DISCIPLINES);
+  assert.deepEqual(disciplinesFor(), ['process', 'software']); assert.deepEqual(disciplinesFor({ kinds: ['web', 'node-server'], documents: true, media: true }), DISCIPLINES);
   for (const n of [...DISCIPLINES, 'lead']) assert.ok(readFileSync(new URL(`../practices/${n}.md`, import.meta.url), 'utf8').split('\n').length <= 25, `${n} is short`);
+  const steps = readFileSync(new URL('../practices/steps.md', import.meta.url), 'utf8'); for (const kind of ['clarify', 'plan', 'spec', 'test', 'code', 'hidden', 'review', 'security', 'acceptance', 'specialist', 'goal']) { const lines = stepIn(steps, kind); assert.match(lines, /^- /, kind); assert.ok(lines.length < 900 && !lines.includes('##'), kind); } assert.equal(stepIn(steps, 'merge'), '');
   assert.ok(DELIVERABLES.every((d) => PHASES.includes(d.phase) && !d.ask.includes('"')), 'an ask is pasted between quotes');
 });
 

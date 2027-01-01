@@ -5,7 +5,7 @@ import { existsSync, lstatSync, readFileSync, renameSync, writeFileSync } from '
 import { join } from 'node:path';
 import { APP, baseRef, P, project, run } from './host.mjs';
 import { detectKinds } from './kinds.mjs';
-import { disciplinesFor, standingOf } from './practices.mjs';
+import { disciplinesFor, standingOf, stepIn } from './practices.mjs';
 
 const HEAVY = 300_000; const KEPT = () => join(P.root, 'standing.json');
 // The clone is always the base branch, and nobody edits it. A link in it is not followed.
@@ -30,4 +30,7 @@ export const lastStanding = () => { try { return existsSync(KEPT()) ? JSON.parse
 // The practices that a session receives. A project that has its own, `.peer/practices/<name>.md` on its base branch, is followed.
 const practice = (name) => { const own = join(P.guide, '.peer/practices', `${name}.md`); return readFileSync(existsSync(own) && lstatSync(own).isFile() ? own : join(APP, 'practices', `${name}.md`), 'utf8').trim(); };
 export const practicesText = (names) => names.map((n) => `### ${n}\n${practice(n)}`).join('\n\n');
-export const practicesHere = (more = {}) => `## Practices of the trade\n\nThey guide how what is asked gets done. They never add to what is asked, and the repository's own rules win over them.\n\n${practicesText(disciplinesFor({ kinds: kindsHere(), ...more }))}`;
+const GUIDE = "They guide how what is asked gets done. They never add to what is asked, and the repository's own rules win over them.";
+// Every step has those of its moment, whatever the effort. → '' for a step that has none.
+export const stepText = (kind) => { const lines = stepIn(practice('steps'), kind); return lines === '' ? '' : `## How this step is done well\n\n${GUIDE}\n\n${lines}`; };
+export const practicesHere = (more = {}) => `## Practices of the trade\n\n${GUIDE}\n\n${practicesText(disciplinesFor({ kinds: kindsHere(), ...more }))}`;

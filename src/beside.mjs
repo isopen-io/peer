@@ -31,7 +31,8 @@ const whyNot = async (kind) => {
 };
 
 // Its own tree, on the base branch, whatever a task left in the other one.
-export const fromBase = (work) => inTree('look', async () => {
+// `tree`: whoever may work at the same time as another one has a tree of its own.
+export const fromBase = (work, tree = 'look') => inTree(tree, async () => {
   rmSync(join(P.common, 'worktrees', basename(P.work), 'index.lock'), { force: true });
   ifOnline(fetchBase); ensureWorkTree();
   git('checkout', '-q', '-f', '--detach', baseRef()); git('clean', '-ffdxq');

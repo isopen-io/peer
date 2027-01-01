@@ -219,6 +219,7 @@ export const agentNamed = (name, model, { free = false } = {}) => {
   return there ? { ...mine, entry: undefined, model: there.model, context: there.context, vision: there.vision ?? !/--language-only/.test(there.serve ?? '') } : mine;
 };
 // What the project's agents may do here. A project without its file yet asks for nothing.
+export const webGranted = () => grants()?.web !== false;
 const grants = () => { const all = policy(); const file = projectFile(); return grantsFor(all.mcp, all.grants, file && readProjectFile(file).tools); };
 const named = (name, model) => {
   const all = policy(); const found = name && Object.hasOwn(all.agents, name) ? name : Object.keys(all.agents)[0];

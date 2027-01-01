@@ -5,7 +5,8 @@
 // exist elsewhere: the project then says where, or that it does not need it (`practices` in project.yaml).
 
 export const PHASES = ['frame', 'design', 'build', 'verify', 'release', 'operate'];
-export const DISCIPLINES = ['software', 'interface', 'service', 'document', 'media'];
+// The first one holds for any subject: how good work goes, from its frame to what it teaches.
+export const DISCIPLINES = ['process', 'software', 'interface', 'service', 'document', 'study', 'media'];
 
 const UI = ['web', 'xcode', 'android', 'flutter']; const LOCKS = ['web', 'node-server', 'node-cli', 'node', 'rust', 'go', 'flutter', 'python'];
 const any = (kinds, list) => kinds.some((k) => list.includes(k));
@@ -74,7 +75,10 @@ export const missingIn = (standing) => standing.flatMap((p) => p.items.filter((i
 export const standingLines = (standing) => standing.flatMap(({ phase, items, seen, of }) => [`${phase.toUpperCase().padEnd(10)}${of === 0 ? 'nothing is asked of this kind of product' : `${seen} of ${of} seen`}`, ...items.map((i) => `  ${i.seen ? '✓' : '·'} ${i.name.padEnd(13)}${i.seen ?? `not seen: ${i.what}`}`)]);
 
 // Which practices a session needs: the least that covers what it touches.
-export const disciplinesFor = ({ kinds = [], documents = false, media = false } = {}) => DISCIPLINES.filter((d) => ({ software: true, interface: any(kinds, UI), service: any(kinds, ['node-server']), document: documents, media })[d]);
+export const disciplinesFor = ({ kinds = [], documents = false, media = false } = {}) => DISCIPLINES.filter((d) => ({ process: true, software: true, interface: any(kinds, UI), service: any(kinds, ['node-server']), document: documents, study: documents, media })[d]);
+
+// A few lines for each kind of step, one title each, in one file (practices/steps.md).
+export const stepIn = (text, kind) => { const lines = String(text).split('\n'); const at = lines.findIndex((l) => l.trim() === `## ${kind}`); if (at < 0) return ''; const end = lines.findIndex((l, i) => i > at && /^## /.test(l)); return lines.slice(at + 1, end < 0 ? undefined : end).join('\n').trim(); };
 
 // --- the next steps that a session proposes ---------------------------------------------------------------
 export const NEXT = 5;

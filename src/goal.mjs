@@ -106,7 +106,7 @@ export const lookAtGoal = async (number) => {
   const task = readTask(number); const before = P.part;
   now({ project: P.name, number, title, stage: 'goal', doing: 'comparing the result with what was asked' }); say(`${number}: ${standWords(states)}. Look ${looks.length + 1} at its goal`);
   let found; usePart(request.part);
-  try { found = await fromBase(() => compare(request, { criteria, states })); } catch (e) { if (!(e instanceof Stop) || e instanceof HostFailure) throw e; return halted(number, { reason: e.message }); } finally { usePart(before); }
+  try { found = await fromBase(() => compare(request, { criteria, states }), 'goal'); } catch (e) { if (!(e instanceof Stop) || e instanceof HostFailure) throw e; return halted(number, { reason: e.message }); } finally { usePart(before); }
   const { answers, pieces } = found; const due = stillDue(answers); const reached = answers.filter((a) => a.reached).length; const count = `${reached} of ${criteria.length} criteria reached`;
   // The program does not ask the session: its own count speaks first. Nothing stops a goal that is reached.
   const course = due.length === 0 ? { state: 'forward' } : roundIn([...looks.slice(task.from ?? 0), { answers, pieces }]) ?? found.course; const goes = course.state === 'forward';

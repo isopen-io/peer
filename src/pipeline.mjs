@@ -31,14 +31,15 @@ import {
 } from './host.mjs';
 import { byHand, listen, ordersOf } from './remarks.mjs';
 import { baseMoved, changeOf, factsOf, flowFor, flowNow, forgetSecrets, holdsOf, owedReview, secretsOf, sentBack, settle, withoutCi } from './proven.mjs';
-import { note, requestIssue } from './requests.mjs';
+import { note, requestIssue, requestOf } from './requests.mjs';
 import {
   assertsFailure, branchName, compactPlan, dependsOn, draftDependencies, draftProblems, exact, fill, formatOf, hooksFor, imagesIn, interrupted, isMedia, isRequest, journalEntry, journalProblems, journalSection, linkDependencies, placeholdersIn, readRequirements, kindOf, matches, mediaOnly, nameOf, networkLoss, nextStep, notReady, partOf, protectedPaths, readReview, reasonFor, resumeBrief, sequence, signatures, stageNotes, stripJournalSection, trailer, unannounced, readDelivered, writerOf,
 } from './rules.mjs';
 import { sayPlace } from './places.mjs';
 import { DISCIPLINES } from './practices.mjs';
-import { practicesHere, practicesText } from './standing.mjs';
+import { practicesHere, practicesText, stepText } from './standing.mjs';
 import { linesIn, ordersFrom, orderWords, WHOLE } from './orders.mjs';
+import { research, researchFor } from './research.mjs';
 import { lessonOf, sameFailure, withWay } from './ways.mjs';
 import { follows, readingOwed, specialistHolds } from './specialist.mjs';
 import { foldersOf, guardedPaths, pullHolds, readSecurity } from './trust.mjs';
@@ -240,9 +241,18 @@ const CALLS = 3;
 // The issue was rewritten while a session was at work for its former text: what comes next would be for nobody.
 class Amended extends Error {}
 const WRITES = ['plan', 'test', 'code', 'fix'];
+const levelOf = (issue) => ordersFrom(linesIn(issue.body)).effort ?? policy().effort;
+// What the trade says of this step, whatever the effort. From "high" on, who makes and who judges also read the practices of the
+// product, which only the plan reads below it.
+const tradeIn = (work) => { const media = mediaFor(); return practicesHere({ documents: Boolean(media?.documents), media: Boolean(media?.made), ...(work === 'media' ? { kinds: [] } : {}) }); };
+const practised = ({ issue, work }, kind) => [stepText(kind), ['test', 'code', 'review'].includes(kind) && ['high', 'max', 'sama'].includes(levelOf(issue)) && tradeIn(work)].filter(Boolean).join('\n\n');
+const pieceOf = ({ number }) => (isRequest(number) ? requestOf(P.name, number).of : undefined);
+// What the web says of it, looked up once by a session that changes nothing (src/research.mjs). It sees the text, and neither the
+// pictures nor the documents that the person gave.
+export const lookedUp = ({ issue: { number, title, body }, stillAsked }, step, effort) => research({ issue: { number, title, body }, of: pieceOf({ number }), step, effort }, (as, more, holes) => ask({ issue: { number, title, body }, stillAsked }, as, more, holes), (facts) => appendJournal(number, 'research', facts));
 export const ask = async (task, step, more = '', holes = {}) => {
   const { issue } = task;
-  const stage = step.step;
+  const stage = step.step; const calls = step.calls ?? CALLS; const known = issue.number && kindOf(step) !== 'research' ? researchFor(issue, pieceOf(issue), kindOf(step)) : '';
   let resume = '';
   const seen = await picturesOf(issue); const given = await wordsGiven(P.name, issue.given);
   for (let call = 1; ; call += 1) {
@@ -252,8 +262,8 @@ export const ask = async (task, step, more = '', holes = {}) => {
     prepareSandbox(agent);
     const notesKind = ['plan', 'test', 'code', 'hidden'].includes(kindOf(step));
     const text = [
-      Object.entries({ __BASE__: task.base ?? '', ...holes }).reduce((t, [k, v]) => t.replaceAll(k, v), promptOf(step)),
-      `# ${isRequest(issue.number) ? 'Request' : 'Issue'} ${nameOf(issue.number)}: ${issue.title}\n\n<issue>\n${issue.body}\n</issue>`, showPictures(seen, agent), showGiven(given), showMedia(task, agent, [...JUDGES, 'specialist'].includes(kindOf(step))), more, resume,
+      Object.entries({ __BASE__: task.base ?? '', ...holes }).reduce((t, [k, v]) => t.replaceAll(k, v), promptOf(step)), practised(task, kindOf(step)),
+      `# ${isRequest(issue.number) ? 'Request' : 'Issue'} ${nameOf(issue.number)}: ${issue.title}\n\n<issue>\n${issue.body}\n</issue>`, showPictures(seen, agent), showGiven(given), showMedia(task, agent, [...JUDGES, 'specialist'].includes(kindOf(step))), known, more, resume,
       ...(notesKind ? ['End with up to 8 lines of the form `NOTE decided: …`, `NOTE rejected: …` or `NOTE discovered: …` — the only part of your session a later call will keep.'] : []),
     ].filter(Boolean).join('\n\n');
     say(`${stage}: ${agent.name} is working with ${agent.tool}, ${agent.entry ?? agent.model}${call > 1 ? ` (call ${call})` : ''}`);
@@ -270,7 +280,7 @@ export const ask = async (task, step, more = '', holes = {}) => {
     }
     if (!r.cut) stop(`the agent failed during "${stage}" (code ${r.code}): ${r.output.trim().slice(-800)}`);
     // A call that was cut is not a task that failed: the files are still there, and the work goes on.
-    if (call >= CALLS) stop(`the model was cut ${CALLS} times during "${stage}": the task may be too large, split the issue`);
+    if (call >= calls) stop(`the model was cut ${calls} time(s) during "${stage}": the task may be too large, split the issue`);
     say(`${stage}: the call was cut, I start it again`);
     appendJournal(issue.number, 'cut', { step: stage, kind: kindOf(step) });
     // The relaunch starts from the compacted plan, not from a bare phrase: the plan on disk and the prompt both carry it.
@@ -714,7 +724,7 @@ export const kinds = {
     for (let attempt = 1; attempt <= tries; attempt += 1) {
       doubted = false; now({ attempt, tries });
       if (media) guidesFor(media).forEach(([name, text]) => giveAgent(name, text));
-      await ask(task, step, [lesson, task.reread, decides(task.issue) && DECIDE, practicesHere({ documents: Boolean(media?.documents), media: Boolean(media?.made) }), media && offer(media), refused].filter(Boolean).join('\n\n'));
+      await ask(task, step, [lesson, task.reread, decides(task.issue) && DECIDE, tradeIn(), media && offer(media), refused].filter(Boolean).join('\n\n'));
       restore(changes());
       const plan = readFromAgent('plan.md') ?? stop('the model wrote no plan');
       writeFileSync(join(taskFolder(number), 'plan.md'), plan);
@@ -1248,6 +1258,7 @@ export const advance = async (task, issue, branch, approved, until, between, lat
     let result; let refused = false;
     try {
       const { hash } = task.asked; const stillAsked = () => { steered(number); const read = latest?.(); if (read && askedOf(read) !== hash) throw new Amended(); };
+      if (step) await lookedUp({ issue, stillAsked }, kind, levelOf(issue));
       const own = await kinds[kind]({ ...task, issue, branch, approved, stillAsked }, step);
       refused = (JUDGES.includes(kind) && own.stage === codeStep(task)) || (kind === 'spec' && Boolean(own.reread));
       result = together({ ...task, issue }, step, own);

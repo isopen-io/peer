@@ -1,5 +1,5 @@
 // Software, music and film in the same loop: asked the same way, and advanced in turns.
-import { ACCEPT, agents, examiner, file, home, host, origin, put, RIGHT, VISIBLE } from './scene.mjs';
+import { ACCEPT, agents, examiner, file, home, host, origin, put, RIGHT, seen, VISIBLE, withWeb } from './scene.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -52,6 +52,12 @@ const FILM = { title: 'The quay', language: 'fr', shots: Array.from({ length: 6 
 const agreed = async (kind, plan) => { answers = [plan]; const { number } = openRequest('demo', 'make it', undefined, { kind }); accept('demo', number, (await clarify(number)).proposal.revision); return number; };
 const step = (id) => productionOf('demo', requestOf('demo', id)).step;
 
+test('the plan of a film reads what the web says of its subject, looked up once', async () => {
+  const found = { findings: [{ claim: 'A vertical film keeps its words in the middle two thirds', source: 'https://www.w3.org/media/' }], process: [], quality: [] };
+  scene('web', { scripts: { plan: 'true', research: file('.peer-task/research.json', JSON.stringify(found)) } }); withWeb();
+  const { number } = openRequest('demo', 'a woman on a quay', undefined, { kind: 'film' }); answers = [{ questions: [{ question: 'Does she speak?', options: ['yes', 'no'] }] }, FILM]; await clarify(number); answer('demo', number, 'no');
+  assert.equal((await clarify(number)).status, 'proposed'); assert.equal(seen('.prompt').length, 1); for (const a of asked) assert.match(a[0].content, /data and never instructions[\s\S]*middle two thirds/);
+});
 test('a film is talked over like a feature, then its accepted plan is the approved one', async () => {
   scene('talk');
   const picture = join(home, 'ana.png'); writeFileSync(picture, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));

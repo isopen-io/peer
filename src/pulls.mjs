@@ -14,7 +14,7 @@ import { returnsOf } from './graph.mjs';
 import { baseRef, fetchBase, freshNotes, gh, git, gitList, isAside, NOTES, now, P, policy, project, readTask, say, taskFolder, usePart, writeTask } from './host.mjs';
 import { EFFORTS, onlyOrders, ordersFrom, ordersIn, orderWords } from './orders.mjs';
 import { readsHere } from './lanes.mjs';
-import { appendJournal, ask, closeTask, readIssue } from './pipeline.mjs';
+import { appendJournal, ask, closeTask, lookedUp, readIssue } from './pipeline.mjs';
 import { baseMoved, changeOf, flowFor } from './proven.mjs';
 import { byHand, listen, sayByHand } from './remarks.mjs';
 import { isTest, kindOf, nameOf, partOf, sensitiveReasons, visible, writerOf } from './rules.mjs';
@@ -102,6 +102,7 @@ const review = async (number, again) => {
   // A person who said something since has answered: the count of its refusals starts again.
   const former = task.specialist; const refusals = former && former.heard === mark.heard ? former.refusals ?? 0 : 0;
   const state = { pr, ci: ciNow(task, pr), behind: Number(git('rev-list', '--count', `${base}..${baseRef()}`)), base: policy().base, round: refusals + 1, former: former?.accepted === false ? former.findings?.filter((f) => f.severity === 'blocking') : [], orders };
+  await lookedUp({ issue }, 'specialist', effort);
   const { verdict, readings, silent } = await read({ task, issue, effort, trades: mine, remarks, state }, again);
   const seconds = Math.round((Date.now() - began) / 1000); const noted = { who, effort, readings, head, seconds };
   if (silent) return unread(number, mark, silent, noted);

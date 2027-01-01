@@ -8,13 +8,15 @@ import { APP, baseRef, ensureWorkTree, fetchBase, freshNotes, git, giveAgent, in
 import { aboutLine, fileOf, hashOf, readAbout, sameText, taskAt, TASKS, tasksWords, underWay, withoutAbout } from './change.mjs';
 import { ifOnline } from './hindrance.mjs';
 import { answerAsks } from './draft.mjs';
-import { ask } from './pipeline.mjs';
+import { ask, lookedUp } from './pipeline.mjs';
 import { KIND_WORDS, nameOf, QUESTIONS, readProposal, readQuestions, transcript } from './rules.mjs';
 import { linesIn, ordersFrom, ordersIn, waitsFor, WHOLE, withOrders, withoutOrders } from './orders.mjs';
 import { BOUNDS, criteriaOf, planText, readPieces } from './pieces.mjs';
 import { formOf, piecesWritten, takenNow, takenText } from './goal.mjs';
 import { loopsOf, withLoops, withoutLoops } from './shape.mjs';
 import { answerForStudio } from './productions.mjs';
+import { practicesHere } from './standing.mjs';
+import { researchFor } from './research.mjs';
 import { accept, note, requestOf, unanswered } from './requests.mjs';
 
 const ROUNDS = 3; const TRIES = 3;
@@ -71,11 +73,12 @@ const reply = async (request) => {
   const mayAsk = silent ? 'Ask nothing: this person lets you decide. Write `.peer-task/request.md` now. For each choice they could have made, take the option that fits the repository best and is easiest to undo, and say it under `## Assumptions` with its alternative.' : rounds >= ROUNDS ? 'You have asked enough questions. Write `.peer-task/request.md` now, and say under `## Assumptions` what you decided without an answer.' : `You may ask, ${QUESTIONS} questions at most.`;
   const whole = request.issue === undefined && !forced && level === WHOLE; const taken = whole ? takenNow(number) : undefined; const most = whole ? TRIES + 2 : TRIES;
   let refused = '';
+  if (request.issue === undefined && !forced) await lookedUp({ issue: { number, title: 'what a person asks for', body: words } }, 'clarify', level);
   for (let attempt = 1; attempt <= most; attempt += 1) {
     // Many files are corrected in place: written again from nothing, they would each be wrong elsewhere.
     if (attempt === 1 || !whole) freshNotes();
     tasks.forEach((t) => giveAgent(fileOf(t), `# ${t.title}\n\n${t.body}\n`));
-    await ask({ issue: { number, title: 'what a person asks for, and the conversation so far', body: transcript(events), pictures, given } }, { step: 'clarify', kind: 'clarify', agent, model }, [sections, tasksWords(tasks, forced), whole && cutText(issues, taken, request.wants), mayAsk, refused].filter(Boolean).join('\n\n'));
+    await ask({ issue: { number, title: 'what a person asks for, and the conversation so far', body: transcript(events), pictures, given } }, { step: 'clarify', kind: 'clarify', agent, model }, [sections, tasksWords(tasks, forced), whole && practicesHere({ documents: true, media: true }), whole && cutText(issues, taken, request.wants), mayAsk, refused].filter(Boolean).join('\n\n'));
     const questions = readFromAgent('questions.json');
     const over = silent || rounds >= ROUNDS;
     // A question alone comes first: whoever asks has not decided what the message is about.
@@ -116,7 +119,12 @@ const fromRepository = (request) => inTree('ask', () => orFailed(async () => {
   git('checkout', '-q', '-f', '--detach', baseRef()); git('clean', '-ffdxq');
   return reply(request);
 }));
-const answerIn = (request) => (request.kind ? orFailed(() => answerForStudio(request, { said: transcript(request.events), silent: Boolean(request.of) || policy().questions === 'decide' })) : fromRepository(request));
+// A film or a piece of music has no step of its own here: what the web says of it goes to the session that writes its plan.
+const webFor = async ({ number, events, effort, of }) => {
+  const words = events.filter((e) => e.type === 'said').map((e) => e.text).join('\n'); const issue = { number, title: 'what a person asks for', body: words };
+  await lookedUp({ issue }, 'plan', ordersFrom([...(effort ? [{ effort }] : []), ...ordersIn(words)]).effort ?? policy().effort); return researchFor(issue, of, 'plan');
+};
+const answerIn = (request) => (request.kind ? orFailed(async () => answerForStudio(request, { web: await webFor(request), said: transcript(request.events), silent: Boolean(request.of) || policy().questions === 'decide' })) : fromRepository(request));
 const answerOne = async (id) => {
   const request = requestOf(P.name, id);
   if (request.status !== 'thinking') return request;

@@ -32,7 +32,7 @@ const KNOWN = { 'unsloth/Muse-Glimmer-1.5-30B-GGUF:UD-IQ4_XS': 15.7, 'ISTA-DASLa
 // GB a text model asks of this machine: 0 when it runs elsewhere, null when nobody has said.
 export const needOf = ({ engine, models }, name) => {
   const entry = Object.hasOwn(models, name) ? models[name] : engine;
-  return entry.url ? 0 : KNOWN[entry.model] ?? gigabytes(entry.memory);
+  return entry.url || entry.provider ? 0 : KNOWN[entry.model] ?? gigabytes(entry.memory);
 };
 export const fits = (need, tier, gb) => {
   const cap = capFor(tier, gb);

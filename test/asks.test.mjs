@@ -1,5 +1,5 @@
 // A document changed in words: asked on a real server, written by a model that is a script here, and found by whoever asked.
-import { agents, home, host, origin } from './scene.mjs';
+import { agents, home, host, model, origin } from './scene.mjs';
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,12 +14,12 @@ const person = (name, ...may) => async (path, body, more = {}) => {
   try { const [code, said] = await consoleRoute(request, new URL(path, 'http://localhost'), { person: name, hub: null, projects: null, kind: 'person', from: 'tunnel', code: () => name, may }, ground) ?? [null]; return { code, body: said }; } catch (e) { if (!(e.code >= 400) && !(e instanceof Stop)) throw e; return { code: e.code ?? 409, body: { error: e.message } }; }
 };
 const good = (shape, a, code = 200) => { assert.equal(a.code, code, JSON.stringify(a.body)); assert.deepEqual(fits(shape, a.body), []); return a.body; };
-// `says(messages)` → what the model answers. Everything else goes where it went.
+// `says(messages)` → what the model answers.
 const asked = [];
 const scene = async (says, work) => {
-  agents({}, { extra: 'toolbox: { download: never }\n' }); origin(`asks-${Math.random()}`); for (const of of ['papers', 'files', 'made', 'asks', 'state']) rmSync(join(home, 'projects/demo', of), { recursive: true, force: true }); asked.length = 0; const { fetch } = globalThis;
-  globalThis.fetch = async (url, o) => { if (!String(url).endsWith('/chat/completions') || !/"system"/.test(o.body)) return fetch(url, o); const { messages } = JSON.parse(o.body); asked.push(messages); return { ok: true, json: async () => ({ choices: [{ message: { content: says(messages) } }] }) }; };
-  try { return await work([person('ana', 'talk'), person('leo', 'talk')]); } finally { globalThis.fetch = fetch; }
+  agents({}, { extra: 'toolbox: { download: never }\n' }); origin(`asks-${Math.random()}`); for (const of of ['papers', 'files', 'made', 'asks', 'state']) rmSync(join(home, 'projects/demo', of), { recursive: true, force: true }); asked.length = 0;
+  model.says = (messages) => { asked.push(messages); return says(messages); };
+  try { return await work([person('ana', 'talk'), person('leo', 'talk')]); } finally { model.says = null; }
 };
 const send = (who, name, bytes) => who('/files/demo', Buffer.from(bytes), { 'content-type': 'application/octet-stream', 'x-peer-name': name });
 const SHORT = '---\ntitle: Offer\n---\n\n# Offer\n\nTen baskets.\n';

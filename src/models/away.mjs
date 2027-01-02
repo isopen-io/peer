@@ -10,15 +10,18 @@ import { keyMissing, leaves } from './keys.mjs';
 import { dayFull } from './spend.mjs';
 
 const ASKED = { mind: 'what it decides', text: 'its own questions', document: 'its documents', diagram: 'its diagrams', vision: 'what it looks at' };
-// Which model of these settings does what: [{ agent, what }], for the steps and for what Peer itself asks.
+// Which model of these settings does what: [{ agent, step or what }], for the steps and for what Peer itself asks.
 export const usesOf = (all) => {
   const asks = Object.keys(ASKED).flatMap((k) => [all.use[k] ?? []].flat().filter((n) => n === 'default' || all.models[n]?.kind === 'text').map((name) => ({ agent: resolveAgent('make', { ...all, agents: { make: { model: name } } }), what: ASKED[k] })));
-  return [...all.flow.filter((s) => kindOf(s) !== 'assets').map((s) => ({ agent: agentOf(all, s.agent, s.model), what: `the step ${s.step}` })), ...asks];
+  return [...all.flow.filter((s) => kindOf(s) !== 'assets').map((s) => ({ agent: agentOf(all, s.agent, s.model), step: s.step })), ...asks];
 };
 const placeOf = ({ provider, url }) => (provider ? `the provider "${provider.name}"` : new URL(url).host);
-const grouped = (uses) => [...new Map(uses.map(({ agent }) => [`${agent.entry ?? agent.model} ${placeOf(agent)}`, agent])).values()].map((agent) => ({ agent, what: [...new Set(uses.filter((u) => u.agent.model === agent.model && placeOf(u.agent) === placeOf(agent)).map((u) => u.what))] }));
+const grouped = (uses) => [...new Map(uses.map(({ agent }) => [`${agent.entry ?? agent.model} ${placeOf(agent)}`, agent])).values()].map((agent) => {
+  const mine = uses.filter((u) => u.agent.model === agent.model && placeOf(u.agent) === placeOf(agent)); const [steps, asks] = ['step', 'what'].map((k) => [...new Set(mine.map((u) => u[k]).filter(Boolean))]);
+  return { agent, steps, what: [...(steps.length > 0 ? [`the step${steps.length > 1 ? 's' : ''} ${steps.join(', ')}`] : []), ...asks] };
+});
 const fileOf = (name) => ['project.yaml', 'repo/.peer/project.yaml'].map((f) => join(HOME, 'projects', name, f)).find((f) => existsSync(f));
-// → [{ name, refused, away: [{ agent, what }] }], a project whose settings cannot be read being said with itself.
+// → [{ name, refused, away: [{ agent, steps, what }] }], a project whose settings cannot be read being said with itself.
 export const awayNow = (m = machine()) => Object.entries(m.projects).flatMap(([name, own]) => {
   try {
     const file = fileOf(name); const parts = [undefined, ...(own.parts ?? []).map((p) => p.part)];

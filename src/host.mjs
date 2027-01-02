@@ -18,6 +18,7 @@ import { cannotHold, grantsFor, withGrants } from './grants.mjs';
 import { verdict } from './tiers.mjs';
 import { DEFAULT_MODEL, engineFor, fill, hasName, nameOf, networkLoss, quote, visible } from './rules.mjs';
 import { crowded, exclusively, nameIn, portsIn, SLOT, WRITERS } from './slots.mjs';
+import { forgeOf } from './forge.mjs';
 
 export const APP = dirname(dirname(fileURLToPath(import.meta.url)));
 export let AGENT_BOX = join(HOME, nameIn('box/agent'));
@@ -49,9 +50,9 @@ process.env.GIT_HTTP_LOW_SPEED_LIMIT ??= '1'; process.env.GIT_HTTP_LOW_SPEED_TIM
 export let P = null;
 // `guide` is where the project's own instructions and prompts are read: the bench plays in another clone, with those of today.
 export const useProject = (name, root = join(HOME, 'projects', name), guide = join(root, 'repo')) => {
-  const { repo } = policyFor(name);
+  const { repo, forge, origin } = policyFor(name);
   P = {
-    name, repo, root, guide, clone: join(root, 'repo'), common: join(root, 'repo/.git'), work: join(root, nameIn('work')), native: join(root, nameIn('native')),
+    name, repo, forge, origin, root, guide, clone: join(root, 'repo'), common: join(root, 'repo/.git'), work: join(root, nameIn('work')), native: join(root, nameIn('native')),
     state: join(root, 'state'), derived: join(root, nameIn('derived')),
   };
   mkdirSync(P.state, { recursive: true });
@@ -113,9 +114,15 @@ export const gitList = (...args) => {
   if (r.code !== 0) hostFailure(`git ${args[0]}: ${r.output.trim().slice(-600)}`);
   return r.raw.split('\0').filter(Boolean);
 };
-export const gh = (...args) => must('gh', args, { cwd: HOME, remote: true });
+// What answers in the words of `gh`: GitHub, or the files of this machine for a project that Peer follows itself.
+const keptHere = () => P?.forge === 'peer';
+const forgeHere = () => forgeOf({ project: P.name, folder: join(P.root, 'forge'), base: policy().base, git: (...a) => exclusively('git', () => cloneGit(...a)) });
+export const gh = (...args) => (keptHere() ? forgeHere()(args) : must('gh', args, { cwd: HOME, remote: true }));
+// Nobody plays a CI for such a project: what this machine judged is the last word.
+export const hasCi = () => !keptHere();
 // The same, without holding the others up.
 export const ghBeside = (...args) => new Promise((done, fail) => {
+  if (keptHere()) { try { done(gh(...args)); } catch (e) { fail(e); } return; }
   execFile('gh', args, { cwd: HOME, encoding: 'utf8', timeout: 120_000, maxBuffer: 256 * 1024 * 1024 }, (e, out, err) => (e ? fail(remoteError(`gh ${args.join(' ')}: ${(err || e.message).trim().slice(-600)}`)) : done(out)));
 });
 

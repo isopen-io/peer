@@ -377,7 +377,7 @@ When Peer stops, another program of this machine may take the port. So before ea
 
 [The console](../interfaces/console.md) says what the page shows and does, [links](../interfaces/links.md) how it follows other instances, and [people of the console](../interfaces/console-people.md) how somebody else gets an address of their own.
 
-The page never approves native code, media, or a finished film, and never merges.
+The page never approves native code, media, or a finished film. It merges nothing at GitHub. For a project whose pull requests Peer keeps itself, someone with `control` merges or refuses there, and only the commit they have read: [projects](../work/projects.md).
 
 ## projects
 
@@ -396,6 +396,13 @@ projects:
 ```
 
 `parts` gives each part of a project its own models. An issue belongs to the first part with a matching label or title; `labels` and `titles` are patterns, as in project.yaml. A part may set `use` and `agents`. The pull request names the models that worked.
+
+`forge` and `origin` say where a project lives; `peer init` and `peer connect` write them ([projects](../work/projects.md)).
+
+| | |
+|---|---|
+| `forge` | `github` (the default): tasks and pull requests are at GitHub, in `repo` · `peer`: Peer keeps them on this machine |
+| `origin` | with `forge: peer`, the address of the git server. Absent: the project is on this machine alone |
 
 Projects take turns, one task each.
 

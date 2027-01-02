@@ -69,7 +69,7 @@ export const beginning = (at) => {
     at,
     instances: [
       { name: 'desk', os: 'macos', role: 'writer', write: true, opens: { machine: true, terminal: true }, machine: { tier: 48, memory: 48, sandbox: 'sandbox-exec' }, on: true, paused: false, held: [], link: null, move: { stage: 'code', since: at - 11 * M, every: 90 * S },
-        projects: [{ name: 'shop', repo: 'acme/shop', enabled: true, parts: ['web', 'server'] }, { name: 'handbook', repo: 'acme/handbook', enabled: true, parts: [] }], kinds: ['software'] },
+        projects: [{ name: 'shop', repo: 'acme/shop', enabled: true, parts: ['web', 'server'] }, { name: 'handbook', repo: 'acme/handbook', enabled: true, parts: [] }, { name: 'market-stall', repo: 'here/market-stall', enabled: true, parts: [] }], kinds: ['software'] },
       { name: 'tower', os: 'linux', role: 'writer', write: true, opens: { machine: true, terminal: true }, machine: { tier: 128, memory: 128, sandbox: 'bubblewrap' }, on: true, paused: false, held: [], link: { state: 'ok', seen: at, ms: 38, error: null, may: ['read', 'talk', 'control', 'machine', 'terminal'] },
         projects: [{ name: 'storefront', repo: 'acme/shop', enabled: true, parts: ['web', 'server'] }, { name: 'api', repo: 'acme/api', enabled: true, parts: [] }], kinds: ['software', 'film', 'music'] },
       { name: 'studio', os: 'macos', role: 'writer', write: true, machine: { tier: 96, memory: 96, sandbox: 'sandbox-exec' }, on: true, paused: 'a new disk goes in tonight', pausedBy: 'its owner', held: [{ text: '9 GB free on the disk, 20 are needed', remedy: 'free some disk space, or lower limits.free_disk_gb', since: at - 3 * H }], link: { state: 'ok', seen: at, ms: 112, error: null, may: ['read', 'talk', 'control', 'machine'] },

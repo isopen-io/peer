@@ -83,7 +83,7 @@ export const statusText = ({ engine, loop, paused, hindrances = [], now, project
 };
 
 export const status = async ({ watch = false } = {}) => {
-  if (Object.keys(machine().projects).length === 0) stop('no project yet: "peer init owner/name"');
+  if (Object.keys(machine().projects).length === 0) stop('no project yet: peer init "My project", or peer init owner/name');
   if (!watch || !process.stdout.isTTY) return console.log(statusText(picture()));
   for (;;) {
     let text; try { text = statusText(picture(), { width: process.stdout.columns }); } catch (e) { text = e.message; }

@@ -50,7 +50,7 @@ export const mayChange = (state, number) => taskAt(state, number) ?? stop(`${nam
 export const mayHold = (state, number) => {
   const t = mayChange(state, number);
   if (t.stopped) stop(`${nameOf(number)} is already stopped`);
-  if (t.stage === 'open') stop(`${nameOf(number)} is done, its pull request waits for you: close it on GitHub to refuse it`);
+  if (t.stage === 'open') stop(`${nameOf(number)} is done, its pull request waits for you: close it to refuse it`);
   return t;
 };
 const MOST = 4000;

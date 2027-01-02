@@ -72,7 +72,7 @@ const read = async ({ task, issue, effort, trades, remarks, state }, again) => {
 
 const tellThere = (task, number, text) => {
   const file = join(taskFolder(number), 'specialist.md'); writeFileSync(file, text);
-  try { gh('pr', 'comment', task.url, '--body-file', file); } catch (e) { if (!(e instanceof Stop)) throw e; say(`its review was not written on GitHub, it stays in ${file}: ${e.message.split('\n')[0].slice(0, 200)}`); }
+  try { gh('pr', 'comment', task.url, '--body-file', file); } catch (e) { if (!(e instanceof Stop)) throw e; say(`its review was not written on the pull request, it stays in ${file}: ${e.message.split('\n')[0].slice(0, 200)}`); }
 };
 // What goes back to the code: every finding, and the words of the team that are still to be done.
 const backWith = (who, verdict, remarks) => {

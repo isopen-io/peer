@@ -9,8 +9,9 @@ import { Failed } from './key.js';
 import { age, exact, loading, note, pill, presser, steps, title, trouble } from './pieces.js';
 import { at, call, change, GIVEN_UP, got, redraw, S, wrong } from './store.js';
 import { kindOfGiven, lookOf, shelfFound, shelfOf } from './shelf.js';
+import { placeNote } from './projects.js';
 import { openWay } from './way.js';
-import { answerText, blocksOf, hashOf, keyOf, kindWord, lookLine, many, mayGoOn, merged, nameLine, pieceStand, placeName, sentence, standing, upTo, waitLine, whoOpened, whoSaid, whyLine } from './words.js';
+import { answerText, blocksOf, hashOf, keyOf, kindWord, lookLine, many, mayGoOn, merged, nameLine, pieceStand, placeName, runsIt, sentence, standing, upTo, waitLine, whoOpened, whoSaid, whyLine } from './words.js';
 
 let T = null; const drafts = {}; const bags = {}; const press = presser(() => redraw());
 
@@ -48,7 +49,7 @@ const madeIt = (s) => { const all = isHere(s) ? shelfFound(shelfOf(got('/papers.
 
 // --- what was said ------------------------------------------------------------------------------------
 const inline = (text) => text.split(/(`[^`]+`|\*\*[^*]+\*\*)/).map((p) => (/^`.+`$/.test(p) ? h('code', {}, p.slice(1, -1)) : /^\*\*.+\*\*$/.test(p) ? h('strong', {}, p.slice(2, -2)) : p));
-const block = (b) => ({
+export const block = (b) => ({
   title: () => h('h4', {}, inline(b.text)), text: () => h('p', { class: 'lines' }, inline(b.text)), code: () => h('pre', { tabindex: 0 }, b.lines.join('\n')),
   list: () => h('ul', { class: b.items.some((i) => i.box) ? 'boxes' : '' }, b.items.map((i) => h('li', {}, i.box && icon('box'), h('span', {}, inline(i.text))))),
 }[b.type]());
@@ -86,6 +87,7 @@ const work = (s) => {
   if (!s || s.status !== 'accepted') return null; const { goal, piece } = T.read ?? {}; const { task: t, production: p } = s; const url = t?.url ?? null; const stopped = t?.stopped ?? p?.stopped;
   return h('section', { class: 'work', 'aria-label': 'The work' },
     h('header', {}, h('h3', {}, stopped ? 'The work stopped' : goal && !goal.over && goal.pieces.length > 0 ? merged(goal.pieces) : t?.stage === 'closed' ? 'Delivered' : url ? 'The pull request is ready' : t?.stage || p ? 'Under way' : 'Accepted, waiting for its turn'), url && h('span', { class: 'button main' }, icon('pull'), out(url, 'Pull request'))),
+    url?.startsWith('peer:') && !runsIt(S.me) && t?.stage === 'open' && h('p', { class: 'soft', key: 'read' }, 'Whoever runs this platform reads it, then merges it.'),
     piece && h('p', { class: 'soft' }, 'One piece of ', toSession(s, piece.of, piece.of), piece.state === 'waits' && piece.waits.length > 0 ? [', it starts once ', piece.waits.flatMap((id, i) => [i > 0 && ' and ', toSession(s, id, id)]), ` ${piece.waits.length > 1 ? 'are' : 'is'} merged.`] : piece.state === 'blocked' ? '. It cannot start: what it needs will not come.' : '.'),
     goal && whole(s, goal), t?.stage && !goal && steps(t, { named: true }),
     stopped && [h('p', { class: 'lines' }, sentence(stopped)), S.me.write && S.me.may.includes('control') && t && h('button', { type: 'button', disabled: press.busy !== null, onclick: () => retry(s) }, icon('retry'), goal ? 'Go on' : 'Try again from this step'),
@@ -130,6 +132,6 @@ export const drawTalk = (listed) => {
       went && S.me.may.includes('read') && h('div', { class: 'note went', 'data-tone': 'work', key: 'went' }, icon('choose'), h('div', {}, h('p', {}, h('strong', {}, `${went.chosen ? 'The fleet chose' : 'Sent to'} ${went.instance}`)), whyLine(went) && h('p', { class: 'soft' }, whyLine(went)))),
       read ? h('ol', { class: 'events', role: 'list', key: 'events' }, read.events.map((e, i) => event(e, i, read)).filter(Boolean)) : error ? trouble(wrong(error), error.code === 404 ? 'It may have been removed on that machine.' : 'This page tries again by itself.') : loading(3),
       read?.status === 'thinking' && (waits ? h('p', { class: 'mark-line', key: 'waits' }, icon('clock'), h('span', {}, waits)) : h('p', { class: 'thinking', key: 'thinking' }, h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), 'Peer reads the repository. Under a task, it answers between two steps.')),
-      read && error && h('p', { class: 'soft small', key: 'late' }, `${placeName(about.instance, S.me)} does not answer right now. This is what it said last.`), work(s))),
+      placeNote(about), read && error && h('p', { class: 'soft small', key: 'late' }, `${placeName(about.instance, S.me)} does not answer right now. This is what it said last.`), work(s))),
     going && (mayAnswer ? reply(read) : h('p', { class: 'reply soft' }, icon('lock'), S.me.write ? ' You may read this session. Only who opened it, or the owner, goes on with it.' : ' This page is read-only: answer it on the machine, with "peer talk".')), !going && press.error && h('p', { class: 'reply wrong', role: 'alert' }, press.error));
 };

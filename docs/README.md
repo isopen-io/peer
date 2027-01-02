@@ -12,6 +12,7 @@ Start with the [README](../README.md): it installs Peer and has it do a first pi
 
 ## work
 
+- [Projects, with or without an account](work/projects.md): start from nothing, work on this machine alone, link it to GitHub or to any git server.
 - [Requests](work/requests.md): work without an issue, by chat or from your programs.
 - [Following a project](work/hub.md): its phases, from the idea to its life in production, and the next steps.
 - [The steps of a work](work/steps.md): what the model chooses, what Peer keeps.

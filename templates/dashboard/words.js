@@ -24,6 +24,7 @@ export const placesFor = (me) => {
     ...(may('talk') || may('read') ? [{ id: 'sessions', label: 'Sessions', icon: 'chat' }] : []),
     ...(may('read') ? [me.links > 0 ? { id: 'fleet', label: 'Fleet', icon: 'fleet' } : { id: 'instance', label: 'Instance', icon: 'machine' }] : []),
     ...(may('talk') || may('read') ? [{ id: 'papers', label: 'Documents', icon: 'doc' }] : []),
+    ...(may('read') || may('admin') ? [{ id: 'projects', label: 'Projects', icon: 'pull' }] : []),
     ...(may('admin') ? [{ id: 'admin', label: 'Administration', icon: 'admin' }] : []),
   ];
 };
@@ -44,17 +45,19 @@ export const routeOf = (hash, me) => {
   if (place === 'papers' && has.includes('papers')) return a === 'new' && !b ? { place, compose: true } : a && /^r?[1-9]\d*$/.test(b ?? '') ? { place, project: a, session: b } : a && b ? { place, project: a, id: b } : a ? { place, project: a } : { place };
   if (place === 'fleet' && a && me.may.includes('read')) return { place: 'instance', instance: a, ...(Object.hasOwn(VIEWS, b ?? '') && me.may.includes(VIEWS[b]) && viewOf(b, c, d)) };
   if (place === 'admin' && has.includes('admin')) return { place };
+  if (place === 'projects' && has.includes('projects')) return a === 'new' && !b ? { place, compose: true } : a && /^[1-9]\d*$/.test(b ?? '') ? { place, project: a, id: b } : a ? { place, project: a } : { place };
   const home = me.may.includes('read') ? (me.links > 0 ? 'fleet' : 'instance') : has[0] ?? 'none';
   return home === 'instance' ? { place: home, instance: me.instance.name } : { place: home };
 };
 // What the address bar says of a route: whoever is led elsewhere than they asked reads where they are.
 export const hashFor = (r) => ({
+  projects: () => (r.compose ? hashOf('projects', 'new') : hashOf('projects', ...[r.project, r.id].filter(Boolean))),
   sessions: () => (r.compose ? hashOf('sessions', 'new') : r.id ? hashOf('sessions', r.instance, r.project, r.id) : hashOf('sessions')), instance: () => (r.view === 'sonde' ? sondeOf(r.instance, r.part, r.row) : hashOf('fleet', r.instance, ...(r.view ? [r.view] : []))), fleet: () => hashOf('fleet'), papers: () => (r.compose ? hashOf('papers', 'new') : hashOf('papers', ...[r.project, r.id ?? r.session].filter(Boolean))), admin: () => hashOf('admin'),
 }[r.place]?.() ?? '#/');
 export const sameRoute = (a, b) => ['place', 'instance', 'project', 'id', 'session', 'compose', 'view', 'part', 'row'].every((k) => a?.[k] === b?.[k]);
 
 // A session reads, opens, answers and writes documents. The machine's key through a tunnel asks for a code at each change.
-const FREELY = ['open', 'answer', 'compose', 'send', 'save', 'rewind', 'remove', 'recover', 'share', 'unshare', 'ask'];
+const FREELY = ['open', 'task', 'answer', 'compose', 'send', 'save', 'rewind', 'remove', 'recover', 'share', 'unshare', 'ask'];
 export const needsCode = (me, action) => me.code && (Boolean(me.as.owner) || !FREELY.includes(action));
 
 // --- sessions ---------------------------------------------------------------------------------------
@@ -239,6 +242,22 @@ export const inviteSays = (may, which) => {
 export const tunnelEnd = (port = '<port>') => `http:${'//'}127.0.0.1:${port}`;
 // The end of a tunnel, as a person types it. Any other address stays as it is, and Peer says what is wrong with it.
 export const addressOf = (text) => (/^127\.0\.0\.1:\d+\/?$/.test(text) ? `http:${'//'}${text}` : text).replace(/\/$/, '');
+
+// --- projects ---------------------------------------------------------------------------------------
+export const WHERE = { here: { icon: 'machine', text: 'On this machine only' }, git: { icon: 'link', text: 'On a git server' }, github: { icon: 'pull', text: 'At GitHub' } };
+export const itemState = (i) => (i.state === 'merged' ? { tone: 'good', icon: 'done', text: 'Merged' } : i.state === 'closed' ? { tone: 'calm', icon: 'close', text: 'Closed' } : i.kind === 'pull' ? { tone: 'you', icon: 'pull', text: 'To read' } : i.taken ? { tone: 'work', icon: 'bolt', text: 'For Peer' } : { tone: 'calm', icon: 'hold', text: 'Waits' });
+// A change as git writes it → its files, each with its lines, `most` of them in all. `left`: how many are not shown.
+export const diffOf = (text, most = Infinity) => {
+  const files = []; let seen = 0; let left = 0; let head = true;
+  for (const line of text.replace(/\n$/, '').split('\n')) {
+    if (line.startsWith('diff --git ')) { files.push({ name: / b\/(.*)$/.exec(line)?.[1] ?? line.slice(11), added: 0, gone: 0, what: '', lines: [] }); head = true; continue; }
+    const f = files.at(-1); if (!f) continue;
+    if (head && !line.startsWith('@@')) { if (/^new file/.test(line)) f.what = 'new'; else if (/^deleted file/.test(line)) f.what = 'removed'; else if (/^rename from/.test(line)) f.what = `was ${line.slice(12)}`; else if (/^Binary files/.test(line)) f.what = 'not text'; continue; }
+    head = false; const kind = line.startsWith('@@') ? 'at' : line[0] === '+' ? 'added' : line[0] === '-' ? 'gone' : 'same'; if (kind === 'added') f.added += 1; if (kind === 'gone') f.gone += 1;
+    if (seen < most) { f.lines.push({ kind, text: line }); seen += 1; } else left += 1;
+  }
+  return { files, left };
+};
 
 // --- the composer -----------------------------------------------------------------------------------
 // What can be asked about this repository, and where. A kind that no machine makes is not offered.

@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { FILES, HEADERS, movedTo, pageFile } from '../src/interfaces/console/console-page.mjs';
 import { APP } from '../src/host.mjs';
 import { NAMES } from '../templates/dashboard/icons.js';
-import { addressOf, answers, answerText, blocksOf, choices, counted, figuresOf, fleetLine, groups, hashFor, hashOf, inOrder, inviteSays, isMine, knowsState, mayGoOn, mayInvite, mayRead, missingLine, nameLine, needsCode, news, ownerHere, partOf, placeHint, placeName, placesFor, rank, reposLine, restLine, routeOf, runsIt, sameRoute, sieve, sondeOf, spent, standing, stateOf, track, underName, upTo, waitLine, waysOf, when, whoOpened, whoSaid, whyClosed, whyLine, lookLine, merged, pieceStand } from '../templates/dashboard/words.js';
+import { addressOf, answers, answerText, blocksOf, choices, counted, diffOf, figuresOf, fleetLine, groups, hashFor, hashOf, inOrder, inviteSays, isMine, itemState, knowsState, lookLine, mayGoOn, mayInvite, mayRead, merged, missingLine, nameLine, needsCode, news, ownerHere, partOf, pieceStand, placeHint, placeName, placesFor, rank, reposLine, restLine, routeOf, runsIt, sameRoute, sieve, sondeOf, spent, standing, stateOf, track, underName, upTo, waitLine, waysOf, when, WHERE, whoOpened, whoSaid, whyClosed, whyLine } from '../templates/dashboard/words.js';
 import { changesIn, changesInWords, GIVEN, inWords, isOwn, kindByName, kindOfGiven, LARGEST, lineOf, lookOf, mayChange, mayWrite, PAPER_KINDS, savedLine, shelfFound, shelfOf, sizeLine, tooMuch, wheres, writtenBy } from '../templates/dashboard/shelf.js';
 
 const read = (name) => pageFile(name).bytes.toString('utf8');
@@ -61,11 +61,17 @@ test('each instance says how one goes into its machine, or what opens it', () =>
 });
 test('each caller sees the places of their rights, and an address they do not have leads to their first', () => {
   const ids = (m) => placesFor(m).map((p) => p.id); const talker = me({ as: { person: 'leo' }, may: ['talk'] });
-  assert.deepEqual(ids(me()), ['sessions', 'fleet', 'papers', 'admin']); assert.deepEqual(ids(me({ links: 0 })), ['sessions', 'instance', 'papers', 'admin'], 'alone, there is no fleet');
-  assert.deepEqual(ids(talker), ['sessions', 'papers']); assert.deepEqual(ids(me({ may: ['read'] })), ['sessions', 'fleet', 'papers']); assert.deepEqual(ids(me({ may: [] })), []);
+  assert.deepEqual(ids(me()), ['sessions', 'fleet', 'papers', 'projects', 'admin']); assert.deepEqual(ids(me({ links: 0 })), ['sessions', 'instance', 'papers', 'projects', 'admin'], 'alone, there is no fleet');
+  assert.deepEqual(ids(talker), ['sessions', 'papers']); assert.deepEqual(ids(me({ may: ['read'] })), ['sessions', 'fleet', 'papers', 'projects']); assert.deepEqual(ids(me({ may: [] })), []);
   assert.deepEqual(routeOf('', me()), { place: 'fleet' }); assert.deepEqual(routeOf('', me({ links: 0 })), { place: 'instance', instance: 'desk' }); assert.deepEqual(routeOf('#/admin', talker), { place: 'sessions' }); assert.deepEqual(routeOf('#/fleet/tower', talker), { place: 'sessions' });
   assert.deepEqual(routeOf(hashOf('sessions', 'my desk', 'a/b', 'r1'), me()), { place: 'sessions', instance: 'my desk', project: 'a/b', id: 'r1' }); assert.deepEqual(routeOf('#/sessions/new', me()), { place: 'sessions', compose: true });
   assert.deepEqual(routeOf('#/%E0%A4%A', me()), { place: 'fleet' }); assert.deepEqual(routeOf('#/x', me({ may: [] })), { place: 'none' });
+});
+test('the projects have their place, for who runs the platform; a change is read file by file, and no line of it is mistaken', () => {
+  for (const r of ['#/projects', '#/projects/new', '#/projects/shop', '#/projects/shop/4']) assert.equal(hashFor(routeOf(r, me())), r); assert.deepEqual(routeOf('#/projects/shop/4', me({ as: { person: 'leo' }, may: ['talk'] })), { place: 'sessions' });
+  const { files, left } = diffOf('diff --git a/a.js b/a.js\nindex 1..2 100644\n--- a/a.js\n+++ b/a.js\n@@ -1,2 +1,2 @@\n-old\n--- sql\n+new\n same\ndiff --git a/new.md b/new.md\nnew file mode 100644\n--- /dev/null\n+++ b/new.md\n@@ -0,0 +1 @@\n+# x\n\\ No newline at end of file\ndiff --git a/p.png b/p.png\nBinary files a/p.png and b/p.png differ\n');
+  assert.deepEqual(files.map((f) => [f.name, f.added, f.gone, f.what]), [['a.js', 1, 2, ''], ['new.md', 1, 0, 'new'], ['p.png', 0, 0, 'not text']]); assert.equal(files[0].lines[2].text, '--- sql'); assert.equal(left, 0); assert.equal(diffOf('diff --git a/a b/a\n@@ x\n+1\n+2\n+3', 2).left, 2);
+  for (const i of [{ state: 'merged' }, { state: 'closed' }, { state: 'open', kind: 'pull' }, { state: 'open', kind: 'task', taken: true }, { state: 'open', kind: 'task' }]) { const l = itemState(i); assert.ok(NAMES.includes(l.icon) && l.text); } for (const w of Object.values(WHERE)) assert.ok(NAMES.includes(w.icon));
 });
 test('the documents have their place and their addresses; what is said of one is what is known of it', () => {
   assert.deepEqual(routeOf(hashOf('papers', 'my shop', 'd3'), me()), { place: 'papers', project: 'my shop', id: 'd3' }); assert.deepEqual(routeOf('#/papers/new', me()), { place: 'papers', compose: true }); assert.deepEqual(routeOf('#/papers/x', me()), { place: 'papers', project: 'x' }, 'one project'); assert.deepEqual(routeOf('#/papers/x/r7', me()), { place: 'papers', project: 'x', session: 'r7' }, 'one of its sessions');

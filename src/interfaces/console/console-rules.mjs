@@ -2,6 +2,7 @@
 // (roadmap/23-console.md, points 3 to 5). Pure functions, no input or output.
 
 import { outgoing } from '../remote/remote-rules.mjs';
+import { IS_LOCAL } from '../../forge.mjs';
 import { EFFORTS, givesIn } from '../../orders.mjs';
 import { KIND_WORDS, shown } from '../../rules.mjs';
 import { plain } from '../../status.mjs';
@@ -37,14 +38,14 @@ export const asked = (method, [head, project, id, action, ...more]) => {
 };
 
 // --- who may ----------------------------------------------------------------------------------------
-const RIGHT = { open: 'talk', answer: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', back: 'control', hold: 'control', terminal: 'terminal', change: 'control', settle: 'control', compose: 'talk', send: 'talk', save: 'talk', rewind: 'talk', remove: 'talk', recover: 'talk', share: 'talk', unshare: 'talk', ask: 'talk' };
+const RIGHT = { project: 'admin', task: 'talk', decide: 'control', open: 'talk', answer: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', back: 'control', hold: 'control', terminal: 'terminal', change: 'control', settle: 'control', compose: 'talk', send: 'talk', save: 'talk', rewind: 'talk', remove: 'talk', recover: 'talk', share: 'talk', unshare: 'talk', ask: 'talk' };
 // Two kinds of people. Who uses Peer to create has "talk": their own sessions and documents, and what is open to everyone. Who
 // runs the platform has "read" or "admin": all of the instance and its fleet, documents of others included. A link is neither.
 export const runsIt = (caller) => caller.kind !== 'link' && (caller.may.includes('read') || caller.may.includes('admin'));
 // A document is private: whoever made it sees and changes it, and so does who runs the platform and may write. Opened, everybody
 // of this instance reads it, and nobody else changes it.
 const DOCUMENT = ['compose', 'send', 'save', 'rewind', 'remove', 'recover', 'share', 'unshare'];
-const FRESH = ['accept', 'cancel', 'pause', 'resume', 'retry', 'back', 'hold', 'terminal', 'change'];
+const FRESH = ['project', 'decide', 'accept', 'cancel', 'pause', 'resume', 'retry', 'back', 'hold', 'terminal', 'change'];
 export const isChange = (what) => Object.hasOwn(RIGHT, what);
 export const rightFor = (what) => RIGHT[what] ?? (what === 'machine' ? 'machine' : 'read');
 // Through a tunnel the owner's key only reads: each change takes a code. A person gave one to sign in, and gives another to
@@ -133,6 +134,8 @@ export const both = (mine, others) => RIGHTS.filter((r) => mine.includes(r) && o
 // One line of what a program or a model said, with nothing in it that looks like a secret.
 export const oneLine = (text, most = 160) => { const l = plain(String(text ?? '')); return secretIn(l) ? '(hidden: it looks like a secret)' : l.slice(0, most); };
 const webOnly = (url) => (typeof url === 'string' && /^https:\/\//.test(url) ? url : null);
+// Or a pull request that this very instance keeps: its page opens it.
+export const pullOnly = (url) => (typeof url === 'string' && IS_LOCAL.test(url) ? url : webOnly(url));
 const mapped = (v, word) => {
   const go = (x, key) => (typeof x === 'string' ? word(x, key) : Array.isArray(x) ? x.map((y) => go(y, key)) : isMap(x) ? Object.fromEntries(Object.entries(x).flatMap(([k, y]) => { const said = go(y, k); return said === undefined ? [] : [[k, said]]; })) : x);
   return go(v);
@@ -188,7 +191,7 @@ export const sessionOf = (said, { instance, repo, stages = [], later = false, is
   return {
     instance, project, repo, id, kind, status, title: oneLine(proposal?.title ?? events.find((e) => e.type === 'said')?.text), by: said.by ?? null, at: Number.isFinite(opened) ? opened : null,
     turn: turnOf(said, { later }),
-    task: task ? { stage: task.stage ?? null, stages, url: webOnly(task.url), stopped: task.stopped ? oneLine(String(task.stopped).split('\n')[0]) || 'stopped' : null, further: Boolean(task.stopped && task.further) } : null,
+    task: task ? { stage: task.stage ?? null, stages, url: pullOnly(task.url), stopped: task.stopped ? oneLine(String(task.stopped).split('\n')[0]) || 'stopped' : null, further: Boolean(task.stopped && task.further) } : null,
     issue, production: production ? { step: production.step, stopped: production.stopped ? oneLine(String(production.stopped).split('\n')[0]) || 'stopped' : null } : null,
     ahead: said.piece?.waits.length ?? 0, count: events.length,
   };

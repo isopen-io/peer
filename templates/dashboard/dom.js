@@ -35,7 +35,7 @@ const nameOf = (v) => (v.text !== undefined ? 'text' : `${v.tag} ${v.key ?? ''}`
 export const patch = (parent, wanted, inSvg = false) => {
   const list = [wanted].flat(Infinity).filter(Boolean); const before = drawn.get(parent) ?? [];
   const left = new Map(); for (const b of before) { const n = nameOf(b.v); if (!left.has(n)) left.set(n, []); left.get(n).push(b); }
-  const now = list.map((v) => { const b = left.get(nameOf(v))?.shift(); if (b) update(b.node, v, b.v, inSvg); return { v, node: b?.node ?? make(v, inSvg) }; });
+  const now = list.map((v) => { const b = left.get(nameOf(v))?.shift(); if (b && b.v !== v) update(b.node, v, b.v, inSvg); return { v, node: b?.node ?? make(v, inSvg) }; });
   for (const rest of left.values()) for (const { node } of rest) node.remove();
   const focus = parent.contains(document.activeElement) ? document.activeElement : null;
   now.forEach(({ node }, i) => { const there = parent.childNodes[i]; if (there !== node) parent.insertBefore(node, there ?? null); });
@@ -45,7 +45,10 @@ export const patch = (parent, wanted, inSvg = false) => {
 };
 
 // Only this page's own links and those of GitHub's kind: never another scheme.
-export const out = (url, ...children) => (/^https:\/\//.test(url ?? '') ? h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', class: 'out' }, ...children) : h('span', {}, ...children));
+// A pull request that Peer keeps itself opens in this page, for who may see it.
+let kept = () => null; export const keptBy = (find) => { kept = find; };
+const KEPT = /^peer:\/\/([a-z0-9-]+)\/pull\/(\d+)$/;
+export const out = (url, ...children) => (KEPT.test(url ?? '') ? ((to) => (to ? h('a', { href: to, class: 'out' }, ...children) : h('span', {}, ...children)))(kept(...KEPT.exec(url).slice(1))) : /^https:\/\//.test(url ?? '') ? h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', class: 'out' }, ...children) : h('span', {}, ...children));
 
 // Up and down go from one entry of a list to the next.
 export const arrows = (event, selector = '[data-entry]') => {

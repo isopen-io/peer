@@ -30,7 +30,8 @@ export const COMMANDS = {
     draft: ['"<request>"', 'The model writes an issue from your words, for you to read'],
     design: ['"<idea>"', 'The model turns an idea into a product description and ordered issues, for you to read'],
     review: ['<issue | request id> ["<your words>"] [--effort low|medium|high|max|sama] | <branch>', 'Has the pull request of a task read now by a specialist made for it, or between two tasks when Peer is busy, with your words: "merge it if the logic holds, do not wait for the unit tests", "do not merge". With a branch, whoever wrote it, a fresh session tries to prove it wrong: it plays no check and publishes nothing'],
-    open: ['<file or folder> ["<milestone>"]', 'Open on GitHub the issue, or the set of issues, you have read'],
+    open: ['<file or folder> ["<milestone>"]', 'Open the issue, or the set of issues, you have read: on GitHub, or in Peer for a project that is not there'],
+    pull: ['[<number> [diff | merge | refuse | say "<words>"]]', 'For a project that is not at GitHub: its tasks and its pull requests, kept by Peer, and what you decide of each'],
   },
   'The whole project': {
     project: ['', 'Where the project stands: what its base branch shows of each phase (frame, design, build, verify, release, operate), what is not seen and how to ask for it, the work under way. No model is asked'],
@@ -71,7 +72,8 @@ export const COMMANDS = {
   Setup: {
     fleet: ['', 'The machines that work on the same projects, what each does, and which one serves each model'],
     link: ['[invite <hub> [--may read,talk,control,machine,terminal] [--projects <repository>,…|all] | add [--as <name>] [--at <address>] | remove <name> | name <name>]', 'One page for several instances: let a hub read this one and instruct it, or follow another from here. Alone: both directions, each followed instance asked now. invite prints an invitation once; add reads it from the terminal, never as an argument. remove ends a link at once. name renames this instance'],
-    init: ['<owner/name> [branch]', 'Add a project: clone it, write a starter description, create its label'],
+    init: ['"<name>" [--kind web|node|python|words] [--from <folder>] [--about "<words>"] | <owner/name> [branch] | <git address> [branch]', 'Start a project on this machine from nothing, or from a folder: its repository, first files, checks and history, with no account and nothing sent. Or add one that is at GitHub, or on any git server'],
+    connect: ['[github | <owner/name> | <git address>] [--public]', 'Alone: where each project is, which accounts this machine has, and what each missing one takes. With a place: link a project of this machine to it, with its history. GitHub gets a new private repository, and the open tasks'],
     setup: ['[companion|backend]', 'Install or repair the services and what each project needs. The first time, it asks what Peer is here: a companion works by itself and has its page, a backend waits for your commands. With the word, choose or change it'],
     doctor: ['', 'Check every part, change nothing'],
     config: ['[get <key> | set <key> <value> | unset <key> | edit | path]', 'Read or change the settings; they apply at the next step, without a restart'],
@@ -122,6 +124,28 @@ const TOPICS = {
 
     peer kinds               a first description of the repository you are in
     peer init                writes it, with a workflow that plays the same checks on GitHub's machines (peer ci)`,
+  local: `A project needs no account and no server. GitHub, another git server and this machine alone go through the same steps.
+
+                       at GitHub            on another git server     on this machine alone
+    its history        GitHub               that server               projects/<name>/origin.git
+    its tasks          issues               kept by Peer              kept by Peer
+    pull requests      GitHub               kept by Peer              kept by Peer
+    checks             here, and its CI     here                      here
+    who merges         you there, or Peer   peer pull, the page       peer pull, the page
+
+  The branch of each task, its proofs, its reviews, the merge commit and the refusal of a branch that moved are the same.
+
+    peer init "My shop"                         from nothing: a page, its test, its checks, a first commit
+    peer init "My shop" --from ~/shop           from a folder, which is not touched; what looks private is left out
+    peer init git@git.example.com:team/shop.git from another git server
+    peer connect                                what is linked, what is missing, and the command that gives it
+    peer connect github -p my-shop              a private repository of your account, its history, its open tasks
+    peer connect <git address> -p my-shop       any empty repository
+
+  Peer uses the accounts of this machine, as git and gh hold them: it asks for no password and keeps none.
+  Nothing leaves this machine before "peer connect", and a repository that holds other work is never written over.
+  A project that is only here is as safe as this disk: link it, or copy projects/<name>, if you would miss it.
+  Your editor works on it too: git clone ~/.peer/projects/my-shop/origin.git`,
   models: `A catalogue of models, and a choice for each kind of work: text, image, video, music, sound, voice, 3d, diagram.
 
   models     the catalogue, by name; "default" is the engine's own model

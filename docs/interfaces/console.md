@@ -11,7 +11,7 @@ There are two kinds of people:
 - **Who uses Peer to create** has `talk` alone. They see their own sessions and documents, and the documents that are open to everyone. They see no machine, no fleet, no repository's progress and no administration: the page says *Peer* where it would name a machine, and the addresses of all that refuse them.
 - **Who runs the platform** has `read`, and as much of `control`, `talk` and `admin` as the owner gives. They see everything on the instance and its fleet, sessions and private documents included.
 
-**Without `may`, a person has `read`, so runs the platform.** For somebody who only creates, write `may: [talk]`.
+**Each person has their `may`, and Peer refuses one without it.** For somebody who only creates, write `may: [talk]`.
 
 | Who | Sees | Changes |
 |---|---|---|

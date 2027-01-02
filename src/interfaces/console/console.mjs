@@ -19,6 +19,7 @@ import { me } from '../../fleet.mjs';
 import { APP, P, readTask, say, sleep, useProject } from '../../host.mjs';
 import { ask, followed, linksRoute, selfName } from '../links/links.mjs';
 import { mayGive, papersRoute, veiled } from './console-papers.mjs';
+import { projectsHere as projectsOnPage, projectsRoute } from './console-projects.mjs';
 import { peopleRoute } from './people.mjs';
 import * as asks from '../../asks.mjs';
 import * as papers from '../../papers.mjs';
@@ -75,6 +76,7 @@ export const sessionsHere = (instance, view, projects) => { const pieces = new W
   return all.flatMap((r) => { const mine = tasks.find((t) => t.number === r.number); const stages = r.proposal?.goal ? [] : rowNow(stagesOf(r.part), mine ? taskOf(name, r.number) : {}); const [s] = oneSession(name, r.number, () => sessionOf(telling(instance)(r, stand), { instance, repo, stages, later: Boolean(mine?.later), issue: r.issue ?? null })); if (s && r.of) pieces.add(s); return s ? [s] : []; });
 }), (s) => pieces.has(s)); };
 
+const onPage = projectsOnPage();
 const MINUTE = 60_000;
 let checked = null;
 const checkUp = async (clock) => {
@@ -418,7 +420,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     if (head === 'sessions') return request.method === 'POST' ? place(request, caller, ground) : refuse(405, 'POST');
     return null;
   };
-  return async (request, url, caller, ground) => await links(request, url, caller, ground) ?? await people(request, url, caller, ground) ?? await papersRoute(request, url, caller, { ...library(), write: writes(ground), permit, loop: async () => { const { loop, paused } = await ground.look(); return loop !== 'running' ? 'off' : paused ? 'paused' : 'running'; } }) ?? await mine(request, url, caller, ground) ?? null;
+  return async (request, url, caller, ground) => await links(request, url, caller, ground) ?? await people(request, url, caller, ground) ?? await papersRoute(request, url, caller, { ...library(), write: writes(ground), permit, loop: async () => { const { loop, paused } = await ground.look(); return loop !== 'running' ? 'off' : paused ? 'paused' : 'running'; } }) ?? await projectsRoute(request, url, caller, { here: onPage, write: writes(ground), permit, instance: self() }) ?? await mine(request, url, caller, ground) ?? null;
 };
 
 // → [status, body] for an address of the console, null for any other: the dashboard then answers as it did before.

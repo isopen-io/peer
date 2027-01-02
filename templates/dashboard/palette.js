@@ -5,17 +5,19 @@ import { icon } from './icons.js';
 import { pill } from './pieces.js';
 import { got, go, S } from './store.js';
 import { lineOf, lookOf, mayWrite, shelfFound, shelfOf } from './shelf.js';
-import { hashOf, placesFor, rank, sondeOf, standing, stateOf } from './words.js';
+import { hashOf, placesFor, rank, sondeOf, standing, stateOf, WHERE } from './words.js';
 
 const entries = () => {
   const { me } = S; const fleet = got('/fleet.json')?.instances ?? [];
   return [
     ...(me.write && me.may.includes('talk') ? [{ group: 'Do', label: 'Start a session', hint: 'ask the fleet for work', icon: 'plus', to: hashOf('sessions', 'new') }] : []),
     ...(mayWrite(me) ? [{ group: 'Do', label: 'Write a document', hint: 'a text, slides or a workbook', icon: 'plus', to: hashOf('papers', 'new') }] : []),
+    ...(me.write && me.may.includes('admin') ? [{ group: 'Do', label: 'Start a project', hint: 'on this machine, from nothing', icon: 'plus', to: hashOf('projects', 'new') }] : []),
     ...placesFor(me).map((p) => ({ group: 'Places', label: p.label, icon: p.icon, to: hashOf(p.id) })),
     ...(me.links > 0 ? fleet : []).map((s) => ({ group: 'Instances', label: s.name, hint: s.projects.map((p) => p.repo).join(' '), icon: 'machine', state: stateOf(s), to: hashOf('fleet', s.name) })),
     ...fleet.flatMap((s) => [['machine', 'Sonde', sondeOf(s.name)], ['terminal', 'Terminal', hashOf('fleet', s.name, 'terminal')]].filter(([v]) => s.may.includes(v)).map(([v, word, to]) => ({ group: 'Machines', label: `${word} of ${s.name}`, icon: v, hidden: true, to }))),
     ...(got('/sessions.json')?.sessions ?? []).map((s) => ({ group: 'Sessions', label: s.title, hint: `${s.repo} ${s.id}${me.may.includes('read') ? ` ${s.instance}` : ''}`, icon: 'chat', state: standing(s, fleet), hidden: s.turn !== 'yours', to: hashOf('sessions', s.instance, s.project, s.id) })),
+    ...(got('/projects.json')?.projects ?? []).map((p) => ({ group: 'Projects', label: p.name, hint: WHERE[p.where].text, icon: WHERE[p.where].icon, hidden: true, to: hashOf('projects', p.name) })),
     ...shelfFound(shelfOf(got('/papers.json')), {}, me).map((it) => ({ group: 'Documents', label: it.title, hint: lineOf(it, me), icon: lookOf(it.kind).icon, to: it.to })),
   ];
 };

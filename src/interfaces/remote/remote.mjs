@@ -264,7 +264,7 @@ const show = () => {
   const { remote } = machine(); const s = stateNow(); const last = polled();
   if (Object.keys(remote.channels).length === 0) return console.log('Remote control is off: no channel in peer.yaml. "peer help remote" says how to open one.');
   const names = Object.entries(remote.channels).map(([n, c]) => `  ${n}  ${c.whatsapp ? 'WhatsApp' : 'SMS'} by ${c.kind}, ${last[n] ? `read ${new Date(last[n]).toLocaleString()}` : 'never read yet'}`);
-  const people = Object.entries(remote.people).map(([n, p]) => { const on = ['sms', 'whatsapp'].filter((m) => isPaired(s, n, m, p[m])); return `  ${n}  may ${(p.may ?? ['read']).join(', ')}; ${on.length > 0 ? `paired for ${on.join(' and ')} since ${new Date(s.paired[n].since).toLocaleString()}` : consoleOnly(s, n) ? `paired for the console only${p.sms || p.whatsapp ? `; for the phone: peer remote pair ${n}` : ''}` : `not paired: peer remote pair ${n}`}`; });
+  const people = Object.entries(remote.people).map(([n, p]) => { const on = ['sms', 'whatsapp'].filter((m) => isPaired(s, n, m, p[m])); return `  ${n}  may ${(p.may ?? []).join(', ')}; ${on.length > 0 ? `paired for ${on.join(' and ')} since ${new Date(s.paired[n].since).toLocaleString()}` : consoleOnly(s, n) ? `paired for the console only${p.sms || p.whatsapp ? `; for the phone: peer remote pair ${n}` : ''}` : `not paired: peer remote pair ${n}`}`; });
   return console.log(['CHANNELS', ...names, '', 'PEOPLE', ...(people.length > 0 ? people : ['  none']), '', `approval from a phone: ${remote.approve}`, `messages from unknown numbers, left without an answer: ${s.dropped.strangers}`, LEAVES].join('\n'));
 };
 export const remoteCommand = async ([action, name], options) => {

@@ -259,7 +259,7 @@ const picturesOf = async (issue) => {
     const kept = join(folder, createHash('sha256').update(url).digest('hex').slice(0, 16));
     try {
       if (!existsSync(kept)) {
-        const headers = url.startsWith('https://github.com/') ? { authorization: `Bearer ${gh('auth', 'token')}` } : {};
+        const headers = url.startsWith('https://github.com/') && P.forge !== 'peer' ? { authorization: `Bearer ${gh('auth', 'token')}` } : {};
         const r = await fetch(url, { headers, signal: AbortSignal.timeout(60_000) });
         if (!r.ok || Number(r.headers.get('content-length') ?? 0) > PICTURE_MAX) throw new Error(`status ${r.status}`);
         const bytes = Buffer.from(await r.arrayBuffer());

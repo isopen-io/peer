@@ -73,6 +73,7 @@ test('a file broken by hand stops the work instead of falling back to defaults',
 
 const settings = checkText('machine', 'agents: { builder: { web: true, deny_commands: ["rm *"], mcp: { docs: { command: [npx, docs] }, web: { url: "http://x" } } }, own: { tool: aider, model: other, url: "http://lan:1/" } }\ntools: { aider: { run: "aider --model {model} --base {url} --message {prompt}" } }');
 const call = { prompt: "it's", title: 't', box: '/box' };
+test('a person has rights that somebody wrote: none is guessed', () => assert.throws(() => checkText('machine', 'remote: { people: { ana: {} } }'), /people\.ana\.may: say what ana may do, \[talk\]/));
 test('rights and MCP servers reach every built-in tool', () => {
   const b = resolveAgent('builder', settings); const r = resolveAgent('reviewer', settings);
   const base = JSON.parse(readFileSync(new URL('../templates/opencode.json', import.meta.url), 'utf8'));

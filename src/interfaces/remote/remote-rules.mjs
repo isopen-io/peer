@@ -110,7 +110,7 @@ export const judge = (message, before, { remote, medium, at }) => {
     if (count > PER_HOUR) return { name, state: next, ...more, act: undefined, reply: more.alarm ? reply : undefined };
     return { name, state: next, ...more, ...(count === PER_HOUR && !more.alarm ? { act: undefined, reply: 'Too many messages: I answer these again within the hour. A command with a good code still works.' } : { reply }) };
   };
-  const may = people[name].may ?? ['read'];
+  const may = people[name].may ?? [];
   if (text.length > INBOUND) return answer(`This message is too long: ${INBOUND} characters at most.`);
   const said = parse(text); const { verb, code } = said;
   if (verb && !may.includes(MAY[verb])) return answer(`You may not do that from here: remote.people.${name}.may, in peer.yaml, says who may.`);

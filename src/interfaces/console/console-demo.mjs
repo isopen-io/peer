@@ -12,6 +12,8 @@ import { Stop, stop } from '../../config.mjs';
 import { PEOPLE, ROLES } from './console-demo-fleet.mjs';
 import { demoMachine } from './console-demo-machine.mjs';
 import { demoLibrary } from './console-demo-papers.mjs';
+import { demoProjects } from './console-demo-projects.mjs';
+import { projectsRoute } from './console-projects.mjs';
 import { world } from './console-demo-work.mjs';
 import { HEADERS, movedTo, pageFile } from './console-page.mjs';
 import { mayGive, papersRoute, veiled } from './console-papers.mjs';
@@ -31,7 +33,7 @@ export const INVITATION = invitationText({ name: 'nook', hub: 'desk', addresses:
 // Wrong codes with the owner's key through a tunnel: some came today before you, so that the last ones are quickly typed.
 const A_DAY = 20; const BEFORE_YOU = 17;
 const PAPERS = ['compose', 'send', 'save', 'rewind', 'remove', 'recover', 'share', 'unshare', 'ask'];
-const RIGHT = { open: 'talk', messages: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', back: 'control', hold: 'control', admin: 'admin', terminal: 'terminal', change: 'control', ...Object.fromEntries(PAPERS.map((k) => [k, 'talk'])) };
+const RIGHT = { project: 'admin', task: 'talk', decide: 'control', open: 'talk', messages: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', back: 'control', hold: 'control', admin: 'admin', terminal: 'terminal', change: 'control', ...Object.fromEntries(PAPERS.map((k) => [k, 'talk'])) };
 const DAY = 12 * 3_600_000;
 
 export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
@@ -56,12 +58,12 @@ export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
     if (/^\d{6}$/.test(code) && code !== '000000' && !used.has(code)) return used.add(code);
     if (tunnel && (wrong += 1) >= A_DAY) closed(); return refuse(401, 'this code is wrong, or was already used: wait for the next one');
   };
-  const allow = (caller, action, request) => { if (!caller.may.includes(RIGHT[action])) refuse(403, `your rights do not allow this (${RIGHT[action]})`); if (caller.code && (caller.as.owner || !['open', 'messages', ...PAPERS].includes(action))) codeFrom(request.headers['x-peer-code'], caller.as.owner); };
+  const allow = (caller, action, request) => { if (!caller.may.includes(RIGHT[action])) refuse(403, `your rights do not allow this (${RIGHT[action]})`); if (caller.code && (caller.as.owner || !['open', 'messages', 'task', ...PAPERS].includes(action))) codeFrom(request.headers['x-peer-code'], caller.as.owner); };
   const nameOf = (caller) => caller.as.person ?? 'owner'; const theirs = (caller, s) => caller.as.owner || (s.by?.person === caller.as.person && (s.by.hub ?? s.instance) === self.name);
 
   // As the real server knows them: whose session it is, and what was given to it.
   const library = { ...documents, projects: () => Object.fromEntries(self.projects.map((p) => [p.name, p])), instance: self.name, sessions: (project) => w.sessions.filter((s) => s.instance === self.name && s.project === project).map((s) => ({ id: s.id, by: s.by, given: givenIn(s.events).map((g) => g.id) })) };
-  const known = (caller) => ({ ...caller, kind: caller.as.owner ? 'owner' : 'person', person: caller.as.person ?? null, hub: null, projects: null });
+  const projects = demoProjects({ clock, self }); const known = (caller) => ({ ...caller, kind: caller.as.owner ? 'owner' : 'person', person: caller.as.person ?? null, hub: null, projects: null });
   const handed = (caller, project, ids) => { mayGive(known(caller), project, ids, library); const list = giving(project, ids); return list.length > 0 ? { given: list } : {}; };
 
   // --- the addresses --------------------------------------------------------------------------------------
@@ -183,6 +185,8 @@ export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
         const caller = callerOf(request);
         const paper = await papersRoute(request, url, known(caller), { ...library, write: true, permit: (_, what) => { allow(caller, what, request); return (instance, words) => d.note(nameOf(caller), words, instance); } });
         if (paper) return paper;
+        const project = await projectsRoute(request, url, known(caller), { here: projects, write: true, instance: self.name, permit: (_, what) => { allow(caller, what, request); return (instance, words) => d.note(nameOf(caller), words, instance); } });
+        if (project) return project;
         if (head === 'links' && request.method !== 'GET') return link(caller, request, rest);
         if (head === 'sessions' && request.method === 'POST') return openOne(caller, request);
         if (head === 'instances' && rest.length > 1) return one(caller, request, url, () => response.destroyed, rest);

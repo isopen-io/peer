@@ -7,6 +7,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULT_MODEL, fill } from './rules.mjs';
 import { cannotHold } from './grants.mjs';
+import { languageOf, misfit, providerNamed, spokenTo } from './models/providers.mjs';
 
 export const BUILT_IN = ['opencode', 'claude', 'codex'];
 // The sandbox already makes the repository read-only; these spare the model a useless attempt.
@@ -16,21 +17,29 @@ const allowed = (agent) => agent.shell.flatMap((c) => (c.endsWith(' *') ? [c.sli
 const denied = (agent) => [...NEVER, ...(agent.deny_commands ?? [])];
 
 // A name of the catalogue says everything about its model: where it answers, and its context. Anything else is the model's own identifier.
-export const resolveAgent = (name, { agents, engine, models = {} }) => {
+// With a provider, `speaks` and `provider` say in which language, where and with which key; without one, a server speaks the language of its tool.
+export const resolveAgent = (name, { agents, engine, models = {}, providers = {} }) => {
   const { model, url, context, ...rest } = agents[name];
   const local = `http://127.0.0.1:${engine.port}`;
   // A model of this Mac sees pictures unless its command turns that off; for another server, "vision" says it.
   const sees = (own, serve) => own ?? !/--language-only/.test(serve ?? '');
   const known = model !== undefined && Object.hasOwn(models, model) ? models[model] : undefined;
+  if (known?.provider) {
+    const provider = providerNamed(known.provider, providers); const wrong = provider ? misfit(rest.tool, provider) : `"${known.provider}" is not a provider`; if (wrong) throw new Error(`the model "${model}": ${wrong}`);
+    const speaks = languageOf(rest.tool, provider); const to = spokenTo(provider, speaks);
+    return { name, edit: true, web: false, mcp: {}, env: {}, ...rest, entry: model, model: known.model, url: to.at.replace(/\/v1$/, ''), context: known.context ?? engine.context, vision: known.vision ?? false, speaks, provider: to, ...(known.price && { price: known.price }) };
+  }
   if (known || model === DEFAULT_MODEL) return { name, edit: true, web: false, mcp: {}, env: {}, ...rest, entry: model, model: known?.model ?? engine.model, url: (known?.url ?? local).replace(/\/$/, ''), context: known?.context ?? engine.context, vision: known?.url ? known.vision ?? false : sees(known ? known.vision : engine.vision, known?.serve ?? engine.serve) };
   const a = agents[name];
   return { name, edit: true, web: false, mcp: {}, env: {}, vision: a.url ? false : sees(engine.vision, engine.serve), ...a, model: a.model ?? engine.model, url: (a.url ?? local).replace(/\/$/, ''), context: a.context ?? engine.context };
 };
 
+// OpenCode speaks to each server in the language that it prefers.
+const PACKAGES = { anthropic: '@opencode/ai/providers/anthropic-compatible' };
 export const opencodeConfig = (template, agent) => ({
   ...template,
   websearch: agent.web ? { provider: agent.search ?? 'exa' } : false,
-  providers: { local: { ...template.providers.local, settings: { baseURL: `${agent.url}/v1`, apiKey: 'local' }, models: { model: { name: agent.model, modelID: agent.model, capabilities: { input: agent.vision ? ['text', 'image'] : ['text'], output: ['text'], tools: true }, limit: { context: agent.context, output: 16384 } } } } },
+  providers: { local: { ...template.providers.local, ...(PACKAGES[agent.speaks] && { package: PACKAGES[agent.speaks] }), settings: { baseURL: `${agent.url}/v1`, apiKey: 'local' }, models: { model: { name: agent.model, modelID: agent.model, capabilities: { input: agent.vision ? ['text', 'image'] : ['text'], output: ['text'], tools: true }, limit: { context: agent.context, output: 16384 } } } } },
   policies: [
     ...template.policies,
     ...(agent.web ? [] : ['webfetch:*', 'websearch:*'].map((resource) => ({ action: 'tool.use', resource, effect: 'deny' }))),

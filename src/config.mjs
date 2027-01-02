@@ -16,6 +16,7 @@ import { OS } from './platform.mjs';
 import { fleetProblems, modelsFrom, ROLES } from './fleet.mjs';
 import { SYSTEMS } from './places.mjs';
 import { commandProblem, HOLDS } from './grants.mjs';
+import { misfit, PROVIDERS, providerNamed, providerProblems } from './models/providers.mjs';
 import { sized, TIERS } from './tiers.mjs';
 import { joinProblems } from './graph.mjs';
 import { EFFORTS } from './orders.mjs';
@@ -80,7 +81,7 @@ const originFault = ({ origin: to, forge = FORGES[0] }) => (to === undefined ? [
 const server = shape({ command: words, env: mapOf(text), url: text, headers: mapOf(text) });
 const commands = list((v, at) => { const why = commandProblem(v); return why ? [`${at}: ${why}`] : []; });
 // What the agents of one project may use: this machine lends it, and the project file may ask for less.
-const grants = shape({ shell: commands, web: flag, mcp: words });
+const grants = shape({ shell: commands, web: flag, cloud: flag, mcp: words });
 const agents = mapOf(shape({ tool: text, model: text, url: text, context: number, vision: flag, edit: flag, web: flag, search: text, deny_commands: words, mcp: mapOf(server), instructions: text, env: mapOf(text) }));
 const flow = list(shape({ step: text, kind: text, agent: text, model: text, prompt: text, when: patterns, tries: number, restarts: number, minutes: number, join: text, what: text, back: text, always: flag }, ['step']));
 // The numbers and the people of the remote control. A repository has no such section: only this machine names who commands it.
@@ -109,7 +110,9 @@ const remoteProblems = (raw) => {
   ];
 };
 // Several marks may go into one file, each surviving what removes another; the rest is one model for each kind.
-const use = shape({ ...Object.fromEntries(MODEL_KINDS.map((k) => [k, k === 'mark' ? (v, at) => (typeof v === 'string' ? [] : words(v, at)) : text])), document: text, vision: text });
+// The mind may have several too: the next one answers only when the one before does not.
+const SEVERAL = ['mark', 'mind'];
+const use = shape({ ...Object.fromEntries([...MODEL_KINDS, 'mind'].map((k) => [k, SEVERAL.includes(k) ? (v, at) => (typeof v === 'string' ? [] : words(v, at)) : text])), document: text, vision: text });
 const parts = list(shape({ part: text, titles: patterns, labels: patterns, agents, use }, ['part']));
 const loops = shape({ most: number, limits: mapOf(number), large: shape({ from: number, limits: mapOf(number) }) });
 const POLICY = { agents, use, flow, loops, pick: one('auto', 'label'), merge: one('draft', 'auto', 'never'), native: one('ask', 'auto'), assets: one('ask', 'auto'), questions: one('ask', 'decide'), steps: one('auto', 'flow'), lead: one('ask', 'idle'), specialist: one('auto', 'ask'), effort: one(...EFFORTS), research: one('auto', 'never') };
@@ -122,7 +125,11 @@ const machineShape = shape({
   mode: one('companion', 'backend'),
   tier: one('auto', ...TIERS),
   tools: mapOf(shape({ run: text, env: mapOf(text), read: words }, ['run'])),
-  models: mapOf(shape({ kind: one(...MODEL_KINDS), model: text, url: text, context: number, vision: flag, memory: text, serve: text, run: text, with_image: text, with_voice: text, options: words, voices: mapOf(text), config: text, file: text, install: text, license: text,
+  // Who answers for a model that is elsewhere: src/models/. What each line may say is checked there, where no error repeats a key.
+  providers: mapOf(shape(Object.fromEntries(['speaks', 'url', 'key', 'header'].map((k) => [k, () => []])))), currency: text,
+  // What holds for the whole machine, whatever a project says.
+  grants: shape({ cloud: flag }),
+  models: mapOf(shape({ kind: one(...MODEL_KINDS), model: text, provider: text, price: shape({ in: number, out: number, cached: number, written: number }, ['in', 'out']), url: text, context: number, vision: flag, memory: text, serve: text, run: text, with_image: text, with_voice: text, options: words, voices: mapOf(text), config: text, file: text, install: text, license: text,
     layer: one('signature', 'watermark'), find: text, takes: words, answers: shape({ found: pattern, absent: pattern, other: pattern, broken: pattern }, ['found', 'absent']) }, ['kind'])),
   // What a script may ask for, and whether Peer fetches it: toolbox.mjs. A repository has no say in it.
   toolbox: shape({ download: one('auto', 'ask', 'never'), packages: one('any', 'listed'), computer: one('ask', 'never'), python: list((v, at) => (typeof v === 'string' && /^[A-Za-z0-9][\w.-]*==[\w.!+-]+$/.test(v) ? [] : [`${at}: expected a package and its exact version, such as reportlab==4.2.5`])) }),
@@ -138,6 +145,7 @@ const machineShape = shape({
     open_prs: number, free_disk_gb: number, battery_percent: number,
     agent_minutes: number, agent_silence_minutes: number, check_minutes: number, make_minutes: number, studio_minutes: number, studio_hours: hours, build_lock: text,
     effort_hours: shape({ low: number, medium: number, high: number }),
+    spend: shape({ day: number, work: number }),
   }),
   projects: mapOf(shape({ ...POLICY, parts, grants, repo: text, base: text, enabled: flag, forge: one(...FORGES), origin: text }, ['repo'])),
 });
@@ -197,6 +205,8 @@ export const MACHINE_DEFAULTS = {
   // Whether the web is read before the work: src/research.mjs.
   research: 'auto',
   tools: {}, mcp: {},
+  // The usual ones are built in (src/models/providers.mjs). No model of theirs is used until a person names one.
+  providers: {}, currency: 'USD', grants: { cloud: true },
   // How often each loop may be played, beyond what the flow says: src/shape.mjs.
   loops: { most: MOST, limits: {}, large: LARGE },
   // By the memory of the machine: src/tiers.mjs.
@@ -322,6 +332,8 @@ export const MACHINE_DEFAULTS = {
     agent_minutes: 90, agent_silence_minutes: 25, check_minutes: 150, make_minutes: 240, studio_minutes: 60, build_lock: BUILD_LOCK,
     // The work that one subject may take at these efforts, since a person last spoke of it. 0: no end. "max" and "sama" have none.
     effort_hours: { low: 2, medium: 8, high: 24 },
+    // In `currency`, for the models that have a price: what one day, and one work, may cost. 0: no limit.
+    spend: { day: 0, work: 0 },
   },
   projects: {},
   hooks: { before: [], after: [] },
@@ -346,14 +358,16 @@ const merge = (base, over) => (isMap(base) && isMap(over)
   ? Object.fromEntries([...new Set([...Object.keys(base), ...Object.keys(over)])].map((k) => [k, over[k] === undefined ? base[k] : merge(base[k], over[k])]))
   : over);
 
-const load = (file, check, defaults, source = readFileSync(file, 'utf8')) => {
+// `settled` looks at the settings once the defaults are there: what only the whole can say.
+const load = (file, check, defaults, source = readFileSync(file, 'utf8'), settled = () => []) => {
   let raw;
   try { raw = parse(source) ?? {}; } catch (e) { return unreadable(`${file} is not valid YAML: ${e.message.split('\n')[0]}`); }
-  const problems = check(raw, '');
-  if (problems.length > 0) unreadable(`${file} has ${problems.length} problem(s):\n${problems.map((p) => `  - ${p}`).join('\n')}`);
+  const refuse = (problems) => { if (problems.length > 0) unreadable(`${file} has ${problems.length} problem(s):\n${problems.map((p) => `  - ${p}`).join('\n')}`); };
+  refuse(check(raw, ''));
   const read = merge(typeof defaults === 'function' ? defaults(raw) : defaults, raw);
   // A machine that serves a model is one more name of the catalogue.
   if (isMap(read.fleet)) read.models = { ...read.models, ...modelsFrom(read.fleet) };
+  refuse(settled(read));
   // Without the section, a task may ask for no media.
   return isMap(read.assets) ? { ...read, assets: { kinds: ASSETS, max_mb: 10, ...read.assets } } : read;
 };
@@ -382,9 +396,10 @@ const checkMachine = (raw, at) => {
   // A name that is not in the catalogue is refused: sent as it is, the model already in memory could answer in its place.
   const named = (name, kinds, at) => (name === undefined || (name === DEFAULT_MODEL && kinds.includes('text')) || (Object.hasOwn(catalogue, name) && kinds.includes(catalogue[name]?.kind)) ? []
     : [`${at}: "${name}" is not a ${kinds[0]} model (known: ${[...(kinds.includes('text') ? [DEFAULT_MODEL] : []), ...Object.keys(catalogue).filter((n) => kinds.includes(catalogue[n]?.kind))].join(', ') || 'none'})`]);
-  const blind = (name) => typeof name === 'string' && Object.hasOwn(catalogue, name) && catalogue[name]?.kind === 'text' && !(catalogue[name].vision ?? (catalogue[name].url === undefined && !/--language-only/.test(catalogue[name].serve ?? '')));
+  const blind = (name) => typeof name === 'string' && Object.hasOwn(catalogue, name) && catalogue[name]?.kind === 'text' && !(catalogue[name].vision ?? (catalogue[name].url === undefined && catalogue[name].provider === undefined && !/--language-only/.test(catalogue[name].serve ?? '')));
   const chosen = (own, where) => [
-    ...Object.entries(isMap(own?.use) ? own.use : {}).flatMap(([kind, names]) => (kind === 'mark' ? [names].flat() : [names]).flatMap((name) => named(name, kind === 'diagram' ? ['diagram', 'text'] : [['document', 'vision'].includes(kind) ? 'text' : kind], `${where}use.${kind}`))),
+    ...Object.entries(isMap(own?.use) ? own.use : {}).flatMap(([kind, names]) => (SEVERAL.includes(kind) ? [names].flat() : [names]).flatMap((name) => named(name, kind === 'diagram' ? ['diagram', 'text'] : [['document', 'vision', 'mind'].includes(kind) ? 'text' : kind], `${where}use.${kind}`))),
+    ...(Array.isArray(own?.use?.mind) && own.use.mind.length === 0 ? [`${where}use.mind: name at least one model`] : []),
     ...(blind(own?.use?.vision) ? [`${where}use.vision: "${own.use.vision}" sees no picture (vision, or --language-only in what serves it)`] : []),
     ...Object.entries(isMap(own?.agents) ? own.agents : {}).filter(([, a]) => typeof a?.model === 'string').flatMap(([n, a]) => {
       const listed = a.model === DEFAULT_MODEL || Object.hasOwn(catalogue, a.model);
@@ -425,6 +440,11 @@ const checkMachine = (raw, at) => {
     ...Object.entries(catalogue).flatMap(([n, m]) => [
       ...(n === DEFAULT_MODEL || !/^[a-z0-9][a-z0-9.-]*$/.test(n) ? [`models.${n}: choose another name (lower-case letters, digits, dots, dashes; not "${DEFAULT_MODEL}")`] : []),
       ...(m?.kind === 'text' && !m.model ? [`models.${n}.model: missing`] : []),
+      ...(m?.provider === undefined ? [] : [
+        ...(m.kind !== 'text' ? [`models.${n}.provider: only for a text model, a ${m.kind} model is a command`] : []),
+        ...['url', 'serve', 'memory'].filter((k) => m[k] !== undefined).map((k) => `models.${n}.${k}: not with a provider, which has its own address (providers.${m.provider}.url)`),
+        ...(typeof m.provider === 'string' && !providerNamed(m.provider, isMap(raw?.providers) ? raw.providers : {}) ? [`models.${n}.provider: "${m.provider}" is not known (built in: ${Object.keys(PROVIDERS).join(', ')}; yours go in "providers")`] : []),
+      ]),
       ...(m?.kind === 'mark' ? ['layer', 'run', 'find', 'takes', 'answers'].filter((k) => !m[k]).map((k) => `models.${n}.${k}: missing, a mark is a command that writes a marked file, and another that finds the mark again`) : []),
       ...(MODEL_KINDS.includes(m?.kind) && !['text', 'mark'].includes(m.kind) ? ['run', 'file'].filter((k) => !m[k]).map((k) => `models.${n}.${k}: missing, a ${m.kind} model is a command that writes a file`) : []),
       ...(m?.kind === 'text' ? [] : [['run', m?.run], ['find', m?.find], ['with_image', m?.with_image], ['with_voice', m?.with_voice], ['config', m?.config], ...(Array.isArray(m?.options) ? m.options : []).map((o, i) => [`options[${i}]`, o])]
@@ -432,6 +452,8 @@ const checkMachine = (raw, at) => {
       ...(typeof m?.file === 'string' && !/^[a-z0-9]+$/.test(m.file) ? [`models.${n}.file: expected an extension, such as png`] : []),
     ]),
     ...fleetProblems(raw?.fleet, Object.keys(own)),
+    ...providerProblems(raw?.providers),
+    ...(typeof raw?.currency === 'string' && !/^[A-Za-z$€£¥]{1,5}$/.test(raw.currency) ? ['currency: expected a word such as EUR, in which the prices of "models" are written'] : []),
     ...[raw?.limits?.writers].filter((n) => n !== undefined && ![1, 2, 3].includes(n)).map((n) => `limits.writers: ${n} is not 1, 2 or 3`),
     ...remoteProblems(raw?.remote),
     ...(raw?.api?.port ? [raw.api.port].filter((p) => !Number.isInteger(p) || p < 1024 || p > 65535 || p === engine.port).map((p) => `api.port: ${p} is not a free port between 1024 and 65535 (the model has ${engine.port})`) : []),
@@ -487,17 +509,28 @@ const checkProject = (raw, at) => {
 };
 
 const forHere = (raw) => sized(MACHINE_DEFAULTS, raw);
-export const machine = () => (existsSync(MACHINE_FILE) ? load(MACHINE_FILE, checkMachine, forHere) : forHere({}));
+// A tool and a model that do not speak the same language: said here, for each project, rather than in the middle of a work.
+const languageProblems = (m) => {
+  const says = (tool, model) => { const own = Object.hasOwn(m.models, model ?? '') ? m.models[model] : undefined; const why = own?.provider && misfit(tool, providerNamed(own.provider, m.providers)); return why ? [`"${model}": ${why}`] : []; };
+  const of = (own, piece, where) => {
+    const team = withTools(teamOf(m, own, piece)); const choices = { ...own.use, ...piece.use };
+    return [
+      ...Object.entries(team).flatMap(([n, a]) => says(a.tool, a.model).map((p) => `${where}agents.${n}: ${p}`)),
+      ...(own.flow ?? m.flow).filter((s) => s.model).flatMap((s) => says((team[s.agent] ?? Object.values(team)[0]).tool, s.model).map((p) => `${where}flow: step "${s.step}": ${p}`)),
+      ...['mind', 'text', 'document', 'vision', 'diagram'].flatMap((k) => [(where === '' ? m.use : choices)[k] ?? []].flat().flatMap((name) => says(undefined, name).map((p) => `${where}use.${k}: ${p}`))),
+    ];
+  };
+  return [...of({}, {}, ''), ...Object.entries(m.projects).flatMap(([n, own]) => [
+    ...(own.agents || own.use || own.flow ? of(own, {}, `projects.${n}.`) : []),
+    ...(own.parts ?? []).flatMap((piece, i) => of(own, piece, `projects.${n}.parts[${i}].`)),
+  ])].filter((p, i, all) => all.indexOf(p) === i);
+};
+export const machine = () => (existsSync(MACHINE_FILE) ? load(MACHINE_FILE, checkMachine, forHere, undefined, languageProblems) : forHere({}));
 export const readProjectFile = (file) => load(file, checkProject, PROJECT_DEFAULTS);
-export const checkText = (kind, source) => load(kind, kind === 'project' ? checkProject : checkMachine, kind === 'project' ? PROJECT_DEFAULTS : forHere, source);
+export const checkText = (kind, source) => load(kind, kind === 'project' ? checkProject : checkMachine, kind === 'project' ? PROJECT_DEFAULTS : forHere, source, kind === 'project' ? undefined : languageProblems);
 
 const withTools = (all) => Object.fromEntries(Object.entries(all).map(([n, a]) => [n, { tool: 'opencode', ...a }]));
-// What this machine allows for one project: the general choice, unless that project has its own.
-export const policyFor = (name, part) => {
-  const m = machine();
-  const own = m.projects[name] ?? unreadable(`unknown project "${name}" (known: ${Object.keys(m.projects).join(', ') || 'none'})`);
-  const choices = Object.fromEntries(Object.entries(own).filter(([k]) => Object.hasOwn(POLICY, k)));
-  const piece = (own.parts ?? []).find((p) => p.part === part) ?? {};
+const teamOf = (m, own, piece) => {
   // An agent that names its own model or server keeps it; the machine's general choice only fills what is missing.
   const agents = Object.fromEntries(Object.entries(m.agents).map(([n, a]) => [n, a.model === undefined && a.url === undefined && m.use.text !== DEFAULT_MODEL ? { ...a, model: m.use.text } : a]));
   const team = [own, piece].reduce((all, choice) => chooseAgents(all, choice, merge), agents);
@@ -508,9 +541,18 @@ export const policyFor = (name, part) => {
     const asked = [m, own, piece].map((x) => x.agents?.[name] ?? {}).reduce((a, b) => ({ ...a, ...b }), {});
     if (asked.tool === undefined) team[name] = { ...builder, ...(asked.model === undefined ? { ...(url && { url }), ...(context && { context }) } : {}), ...asked };
   });
+  return team;
+};
+// What this machine allows for one project: the general choice, unless that project has its own.
+export const policyFor = (name, part) => {
+  const m = machine();
+  const own = m.projects[name] ?? unreadable(`unknown project "${name}" (known: ${Object.keys(m.projects).join(', ') || 'none'})`);
+  const choices = Object.fromEntries(Object.entries(own).filter(([k]) => Object.hasOwn(POLICY, k)));
+  const piece = (own.parts ?? []).find((p) => p.part === part) ?? {}; const team = teamOf(m, own, piece);
   return {
     ...m, ...choices, loops: merge(m.loops, own.loops ?? {}), parts: own.parts ?? [], part: piece.part, use: { ...m.use, ...own.use, ...piece.use },
-    agents: withTools(team), grants: own.grants, repo: own.repo, base: own.base ?? 'main', enabled: own.enabled !== false, forge: own.forge ?? FORGES[0], ...(own.origin && { origin: own.origin }),
+    // The word of the whole machine against the cloud is the last one.
+    agents: withTools(team), grants: m.grants.cloud ? own.grants : { ...own.grants, cloud: false }, repo: own.repo, base: own.base ?? 'main', enabled: own.enabled !== false, forge: own.forge ?? FORGES[0], ...(own.origin && { origin: own.origin }),
   };
 };
 
@@ -520,7 +562,7 @@ const edit = (change) => {
   if (doc.errors.length > 0) stop(`${MACHINE_FILE} is not valid YAML: ${doc.errors[0].message.split('\n')[0]}`);
   change(doc);
   const next = String(doc);
-  load(MACHINE_FILE, checkMachine, forHere, next);
+  load(MACHINE_FILE, checkMachine, forHere, next, languageProblems);
   writeFileSync(`${MACHINE_FILE}.new`, next, { mode: 0o600 });
   renameSync(`${MACHINE_FILE}.new`, MACHINE_FILE);
 };

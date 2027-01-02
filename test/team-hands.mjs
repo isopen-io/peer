@@ -11,6 +11,9 @@ import { free, git, peer, shared } from './team-peers.mjs';
 const CLI = new URL('../src/cli.mjs', import.meta.url).pathname; const OPEN = new URL('./open-sandbox.mjs', import.meta.url).href;
 // The clock of a turn, as far ahead as the one of its page.
 const CLOCK = `data:text/javascript,${encodeURIComponent('const real = Date.now; const skew = Number(process.env.SKEW ?? 0); Date.now = () => real() + skew;')}`;
+// A program that dies just before its nth write on its disk: what it had told somebody is said, and it has not written it.
+const DIES = `data:text/javascript,${encodeURIComponent(`import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module'; const at = Number(process.env.DIES ?? 0); let n = 0; const home = process.env.PEER_HOME;
+if (at > 0) { for (const [name, which] of [['writeFileSync', 0], ['appendFileSync', 0], ['renameSync', 1], ['linkSync', 1]]) { const own = fs[name]; fs[name] = (...all) => { const p = String(all[which]); if (p.startsWith(home) && !/\\.log$|\\/now|\\/work\\/|\\/fake\\//.test(p)) { n += 1; if (n === at) { fs.writeSync(1, 'DIES BEFORE ' + name + ' ' + p.slice(home.length) + '\\n'); process.kill(-process.pid, 'SIGKILL'); } } return own(...all); }; } syncBuiltinESMExports(); }`)}`;
 export const PROJECT = `zones:
   code:
     paths: ["src/**", "test/**"]
@@ -67,16 +70,23 @@ ${more.yaml ?? ''}` });
   it.model = model; it.plays = (own = {}) => writeFileSync(join(it.home, 'fake/agent.mjs'), agent(it.home, { ...PLAYS, ...own })); it.plays();
   it.seen = (which) => readdirSync(join(it.home, 'fake/seen')).sort().filter((f) => !which || f.includes(`-${which}.`)).map((f) => readFileSync(join(it.home, 'fake/seen', f), 'utf8'));
   // One turn of its loop, as the loop plays it: a program of its own. `cut`: looked at all along, and the program is killed once it says so.
-  it.log = ''; it.turn = (cut) => new Promise((done) => {
-    let text = ''; let dead = false; const p = spawn(process.execPath, ['--import', CLOCK, '--import', OPEN, CLI, 'turn', 'shop'], { env: { ...process.env, PEER_HOME: it.home, SKEW: String(it.skewed) }, detached: true }); for (const s of [p.stdout, p.stderr]) s.on('data', (b) => { text += b; it.log += b; });
+  // `dies`: it dies just before this write on its disk, counted from 1.
+  it.log = ''; it.turn = (cut, { dies = 0 } = {}) => new Promise((done) => {
+    let text = ''; let dead = false; const p = spawn(process.execPath, ['--import', CLOCK, '--import', DIES, '--import', OPEN, CLI, 'turn', 'shop'], { env: { ...process.env, PEER_HOME: it.home, SKEW: String(it.skewed), DIES: String(dies) }, detached: true }); for (const s of [p.stdout, p.stderr]) s.on('data', (b) => { text += b; it.log += b; });
     const watch = cut && setInterval(() => { let now = false; try { now = cut(text); } catch { /* not there yet */ } if (now && !dead) { dead = true; try { process.kill(-p.pid, 'SIGKILL'); } catch { /* already over */ } } }, 5);
-    p.on('close', (code) => { clearInterval(watch); done({ code, text, dead }); });
+    p.on('close', (code, signal) => { clearInterval(watch); done({ code, text, dead: dead || (dies > 0 && signal === 'SIGKILL') }); });
   });
   // A goal that a person has accepted already, cut into these pieces: [{ letter, zones, needs, kind }], each "Make <letter>".
   it.goal = (pieces, { title = 'The whole shop', body = pieces.map((p) => `- [ ] the shop says ${p.letter}`).join('\n') } = {}) => {
     const dir = join(it.home, 'projects/shop/state'); const id = `r${(existsSync(dir) ? readdirSync(dir).filter((n) => /^r\d+$/.test(n)).length : 0) + 1}`; mkdirSync(join(dir, id), { recursive: true }); const text = `## Context\n\nA shop that says its letters.\n\n## Done when\n\n${body}`; const at = new Date().toISOString();
     const cut = pieces.map((p, i) => ({ n: i + 1, title: `Make ${p.letter}`, kind: p.kind ?? 'new', needs: p.needs ?? [], serves: [i + 1], ...(p.zones === null ? {} : { zones: p.zones ?? [`src/${p.letter}/**`, `test/${p.letter}/**`] }), body: `## Context\n\nsrc/price.mjs has a price.\n\n## Done when\n\n- [ ] ${p.letter}() gives "${p.letter}"` }));
     const all = [{ type: 'opened', key: `k${id}`, effort: 'sama' }, { type: 'said', text: title }, { type: 'proposed', revision: 1, read: 2, title, body: text, goal: { body: text, pieces: cut } }, { type: 'accepted', revision: 1 }];
+    writeFileSync(join(dir, id, 'talk.jsonl'), `${all.map((e) => JSON.stringify({ ...e, at })).join('\n')}\n`); return id;
+  };
+  // A request that a person has accepted already, "Make <letter>", alone.
+  it.request = (letter) => {
+    const dir = join(it.home, 'projects/shop/state'); const id = `r${(existsSync(dir) ? readdirSync(dir).filter((n) => /^r\d+$/.test(n)).length : 0) + 1}`; mkdirSync(join(dir, id), { recursive: true }); const at = new Date().toISOString();
+    const all = [{ type: 'opened', key: `k${id}` }, { type: 'said', text: `Make ${letter}` }, { type: 'proposed', revision: 1, read: 2, title: `Make ${letter}`, body: `## Context\n\nsrc/price.mjs has a price.\n\n## Done when\n\n- [ ] ${letter}() gives "${letter}"` }, { type: 'accepted', revision: 1 }];
     writeFileSync(join(dir, id, 'talk.jsonl'), `${all.map((e) => JSON.stringify({ ...e, at })).join('\n')}\n`); return id;
   };
   // A commit written by hand on top of `start`, as somebody who keeps to no rule would make it: { path: text }, null for a file that goes.

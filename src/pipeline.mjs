@@ -1789,7 +1789,8 @@ export const tidy = (number) => {
   if (tryGit('symbolic-ref', '-q', 'HEAD').code !== 0) git('checkout', '-q', '-f', branch);
   if (tryGit('symbolic-ref', '--short', 'HEAD').text !== branch) return;
   setAside(number);
-  if (git('diff', '--name-only', `${baseRef()}...HEAD`) === '') tryGit('push', '-q', 'origin', '--delete', branch);
+  // Of a work that another Peer gives, nothing was ever pushed.
+  if (!termsOf(number) && git('diff', '--name-only', `${baseRef()}...HEAD`) === '') tryGit('push', '-q', 'origin', '--delete', branch);
 };
 
 // A draft left to you still says what its CI jobs and the other machines answered, and goes back to its code when one refuses.

@@ -135,3 +135,24 @@ test('what was given may be given once more where the depth allows it, and never
   await give(barn, u.request, 'tower'); await barn.turn(() => barn.journal(u.request, 'taken-back').length > 0); assert.match(barn.journal(u.request, 'taken-back')[0].why, /tower gave this work, and it goes no further/);
   await until(() => laptop.task(goal).stage === 'closed', [barn, tower, laptop], { most: 16 }); assert.equal(merged(origin).length, 2); assert.deepEqual([barn, tower, laptop].map((it) => it.seen('test').length), [0, 1, 1]); assert.equal(barn.seen('code').length, 1); assert.equal(tower.seen('code').length, 0); assert.match(git(origin, 'log', '--format=%an', 'main'), /^laptop/m); assert.doesNotMatch(git(origin, 'log', '--format=%an', 'main'), /tower|barn/);
 });
+
+// The mind of one work: what it answers at each of its decisions, from what it reads.
+const leads = (it, of) => { it.scenes = []; it.model.decides = async ({ messages }) => { const text = messages.findLast((m) => m.role === 'user').content; it.scenes.push(text); return of(text, messages) ?? act('next'); }; };
+const PART = 'Write src/a/index.mjs: a() gives "a", as its test asks.';
+
+const give = (l) => act('give', { to: 'tower', part: `Write src/${l}/index.mjs: ${l}() gives "${l}", as its test asks.`, zones: [`src/${l}/**`] }); const atCode = (text) => text.includes('The flow foresees: "code"');
+
+test('the mind of one work has a neighbour write its code; what nobody takes comes back with its reason, and is made here', async () => {
+  const { laptop, tower, origin } = await three({ leader: { decide: 'model' } }); const one = laptop.request('a'); leads(laptop, (text) => (atCode(text) && !/comes back/.test(text) ? give(/Make ([a-z])/.exec(text)[1]) : null));
+  await laptop.turn(); assert.deepEqual([laptop.task(one).given.to, laptop.task(one).given.step], ['tower', 'code']); assert.equal((await laptop.turn()).code, 13, 'it has nothing else to do, and waits for news'); await until(() => laptop.task(one).stage === 'closed', [tower, laptop], { most: 8 });
+  const t = await last(tower); assert.match(t.offer.goal, /^Write src\/a\/index\.mjs/); assert.deepEqual(t.offer.tests, ['test/a/a.test.mjs']); assert.deepEqual([laptop.seen('code').length, tower.seen('test').length, tower.seen('code').length], [0, 0, 1]); assert.match(laptop.scenes.find((s) => s.includes('The flow foresees: "hidden"')), /give \("code"\): .* → "code" was done/);
+  assert.match(laptop.pulls()[0].body, /Made by `?tower`?, another Peer, under contract/); assert.equal(merged(origin).length, 1); assert.deepEqual(laptop.journal(one, 'decided').map((f) => f.act), ['give', 'next', 'next', 'next', 'next']);
+  // It closes its door while the mind decides: the step comes back, and the mind reads why before it decides again.
+  const second = laptop.request('b'); leads(laptop, async (text) => { if (!atCode(text) || /comes back/.test(text)) return act('next'); await tower.ok('config', 'set', 'team.take', 'never'); return give('b'); }); await until(() => laptop.task(second).stage === 'closed', [laptop], { most: 8 });
+  assert.equal(laptop.seen('code').length, 1); assert.match(laptop.journal(second, 'taken-back')[0].why, /it does not take it: tower: /); assert.match(laptop.scenes.find((s) => s.includes('comes back')), /tower[\s\S]*The step "code" comes back: it does not take it: /);
+});
+
+test('peer hold takes a piece back from its neighbour, peer retry has it made here', async () => {
+  const { laptop, tower, goal, origin } = await two(); await laptop.ok('hold', 'r3', 'It', 'changes', '-p', 'shop'); assert.match(await laptop.ok('status'), /r3/); await laptop.turn(); assert.ok(laptop.task('r3').stopped, laptop.log); assert.equal(laptop.task('r3').given, undefined); assert.match(laptop.journal('r3', 'taken-back')[0].why, /its owner stopped it/);
+  const t = await last(tower); assert.ok(!['working', 'given'].includes(t.state), t.state); await tower.turn(); assert.equal(tower.seen('code').length, 0, 'the neighbour has nothing left to do'); await laptop.ok('retry', 'r3', '-p', 'shop'); await until(() => laptop.task(goal).stage === 'closed', [laptop, tower], { most: 10 }); assert.equal(merged(origin).length, 2);
+});

@@ -204,7 +204,8 @@ const sceneFor = (task, issue, now, engine) => {
 
 // --- one decision -----------------------------------------------------------------------------------
 const placeNow = (task, engine, who = []) => { const spent = Boolean(task.undecided?.spent); return { at: task.last.step, spent, ...(spent && { feedback: task.last.text }), web: engine.web, free: policy().steps === 'auto', acts: leftOf(task.mind, engine.level, policy().mind.acts), who, paths: task.base ? engine.since(task.base) : [] }; };
-export const moveFor = (task, engine, entry) => { const now = placeNow(task, engine); return entry.reflex ? reflex(task, flowNow(), now, entry.spent) : moved(task, flowNow(), entry, now); };
+// Whom it chose was there when it chose: whether it still is, the one who gives it asks (src/team/share.mjs).
+export const moveFor = (task, engine, entry) => { const now = placeNow(task, engine, entry.act === 'give' ? [{ name: entry.args.to, does: ['give'] }] : []); return entry.reflex ? reflex(task, flowNow(), now, entry.spent) : moved(task, flowNow(), entry, now); };
 
 const short = ({ act, args = {}, bad: no }) => `${act} ${Object.values(args).join(', ').replace(/\s+/g, ' ')}`.trim().slice(0, 160) + (no ? ' (gave nothing)' : '');
 export const thought = async (task, issue, engine) => {

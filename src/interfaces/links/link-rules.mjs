@@ -91,13 +91,15 @@ export const signedBy = (key, { method, target, headers, body }) => {
 const ASKS = [
   ['GET', /^\/own\/hello$/, 'any'], ['POST', /^\/own\/leave$/, 'any'],
   // What a hub must know to place a session: a link that may only talk still learns whether its repositories can be asked about.
-  ['GET', /^\/own\/summary\.json$/, 'any'], ['GET', /^\/own\/(state|doctor)\.json$/, 'read'],
+  ['GET', /^\/own\/summary\.json$/, 'any'], ['GET', /^\/own\/(state|doctor|models|team)\.json$/, 'read'],
   ['GET', /^\/own\/(sessions|repos)\.json$/, 'talk'],
   ['GET', /^\/own\/requests\/([^/]+)(\/[^/]+)?$/, 'talk'], ['POST', /^\/own\/requests\/([^/]+)(\/[^/]+\/(messages|accept|cancel))?$/, 'talk'],
-  ['POST', /^\/own\/(pause|resume)$/, 'control'], ['POST', /^\/own\/(?:retry|back|hold|tell)\/([^/]+)\/[^/]+$/, 'control'],
+  ['POST', /^\/own\/(pause|resume)$/, 'control'], ['POST', /^\/own\/(?:retry|back|hold|tell|forget)\/([^/]+)\/[^/]+$/, 'control'],
   // The titles of the issues and the way of a task: what `state` shows, one at a time.
   ['GET', /^\/own\/graphs\/([^/]+)(\/[^/]+)?$/, 'read'],
-  ['GET', /^\/own\/standing\/([^/]+)$/, 'read'],
+  ['GET', /^\/own\/standing\/([^/]+)$/, 'read'], ['GET', /^\/own\/memory\/([^/]+)$/, 'read'],
+  // What a mind decided: with "read", or with "talk" for the work of the person who asks. The console says which (`refusal`).
+  ['GET', /^\/own\/mind\/([^/]+)\/[^/]+$/, 'any'],
   // Work that one Peer gives to another, and questions about the projects of the link: this address, and nothing else.
   ['GET', /^\/own\/team$/, 'work'], ['POST', /^\/own\/team$/, 'work'],
   // What is inside the machine, and a shell on it: rights of their own, never given with another one.
@@ -107,7 +109,7 @@ const ASKS = [
 export const asksFor = (method, pathname) => {
   const [, pattern, right] = ASKS.find(([m, p]) => m === method && p.test(pathname)) ?? [];
   if (!right) return null;
-  if (!/^\/own\/(requests|retry|back|hold|tell|graphs|standing)\//.test(pathname)) return { right, project: null };
+  if (!/^\/own\/(requests|retry|back|hold|tell|forget|graphs|standing|mind|memory)\//.test(pathname)) return { right, project: null };
   try { return { right, project: decodeURIComponent(pattern.exec(pathname)[1]) }; } catch { return null; }
 };
 export const covers = (projects, repo) => typeof repo === 'string' && projects.some((p) => p.toLowerCase() === repo.toLowerCase());

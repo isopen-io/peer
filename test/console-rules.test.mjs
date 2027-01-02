@@ -17,15 +17,15 @@ test('an address is known by its words and its method, and nothing is approved b
   for (const parts of [[], ['requests', 'shop', 'r1', 'approve'], ['requests', 'shop', 'r1', 'accept', 'x'], ['links.json'], ['constructor'], ['retry', 'shop'], ['pause', 'x'], ['requests', '']]) assert.equal(asked('POST', parts), null, parts.join('/'));
 });
 test('each right gives what the plan says, and no more', () => {
-  const all = ['state', 'doctor', 'summary', 'sessions', 'repos', 'conversation', 'open', 'answer', 'accept', 'cancel', 'pause', 'resume', 'retry', 'back', 'hold', 'tell', 'journal'];
+  const all = ['state', 'doctor', 'summary', 'sessions', 'repos', 'conversation', 'open', 'answer', 'accept', 'cancel', 'pause', 'resume', 'retry', 'back', 'hold', 'tell', 'forget', 'mind', 'memory', 'models', 'team', 'journal'];
   const may = (caller, more) => all.filter((w) => refusal(caller, w, more) === null);
   assert.deepEqual(may(owner), all);
-  assert.deepEqual(may(person('talk')), ['sessions', 'repos', 'conversation', 'open', 'answer', 'accept', 'cancel']);
-  assert.deepEqual(may(person('read')), ['state', 'doctor', 'summary', 'sessions', 'repos', 'conversation']);
-  assert.deepEqual(may(person('control')), ['pause', 'resume', 'retry', 'back', 'hold', 'tell']); assert.deepEqual(may(person('admin')), ['journal']); assert.deepEqual(may(person('approve')), []);
-  assert.deepEqual(may(link(['read'])), ['state', 'doctor', 'summary', 'repos']); assert.deepEqual(may(link(['talk'])), ['summary', 'sessions', 'repos', 'conversation', 'open', 'answer', 'accept', 'cancel']);
+  assert.deepEqual(may(person('talk')), ['sessions', 'repos', 'conversation', 'open', 'answer', 'accept', 'cancel', 'mind']); assert.equal(code(person('talk'), 'mind', { theirs: false }), 403);
+  assert.deepEqual(may(person('read')), ['state', 'doctor', 'summary', 'sessions', 'repos', 'conversation', 'mind', 'memory', 'models', 'team']);
+  assert.deepEqual(may(person('control')), ['pause', 'resume', 'retry', 'back', 'hold', 'tell', 'forget']); assert.deepEqual(may(person('admin')), ['journal']); assert.deepEqual(may(person('approve')), []);
+  assert.deepEqual(may(link(['read'])), ['state', 'doctor', 'summary', 'repos', 'mind', 'memory', 'models', 'team']); assert.deepEqual(may(link(['talk'])), ['summary', 'sessions', 'repos', 'conversation', 'open', 'answer', 'accept', 'cancel', 'mind']);
   assert.ok(!may(link(['read', 'talk', 'control', 'admin'])).includes('journal'));
-  assert.deepEqual(may(owner, { write: false }), ['state', 'doctor', 'summary', 'sessions', 'repos', 'conversation', 'journal'], 'dashboard.write off: nothing changes');
+  assert.deepEqual(may(owner, { write: false }), ['state', 'doctor', 'summary', 'sessions', 'repos', 'conversation', 'mind', 'memory', 'models', 'team', 'journal'], 'dashboard.write off: nothing changes');
   assert.match(refusal(person('read'), 'open').words, /remote\.people\.ana\.may/);
 });
 test('a merge without a safeguard is accepted only by who may change work under way; an effort is one of five words, whatever is made', () => {
@@ -74,6 +74,7 @@ test('a session fits its shape, hides a secret and an address that is not of the
   const s = session('r1', 'accepted', { proposal: { title: `key ghp_${'a1'.repeat(20)}` }, by: { person: 'ana', hub: 'desk' }, task: { stage: 'code', url: 'javascript:alert(1)', stopped: 'no\nmore' } });
   assert.deepEqual(fits('session', s), []); assert.deepEqual([s.title, s.task.url, s.task.stopped, s.at], ['(hidden: it looks like a secret)', null, 'no', Date.parse('2026-01-01')]);
   assert.deepEqual(fits('session', session('r2', 'accepted', { kind: 'film', production: { step: 'studio', folder: '/x' } })), []);
+  const stopped = (more) => session('r6', 'accepted', { task: { stage: 'test', stopped: 'it asks you: which one?', ...more } }); assert.deepEqual([stopped({ asks: true }).task.asks, stopped({}).task.asks], [true, false]); assert.deepEqual(fits('session', stopped({})), []);
   const all = withAhead([s, session('r2', 'accepted'), session('r3', 'accepted'), session('r4', 'asks'), session('r5', 'cancelled')]);
   assert.deepEqual(all.map((x) => x.ahead), [0, 0, 1, 2, 0], 'r1 has started: it holds nobody');
   // The pieces of a goal wait for each other, and behind what was asked for in one piece, however late.

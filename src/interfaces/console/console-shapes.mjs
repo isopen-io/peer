@@ -49,20 +49,64 @@ export const SHAPES = {
     instance: 'string', project: 'string', repo: 'string', id: 'string', kind: 'string', status: 'thinking|asks|proposed|failed|accepted|cancelled', title: 'string', by: 'by?', at: 'any',
     turn: 'yours|peer|work|over', task: 'task?', issue: 'number?', production: 'production?', ahead: 'number', count: 'number',
   },
-  // `further`: it used all its effort gives, and a higher one would go on.
-  task: { stage: 'string?', stages: '[string]', url: 'string?', stopped: 'string?', further: 'boolean' },
+  // `further`: it used all its effort gives, and a higher one would go on. `asks`: it stopped to ask, and an answer starts it again.
+  task: { stage: 'string?', stages: '[string]', url: 'string?', stopped: 'string?', further: 'boolean', asks: 'boolean' },
   production: { step: 'string', stopped: 'string?' },
   placed: { instance: 'string', project: 'string', why: 'string', session: 'session' },
   repos: { repos: '[repo]' },
   repo: { repo: 'string', instances: '[place]' },
   place: { name: 'string', project: 'string', parts: '[string]', kinds: '[string]' },
 
-  // One task on the graph of its steps: `graph` and `walk` are what `graphOf` and `walkOf` of src/graph.mjs give.
+  // One task on the graph of its steps: `graph`, `walk` and `trail` are what `graphOf`, `walkOf` and `trailOf` of src/graph.mjs give;
+  // `foreseen`, the steps of its flow before the work had some of its own.
   way: {
-    project: 'string', number: 'string', name: 'string', title: 'string', stage: 'string', url: 'string?', stopped: '[string]?', graph: { nodes: '[object]', edges: '[object]' },
-    walk: { steps: 'object', moves: '[move]', seconds: 'number', again: 'number', returns: 'number' }, ways: '[string]', retry: 'boolean', approval: 'boolean', sent: 'boolean',
+    project: 'string', number: 'string', name: 'string', title: 'string', stage: 'string', url: 'string?', stopped: '[string]?', graph: { nodes: '[object]', edges: '[object]' }, foreseen: '[string]',
+    walk: { steps: 'object', moves: '[move]', seconds: 'number', again: 'number', returns: 'number' }, trail: '[leg]', ways: '[string]', retry: 'boolean', approval: 'boolean', sent: 'boolean',
   },
   move: { from: 'string', to: 'string', by: 'string', times: 'number' },
+  leg: { from: 'string', to: 'string?', by: 'string', who: 'mind|flow|person|judge', act: 'ask|stop?', foreseen: 'string?', why: 'string?' },
+  // What the mind of a task decided, and what was said to it and by it, in order. `led`: whether a model leads this work;
+  // `deciding`: the step after which it decides now; `deaf`: why no word can be told, null when one can; `earlier`: how many moments
+  // came before those. `cost`, and `used` of each decision, are null for who only talks.
+  mind: {
+    project: 'string', number: 'string', name: 'string', by: 'by?', led: 'boolean', stage: 'string', deciding: 'string?', waits: 'wanted?', unread: 'boolean', deaf: 'made|flow|over|unread|new?', earlier: 'number', moments: '[moment]',
+    sum: { decisions: 'number', nobody: 'number', refused: 'number', seconds: 'number' }, cost: 'cost?',
+  },
+  wanted: { words: 'string', options: '[string]' },
+  moment: (v) => fits(KINDS.object(v) && Object.hasOwn(v, 'words') ? 'spoken' : 'decided', v),
+  // `nobody`: no model decided, `why` says so, and the flow went on. `law`: the one that refused an act (docs/engine/mind.md).
+  decided: { at: 'number', after: 'string', nobody: 'boolean', act: 'next|steps|back|give|ask|stop', to: 'string?', why: 'string', steps: '[string]', seen: '[string]', refused: '[barred]', seconds: 'number', used: 'usage?' },
+  usage: { model: 'string', in: 'number', out: 'number' },
+  barred: { act: 'string', why: 'string', law: 'number?' },
+  spoken: { at: 'number', by: 'person|mind|peer', words: 'string', asks: 'boolean', options: '[string]' },
+  cost: { in: 'number', out: 'number', money: 'number', currency: 'string', limit: 'number?' },
+  // The facts that one work leaves to the next. `outside`: it came from the web or from another agent.
+  memory: { project: 'string', repo: 'string', led: 'boolean', facts: '[fact]' },
+  fact: { n: 'number', fact: 'string', from: 'string', at: 'number', used: 'number?', outside: 'boolean' },
+
+  // Which model plays each role, project by project, where it is, whether its key is there, and what was spent. `whole`: whether the
+  // caller sees all of this instance; if not, neither the keys nor the spending.
+  models: { at: 'number', whole: 'boolean', uses: '[uses]', models: '[model]', keys: '[key]', spent: 'spent?' },
+  uses: { project: 'string', part: 'string?', leads: 'boolean', refused: 'boolean', trouble: 'string?', roles: '[role]' },
+  role: { role: 'mind|make|judge|ask|document|diagram|vision|image|video|music|sound|voice', steps: '[string]', models: '[string]' },
+  model: { name: 'string', kind: 'string', model: 'string', place: 'here|network|server|provider', at: 'string?', away: 'boolean', price: 'price?' },
+  price: { in: 'number', out: 'number' },
+  key: { provider: 'string', here: 'boolean', needed: 'boolean', used: 'boolean', where: 'string', run: 'string?' },
+  spent: { currency: 'string', today: 'count', roles: '[spentAs]', day: 'number?', work: 'number?', full: 'boolean', works: '[spentOn]' },
+  count: { answers: 'number', in: 'number', out: 'number', money: 'number', guessed: 'boolean' },
+  spentAs: { role: 'string', answers: 'number', in: 'number', out: 'number', money: 'number', guessed: 'boolean' },
+  spentOn: { project: 'string', number: 'string', name: 'string', title: 'string', last: 'number', answers: 'number', in: 'number', out: 'number', money: 'number', guessed: 'boolean' },
+
+  // The neighbours, and the works that go between them and this instance (src/team/desk.mjs). `state` of one: `there` answers and says
+  // no more, `closed` takes no work, `asking` has not answered yet, `away` does not answer.
+  team: { at: 'number', whole: 'boolean', name: 'string', take: 'boolean', paused: 'boolean', mates: '[mate]', given: '[given]', taken: '[took]', asked: '[question]' },
+  mate: { name: 'string', circle: 'here|fleet|outside', may: '[string]', give: 'boolean', projects: '[string]', state: 'free|busy|paused|closed|there|asking|away', ahead: 'number', os: 'string?', memory: 'number?', models: '[theirs]', trouble: 'string?' },
+  theirs: { name: 'string', away: 'boolean' },
+  given: { id: 'string', project: 'string', number: 'string?', name: 'string?', title: 'string', to: 'string?', state: 'offered|nobody|given|asks|delivered|refused|accepted|back|closed', at: 'number', heard: 'number?', news: 'string?', why: 'string?', asks: '[waiting]' },
+  waiting: { number: 'number', words: 'string', run: 'string' },
+  took: { id: 'string', project: 'string', number: 'string?', title: 'string', by: 'string', state: 'offered|working|asks|delivered|failed|canceled', at: 'number', last: 'number', news: 'string?', why: 'string?' },
+  question: { id: 'string', project: 'string', words: 'string', by: 'string', at: 'number', state: 'waits|answered|failed|canceled', why: 'string?' },
+
   // The open issues of a project, as its loop last read them; `wave` is null for one that a circle holds.
   map: { at: 'number?', issues: '[issue]', longest: '[number]', circles: '[number]' },
   issue: { number: 'number', title: 'string', needs: '[number]', wave: 'number?', chain: 'number', behind: 'number' },
@@ -145,7 +189,7 @@ export const SHAPES = {
 export const ANSWERS = {
   'GET /projects.json': 'projects', 'POST /projects': 'home', 'GET /projects/:project': 'kept', 'POST /projects/:project/link': 'home', 'POST /projects/:project/tasks': 'item', 'GET /projects/:project/:item': 'one', 'POST /projects/:project/:item/:verb': 'done',
   'GET /me': 'me', 'GET /who': 'proof', 'POST /signin': 'signin', 'GET /fleet.json': 'fleet', 'GET /sessions.json': 'sessions', 'POST /sessions': 'placed', 'GET /repos.json': 'repos',
-  'GET /instances/:name/doctor.json': 'doctor', 'GET /instances/:name/machine': 'thing', 'GET /instances/:name/machine/state': 'sonde', 'POST /instances/:name/machine/plan': 'answered', 'POST /instances/:name/machine/change': 'answered', 'POST /instances/:name/terminal': 'terminal', 'GET /instances/:name/terminal/:id': 'screen', 'POST /instances/:name/terminal/:id': 'done', 'POST /instances/:name/terminal/:id/end': 'done', 'GET /instances/:name/graphs/:project': 'map', 'GET /instances/:name/standing/:project': 'standing', 'GET /instances/:name/graphs/:project/:number': 'way', 'GET /links.json': 'links', 'GET /papers.json': 'papers', 'POST /papers/:project': 'paper', 'GET /papers/:project/:id': 'paper', 'POST /papers/:project/:id': 'paper', 'GET /papers/:project/:id/versions': 'versions', 'GET /papers/:project/:id/file': 'file', 'POST /files/:project': 'sent', 'POST /asks/:project': 'asked', 'GET /asks/:project/:id': 'asked', 'GET /files/:project/:id': 'either', 'GET /files/:project/:id/file': 'file', 'GET /files/:project/:id/words': 'words', 'POST /links/in': 'invited', 'GET /people.json': 'people', 'GET /journal.json': 'journal',
+  'GET /instances/:name/doctor.json': 'doctor', 'GET /instances/:name/machine': 'thing', 'GET /instances/:name/machine/state': 'sonde', 'POST /instances/:name/machine/plan': 'answered', 'POST /instances/:name/machine/change': 'answered', 'POST /instances/:name/terminal': 'terminal', 'GET /instances/:name/terminal/:id': 'screen', 'POST /instances/:name/terminal/:id': 'done', 'POST /instances/:name/terminal/:id/end': 'done', 'GET /instances/:name/graphs/:project': 'map', 'GET /instances/:name/standing/:project': 'standing', 'GET /instances/:name/graphs/:project/:number': 'way', 'GET /instances/:name/mind/:project/:number': 'mind', 'GET /instances/:name/memory/:project': 'memory', 'POST /instances/:name/forget/:project/:n': 'done', 'GET /instances/:name/models.json': 'models', 'GET /instances/:name/team.json': 'team', 'GET /links.json': 'links', 'GET /papers.json': 'papers', 'POST /papers/:project': 'paper', 'GET /papers/:project/:id': 'paper', 'POST /papers/:project/:id': 'paper', 'GET /papers/:project/:id/versions': 'versions', 'GET /papers/:project/:id/file': 'file', 'POST /files/:project': 'sent', 'POST /asks/:project': 'asked', 'GET /asks/:project/:id': 'asked', 'GET /files/:project/:id': 'either', 'GET /files/:project/:id/file': 'file', 'GET /files/:project/:id/words': 'words', 'POST /links/in': 'invited', 'GET /people.json': 'people', 'GET /journal.json': 'journal',
 };
 
 // → what is wrong with this value, one line for each fault; an empty list when it fits.

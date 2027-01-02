@@ -3,6 +3,7 @@
 // Nobody and nothing here is real. src/interfaces/console/console-demo.mjs makes it move.
 
 import { MACHINE_DEFAULTS } from '../../config.mjs';
+import { LINKS, memories, PRICES, QUESTION, WORDS } from './console-demo-mind.mjs';
 import { planText } from '../../pieces.mjs';
 import { sequence } from '../../rules.mjs';
 
@@ -85,10 +86,11 @@ export const beginning = (at) => {
       session('tower', 'storefront', 'r4', 'leo', 95 * M, (t) => t.said(95 * M, 'People want to keep their cart, or send it to someone. Can we have an export?', 'leo').asked(88 * M, ['Which file do they expect?', 'CSV', 'PDF']).said(71 * M, 'CSV', 'leo').proposed(60 * M, 1, 'The cart can be exported', '## Done when\n- [ ] a CSV of the cart can be downloaded').said(41 * M, 'No button when the cart is empty please', 'leo').proposed(9 * M, 2, 'People can export their cart as a file', EXPORT)),
       session('tower', 'api', 'r9', 'ana', 3 * M, (t) => t.said(3 * M, 'The search endpoint is slow when the words are long', 'ana')),
       session('desk', 'handbook', 'r3', undefined, 5 * H, (t) => t.said(5 * H, 'make the thing better').failed(4.8 * H, 'the model did not find what to change in this repository.')),
-      session('desk', 'shop', 'r5', 'leo', 3 * H, done('Prices show the currency of the reader', 'leo', 3 * H, { said: 'At most 8 reviews of the integration', line: 'Loops: merge 8' }), { task: task('moving'), shape: { limits: { merge: 8 }, why: { merge: 'words' } } }),
+      session('desk', 'shop', 'r5', 'leo', 3 * H, done('Prices show the currency of the reader', 'leo', 3 * H, { said: 'At most 8 reviews of the integration', line: 'Loops: merge 8' }), { task: task('moving'), shape: { limits: { merge: 8 }, why: { merge: 'words' } }, route: PRICES.route, log: PRICES.log(at) }),
       session('desk', 'shop', 'r6', 'ana', 2 * H, done('The empty cart says what to do next', 'ana', 2 * H, { given: [{ id: 'd1', name: 'Offer for the new shop', format: 'document', revision: 2 }, { id: 'f2', name: 'empty-cart.png', format: 'png' }] })),
       session('tower', 'storefront', 'r2', 'leo', 9 * H, done('The product page keeps its place when one goes back', 'leo', 9 * H), { task: task('open', { url: 'https://github.com/acme/shop/pull/214' }), issue: 198 }),
-      session('desk', 'handbook', 'r2', 'ana', 26 * H, done('Broken links are found before each release', 'ana', 26 * H), { task: task('review', { stopped: 'the reviewer refused three times: the new check also reads the archive, which is out of its zone', further: true }) }),
+      session('desk', 'handbook', 'r2', 'ana', 26 * H, done('Broken links are found before each release', 'ana', 26 * H), { task: task('review', { stopped: 'the reviewer refused three times: the new check also reads the archive, which is out of its zone', further: true }), log: LINKS(at) }),
+      session('desk', 'handbook', 'r5', 'ana', 4 * H, done('A word that we never use is refused before it is published', 'ana', 4 * H), { task: task('test', { stopped: `it asks you: ${QUESTION.words}` }), log: WORDS(at), waits: QUESTION }),
       session('studio', 'lighthouse', 'r1', 'ana', 2 * D, done('A lighthouse keeper finds a letter', 'ana', 2 * D), { kind: 'film', made: FILM, production: { step: 'studio', stopped: null } }),
       session('studio', 'lighthouse', 'r2', undefined, 3 * D, done('Slow piano and rain, two minutes', undefined, 3 * D), { kind: 'music', made: TRACK, production: { step: 'finished', stopped: null } }),
       session('tower', 'api', 'r7', 'leo', 4 * D, done('Every error answers with the same shape', 'leo', 4 * D), { task: task('closed', { url: 'https://github.com/acme/api/pull/88' }) }),
@@ -117,6 +119,7 @@ export const beginning = (at) => {
       other: { kinds: ['node-cli'], files: { 'README.md': '```sh\nnpm install\n```', 'package-lock.json': '', 'test/a.test.mjs': '', '.github/workflows/ci.yml': 'run: npm test' } },
     },
     // The open issues, and what holds what among them.
+    memory: memories(at),
     map: { desk: { shop: [
       { number: 220, title: 'Prices are kept in one place', body: '' }, { number: 221, title: 'A price can have an end date', body: 'Depends on: #220' }, { number: 224, title: 'A sale starts by itself at midnight', body: 'Depends on: #221' },
       { number: 222, title: 'The invoice shows the price of the day', body: 'Depends on: #220' }, { number: 217, title: 'The search forgives one wrong letter', body: '' },

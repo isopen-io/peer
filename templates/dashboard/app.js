@@ -26,7 +26,7 @@ const rail = () => {
   return [
     h('a', { class: 'brand', href: hashOf(placesFor(S.me)[0]?.id ?? ''), 'aria-label': 'Peer' }, mark(), h('span', {}, 'Peer')),
     h('ul', { role: 'list' }, placesFor(S.me).map((p) => h('li', { key: p.id }, h('a', { href: hashOf(p.id), class: 'place', 'aria-current': here(p.id) ? 'page' : undefined },
-      h('span', { class: 'place-icon' }, icon(p.icon), p.id === 'sessions' && yours > 0 && h('span', { class: 'badge', 'aria-hidden': 'true' }, yours)), h('span', { class: 'place-name' }, p.label), p.id === 'sessions' && yours > 0 && h('span', { class: 'unseen' }, `, ${yours} waiting for you`))))),
+      h('span', { class: 'place-icon' }, icon(p.icon), p.id === 'sessions' && yours > 0 && h('span', { class: 'badge', 'aria-hidden': 'true' }, yours)), h('span', { class: 'place-name' }, p.short ? [p.label.slice(0, p.short), h('span', { class: 'rest' }, p.label.slice(p.short))] : p.label), p.id === 'sessions' && yours > 0 && h('span', { class: 'unseen' }, `, ${yours} waiting for you`))))),
   ];
 };
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform ?? '');

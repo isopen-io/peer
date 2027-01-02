@@ -25,13 +25,13 @@ export const placesFor = (me) => {
     ...(may('read') ? [me.links > 0 ? { id: 'fleet', label: 'Fleet', icon: 'fleet' } : { id: 'instance', label: 'Instance', icon: 'machine' }] : []),
     ...(may('talk') || may('read') ? [{ id: 'papers', label: 'Documents', icon: 'doc' }] : []),
     ...(may('read') || may('admin') ? [{ id: 'projects', label: 'Projects', icon: 'pull' }] : []),
-    ...(may('admin') ? [{ id: 'admin', label: 'Administration', icon: 'admin' }] : []),
+    ...(may('admin') ? [{ id: 'admin', label: 'Administration', short: 5, icon: 'admin' }] : []),
   ];
 };
 const safe = (s) => { try { return decodeURIComponent(s); } catch { return ''; } };
 export const hashOf = (...parts) => `#/${parts.map(encodeURIComponent).join('/')}`;
 // What one looks at of an instance, beside its work: each is a right of its own.
-export const VIEWS = { sonde: 'machine', terminal: 'terminal' };
+export const VIEWS = { models: 'read', team: 'read', sonde: 'machine', terminal: 'terminal' };
 // The machine under an instance, in Sonde: one of its parts, and what is looked at there. The overview is where one arrives,
 // and has one address. `partOf`: what a route asks of Sonde.
 export const sondeOf = (name, part = null, row = null) => hashOf('fleet', name, 'sonde', ...(part && (part !== 'overview' || row) ? [part, ...(row ? [row] : [])] : []));
@@ -107,6 +107,7 @@ export const standing = (s, instances) => {
   if (s.status === 'failed') return it('bad', 'alert', 'No answer found');
   if (wait) return it('calm', 'clock', wait === 'off' ? 'Waits for the loop' : 'Waits while paused');
   if (s.status === 'thinking') return it('think', 'dots', 'Peer reads and thinks');
+  if (t?.stopped && t.asks) return it('you', 'question', 'Asks you');
   if (t?.stopped || p?.stopped) return it('bad', 'stopped', 'Stopped');
   if (p) return { studio: it('work', 'bolt', 'Being made'), finished: it('you', 'play', 'Ready to approve'), changed: it('you', 'alert', 'Changed since'), approved: it('good', 'done', 'Approved') }[p.step] ?? it('work', 'bolt', p.step);
   if (t?.stage === 'closed') return it('good', 'done', 'Delivered');
@@ -153,11 +154,11 @@ export const blocksOf = (text) => {
 };
 
 // "asks you 3 question(s)", as a person would say it.
-export const said = (text) => text.replace(/\b(\d+) question\(s\)/, (all, n) => many(Number(n), 'question'));
+export const said = (text) => text.replace(/^stopped: it asks you: /, 'asks you: ').replace(/\b(\d+) question\(s\)/, (all, n) => many(Number(n), 'question'));
 
 // What a machine says starts in lower case, as in a terminal; on its own line here, it is a sentence.
 export const sentence = (text) => (text ? text[0].toUpperCase() + text.slice(1) : '');
-const STEP = { goal: 'its pieces', hidden: 'the hidden tests', test: 'the tests', plan: 'the plan', code: 'the code', review: 'the review', pr: 'the pull request' };
+export const STEP = { goal: 'its pieces', hidden: 'the hidden tests', test: 'the tests', plan: 'the plan', code: 'the code', review: 'the review', pr: 'the pull request' };
 export const atStep = (stage) => `At ${STEP[stage] ?? stage}`;
 
 // --- instances --------------------------------------------------------------------------------------

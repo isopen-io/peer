@@ -16,6 +16,7 @@ import { demoProjects } from './console-demo-projects.mjs';
 import { projectsRoute } from './console-projects.mjs';
 import { world } from './console-demo-work.mjs';
 import { HEADERS, movedTo, pageFile } from './console-page.mjs';
+import { withoutMachines } from './console-mind.mjs';
 import { mayGive, papersRoute, veiled } from './console-papers.mjs';
 import { effortProblem, TO_TASK } from './console-rules.mjs';
 import { cameFrom, listen } from './dashboard.mjs';
@@ -33,7 +34,7 @@ export const INVITATION = invitationText({ name: 'nook', hub: 'desk', addresses:
 // Wrong codes with the owner's key through a tunnel: some came today before you, so that the last ones are quickly typed.
 const A_DAY = 20; const BEFORE_YOU = 17;
 const PAPERS = ['compose', 'send', 'save', 'rewind', 'remove', 'recover', 'share', 'unshare', 'ask'];
-const RIGHT = { project: 'admin', task: 'talk', decide: 'control', open: 'talk', messages: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', back: 'control', hold: 'control', tell: 'control', admin: 'admin', terminal: 'terminal', change: 'control', ...Object.fromEntries(PAPERS.map((k) => [k, 'talk'])) };
+const RIGHT = { project: 'admin', task: 'talk', decide: 'control', open: 'talk', messages: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', back: 'control', hold: 'control', tell: 'control', forget: 'control', admin: 'admin', terminal: 'terminal', change: 'control', ...Object.fromEntries(PAPERS.map((k) => [k, 'talk'])) };
 const DAY = 12 * 3_600_000;
 
 export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
@@ -146,27 +147,37 @@ export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
   const one = async (caller, request, url, gone, [name, head, ...rest]) => {
     const i = d.named(name) ?? refuse(404, `no instance is called "${name}"`); if (!d.well(i)) refuse(502, `${name}: ${i.link.error ?? 'no link reaches it'}`);
     if (head === 'requests') return talk(caller, request, url, gone, [name, ...rest]);
-    if (['machine', 'terminal'].includes(head)) return inside(caller, request, url, gone, i, [head, ...rest]);
+    if (['machine', 'terminal'].includes(head)) return inside(caller, request, url, gone, i, [head, ...rest]); const ofProject = () => i.projects.some((p) => p.name === rest[0]) || refuse(404, `no project "${rest[0]}" here for you`);
+    if (request.method === 'GET' && head === 'mind' && rest.length === 2) {
+      const whole = caller.may.includes('read'); if (i.link && !i.link.may.includes(whole ? 'read' : 'talk')) refuse(403, `the link to ${name} does not allow this (${whole ? 'read' : 'talk'})`); const s = d.find(name, ...rest); if (!whole && !(s && theirs(caller, s))) refuse(403, 'this work is not one of yours');
+      const found = d.mindOf(i, ...rest) ?? refuse(404, `no task "${rest[1]}"`); return [200, whole ? found : withoutMachines(found)];
+    }
     if (request.method === 'GET') {
       needs(caller, 'read'); if (i.link && !i.link.may.includes('read')) refuse(403, `the link to ${name} does not allow this (read)`); if (head === 'state.json') return [200, { ...d.stateOf(i), write: i.write, code: caller.code }];
       if (head === 'doctor.json') return [200, { at: clock(), lines: [{ ok: true, text: 'git and gh answer, and gh is signed in' }, { ok: true, text: `the sandbox works (${i.machine.sandbox})` }, { ok: true, text: `the model fits in ${i.machine.memory} GB` }, { ok: true, text: 'the page listens on this machine only' }, ...(i.held.length > 0 ? [{ ok: false, text: '9 GB free on the disk, 20 are needed' }] : []), ...(name === 'desk' ? [{ ok: false, text: 'noor is not paired: "peer dashboard invite noor"' }] : [])] }];
+      if (head === 'models.json') return [200, d.modelsOf(i)]; if (head === 'team.json') return [200, d.teamOf(i)]; if (head === 'memory' && rest.length === 1) return [200, ofProject() && d.memoryOf(i, rest[0])];
       if (head === 'graphs' && rest.length === 1) return [200, i.projects.some((p) => p.name === rest[0]) ? d.mapOf(i, rest[0]) : refuse(404, `no project "${rest[0]}" here for you`)];
       if (head === 'standing' && rest.length === 1) return [200, i.projects.some((p) => p.name === rest[0]) ? d.standingOf(i, rest[0]) : refuse(404, `no project "${rest[0]}" here for you`)];
       if (head === 'graphs' && rest.length === 2) return [200, d.wayOf(i, ...rest) ?? refuse(404, `no task "${rest[1]}"`)];
     }
-    if (request.method !== 'POST' || !['pause', 'resume', ...TO_TASK].includes(head)) refuse(404, 'no such address');
+    if (request.method !== 'POST' || !['pause', 'resume', 'forget', ...TO_TASK].includes(head)) refuse(404, 'no such address');
     needs(caller, RIGHT[head]); if (i.link && !i.link.may.includes('control')) refuse(403, `the link to ${name} does not give this right (control)`);
-    if (i.link && !TO_TASK.includes(head)) holdable(i, head);
+    if (i.link && ['pause', 'resume'].includes(head)) holdable(i, head);
     const { to, words } = await bodyOf(request);
     if (head === 'back') { const { ways } = d.wayOf(i, ...rest) ?? refuse(404, `no task "${rest[1]}"`); if (!ways.includes(to)) refuse(409, `${rest[1]} can go back to ${ways.join(' or ')}: a step ahead is never skipped to`); if (typeof words !== 'string' || words.trim() === '') refuse(409, 'say what is wrong: these words are all that the next session gets from you'); }
     if (head === 'hold') { const t = d.wayOf(i, ...rest) ?? refuse(404, `no task "${rest[1]}"`); if (t.stopped) refuse(409, `${rest[1]} is already stopped`); if (['open', 'closed'].includes(t.stage)) refuse(409, `${rest[1]} is done`); }
     if (head === 'tell') { const t = d.wayOf(i, ...rest) ?? refuse(404, `no task "${rest[1]}"`); if (['open', 'closed'].includes(t.stage)) refuse(409, `${rest[1]} is done, its pull request is open: say it there, or send it back`); if (typeof words !== 'string' || words.trim() === '') refuse(409, 'say something: peer tell <issue> "<words>"'); }
+    const fact = head === 'forget' && ofProject() && (d.memoryOf(i, rest[0]).facts.find((f) => String(f.n) === rest[1]) ?? refuse(409, `no fact ${rest[1]} is remembered here: it may have been forgotten already`));
     allow(caller, head, request);
-    if (head === 'hold') { const s = d.find(name, rest[0], rest[1]) ?? refuse(404, `no task "${rest[1]}"`); s.task = { stage: d.wayOf(i, ...rest).stage, url: null, stopped: 'you stopped it' }; }
-    else if (head === 'retry') { const s = d.find(name, rest[0], rest[1]) ?? refuse(404, `no task "${rest[1]}"`); if (!s.task?.stopped) refuse(409, `${s.id} is not stopped`); s.started = clock() - 6000 * (w.stages.indexOf(s.task.stage) + 1); s.task = { ...s.task, stopped: null }; }
-    else if (head === 'back') { const s = d.find(name, rest[0], rest[1]); s.started = clock() - 6000 * (w.stages.indexOf(to) + 1); s.task = { stage: to, url: null, stopped: null }; } else if (head !== 'tell') Object.assign(i, head === 'pause' ? { paused: 'from the page', pausedBy: i.link ? self.name : 'its owner' } : { paused: false, pausedBy: null });
-    d.note(nameOf(caller), { pause: 'paused', resume: 'resumed', retry: `retried ${rest[1]} in ${rest[0]}`, back: `sent back ${rest[1]} to ${to} in ${rest[0]}`, hold: `stopped ${rest[1]} in ${rest[0]}`, tell: `told the mind of ${rest[1]} in ${rest[0]}` }[head], name); return [200, { done: true }];
+    if (fact) d.w.memory[rest[0]] = d.w.memory[rest[0]].filter((f) => f !== fact); else if (head === 'hold') { const s = d.find(name, rest[0], rest[1]) ?? refuse(404, `no task "${rest[1]}"`); s.task = { stage: d.wayOf(i, ...rest).stage, url: null, stopped: 'you stopped it' }; }
+    else if (head === 'retry') { const s = d.find(name, rest[0], rest[1]) ?? refuse(404, `no task "${rest[1]}"`); if (!s.task?.stopped) refuse(409, `${s.id} is not stopped`); goOn(s, s.task.stage); }
+    else if (head === 'back') { const s = d.find(name, rest[0], rest[1]); d.closeStory(s, { type: 'sent-back', facts: { from: d.wayOf(i, ...rest).stage, to } }); goOn(s, to, false); }
+    // What waited for these words goes on with them.
+    else if (head === 'tell') { const s = d.find(name, rest[0], rest[1]); if (s) { (s.told ??= []).push({ at: clock(), words: words.trim() }); if (s.task?.stopped) goOn(s, s.task.stage); } } else Object.assign(i, head === 'pause' ? { paused: 'from the page', pausedBy: i.link ? self.name : 'its owner' } : { paused: false, pausedBy: null });
+    d.note(nameOf(caller), { pause: 'paused', resume: 'resumed', retry: `retried ${rest[1]} in ${rest[0]}`, back: `sent back ${rest[1]} to ${to} in ${rest[0]}`, hold: `stopped ${rest[1]} in ${rest[0]}`, tell: `told the mind of ${rest[1]} in ${rest[0]}`, forget: `forgot fact ${rest[1]} in ${rest[0]}` }[head], name); return [200, { done: true }];
   };
+  // From that step, one after the other, as the others do.
+  const goOn = (s, stage, close = true) => { if (close) d.closeStory(s); s.started = clock() - 6000 * (d.stagesOf(s).indexOf(stage) + 1); s.task = { stage, url: null, stopped: null }; };
   const signin = async (request) => {
     const [scheme, given] = (request.headers.authorization ?? '').split(' ');
     if (request.method === 'DELETE') { sessions.delete((given ?? '').split('.')[0]); return [200, { done: true }]; }

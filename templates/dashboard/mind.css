@@ -1,0 +1,29 @@
+/* The agent that decides: its choices in the conversation, the way that was walked, its models and its neighbours. */
+
+.mind { display: grid; gap: var(--s4); } .mind > header { display: flex; gap: var(--s3); align-items: start; } .mind > header .icon { color: var(--think); margin-top: .1rem; } .mind > button { justify-self: start; margin-left: calc(-1 * var(--s3)); }
+.moments { display: grid; gap: var(--s5); } .moments > li { min-width: 0; }
+.choice { display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); gap: var(--s3); } .choice-sign { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 50%; background: var(--tint); color: var(--tone); } .choice-sign .icon { width: 1.125rem; height: 1.125rem; }
+.choice-in { display: grid; gap: var(--s2); min-width: 0; padding-top: .3rem; overflow-wrap: anywhere; } .choice-head strong { margin-right: var(--s1); } .saw code { font-size: .875rem; }
+.plan-line { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); } .plan-line li { display: flex; align-items: center; gap: var(--s2); font: 560 var(--t-small)/1.6 var(--mono); } .plan-line li + li::before { content: "→"; color: var(--soft); }
+.law { display: flex; gap: var(--s3); padding: var(--s3); border-radius: var(--r2); background: var(--calm-tint); } .law .icon { width: 1.125rem; margin-top: .1rem; color: var(--soft); } .law > div { min-width: 0; display: grid; gap: var(--s1); }
+.told .words { display: grid; gap: var(--s2); } .told .words ul { padding-left: var(--s5); } .tell-picks { display: grid; gap: var(--s2); } .tell-picks legend { margin-bottom: var(--s2); } form.way-form .reply-in textarea { min-height: 2.75rem; }
+.reply .tell-picks + label { margin-top: var(--s1); } p.reply .icon { margin-right: var(--s2); }
+
+.box > .segments { justify-self: start; max-width: 100%; } .box .segments button { min-height: 2.25rem; }
+.box > button.quiet { justify-self: start; margin-left: calc(-1 * var(--s3)); } .turned { display: flex; gap: var(--s2); color: var(--think); font-weight: 560; } .trail { display: grid; } .trail li { display: flex; gap: var(--s3); padding: var(--s2) 0; } .trail li + li { border-top: 1px solid var(--line); } .trail .icon { width: 1.125rem; margin-top: .1rem; color: var(--soft); } .trail [data-who=mind] > .icon { color: var(--think); } .trail [data-who=person] > .icon { color: var(--you); } .trail [data-who=judge] > .icon { color: var(--bad); } .trail li > div { min-width: 0; }
+.graph .own rect { stroke: var(--think); stroke-width: 2; stroke-dasharray: 5 3; } .graph path.minds { stroke: var(--think); } .graph polygon.minds { fill: var(--think); } .graph text.count.minds { fill: var(--think); }
+
+.facts-kept { display: grid; } .facts-kept li { display: flex; gap: var(--s3); align-items: start; padding: var(--s3) 0; } .facts-kept li + li { border-top: 1px solid var(--line); } .facts-kept p { overflow-wrap: anywhere; } .outside { display: flex; gap: var(--s2); color: var(--you); } .outside .icon { width: 1rem; height: 1.25rem; }
+
+/* What is asked of a project, side by side where there is room. */
+.project-does { gap: 0 var(--s1); margin-left: calc(-1 * var(--s4)); }
+
+/* --- the models and the neighbours of an instance --- */
+.use { display: grid; gap: var(--s3); } .use + .use { border-top: 1px solid var(--line); padding-top: var(--s4); } .roles { display: grid; } .roles li { display: grid; gap: 0 var(--s4); padding: var(--s2) 0; } .roles li + li { border-top: 1px solid var(--line); } .role { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s3); } .role-models { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }
+.model-name { display: inline-flex; align-items: center; gap: var(--s1); font: 560 var(--t-small)/1.5 var(--mono); } .model-name .icon { width: 1rem; height: 1rem; color: var(--soft); } .model-name[data-away] .icon { color: var(--you); }
+.models { display: grid; } .models > li { display: grid; gap: var(--s1); padding: var(--s3) 0; min-width: 0; overflow-wrap: anywhere; } .models > li + li { border-top: 1px solid var(--line); } .models > li:first-child { padding-top: 0; } .models > li:last-child { padding-bottom: 0; } .models .path, .use .path { font-family: var(--mono); font-size: var(--t-small); } .models .row { gap: var(--s1) var(--s3); } .models .note { margin-top: var(--s1); }
+.figure strong { font-size: 1.375rem; font-weight: 640; letter-spacing: -.02em; } .gauge { height: .5rem; border-radius: var(--round); background: var(--calm-tint); overflow: clip; } .gauge::before { content: ""; display: block; height: 100%; width: var(--part); border-radius: inherit; background: var(--work); } .gauge[data-full]::before { background: var(--you); }
+.spent { display: grid; } .spent li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s3); padding: var(--s2) 0; } .spent li + li { border-top: 1px solid var(--line); } .spent .gauge { flex: 1 0 100%; height: .25rem; margin-top: var(--s1); } .sum-of { font-weight: 560; font-variant-numeric: tabular-nums; }
+.works.works li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--s3); } .works .id { justify-self: start; } .works .grow, .works .gauge { grid-column: 1 / -1; } .works .sum-of { grid-area: 1 / 2; }
+@container panel (inline-size > 34rem) { .roles li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+@media (forced-colors: active) { .gauge { border: 1px solid CanvasText; } .gauge::before { background: Highlight; forced-color-adjust: none; } }

@@ -8,7 +8,7 @@ import { h, patch } from './dom.js';
 import { icon } from './icons.js';
 
 const TYPES = { text: 'Text', number: 'Number', integer: 'Whole number', money: 'Money', percent: 'Percent', date: 'Date' };
-const AROUND = 20; const PAST = 200; const pixels = (letters) => letters * 7.5 + 16;
+const AROUND = 20; const PAST = 200; const pixels = (letters) => letters * 8.25 + 18;
 
 export const writeSheet = (node, { open, still, changed, title }) => {
   let book = wholeBook(open.book); let i = 0; let a = { v: 1, c: 0 }; let b = a; let edit = null; let clip = null; let first = 0; let view = 40; let high = 29; let count = counting(book); const past = []; const next = []; const off = new AbortController();

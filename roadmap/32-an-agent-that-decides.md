@@ -199,8 +199,8 @@ mind:
 ## Left
 
 - **A foreign agent that wants a key is asked without one**: `consult` reaches those that need none.
-- **The page shows the decisions among the moves of a task, and has no box of its own for `peer tell`**: its address is there
-  ([the console](../docs/interfaces/console.md)).
+- **Who only asks for work cannot answer the mind of their own**: `peer tell` takes `control`, on the page too
+  ([the console](../docs/interfaces/console.md#who-may-do-what)).
 - **The mind of a goal says who makes what, and does not cut.** With `sama`, the pieces are still cut and compared by the sessions of `src/goal.mjs`; the mind only
   has one cut again ([the mind of a goal](../docs/engine/mind.md#the-mind-of-a-goal)).
 - **A plan may leave a change unread, and a mind may not.** When the owner has one judge with `when` and another without, a plan may keep the first alone

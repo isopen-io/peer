@@ -1,5 +1,6 @@
 // What the page holds, what it asks for and how often, and what it does when Peer stops answering.
 import { asking, Failed } from './key.js';
+import { minded } from './mind-words.js';
 import { hashFor, mayRead, news, needsCode, placesFor, routeOf, runsIt } from './words.js';
 
 // --- who is asking ----------------------------------------------------------------------------------
@@ -23,7 +24,7 @@ export const got = (path) => S.got[path]?.value ?? null;
 export const troubleWith = (path) => S.got[path]?.error ?? null;
 export const now = () => Date.now() - S.skew;
 const enc = encodeURIComponent;
-export const at = { state: (n) => `/instances/${enc(n)}/state.json`, doctor: (n) => `/instances/${enc(n)}/doctor.json`, talk: (s) => `/instances/${enc(s.instance)}/requests/${enc(s.project)}/${enc(s.id)}` };
+export const at = { state: (n) => `/instances/${enc(n)}/state.json`, doctor: (n) => `/instances/${enc(n)}/doctor.json`, talk: (s) => `/instances/${enc(s.instance)}/requests/${enc(s.project)}/${enc(s.id)}`, mind: (s) => `/instances/${enc(s.instance)}/mind/${enc(s.project)}/${enc(s.id ?? s.number)}`, models: (n) => `/instances/${enc(n)}/models.json`, team: (n) => `/instances/${enc(n)}/team.json` };
 
 let draw = () => {}; let speak = () => {};
 export const drawnBy = (render, say) => { draw = render; speak = say; };
@@ -32,12 +33,13 @@ export const announce = (text) => { if (text) speak(text); };
 
 // --- what a place needs, and how often ----------------------------------------------------------------
 const needs = ({ me, route }) => {
-  const reads = me.may.includes('read'); const { place, instance } = route; const s = 1000; const asks = reads || me.may.includes('talk');
+  const reads = me.may.includes('read'); const { place, instance } = route; const s = 1000; const asks = reads || me.may.includes('talk'); const mine = place === 'sessions' && route.id && minded(got('/sessions.json')?.sessions, route);
   return [
     ['/me', 30 * s], ['/sessions.json', 2.5 * s], ...(reads ? [['/fleet.json', 2.5 * s]] : []),
     ...(place === 'sessions' || place === 'admin' ? [['/repos.json', 30 * s]] : []),
     ...(place === 'papers' ? [['/papers.json', 3 * s], ['/repos.json', 30 * s]] : asks ? [['/papers.json', (place === 'sessions' ? 10 : 60) * s]] : []), // elsewhere, for the search only
-    ...(place === 'instance' && mayRead(got('/fleet.json')?.instances, instance) ? [[at.state(instance), 2 * s], [at.doctor(instance), 60 * s]] : []),
+    ...(place === 'instance' && mayRead(got('/fleet.json')?.instances, instance) ? [[at.state(instance), 2 * s], [at.doctor(instance), 60 * s], ...(['models', 'team'].includes(route.view) ? [[at[route.view](instance), 5 * s]] : [])] : []),
+    ...(mine ? [[at.mind(route), (mine.turn === 'over' ? 60 : 3) * s]] : []),
     ...(runsIt(me) ? [['/projects.json', (place === 'projects' ? 5 : 60) * s]] : []),
     ...(place === 'projects' && route.project ? [[`/projects/${enc(route.project)}`, 4 * s], ...(route.id ? [[`/projects/${enc(route.project)}/${route.id}`, 20 * s]] : [])] : []),
     ...(place === 'admin' ? [['/links.json', 4 * s], ['/people.json', 15 * s], ['/journal.json', 5 * s]] : []),

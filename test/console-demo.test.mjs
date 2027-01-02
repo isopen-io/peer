@@ -79,6 +79,22 @@ test('a task is seen on its graph and sent back to a step behind it, and the iss
   const now = await call(at); assert.deepEqual([now.stage, now.stopped], ['code', null]); await assert.rejects(as('demo=user')(at), refused(403));
   const map = await call('/instances/desk/graphs/shop'); fit('map', map); assert.deepEqual([map.longest, map.circles], [[220, 221, 224], [230, 231]]); const state = await call('/instances/desk/state.json'); assert.equal(state.projects[0].issues, 7); assert.ok(state.now[0].graph.nodes.length > 5);
 }));
+test('each work shows what its mind decided and the way that it really went, and who only talks sees their own without its cost', () => serving(async (as, later) => {
+  const call = as('demo=owner'); const at = '/instances/desk/mind/shop/r5'; const m = await call(at); fit('mind', m); assert.deepEqual([m.led, m.sum.decisions, m.sum.refused, m.cost.limit], [true, 3, 1, 2]); const way = await call('/instances/desk/graphs/shop/r5');
+  assert.deepEqual(way.trail[1], { from: 'plan', to: 'one-price', by: 'turn', who: 'mind', act: null, foreseen: 'test', why: m.moments[0].why }); assert.ok(way.graph.nodes.some((n) => n.name === 'one-price')); assert.ok(!way.foreseen.includes('one-price')); assert.equal(way.graph.nodes.length, way.foreseen.length + 1);
+  // It goes on: one decision for each step that is over, and each names the step that the graph shows next.
+  later(4 * 60_000); const on = await call(at); assert.ok(on.sum.decisions > m.sum.decisions); assert.equal(on.moments.at(-1).to, on.stage);
+  const leo = await as('demo=user')(at); fit('mind', leo); assert.equal(leo.cost, null); assert.doesNotMatch(JSON.stringify(leo), /cloud/); await assert.rejects(as('demo=user')('/instances/desk/mind/handbook/r2'), refused(403));
+  // A question waits, and the words that answer it are heard a moment later: the work goes on.
+  const asks = '/instances/desk/mind/handbook/r5'; const q = await call(asks); fit('mind', q); assert.deepEqual([q.waits.options.length, q.moments.at(-1).asks], [3, true]); await assert.rejects(as('demo=user')('/instances/desk/tell/handbook/r5', { body: { words: 'x' }, code: '123123' }), refused(403));
+  await call('/instances/desk/tell/handbook/r5', { body: { words: 'The one of the style guide' } }); const told = await call(asks); assert.deepEqual([told.waits, told.unread, told.moments.at(-1).by], [null, true, 'mind']); later(5000); const heard = await call(asks); assert.deepEqual([heard.unread, ...heard.moments.slice(-2).map((m) => m.by)], [false, 'person', 'mind']); assert.match(heard.moments.at(-1).words, /style guide/);
+}));
+test('a fact is forgotten once and for good, and the models and the neighbours are for who runs the instance', () => serving(async (as) => {
+  const call = as('demo=owner'); const at = '/instances/desk/memory/shop'; const { facts } = await call(at); assert.ok(facts.length > 2); await assert.rejects(as('demo=admin')(`/instances/desk/forget/shop/${facts[0].n}`, { body: {} }), refused(401)); await call(`/instances/desk/forget/shop/${facts[0].n}`, { body: {} });
+  assert.equal((await call(at)).facts.length, facts.length - 1); await assert.rejects(call(`/instances/desk/forget/shop/${facts[0].n}`, { body: {} }), refused(409)); assert.match((await call('/journal.json')).lines[0].what, /forgot fact 1 in shop/);
+  for (const name of ['desk', 'tower', 'studio']) { fit('models', await call(`/instances/${name}/models.json`)); fit('team', await call(`/instances/${name}/team.json`)); }
+  const { models, keys } = await call('/instances/desk/models.json'); assert.ok(models.some((m) => m.away) && models.some((m) => !m.away)); assert.deepEqual(keys.map((k) => [k.here, k.run]), [[true, null], [false, 'peer keys add nimbus']]); for (const path of ['models.json', 'team.json', 'memory/shop']) await assert.rejects(as('demo=user')(`/instances/desk/${path}`), refused(403), path);
+}));
 test('a project shows its phases and what comes next, and an address that names nothing is refused', () => serving(async (as) => {
   const call = as('demo=owner'); const s = await call('/instances/desk/standing/shop'); fit('standing', s); assert.deepEqual(s.phases.map((p) => p.phase), ['frame', 'design', 'build', 'verify', 'release', 'operate']); assert.equal(s.phases[1].items.find((i) => i.name === 'screens').seen, 'design/cart.html');
   assert.deepEqual(s.phases[5].items.filter((i) => !i.seen).map((i) => i.name), ['runbook', 'monitoring', 'support']); assert.equal(s.next.length, 3); fit('standing', await call('/instances/desk/standing/handbook'));

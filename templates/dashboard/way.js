@@ -6,28 +6,33 @@ import { layout, limitsOf, saidOf } from './graph.js';
 import { icon } from './icons.js';
 import { exact, loading, presser } from './pieces.js';
 import { call, change, GIVEN_UP, redraw, wrong } from './store.js';
+import { legOf, stepName, turnLine } from './mind-words.js';
+import { drawMind, drawTell } from './mind.js';
 import { many, sentence, spent } from './words.js';
 
 const enc = encodeURIComponent; const times = (n) => many(n, 'time');
 
 // --- the drawing ------------------------------------------------------------------------------------
 const tip = ([x, y, way]) => (way === 'up' ? `${x},${y} ${x - 4},${y + 7} ${x + 4},${y + 7}` : `${x},${y} ${x + 7},${y - 4} ${x + 7},${y + 4}`);
-const taken = (a) => (a.times === 0 ? 'open' : a.person === a.times ? 'taken yours' : 'taken');
+const taken = (a) => (a.times === 0 ? 'open' : a.person === a.times ? 'taken yours' : a.mind === a.times ? 'taken minds' : 'taken');
 // `id`: where it stands, measured to fit; `again` draws it once more as soon as that is known. Null for an instance that
 // does not give its graph, or a task that left it.
-export const drawGraph = ({ graph, walk, stage, stopped, attempt, tries }, id, again = redraw) => {
+// `foreseen`: the steps of the flow, when its mind took others: those are then drawn apart.
+export const drawGraph = ({ graph, walk, stage, stopped, attempt, tries, foreseen = [] }, id, again = redraw) => {
   if (!graph?.nodes.some((n) => n.name === stage)) return null;
   const width = document.getElementById(id)?.clientWidth || 320; const g = layout(graph, walk, Math.max(240, width)); const at = g.nodes.findIndex((n) => n.name === stage);
   const under = (n, i) => {
     const s = walk?.steps[n.name]; const most = n.asked && (s ? ` of ${n.tries}` : g.tight ? `≤ ${n.tries}` : `up to ${n.tries}`);
     // What a production makes is counted by thing, not by time.
     if (n.count > 0) return i === at && stopped ? 'stopped' : `${s?.ready ?? 0} of ${n.count}`;
-    if (i === at && stopped) return 'stopped'; if (i === at && attempt) return `${g.tight ? '' : 'try '}${attempt} of ${tries}`; if (n.does === 'approve' || n.name === 'open') return i === at && !g.tight ? 'your turn' : 'you';
-    if (most) return s ? `${s.times}${most}` : most; if (g.tight && s?.times > 1) return `${s.times}×`; return s ? `${s.times > 1 ? `${s.times}× · ` : ''}${spent(s.seconds * 1000)}` : n.sometimes ? (g.tight ? 'maybe' : 'if needed') : '';
+    if (i === at && stopped) return n.w < 60 ? 'halted' : 'stopped'; if (i === at && attempt) return `${g.tight ? '' : 'try '}${attempt} of ${tries}`; if (n.does === 'approve' || n.name === 'open') return i === at && !g.tight ? 'your turn' : 'you';
+    if (most) return s ? `${s.times}${most}` : most; if (g.tight && s?.times > 1) return `${s.times}×`; return s ? `${s.times > 1 ? `${s.times}× · ` : ''}${spent(s.seconds * 1000)}` : !n.sometimes ? '' : i < at ? (g.tight ? 'unused' : 'not needed') : g.tight ? 'maybe' : 'if needed';
   };
+  // A sign before every name, or before none: some of them would look as if they had not been done. One that was not needed was not done.
+  const signs = g.nodes.every((n) => n.w >= (n.name.length + 2) * 8 + 8); const passed = (n, i) => n.done ?? (i < at && !(n.sometimes && walk && !walk.steps[n.name]));
   const node = (n, i) => {
-    const low = under(n, i); const x = n.x + n.w / 2; const done = n.done ?? i < at; const sign = i === at ? (stopped ? '■ ' : '') : done ? '✓ ' : ''; const fits = n.w >= (n.name.length + 2) * 7.2 + 8;
-    return h('g', { key: n.name, class: i === at ? (stopped ? 'halt' : 'now') : done ? 'done' : 'ahead' }, h('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: 10 }), h('text', { key: 'name', x, y: n.y + (low ? 20 : 28) }, `${fits ? sign : ''}${n.name}`), low && h('text', { key: 'under', class: 'sub', x, y: n.y + 35 }, low));
+    const low = under(n, i); const x = n.x + n.w / 2; const done = passed(n, i); const sign = i === at ? (stopped ? '■ ' : '') : done ? '✓ ' : ''; const own = foreseen.length > 0 && !foreseen.includes(n.name);
+    return h('g', { key: n.name, class: `${i === at ? (stopped ? 'halt' : 'now') : done ? 'done' : 'ahead'}${own ? ' own' : ''}` }, h('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: 10 }), h('text', { key: 'name', x, y: n.y + (low ? 21 : 30) }, `${signs ? sign : ''}${n.name}`), low && h('text', { key: 'under', class: 'sub', x, y: n.y + 40 }, low));
   };
   // What was never taken is drawn first, under the rest.
   const arcs = [...g.arcs].sort((a, b) => a.times - b.times); const name = (a) => `${a.from} ${a.to}`;
@@ -40,15 +45,23 @@ export const drawGraph = ({ graph, walk, stage, stopped, attempt, tries }, id, a
 // --- one task ---------------------------------------------------------------------------------------
 const WAYS = { plan: 'The plan, the tests and the code are written again from the issue. What was written stays in the history of the branch.', test: 'The plan stays. The tests and the code are written again.', code: 'The tests stay. The code is corrected, and every check and review judges it again.' };
 const BY = { back: 'sent back to', restart: 'started again from', replan: 'planned again from', again: 'judged again from', person: 'sent back by you to', mind: 'sent back by its mind to', turn: 'its mind chose what comes next,', amend: 'its text was rewritten, back to', round: 'seen again, and another way from', try: 'made again' };
-const facts = ({ graph, walk, url }) => [
+const facts = ({ graph, walk, url, trail: legs = [] }) => [
   limitsOf(graph).length > 0 && h('p', { key: 'limits', class: 'soft' }, `Loops: ${limitsOf(graph).join('; ')}.`),
   h('p', { key: 'time' }, h('strong', {}, spent(walk.seconds * 1000)), ' of work', walk.returns > 0 ? `, ${times(walk.returns)} back` : ', without going back', walk.seconds > 0 && walk.returns > 0 && `: ${Math.round((100 * walk.again) / walk.seconds)} % of the time went into steps played again`, url && [' · ', out(url, 'Pull request')]),
-  walk.moves.some((m) => BY[m.by]) && h('ul', { class: 'soft', role: 'list' }, walk.moves.filter((m) => BY[m.by]).map((m) => h('li', { key: `${m.from} ${m.to} ${m.by}` }, m.by === 'try' ? `${m.from}: made again ${times(m.times)}` : `${m.from}: ${BY[m.by]} ${m.to}, ${times(m.times)}`))),
+  // Move by move, the list below says more.
+  legs.length === 0 && walk.moves.some((m) => BY[m.by]) && h('ul', { class: 'soft', role: 'list' }, walk.moves.filter((m) => BY[m.by]).map((m) => h('li', { key: `${m.from} ${m.to} ${m.by}` }, m.by === 'try' ? `${m.from}: made again ${times(m.times)}` : `${m.from}: ${BY[m.by]} ${m.to}, ${times(m.times)}`))),
 ];
+// Each move, and who chose it. The last ones are enough to follow it: the older ones come when they are asked for.
+const LAST = 6;
+const trail = (t, all, more) => {
+  const legs = t.trail ?? []; if (legs.length === 0) return null; const turn = turnLine(t.foreseen ?? [], t.graph.nodes); const shown = all ? legs : legs.slice(-LAST); const before = legs.length - shown.length;
+  return [turn && h('p', { key: 'turn', class: 'turned' }, icon('choose'), h('span', {}, `${turn}.`)), before > 0 && h('button', { type: 'button', class: 'quiet', key: 'more', onclick: more }, icon('up'), `Show the ${before} before`),
+    h('ol', { class: 'trail', role: 'list', key: 'trail', 'aria-label': 'The way it went' }, shown.map((leg, i) => { const l = legOf(leg); return h('li', { key: before + i, 'data-who': l.who }, icon(l.icon), h('div', {}, h('p', {}, h('strong', {}, sentence(leg.to ? stepName(leg.to) : `After ${stepName(leg.from)}`)), h('span', { class: 'soft' }, ` · ${l.text}`)), leg.why && h('p', { class: 'soft small' }, sentence(leg.why)))); }))];
+};
 // `may`: whether this person may send it back or try it again.
 export const openWay = async ({ instance, project, number, name, may }) => {
   const place = `/instances/${enc(instance)}`; const task = `${enc(project)}/${enc(number)}`; const what = `${project} ${name}`;
-  let t = null; let error = ''; let box = null; let there = true; let wake = () => {};
+  let t = null; let error = ''; let box = null; let there = true; let wake = () => {}; let mind = null; let look = null; let all = false; const work = { instance, project, number, name };
   const again = () => { if (there) box?.redraw(); };
   const press = presser(again); const field = (id) => box.node.querySelector(id);
   const act = (action, body, said, after) => press.run(action, async () => { if (await change(action, `${place}/${action}/${task}`, { body, what: `${{ back: 'Send back', hold: 'Stop' }[action] ?? 'Retry'} ${what}` }) === GIVEN_UP) return; toast(said); after?.(); wake(); });
@@ -68,17 +81,24 @@ export const openWay = async ({ instance, project, number, name, may }) => {
       h('div', { class: 'row end' }, works() && h('button', { type: 'button', disabled: busy, onclick: halt }, icon('stopped'), 'Stop this task'), t.retry && h('button', { type: 'button', disabled: busy, onclick: () => act('retry', {}, 'It will be taken again at the same step') }, icon('retry'), 'Try again as it is'), h('button', { class: 'main', disabled: busy }, icon('back'), press.busy === 'back' ? 'One moment' : 'Send back'))),
     ways.length === 0 && t.retry && h('div', { class: 'row end', key: 'retry' }, wrongLine(press.error, 'way-wrong'), h('button', { type: 'button', class: 'main', disabled: busy, onclick: () => act('retry', {}, 'It will be taken again at the same step') }, icon('retry'), 'Try again as it is'))];
   };
+  // Two looks at the same work: the steps it went through, and what its mind thought of each.
+  const looks = () => {
+    if (!mind || (mind.moments.length === 0 && !mind.led)) return null; look ??= mind.waits ? 'mind' : 'way';
+    return h('div', { class: 'segments', key: 'looks', role: 'group', 'aria-label': 'What to look at' }, [['way', 'The way it went'], ['mind', mind.waits ? 'It asks you' : 'What it decided']].map(([id, word]) => h('button', { type: 'button', key: id, 'aria-pressed': String(look === id), onclick: () => { look = id; press.error = ''; again(); } }, word)));
+  };
   const inside = (b) => {
     box = b;
     if (!t) return error ? wrongLine(error, 'way-lost') : loading(2);
     return [t.title && h('p', { class: 'way-title', key: 'title' }, t.title), error && wrongLine(error, 'way-lost'),
-      t.stopped && h('div', { class: 'note', 'data-tone': 'bad', key: 'why' }, icon('stopped'), h('div', {}, t.stopped.map((l, i) => h('p', { key: i }, sentence(l))))),
+      t.stopped && !mind?.waits && h('div', { class: 'note', 'data-tone': 'bad', key: 'why' }, icon('stopped'), h('div', {}, t.stopped.map((l, i) => h('p', { key: i }, sentence(l))))),
       t.approval && h('p', { class: 'soft', key: 'approval' }, 'It waits for your approval, on the machine: "peer status" shows what to read, then the command.'), t.sent && h('p', { class: 'soft', key: 'sent' }, 'It goes back as soon as the step under way ends.'),
-      drawGraph(t, 'way-graph', again), facts(t), may && form()];
+      looks(), look === 'mind' && mind ? [drawMind(work, mind, again) ?? h('p', { class: 'soft', key: 'quiet' }, 'Nothing was decided yet.'), drawTell(work, mind, { may, press, again, stopped: Boolean(t.stopped), done: () => wake(), look: 'way-form' })] : [drawGraph(t, 'way-graph', again), facts(t), trail(t, all, () => { all = true; again(); }), may && form()]];
   };
-  const closed = open(inside, { title: what, wide: true, firm: may }).then(() => { there = false; wake(); });
+  const closed = open(inside, { title: what, wide: 'roomy', firm: may }).then(() => { there = false; wake(); });
   while (there) {
-    try { t = await call(`${place}/graphs/${task}`); error = ''; } catch (e) { error = wrong(e); }
+    // A machine whose Peer is older than this page, or a large request, has no mind to show: the way is enough.
+    const [way, thought] = await Promise.allSettled([call(`${place}/graphs/${task}`), call(`${place}/mind/${task}`)]);
+    if (way.status === 'fulfilled') { t = way.value; error = ''; } else error = wrong(way.reason); if (thought.status === 'fulfilled') mind = thought.value;
     again(); await new Promise((done) => { const timer = setTimeout(done, 3000); wake = () => { clearTimeout(timer); done(); }; });
   }
   return closed;

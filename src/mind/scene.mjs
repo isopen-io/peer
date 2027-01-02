@@ -11,7 +11,9 @@
 //   done        [{ step, times, gave, refused }]: each step played, in its order. `gave`, one line; `refused`, how many times it refused
 //   last        { step, gave, text }: what the last step gave, whole
 //   left        { acts, looks, hours, spend }: what is not limited is null or absent. `spend`, in words
-//   said        [{ by: 'person' | <a neighbour>, text, asked }]: since the last decision, oldest first. `asked`: the question that it answers
+//   said        [{ by: 'person' | <a neighbour>, text, asked, before }]: oldest first. `asked`: the question that it answers. `before`: it was
+//               read at a former decision already
+//   alone       whether the person lets it settle by itself what it would ask
 //   who         [{ name, does: ['ask', 'give'], is }]: who may be asked, or given work
 //   facts       [{ n, fact, from, outside }]: what is remembered of the project (src/mind/memory.mjs)
 //   decided     [{ act, why, gave }]: its last decisions, oldest first
@@ -48,6 +50,8 @@ const lawsNow = (scene) => {
   return [
     ...refused.map(({ judge, of }) => `"${judge}" refused. "${of}" corrects, then "${judge}" reads again: no act goes around it.`),
     spent && `"${at}" has used all its tries. \`next\` lets the work end here. Another way is yours to find: what every try took for granted, and what none of them looked at.`,
+    (scene.said ?? []).some((s) => s.by === 'person' && !s.before) && 'The person has just spoken, and waits for what you make of it: answer with `tell`, or in your `why`.',
+    scene.alone && 'The person lets you decide. `ask` only about security, personal data, money, or what cannot be undone. For the rest, choose what is easiest to undo, and say with `tell` what you chose.',
     !work && !shut.some((c) => c.act === 'back' || c.act === 'steps') && `\`steps\`, \`back\` and \`give\` leave the way of the flow. ${ways} more of them are open, until the work changes or something new is proven.`,
     ...shut.map((c) => `\`${c.act}\` is not open: ${c.why}.`),
   ].filter(Boolean);
@@ -70,7 +74,7 @@ const partsOf = (scene) => {
     owes: obligations.length > 0 && { forms: [owes(true), owes(false)], keep: true },
     done: done.length > 0 && { forms: [steps(true), steps(false)], keep: true },
     last: last && { forms: [`# The last step: "${line(last.step, 60)}", ${line(last.gave, 200)}\n\n${found.trim() === '' ? 'It said nothing more.' : fenced(found, 'What it found.')}`], keep: true },
-    person: person.length > 0 && { forms: [`# What was said, by the person\n\n${person.map((s) => `${s.asked ? `You asked: ${line(s.asked, 600)}\n` : ''}${exact(s.text)}`).join('\n\n')}`], keep: true },
+    person: person.length > 0 && { forms: [`# What was said, by the person\n\n${person.map((s) => `${s.before ? '(read already) ' : ''}${s.asked ? `You asked: ${line(s.asked, 600)}\n` : ''}${exact(s.text)}`).join('\n\n')}`], keep: true },
     others: others.length > 0 && { forms: [`# What was said, by others\n\n${from(4000)}`, `# What was said, by others\n\n${from(600)}`] },
     who: who.length > 0 && { forms: [`# Who is there\n\n${who.map((w) => `- ${line(w.name, 60)}: you may ${(w.does ?? []).map((d) => (d === 'give' ? 'give it work' : 'ask it')).join(' and ') || 'neither ask it nor give it work'}${w.is ? `. ${line(w.is, 200)}` : ''}`).join('\n')}`, `# Who is there\n\n${who.map((w) => `${line(w.name, 60)} (${(w.does ?? []).join(', ')})`).join(', ')}`], keep: true },
     facts: facts.length > 0 && { forms: [known(12), known(4)] },

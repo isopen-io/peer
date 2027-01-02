@@ -17,10 +17,13 @@ const { advance } = await import('../src/pipeline.mjs');
 
 // One answer per connection: a test that blocks for longer than a kept one lives would find it closed.
 // A test may say what the model answers to a question that has instructions: `model.says(messages)`. When that throws, the line is cut.
-export const model = { says: null };
+// `model.decides(request)` answers what is asked with tools, as a mind does: { text, calls: [{ name, args }] }, now or later.
+export const model = { says: null, decides: null };
 const engine = createServer((q, r) => {
   r.setHeader('connection', 'close'); r.setHeader('content-type', 'application/json'); let text = ''; q.on('data', (b) => { text += b; });
-  q.on('end', () => { let content; if (model.says && text.includes('"system"')) try { content = model.says(JSON.parse(text).messages); } catch { return r.destroy(); } return r.end(JSON.stringify({ choices: content === undefined ? [] : [{ message: { content } }] })); });
+  q.on('end', async () => {
+    if (model.decides && text.includes('"tools"')) { const { text: said = '', calls = [] } = await model.decides(JSON.parse(text)); return r.end(JSON.stringify({ choices: [{ message: { content: said, tool_calls: calls.map((c, i) => ({ id: `c${i}`, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args) } })) }, finish_reason: 'stop' }], usage: { prompt_tokens: 1000, completion_tokens: 10 } })); }
+    let content; if (model.says && text.includes('"system"')) try { content = model.says(JSON.parse(text).messages); } catch { return r.destroy(); } return r.end(JSON.stringify({ choices: content === undefined ? [] : [{ message: { content } }] })); });
 });
 export const put = (root, path, text) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), text); };
 export const sh = (cwd, ...args) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
@@ -34,9 +37,10 @@ export const RIGHT = 'export const double = (x) => x * 2;';
 export const CHEAT = 'export const double = () => 4;';
 export const ACCEPT = `echo 'VERDICT: {"accepted":true,"findings":[]}'`;
 
+// `decide: flow` unless a test is about the mind (test/mind-engine.test.mjs): what it says of the flow must not wait for a model.
 // Each stage has its script. What every session could read is kept: the hidden checks must never be in it.
 let port;
-export const agents = (scripts, { restarts = 0, tries = 2, extra = '', specialist = 'ask' } = {}) => {
+export const agents = (scripts, { restarts = 0, tries = 2, extra = '', specialist = 'ask', decide = 'flow' } = {}) => {
   const cases = { 'ANSWER ANOTHER AGENT': 'consult', 'WHAT THE WORLD ALREADY KNOWS': 'research', 'THE DIFFICULTY, SEEN AGAIN': 'again', 'Step: THE PLAN': 'plan', 'Step: MAKE.': 'make', 'Step: THE JUDGE.': 'judge', 'THE READING OF THE PLAN': 'spec', 'THE EXAMINER': 'examiner', 'IS THE CHECK FAIR': 'fair', 'THE FIX': 'fix', 'THE CODE.': 'code', 'THE FAILING TEST': 'test', 'THE REVIEW': 'review', 'THE SECURITY REVIEW': 'security', 'THE SPECIALIST': 'specialist', 'FROM AN IDEA': 'design', 'CLARIFY THE REQUEST': 'clarify', 'LEAD THE PROJECT': 'lead', 'IS THE GOAL REACHED': 'goal', 'THE ACCEPTANCE TEST': 'acceptance' };
   put(home, 'fake/agent.sh', `n=$(ls ${home}/fake/seen | wc -l | tr -d ' ')\nprintf '%s' "$1" > ${home}/fake/seen/$n.prompt\ncase "$1" in\n${Object.entries(cases).filter(([, k]) => scripts[k]).map(([words, k]) => `*"${words}"*) if [ ${k} = code ] || [ ${k} = fix ]; then grep -rl SECRET . ${home}/box > ${home}/fake/seen/$n.leak 2>/dev/null; fi\n${scripts[k]}\n;;`).join('\n')}\n*) echo "no script for this step"; exit 3;;\nesac\n`);
   rmSync(join(home, 'fake/seen'), { recursive: true, force: true }); mkdirSync(join(home, 'fake/seen'), { recursive: true });
@@ -50,6 +54,7 @@ flow:${scripts.plan ? '\n  - { step: plan, agent: builder }' : ''}
   - { step: review, agent: reviewer }
 limits: { build_lock: "${home}/lock" }
 specialist: ${specialist}
+decide: ${decide}
 projects: { demo: { repo: me/demo, base: main } }
 ${extra}`);
 };

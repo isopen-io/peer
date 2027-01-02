@@ -153,9 +153,11 @@ And the work itself, the same day, on the same machine: real loops, judges, link
   neighbour, from tests that were there.
 - A neighbour that fell silent had its piece given to another one, by the mind.
 - Work went down two levels and came back. Nobody could give it to one who stood above, and the last one could not give it at all.
-- The leader was killed before each of its writes, one run for each: the 40 first of the turn that gives and then one in nine, the 60 first of the turn that receives
-  and then one in four. Each time the goal ended with one pull request and one merge for each piece, each made once. Two faults were found that way and repaired: a project
-  that Peer keeps itself forgot a merge that was cut after its push, and its work then went round without end; and a dead program held the desk for 30 seconds.
+- The mind of one work asked another Peer, which was at its own loop, and read its answer before it decided.
+- The leader was killed before each write of the turn that gives (about 105) and of the one that receives (about 91), and the neighbour before each one of the turn
+  that makes and delivers (about 101): one run for each. Each time the goal ended with one pull request and one merge for each piece, one of them made by the neighbour.
+  Three faults were found that way and repaired: a project that Peer keeps itself forgot a merge that was cut after its push, and its work then went round without end;
+  a dead program held the desk for 30 seconds; and a work that was cut between the commit of its tests and its note looked for others, and stopped.
 
 ## Left
 
@@ -164,5 +166,5 @@ And the work itself, the same day, on the same machine: real loops, judges, link
 - **A piece without files of its own stays here.** The one that cuts is asked for them and may leave them out.
 - **A piece that names its code and not the folder of its tests** is given as it is: the neighbour cannot write its tests there, and says so.
 - A key for a foreign agent that asks for one: it waits for the keys of [33](33-models-from-anywhere.md). Work given to an agent that is not a Peer was not tried.
-- An interruption of the neighbour itself was not swept as the one of the leader was: it was stopped once, in the middle.
+- The turn in which a mind decides was not swept whole: it was cut at the moments that `test/team-cuts.test.mjs` names.
 - Two machines apart, a real model on either side, macOS and Windows, and a measure: does a goal end sooner?

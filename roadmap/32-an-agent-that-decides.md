@@ -154,6 +154,7 @@ What Peer adds: a gate that the model does not hold, a judge that did not write,
 | `src/mind/said.mjs` | what a person says to the mind, and who may: `said.jsonl` beside the task | yes |
 | `src/mind/work.mjs` | the mind of one task: its scene, its acts played for real, the move for `advance` | reads; the task is written by `src/pipeline.mjs` |
 | `prompts/mind.md` | how it is asked to think | |
+| `src/mind/goal-rules.mjs`, `src/mind/goal.mjs`, `prompts/mind-goal.md` | the same for [a goal](../docs/engine/mind.md#the-mind-of-a-goal): its acts, its laws and its scene, then that mind at work | the first, no |
 
 ```js
 // src/mind/mind.mjs. `talk` is `converse` of src/models/talk.mjs with its agent already given, or a script in a test.

@@ -42,7 +42,7 @@ A hub cannot have the name of the instance it follows: its people would pass for
 |---|---|
 | `read` (the default) | the state and the check-up |
 | `talk` | the sessions: open, read, answer, accept, give up |
-| `control` | pause, resume, retry, stop a task or send it back to a step; with `machine`, change what `dashboard.change` opens |
+| `control` | pause, resume, retry, stop a task, send it back to a step or say a word to its [mind](../engine/mind.md#you-and-the-mind); with `machine`, change what `dashboard.change` opens |
 | `work` | its Peer offers [work](../work/team.md) to this one, asks it questions, and fetches what it delivers |
 | `machine` | [Sonde](sonde.md): the whole machine, its processes and the names of its files included |
 | `terminal` | a terminal on it, as the user who runs Peer there |

@@ -30,6 +30,7 @@ flowchart LR
 | `src/interfaces/team/` | the address that listens for agents of somebody else, its keys, and `peer team` |
 | `src/interfaces/api.mjs` | the local API for your own programs |
 | `src/` | the backend: the loop, the graph, the steps, the checks, the sandbox, the models, the studio, the documents |
+| `src/mind/` | [who decides](mind.md): `acts`, `laws`, `moves`, `ledger` and `scene` without input or output, `mind` the conversation, `memory` the facts of a project, `said` your words to it, `work` the mind of one task with its acts played for real |
 | `src/models/` | [the models that are elsewhere](../settings/clouds.md): who answers in which language, the keys, one exchange with tools, the door of an agent, what is spent |
 | `tools/sonde/` | what reads and changes a machine, for that page and for the [application](../../examples/sonde/) of its own: [three parts](../interfaces/sonde.md#three-parts-that-evolve-apart) |
 | `src/node.mjs` | what the services start on a node: the model server, the loop, a turn of work, the checks played for others |
@@ -50,7 +51,20 @@ A node opens no port by itself, except to its own machine: for its model, and fo
 
 ## Who decides
 
-Today the plan of a work chooses its steps, and a program plays them ([steps](../work/steps.md)). The next architecture puts a model at each step: it reads where the work stands and chooses what comes next, while a program keeps the laws and the gate. It is designed in three parts, which say what each file holds: [an agent that decides](../../roadmap/32-an-agent-that-decides.md), [models from anywhere](../../roadmap/33-models-from-anywhere.md), [Peers that work together](../../roadmap/34-peers-that-work-together.md).
+**The model chooses the way, the laws keep the gate.** Between two steps, `advance` of `src/pipeline.mjs` asks [the mind](mind.md) of the work what comes next:
+
+```mermaid
+flowchart LR
+  step[a step ends] --> note[what it gave is written with the task]
+  note --> mind{{the mind: looks, then one act}}
+  mind -- refused, with the reason --> mind
+  mind --> laws[the laws] -- allowed --> move[its move, written before it is played] --> next[the next step]
+  mind -. no answer .-> flow[the step that the flow foresaw] --> next
+```
+
+`src/mind/work.mjs` is given what only the pipeline can do, and never imports it. It writes nothing of a task: the pipeline does, with the move that `src/mind/moves.mjs` gives. So there is one place where a decision becomes a state, and a mind that is silent, wrong or hostile leaves the engine as it is without one.
+
+Why it is made like this: [an agent that decides](../../roadmap/32-an-agent-that-decides.md), [models from anywhere](../../roadmap/33-models-from-anywhere.md), [Peers that work together](../../roadmap/34-peers-that-work-together.md). What is left of the last one: no goal is shared between Peers yet, and a mind gives no work away.
 
 ## The interfaces somewhere else
 

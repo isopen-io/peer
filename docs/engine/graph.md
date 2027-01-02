@@ -12,6 +12,8 @@ A step has one of five roles. They do not depend on the domain:
 | **Assemble** | merge, pull request | edit | master | put together and measured |
 | **Approve** | you | you | you | you |
 
+This graph is the way that is foreseen. [The mind](mind.md) of a work may leave it between two steps: what it writes is a graph too, proved like the first one.
+
 What is made is always checked, by a program that measures it or by a judge that did not make it, and the end is always yours. A film is branches, since its voices do not wait for its pictures. Software is a row, since a task keeps one writer.
 
 **What covers what.** The engine runs software, films, music, and any other work whose steps [its plan chose](../work/steps.md): a study, a procedure, a design. A program reads these steps, and the same proof applies before the first one is played.
@@ -57,6 +59,7 @@ A failure is corrected at the lowest level that can, and climbs only when that l
 | **Back from its specialist** | the code, with what it found and what the team wrote on the pull request | 1 to 6, by [effort](../work/specialist.md#effort) | `effort`, `loops.limits.specialist` |
 | **Start again** | the code, from its proven tests, another way | 1, or 2 with [`sama`](../efforts/sama.md) | `restarts` on `code` |
 | **Plan again** | the plan, told what every start ran into | 0, or 2 with `sama` | `restarts` on `plan` |
+| **Sent back by the mind** | a step that was played, or the first of those that it writes, with its words | three in a row that change nothing, twelve that prove nothing new | [`decide`, `mind`](mind.md#what-ends-a-work) |
 | **Sent back by you** | the plan, the tests or the code, with your words | as often as you like | `peer back`, or the dashboard |
 | **The issue was rewritten** | the first step that read it: the plan, or the tests, or the code | each time its text changes | edit the issue |
 
@@ -113,13 +116,15 @@ For any flow that `peer.yaml` accepts, `test/graph.test.mjs` builds more than a 
 2. every loop holds a move that is counted, so it ends. With the efforts `max` and `sama`, a task that has used all of them may go through the graph again, by another way: each of these [rounds](../efforts/max.md#when-it-is-hard) is the same graph with the same proof, and how many there are is not counted;
 3. no way to the pull request goes around the code, the merge or a judge. A judge with `when` may be skipped, only when no changed file concerns it;
 4. everything that is made is judged or measured, and the last step is yours;
-5. every move the engine makes exists in the graph.
+5. every move the engine makes by itself exists in the graph.
+
+**With a mind, the whole way is not known before the work starts.** So the proof is in two halves. Each graph that it writes passes these five points before its first step is played. And the moves that leave a graph are its own acts, which [laws](mind.md#the-laws) refuse or count: a work has at most (1 + its ways of its own) × the longest way of its graph, in steps. `test/mind.test.mjs` plays 1,800 such works at each run, led by minds that are random, stubborn or hostile. Each one ends, and none delivers what is not proven.
 
 `test/shape.test.mjs` asks the same of each limit, and `test/studio-graph.test.mjs` of 1500 plans of films and music. Before it makes anything, the studio also proves the graph of the very plan you approved, and stops if a step would come before what it needs.
 
-A person can send a task back, never forward: no one skips a judge, from any screen.
+A person or a mind can send a task back, never forward: no one skips a judge, from any screen.
 
-With the default flow, the model is asked for code **104 times at most**: 2 starts, each visited once and 6 times back, then 12 returns from the merge, from the CI and from the specialist who reads the pull request, makes 26 visits of 4 tries. It is a ceiling, not a forecast. Your returns, and what others deliver, come on top.
+With the default flow, the model is asked for code **104 times at most**: 2 starts, each visited once and 6 times back, then 12 returns from the merge, from the CI and from the specialist who reads the pull request, makes 26 visits of 4 tries. It is a ceiling, not a forecast. Your returns, those of the mind, and what others deliver, come on top.
 
 ## Which issue first
 
@@ -185,7 +190,7 @@ Read on 27 and 28 December 2026. All are preprints, on other models and other wo
 | A repair that resets its counters may never end; checks before running can prove the bound | [Bhardwaj et al., 2609.27871](https://arxiv.org/abs/2609.27871) | counters are kept for the life of a task or of a start |
 | The first 3 or 4 repairs bring most of the gain, almost none after 5 to 7 | [Reichmann et al., 2607.05197](https://arxiv.org/abs/2607.05197) | 3 and 4 tries, then another start |
 | 5 of 18 published workflows had a structural fault that a static check finds | [Agentproof, 2603.20356](https://arxiv.org/abs/2603.20356) | the proof before running |
-| Loops chosen by the model helped on one task (58.2 % against 33.8 %) and hurt on another (at best 71.5 % against 82.5 %), for 125 to 290 % more tokens | [Gharzeddine and Saab, 2604.22820](https://arxiv.org/abs/2604.22820) | the graph is yours, the model never adds a move |
+| Loops chosen by the model helped on one task (58.2 % against 33.8 %) and hurt on another (at best 71.5 % against 82.5 %), for 125 to 290 % more tokens | [Gharzeddine and Saab, 2604.22820](https://arxiv.org/abs/2604.22820) | the model that leads may leave the graph, and each time is counted. `decide: flow` keeps to it: compare the two on your own work |
 | Splitting the writing without care for what belongs together was no faster on one benchmark, and cost 44 % more | [Yang et al., 2606.00953](https://arxiv.org/abs/2606.00953) | one writer per task |
 | Graphs that are fixed before the work, against graphs chosen or edited for one run; the template, the graph of a run and its trace are three things | [Yue et al., survey, 2603.22386](https://arxiv.org/abs/2603.22386) | the flow, the graph of a task with its limits, and its journal |
 | A film made by following what each shot depends on: as consistent as one shot after the other, in 405 s against 835 s. More than two candidates for a picture did not help | [ViMax, 2606.07649](https://arxiv.org/abs/2606.07649) | branches that meet; Peer keeps the first good one |

@@ -121,6 +121,8 @@ Once the pull request is open, Peer makes a specialist for it from what it chang
 
 The model chooses [the steps of each work](docs/work/steps.md) from what you ask: a correction of code keeps its failing test, a study has its sources and its judges. Peer proves these steps before it plays them, and keeps the sandbox, the checks and the merge.
 
+After each step, a model reads what was found and [decides what comes next](docs/engine/mind.md): go on, go back where the mistake is, add a judge, look on the web, ask another Peer, or ask you. It chooses the way and never the gate: a program refuses whatever would skip a judge, go around a refusal or merge. `peer mind 42` shows each decision and why, `peer tell 42 "the export must keep the prices"` says something to it, and without an answer from it the steps follow each other as before.
+
 When a subject is too hard, `low`, `medium` and `high` stop within hours and say what holds it. `max` goes on, for weeks if it takes that: another session sees the difficulty again, looks for several answers, and the work starts again by the best one. `peer retry 42 --effort max` gives that to a task that stopped: [how long it goes on](docs/efforts/README.md#how-long-it-goes-on).
 
 When a session lacks a program, it writes it, proves it, documents it and leaves it to the next ones, which look there first: [the tools that Peer makes for itself](docs/work/tools.md).
@@ -292,6 +294,7 @@ The sandbox limits mistakes and ordinary prompt injection. It is not a guarantee
 
 ## Limits today
 
+- No real model has led a work yet: [the mind](docs/engine/mind.md#what-is-proven-and-what-is-not) was proven with scripted agents and servers. `decide: flow` does without it.
 - Proven on macOS with Apple Silicon. Linux runs the same checks in its own sandbox, and has not worked for days yet; Windows goes through WSL2, not tried yet.
 - In a web or Android acceptance test the default model looks at pictures of the screen; on the iOS simulator it only reads the names and positions of its elements.
 - The Android acceptance test has not been run on a real device yet.

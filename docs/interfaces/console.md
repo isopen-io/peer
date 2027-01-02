@@ -70,6 +70,7 @@ GET  /instances/<name>/graphs/<project>/<number>           one task on the graph
 POST /instances/<name>/retry/<project>/<number>            {}
 POST /instances/<name>/hold/<project>/<number>             {"words":"…"}
 POST /instances/<name>/back/<project>/<number>             { to, words }
+POST /instances/<name>/tell/<project>/<number>             { words }
 ```
 
 Its machine, through [Sonde](sonde.md), and a terminal on it:

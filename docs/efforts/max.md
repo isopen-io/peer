@@ -37,7 +37,7 @@ It stops:
 
 - **when it is solved**;
 - **when you say so**: `peer hold 42`;
-- **when it needs you**: two readings of your request lead to different results, or something is missing that only you have. It says the question, the answers it sees and the one it prefers. Answer with `peer back 42 plan "<your answer>"`;
+- **when it needs you**: two readings of your request lead to different results, or something is missing that only you have. It says the question, the answers it sees and the one it prefers. Answer with `peer tell 42 "<your answer>"`, or with `peer back 42 plan "…"` to have it planned again;
 - **when it goes round or drifts**. The session says it itself. A program also counts, without asking it: five rounds in a row that end on the same failure, or that are held by the same difficulty, each by another way.
 
 `peer retry 42` goes on from there, and the rounds before your word no longer count against it.

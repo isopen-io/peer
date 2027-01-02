@@ -14,6 +14,7 @@ Peer asks the operator for its messages every 20 seconds; nobody calls this mach
 | `read r3 [page]` | read | the questions or the proposal of a request, page by page |
 | `pause [why] <code>` · `resume <code>` | control | what `peer pause` and `peer resume` do |
 | `remind r3 [hours] <code>` | control | what `peer remind` does |
+| `tell r3 <text> <code>` | control | what [`peer tell`](../engine/mind.md#you-and-the-mind) does: a word to the model that leads that work, or the answer to its question |
 | `talk <project> <text> <code>` | talk | opens a [request](../work/requests.md): Peer asks or proposes, and develops nothing yet |
 | `answer r3 <text> <code>` | talk | your answer, or what to change |
 | `go r3 <code>` · `drop r3 <code>` | talk | accept the proposal, or give the request up |

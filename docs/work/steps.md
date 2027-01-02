@@ -4,6 +4,8 @@ No list of steps fits every need. A correction of code wants a test that fails f
 
 So **the model chooses the steps of each work**, when it writes its plan, from what you asked for. Peer plays them, proves them, and brings what a model cannot do or vouch for by itself.
 
+Then, after each step, [the mind](../engine/mind.md) of the work reads what was found and says what comes next. Most often it is the step that the plan foresaw. It may also write the steps that come now, go back where the mistake is, or ask you.
+
 | The model decides | Peer keeps |
 |---|---|
 | which steps, in which order, what each one makes | the sandbox, your files, the history, the pull request |
@@ -37,6 +39,8 @@ A step that makes may read the web. It then leaves a note and cannot change a fi
 
 A step may find that what was to follow is no longer right. It writes the steps that come after it again, three times at most in one work. The judges that the plan chose stay, in the same words: nobody chooses who judges their own work.
 
+The mind of the work, which makes nothing, may do so too, and may choose judges. What was played stays as it is, who refused reads again, and one judge at least is yours or the plan's: [the laws](../engine/mind.md#the-laws).
+
 ## What a step may ask for
 
 A step that makes something may find that it needs what it cannot do alone. It writes its need, ends, and Peer calls it again with the answer in place:
@@ -68,7 +72,8 @@ A file that no check of your project covers stops a work of the usual steps, unl
 ## Choosing yourself
 
 ```yaml
-steps: flow                       # always the steps of `flow`, never those of a plan
+steps: flow                       # always the steps of `flow`, never those of a plan nor of the mind
+decide: flow                      # no mind: each step is followed by the next one
 flow:                             # or your own, for what this project makes
   - { step: plan, agent: researcher }
   - { step: sources, kind: make, agent: builder, what: "Find what the plan needs. Leave each source with its address and its date in sources/" }
@@ -76,7 +81,7 @@ flow:                             # or your own, for what this project makes
   - { step: figures, kind: review, agent: reviewer, back: write, what: "Count each figure again from its source", always: true }
 ```
 
-`always: true` keeps a step in every work, whatever the plan chooses. Both lines go in `peer.yaml`, for the machine or [for one project](../settings/peer-yaml.md#projects).
+`always: true` keeps a step in every work, whatever the plan chooses. These lines go in `peer.yaml`, for the machine or [for one project](../settings/peer-yaml.md#projects).
 
 ## What is still fixed
 

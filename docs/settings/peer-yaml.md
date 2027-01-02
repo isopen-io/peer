@@ -186,7 +186,7 @@ An MCP server started by `command` runs inside the sandbox too. Do not put a sec
 
 ## flow
 
-A list of steps, in order: those of a work whose plan asks for no others. With `steps: auto`, the default, [the plan chooses the steps](../work/steps.md) that its need asks for, among these and its own. `steps: flow` always plays this list.
+A list of steps, in order: those of a work whose plan asks for no others. With `steps: auto`, the default, [the plan chooses the steps](../work/steps.md) that its need asks for, among these and its own. `steps: flow` always plays this list. [`decide: flow`](#what-peer-may-do-alone) leaves the steps to it between two steps as well.
 
 | Key | Meaning |
 |---|---|
@@ -268,6 +268,8 @@ Hooks belong to the machine only: a repository cannot grant itself one, and `hoo
 | Key | Values |
 |---|---|
 | `pick` | `label`: only labelled issues · `auto`: any ready issue it can check by itself |
+| `decide` | `model`: after each step, [the mind](../engine/mind.md) of the work chooses what comes next, within laws that it cannot change · `flow`: the steps follow each other |
+| `mind` | what a decision may cost, for the machine: `acts`, the decisions of one work (`{ low: 30, medium: 80, high: 200 }`, and no number with `max` and `sama`), and `looks`, how often the mind may look before each one (12) |
 | `steps` | `auto`: the plan of each work chooses [the steps that it needs](../work/steps.md) · `flow`: always those of `flow` |
 | `questions` | `ask`: a product choice stops the task until you answer, for example with `peer talk <issue>` · `decide`: Peer takes the option that is easiest to undo, says so in the pull request, and leaves you the merge. It still stops for security, personal data, money, or what cannot be undone |
 | `lead` | `ask`: next steps when you say `peer lead` · `idle`: with nothing left to do, the loop reads the project and proposes its next step, one at a time. You accept, change or drop it: [following a project](../work/hub.md) |
@@ -387,7 +389,7 @@ What `peer status` says, in a page. `peer dashboard` serves it until Ctrl-C and 
 | `terminal` | `true`: a terminal of this machine in the page, as the user who runs Peer, for whoever has the right `terminal` (`false`). Needs `write` |
 | `hosts` | the names under which your own tunnel shows it, such as `[mac.example.ts.net]` |
 
-The page draws the way of each task: its steps, the time each took, and each loop with its count. "Details" also lets you send the task back to its plan, its tests or its code with your words, as `peer back` does, or retry a stopped task. A step ahead cannot be reached. "What holds what" shows the open issues in the order their dependencies allow, and those that wait for each other.
+The page draws the way of each task: its steps, the time each took, and each loop with its count. "Details" also lets you send the task back to its plan, its tests or its code with your words, as `peer back` does, or retry a stopped task. What the [mind](../engine/mind.md) of a work chose is among its moves. A step ahead cannot be reached. "What holds what" shows the open issues in the order their dependencies allow, and those that wait for each other.
 
 The address holds your key after the `#`, the same as the [API](../work/requests.md)'s: whoever has it reads your work, so do not share it. A browser never sends that part. The page keeps it until the tab is closed.
 

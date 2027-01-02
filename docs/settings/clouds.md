@@ -18,7 +18,7 @@ An agent sends what it reads: the issue, the files it opens, what the commands p
 | You write | What goes to that model |
 |---|---|
 | `use: { text: large }` | every step, and what Peer itself asks: the documents, the studio, the comparison of its tools |
-| `use: { mind: large }` | [what decides the next step](../../roadmap/32-an-agent-that-decides.md), once that part is there |
+| `use: { mind: large }` | [what decides after each step](../engine/mind.md): the request, the plan, the files that it looks at, what the steps found |
 | `use: { document: large }`, `diagram`, `vision` | the documents, the diagrams, or the pictures, pages and films that are looked at |
 | `agents: { reviewer: { model: large } }` | the steps of that agent |
 | a step of the flow with `model: large` | that step |

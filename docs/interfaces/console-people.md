@@ -25,7 +25,7 @@ Peer keeps the SHA-256 of the key that is in this address, never the key. A lost
 |---|---|
 | `talk` | ask, read and answer their own requests; write and send their own documents, and read those open to everyone |
 | `read` | see the instances, and everybody's requests and documents: it is for who runs the platform; with `talk`, change those documents |
-| `control` | pause, resume, retry, stop a task or send it back to a step; merge, refuse or answer a pull request that Peer keeps itself; with `read`, a message may also change or stop work under way |
+| `control` | pause, resume, retry, stop a task, send it back to a step or say a word to its [mind](../engine/mind.md#you-and-the-mind); merge, refuse or answer a pull request that Peer keeps itself; with `read`, a message may also change or stop work under way |
 | `admin` | start a project and link it to an account; the links (read, end, follow an instance; [only the owner invites](links.md#make-one)), the people and the journal. By SMS or WhatsApp it gives nothing |
 
 `may` is required: Peer guesses nothing here, and refuses a person without it. Somebody who only creates with Peer has `[talk]`: they see no machine and nothing of others. `approve` belongs to the [phone](remote.md), and gives nothing here. A change in `peer.yaml` counts at the next request.
@@ -35,7 +35,7 @@ Peer keeps the SHA-256 of the key that is in this address, never the key. A lost
 The page opens with a code, which gives a session of 12 hours. The session lives in the memory of the server and in that tab, and is good only under the name the page was opened at.
 
 - **No code** to read, to ask or to answer: 20 questions and answers an hour for each person.
-- **A fresh code each time** to accept a proposal, give a request up, pause, resume, retry, send a task back, and change anything in the Administration place. On the machine itself too.
+- **A fresh code each time** to accept a proposal, give a request up, pause, resume, retry, send a task back or tell its mind something, and change anything in the Administration place. On the machine itself too.
 
 A code serves once, here and by phone: for a second change, wait for the next one.
 

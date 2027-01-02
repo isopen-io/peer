@@ -7,7 +7,7 @@
 //                                          decision is due. `what`: { step, kind, gave, of, own, text, spent }, `gave` as in src/mind/ledger.mjs
 //   thought(task, issue, engine)           → the decision, to be written before it is played: { at, act, args, why, spent, reflex, facts }.
 //                                          `facts` is the line of the journal (docs/engine/mind.md)
-//   moveFor(task, issue, engine, entry)    → its move, as src/mind/moves.mjs gives it. Asked again after an interruption, it is the same
+//   moveFor(task, engine, entry)           → its move, as src/mind/moves.mjs gives it. Asked again after an interruption, it is the same
 //
 // Kept with the task: `last`, what the last step gave; `found`, the last word of each step and the version that it was said of; `talk`,
 // what a person said; `undecided`, { at, spent, question, entry }, until the decision is played.

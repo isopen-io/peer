@@ -55,6 +55,9 @@ run for real, on the machine it is meant for.
 | Fully local, open models | yes; LTX-2.5 and Stable Audio have conditions | no | 15 |
 | Large models with colibri | yes, offered where it helps | no | 21 |
 | `peer update` and `peer upgrade` | yes | not on a Mac | 15 |
+| A model decides each step of a work, under laws that a program keeps | designed | no | 32 |
+| Any model for any role, commercial or not, its key out of the reach of agents | designed | no | 33 |
+| Several Peers, and other agents, on one heavy work | designed | no | 34 |
 
 `examples/sonde/` is the example product, on the tool of `tools/sonde/`: it reads how the machine
 it runs on is set, on Linux, macOS and Windows, by domain (devices and drivers, kernel, power and heat,
@@ -95,8 +98,9 @@ A defect found there becomes an issue, before anything new is written.
 
 | Question | Decision | Why |
 |---|---|---|
-| Sequences or loops? | Both, as one graph in `peer.yaml`; every loop is counted, and the model never adds a move | One loop had no count and never ended. What each choice costs is calculated in [docs/engine/graph.md](../docs/engine/graph.md) |
-| More agents on one task? | No. One writer and an independent review of the change | Parallel agents add 1 to 5 points for 2.6 to 3.8 times the cost ([study](https://arxiv.org/pdf/2611.33893)); an independent review adds 3.9 to 9.5 points for at most 1.25 times ([study](https://arxiv.org/pdf/2610.34577)). Both used larger models than ours |
+| Who chooses the next step? | The model, at each step, since lot 32. A program keeps what it may not do: [the laws](32-an-agent-that-decides.md#the-laws) | Asked for on 2 January 2027. A flow written in advance sends every refusal to the same place, whatever was found |
+| Sequences or loops? | Both. The way is a graph that is proved before each part of it is played; every loop is counted | One loop had no count and never ended. What each choice costs is calculated in [docs/engine/graph.md](../docs/engine/graph.md) |
+| More agents on one task? | One writer in the same files, and an independent review of the change. A heavy work is cut into parts that do not share files, and each may go to another Peer ([34](34-peers-that-work-together.md)) | Parallel agents add 1 to 5 points for 2.6 to 3.8 times the cost ([study](https://arxiv.org/pdf/2611.33893)); an independent review adds 3.9 to 9.5 points for at most 1.25 times ([study](https://arxiv.org/pdf/2610.34577)). Both used larger models than ours |
 | Several writers at once? | One by default on every machine, three at most, and only on separate zones | Two agents that share work succeed about 30 % less often than one ([CooperBench](https://arxiv.org/html/2601.13295v1)) |
 | "At the same time" on one Mac? | Taking turns: a pull request, then an hour of studio | Two heavy models do not fit in 48 GB |
 | Work beside the task? | Only what reads: `peer design`, `peer draft`, `peer review`; one at a time, never on 40 GB or less | The model answers one request at a time, and changing it would stop the task |
@@ -116,6 +120,8 @@ A defect found there becomes an issue, before anything new is written.
 - **Priority: 48, then 96.** Every lot is proven first on profile 48 and
   profile 96. **Profile 24 stays correct** as the floor; bigger profiles
   add speed, never new behaviour that profile 24 cannot express.
-- **No secret, no vendor.** Nothing leaves the machine except what the
-  project file already sends (GitHub, the web search the user enabled).
+- **No secret, and no vendor by default.** Nothing leaves the machine except
+  what the project file already sends (GitHub, the web search the user
+  enabled), and what a person sends by naming a model or a neighbour that is
+  elsewhere ([33](33-models-from-anywhere.md), [34](34-peers-that-work-together.md)).
 - **One idea per commit**, tests green, then `peer sync`.

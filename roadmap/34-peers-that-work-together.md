@@ -1,0 +1,112 @@
+# 34 — Peers that work together
+
+## Goal
+
+A heavy work is shared. One Peer leads; others, on the same machine, in the fleet or elsewhere, take parts of it, ask questions, and deliver. Agents that
+are not Peer may be asked too, and may ask Peer.
+
+## What exists, read in the code on 2 January 2027
+
+- `src/handoff.mjs`: another machine plays a *check*, by git. It can neither be given work nor asked a question.
+- `src/interfaces/links/`: an instance follows another, with a key, signed requests and rights. A person uses it from a page; no agent does.
+- `src/pieces.mjs`: a goal is cut into pieces that know what they wait for. They are made one after the other, here.
+
+## One language, three circles
+
+The language is [A2A 1.0](https://a2a-protocol.org/v1.0.0/specification), the open protocol between agents of the Linux Foundation: a card that says what an
+agent does, messages, and tasks that are `submitted`, `working`, `input-required`, `completed`, `failed`, `canceled` or `rejected`. Peers speak it with each
+other too, with one extension for what makes a contract. So there is one way to work together, and only trust changes:
+
+| Circle | Who | How they know each other | What they may be given |
+|---|---|---|---|
+| **Here** | another Peer of the same person on this machine | `peer link here <its folder>`: whoever can write in both folders is that person | what the link says |
+| **Fleet** | a Peer linked by its owner | [a link](../docs/interfaces/links.md), with the right `work`; every request is signed | the projects of the link |
+| **Outside** | any agent that speaks A2A | `peer team add <address>`, with a key of its own | questions; work only for the projects you name |
+
+```mermaid
+sequenceDiagram
+  participant M as the mind that leads
+  participant L as its laws
+  participant B as neighbour B
+  M->>L: give "the import" to whoever fits
+  L->>B: offer: goal, criteria, zones, commit, what it needs
+  B-->>L: bid, by a program: able, free, with which model (or rejected, and why)
+  L->>B: award
+  Note over B: its own mind, hands, judges and sandbox
+  B-->>M: input-required: "two formats exist, which one?"
+  M->>B: the answer, or the one of the person
+  B-->>L: delivery: commits, and what was proven
+  Note over L: believes nothing: zones, secrets, tests without the code, checks, judges
+  L-->>M: accepted, or refused with the reason
+```
+
+## The contract
+
+| In the offer | Why |
+|---|---|
+| the goal, the criteria, what is left out | the other one knows nothing else |
+| the commit it starts from, and how to have it (a shared remote, or the commits themselves) | both work on the same thing |
+| the **zones** it may change | two agents that share files succeed less often than one alone ([CooperBench](https://arxiv.org/html/2601.13295v1)): a part that cannot be separated is not given |
+| what it needs: a system, programs, memory, a project known | a program answers, without a model |
+| until when, and the lease: no news for that long, and the work is taken back | a neighbour may be switched off |
+| who is above, and how deep | nobody gives work back to one of those who gave it; one level by default |
+
+**What comes back is never believed.** A delivery is a set of commits and a claim. The leader fetches them aside, refuses them whole when one file is outside
+its zones, protected, a link, or looks like a secret, then plays everything again at home: the tests must fail without the code, the checks pass on the merged
+tree, and its own judges read. What it did not prove itself is said in the pull request, and never merges alone.
+
+**A late or double delivery** changes nothing: each award has a number, and only the last one counts.
+
+## What a neighbour may not do
+
+It cannot approve, merge, change a setting or a limit, give a right, read another project, or make Peer run a command: a message holds words, a contract and
+commits. Its questions go to the mind, and to the person when the mind may not answer. What leaves with an offer is what the link already lets that neighbour
+read; anything that looks like a secret holds the message back.
+
+## The settings
+
+```yaml
+team:
+  take: never            # never · linked: work that a linked Peer offers, within its rights
+  give: []               # the neighbours that may be given work, by name
+  depth: 1               # how far work that was given may be given again
+  lease_hours: 6         # without news for that long, the work is taken back
+agents:
+  auditor: { a2a: "https://agents.example.com", may: [consult] }    # a foreign agent, for questions
+```
+
+```bash
+peer link invite laptop --may read,work --projects me/shop    # on the one that will take work
+peer link here ~/.peer-b                                      # two Peers of one person, on one machine
+peer team                                                     # who is there, free or not, with what; what was given, taken, delivered
+peer give r3 tower                                            # by hand
+```
+
+## The modules
+
+| File | Holds |
+|---|---|
+| `src/team/contract.mjs` | offer, bid, award, delivery: their form, what fits, what is refused. Pure |
+| `src/team/a2a.mjs` | the card, the messages, the states, the envelope of A2A 1.0. Pure |
+| `src/team/neighbours.mjs` | who can be reached, and by which carrier. The links bring theirs through `src/seams.mjs`, so the backend still imports no interface |
+| `src/team/desk.mjs` | what was offered, taken, asked and delivered, both ways: `~/.peer/team/` |
+| `src/team/parcel.mjs` | the commits: wrapped, fetched aside, examined, adopted as the work of a hand |
+| `src/interfaces/team/` | the address that listens: `/.well-known/agent-card.json` and `/a2a`, on the port of the page, closed until a setting opens it |
+
+## Decisions
+
+| Question | Decision | Why |
+|---|---|---|
+| A protocol of our own? | No: A2A, with an extension | Agents of others speak it, and its official library tests ours |
+| Its library at run time? | No, only in the tests | One dependency, `yaml`. The part we need is small, and the library plays the other side in `npm test` |
+| Who calls whom? | The one that leads calls; the other answers and is asked again | A link has one direction, and a machine behind a router is reached by a tunnel that its owner opens |
+| Several hands in the same files? | No | See the zones |
+| Does it go faster on one machine with one local model? | No: both wait for the same model. It does with a model elsewhere, or a second machine | The bid says it |
+
+## Proof
+
+- Pure: contracts that are wrong in every field, late, double, in a circle.
+- Two and three real instances on one machine, with scripted agents: a goal whose pieces go to two neighbours, a question, one that is switched off in the
+  middle, one that lies about its tests, one that writes outside its zone.
+- The official A2A library calls Peer, and Peer calls an agent made with it.
+- Left: two machines apart, real models, and a measure: does a goal end sooner?

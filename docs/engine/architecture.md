@@ -45,6 +45,10 @@ Nothing central is needed. Each machine runs the same backend with its own `peer
 
 A node opens no port by itself, except to its own machine for its model. The page, the API and the phone are closed until `peer.yaml` opens them, so a node may work without any of them.
 
+## Who decides
+
+Today the plan of a work chooses its steps, and a program plays them ([steps](../work/steps.md)). The next architecture puts a model at each step: it reads where the work stands and chooses what comes next, while a program keeps the laws and the gate. It is designed in three parts, which say what each file holds: [an agent that decides](../../roadmap/32-an-agent-that-decides.md), [models from anywhere](../../roadmap/33-models-from-anywhere.md), [Peers that work together](../../roadmap/34-peers-that-work-together.md).
+
 ## The interfaces somewhere else
 
 The page of one machine can follow and command the others, by [links](../interfaces/links.md): that machine is then the interface, and the others are the nodes. The [console](../interfaces/console.md) says which addresses exist, and who may do what.

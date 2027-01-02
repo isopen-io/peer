@@ -1,7 +1,7 @@
 // Peers that really work, for the tests of what they give to each other: each one has its own loop, its own model server and agents
 // whose sessions are scripts. What a session would write is invented; the loop, the judges, the links, git and the merges are the real ones.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
@@ -9,6 +9,8 @@ import { after } from 'node:test';
 import { free, git, peer, shared } from './team-peers.mjs';
 
 const CLI = new URL('../src/cli.mjs', import.meta.url).pathname; const OPEN = new URL('./open-sandbox.mjs', import.meta.url).href;
+// The clock of a turn, as far ahead as the one of its page.
+const CLOCK = `data:text/javascript,${encodeURIComponent('const real = Date.now; const skew = Number(process.env.SKEW ?? 0); Date.now = () => real() + skew;')}`;
 export const PROJECT = `zones:
   code:
     paths: ["src/**", "test/**"]
@@ -66,7 +68,7 @@ ${more.yaml ?? ''}` });
   it.seen = (which) => readdirSync(join(it.home, 'fake/seen')).sort().filter((f) => !which || f.includes(`-${which}.`)).map((f) => readFileSync(join(it.home, 'fake/seen', f), 'utf8'));
   // One turn of its loop, as the loop plays it: a program of its own. `cut`: looked at all along, and the program is killed once it says so.
   it.log = ''; it.turn = (cut) => new Promise((done) => {
-    let text = ''; let dead = false; const p = spawn(process.execPath, ['--import', OPEN, CLI, 'turn', 'shop'], { env: { ...process.env, PEER_HOME: it.home }, detached: true }); for (const s of [p.stdout, p.stderr]) s.on('data', (b) => { text += b; it.log += b; });
+    let text = ''; let dead = false; const p = spawn(process.execPath, ['--import', CLOCK, '--import', OPEN, CLI, 'turn', 'shop'], { env: { ...process.env, PEER_HOME: it.home, SKEW: String(it.skewed) }, detached: true }); for (const s of [p.stdout, p.stderr]) s.on('data', (b) => { text += b; it.log += b; });
     const watch = cut && setInterval(() => { let now = false; try { now = cut(text); } catch { /* not there yet */ } if (now && !dead) { dead = true; try { process.kill(-p.pid, 'SIGKILL'); } catch { /* already over */ } } }, 5);
     p.on('close', (code) => { clearInterval(watch); done({ code, text, dead }); });
   });
@@ -76,6 +78,12 @@ ${more.yaml ?? ''}` });
     const cut = pieces.map((p, i) => ({ n: i + 1, title: `Make ${p.letter}`, kind: p.kind ?? 'new', needs: p.needs ?? [], serves: [i + 1], ...(p.zones === null ? {} : { zones: p.zones ?? [`src/${p.letter}/**`, `test/${p.letter}/**`] }), body: `## Context\n\nsrc/price.mjs has a price.\n\n## Done when\n\n- [ ] ${p.letter}() gives "${p.letter}"` }));
     const all = [{ type: 'opened', key: `k${id}`, effort: 'sama' }, { type: 'said', text: title }, { type: 'proposed', revision: 1, read: 2, title, body: text, goal: { body: text, pieces: cut } }, { type: 'accepted', revision: 1 }];
     writeFileSync(join(dir, id, 'talk.jsonl'), `${all.map((e) => JSON.stringify({ ...e, at })).join('\n')}\n`); return id;
+  };
+  // A commit written by hand on top of `start`, as somebody who keeps to no rule would make it: { path: text }, null for a file that goes.
+  it.craft = (start, files, message = 'work') => {
+    const index = join(it.home, `index-${Math.random()}`); const env = { ...process.env, GIT_INDEX_FILE: index }; const g = (args, input) => execFileSync('git', ['-C', it.clone, ...args], { env, input, encoding: 'utf8' }).trim(); g(['read-tree', start]);
+    for (const [path, text] of Object.entries(files)) if (text === null) g(['update-index', '--force-remove', path]); else g(['update-index', '--add', '--cacheinfo', `100644,${g(['hash-object', '-w', '--stdin'], text)},${path}`]);
+    return g(['commit-tree', g(['write-tree']), '-p', start, '-m', message]);
   };
   it.task = (n) => { const f = join(it.home, `projects/shop/state/${n}/task.json`); return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {}; };
   it.journal = (n, type) => readFileSync(join(it.home, `projects/shop/state/${n}/journal.jsonl`), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => !type || e.type === type).map((e) => e.facts);

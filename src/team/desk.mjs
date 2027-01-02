@@ -57,18 +57,21 @@ export const parcelOf = (name) => (existsSync(parcelFile(name)) ? readFileSync(p
 
 // --- what was given -------------------------------------------------------------------------------------
 // `state`: offered · given · asks · delivered (examined, and still to be proven here) · refused · accepted · back · closed.
-// What speaks of an award that is not the last one is passed over.
-const LIVE = ['given', 'asks'];
+// What speaks of an award that is not the last one is passed over. `tried`: who had it and did not do it, each with why. A question that
+// is `up` is for the person: no mind answers it.
+const LIVE = ['given', 'asks']; const lost = (g, why) => [...g.tried, { to: g.award.to, why: [why ?? 'it did not say why'].flat().join('; ') }];
 export const givenFrom = (id, events) => events.reduce((g, e) => {
-  if (e.type === 'offered') return { ...g, id, offer: e.offer, project: e.project, serves: e.serves ?? null, at: e.at, state: 'offered', bids: {}, number: 0, award: null, heard: null, news: null, asked: [], delivery: null, why: null };
+  if (e.type === 'offered') return { ...g, id, offer: e.offer, project: e.project, serves: e.serves ?? null, at: e.at, state: 'offered', bids: {}, number: 0, award: null, heard: null, news: null, asked: [], delivery: null, why: null, tried: [] };
+  if (e.type === 'told' && g.award && e.number === g.number) return { ...g, award: { ...g.award, told: true } };
   if (!g.offer || g.state === 'closed') return g; if (e.type === 'bid') return { ...g, bids: { ...g.bids, [e.from]: { ...e.bid, task: e.task ?? null, at: e.at } } }; if (e.type === 'closed') return { ...g, state: 'closed', why: e.why ?? null };
-  if (e.type === 'awarded') return awardSays(e.number, g.number || null) === 'new' ? { ...g, number: e.number, award: { to: e.to, number: e.number, task: e.task, at: e.at, told: true }, state: 'given', heard: e.at, news: null, asked: [], delivery: null, why: null } : g;
-  if (e.number !== g.number || !g.award) return g; if (e.type === 'told') return { ...g, award: { ...g.award, told: true } };
-  if (e.type === 'heard') return { ...g, heard: e.at, news: e.words || g.news }; if (e.type === 'back') return LIVE.includes(g.state) ? { ...g, state: 'back', why: e.why, award: { ...g.award, told: e.told === true } } : g;
+  if (e.type === 'awarded') return awardSays(e.number, g.number || null) === 'new' ? { ...g, number: e.number, award: { to: e.to, number: e.number, task: e.task, at: e.at, told: true, refused: e.refused ?? null }, state: 'given', heard: e.at, news: null, asked: [], delivery: null, why: null } : g;
+  if (e.number !== g.number || !g.award) return g;
+  if (e.type === 'heard') return { ...g, heard: e.at, news: e.words || g.news }; if (e.type === 'back') return LIVE.includes(g.state) ? { ...g, state: 'back', why: e.why, tried: lost(g, e.why), award: { ...g.award, told: e.told === true } } : g;
   if (e.type === 'asked') return !LIVE.includes(g.state) || g.asked.some((q) => q.number === e.question) ? g : { ...g, heard: e.at, state: 'asks', asked: [...g.asked, { number: e.question, words: e.words, answer: null }] };
+  if (e.type === 'raised') return { ...g, asked: g.asked.map((q) => (q.number === e.question ? { ...q, up: true } : q)) };
   if (e.type === 'answered') { const asked = g.asked.map((q) => (q.number === e.question && q.answer === null ? { ...q, answer: e.words, by: e.by ?? null } : q)); return { ...g, asked, state: g.state === 'asks' && asked.every((q) => q.answer !== null) ? 'given' : g.state }; }
-  if (e.type === 'delivered') return LIVE.includes(g.state) ? { ...g, heard: e.at, state: e.ok ? 'delivered' : 'refused', delivery: { ...e.delivery, ok: e.ok, ref: e.ref ?? null, files: e.files ?? [], touched: e.touched ?? [] }, why: e.why ?? null } : g;
-  if (e.type === 'judged') return g.state === 'delivered' ? { ...g, state: e.accepted ? 'accepted' : 'refused', why: e.why ?? null } : g;
+  if (e.type === 'delivered') return LIVE.includes(g.state) ? { ...g, heard: e.at, state: e.ok ? 'delivered' : 'refused', delivery: { ...e.delivery, ok: e.ok, ref: e.ref ?? null, files: e.files ?? [], touched: e.touched ?? [] }, why: e.why ?? null, ...(!e.ok && g.award.refused && { tried: lost(g, e.why) }) } : g;
+  if (e.type === 'judged') return g.state !== 'delivered' ? g : e.accepted ? { ...g, state: 'accepted', why: null } : { ...g, state: 'refused', why: e.why ?? null, tests: e.tests === true, ...(g.award.refused && { tried: lost(g, e.why) }) };
   return g;
 }, {});
 export const given = (id) => { const g = givenFrom(id, eventsIn('given', id)); return g.offer ? g : stop(`nothing was given as "${id}"`); };

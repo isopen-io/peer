@@ -15,7 +15,7 @@ import { allGiven, given, machineId, myId, newOfferId, noteGiven } from './desk.
 import { myName, reach } from './neighbours.mjs';
 import { cloneOf, isBefore, knows, placeOf, receive, wrap } from './parcel.mjs';
 
-const LIVE = ['given', 'asks']; const covers = (projects, repo) => projects.some((p) => p === 'all' || p.toLowerCase() === repo.toLowerCase());
+const LIVE = ['given', 'asks']; export const covers = (projects, repo) => projects.some((p) => p === 'all' || p.toLowerCase() === repo.toLowerCase());
 const saying = (g, said, more = {}) => message({ role: 'user', said, task: g?.award?.task ?? null, ...more });
 
 // --- offered ------------------------------------------------------------------------------------------------
@@ -46,13 +46,18 @@ export const bestFor = (g) => chosen(Object.entries(g.bids).map(([to, bid]) => (
 // --- given ----------------------------------------------------------------------------------------------------
 // What the other side needs to start: nothing when it has the commit, or the commits that it lacks.
 const startFor = (g, bid) => { if (bid.known) return []; const at = { clone: cloneOf(g.project) }; const from = bid.base && knows(bid.base, at) && isBefore(bid.base, g.offer.commit, at) ? bid.base : null; return [filePart('start.bundle', 'application/x-git-bundle', wrap(g.offer.commit, { from, ...at }))]; };
+// The award itself. Sent twice, it is one: cut between the note and the road, or lost on it, it is simply sent again.
+const sendAward = async (g, options) => {
+  const { to, number, task, refused } = g.award; const n = await reach(to, options);
+  return (await n.send(saying(g, { kind: 'award', offer: g.id, number, ...(refused && { refused }) }, { files: startFor(g, g.bids[to]) }), { wait: 120_000 })).task?.id === task;
+};
 // The number is noted before the award leaves: whatever happens on the way, no other award will ever have the same one. `refused`:
 // { words, tests }, why what it delivered under the number before was not accepted: it goes on from there.
 export const award = async (id, to, { refused = null, ...options } = {}) => {
   const g = given(id); if (LIVE.includes(g.state)) stop(`${id} is with ${g.award.to} already`); if (['accepted', 'closed', 'delivered'].includes(g.state)) stop(`${id} is ${g.state}`); const bid = Object.hasOwn(g.bids, to) ? g.bids[to] : stop(`${to} was not offered ${id}`); if (!bid.able || !bid.task) stop(`${to} does not take ${id}: ${bid.why.join('; ')}`);
-  const files = startFor(g, bid); const n = await reach(to, options); const number = g.number + 1; noteGiven(id, { type: 'awarded', to, number, task: bid.task });
-  const lost = (why) => noteGiven(id, { type: 'back', number, why });
-  try { const { task } = await n.send(saying(given(id), { kind: 'award', offer: id, number, ...(refused && { refused: { ...refused, words: told(refused.words, [HOME, homedir()]).slice(0, 10_000) } }) }, { files }), { wait: 120_000 }); return task?.id === bid.task && ['working', 'submitted'].includes(task.state) ? given(id) : lost(`${to} did not take the award`); } catch (e) { if (!(e instanceof Stop)) throw e; return lost(`the award did not reach it: ${e.message.split('\n')[0]}`); }
+  startFor(g, bid); await reach(to, options); const number = g.number + 1;
+  const lost = (why) => noteGiven(id, { type: 'back', number, why }); const noted = noteGiven(id, { type: 'awarded', to, number, task: bid.task, ...(refused && { refused: { ...refused, words: told(refused.words, [HOME, homedir()]).slice(0, 10_000) } }) });
+  try { return await sendAward(noted, options) ? given(id) : lost(`${to} did not take the award`); } catch (e) { if (!(e instanceof Stop)) throw e; return lost(`the award did not reach it: ${e.message.split('\n')[0]}`); }
 };
 
 // --- heard ------------------------------------------------------------------------------------------------------
@@ -70,6 +75,8 @@ export const hear = async (id, { now = Date.now, ...options } = {}) => {
   const late = async () => { const why = takenBack({ offer: g.offer, awarded: g.award.at, heard: given(id).heard }, now()); return why ? takeBack(id, why, { now, ...options }) : given(id); };
   let t; try { t = await (await reach(to, options)).get(task); } catch (e) { if (e instanceof Away || (e instanceof Stop && !e.fault)) return late(); if (e.fault === 'no-task') return note({ type: 'back', why: `${to} does not know this work any more`, told: true }); if (e.fault) return late(); throw e; }
   if (t.state === 'completed') return delivered(g, t, at); if (['failed', 'canceled', 'rejected'].includes(t.state)) return note({ type: 'back', why: `${to}: ${t.words.split('\n')[0].slice(0, 300) || t.state}`, told: true });
+  // It has not heard of this award: cut after it was noted here, it never left.
+  if (['submitted', 'working', 'input-required'].includes(t.state) && (t.said?.award ?? 0) < number) { try { await sendAward(g, options); } catch (e) { if (!(e instanceof Stop)) throw e; } return late(); }
   // It answered for an award that is over: nothing of it is about this one.
   const said = t.said && t.said.offer === id && t.said.award === number ? t.said : null; if (!said) return late();
   if (said.kind === 'question') { const q = readAsked(said); if (q && !g.asked.some((x) => x.number === q.number)) { note({ type: 'asked', question: q.number, words: q.words }); return late(); } }
@@ -90,6 +97,8 @@ export const answerNeighbour = async (id, question, words, { by = null, ...optio
 const tell = async (g, options) => { try { await (await reach(g.award.to, options)).cancel(g.award.task); } catch (e) { if (!(e instanceof Stop)) throw e; if (!e.fault) return given(g.id); } return noteGiven(g.id, { type: 'told', number: g.number }); };
 // The neighbour is told when it can be: at once, or the next time that it answers.
 export const takeBack = async (id, why, { now = Date.now, ...options } = {}) => { const g = noteGiven(id, { type: 'back', number: given(id).number, why }, { at: now(), only: (x) => LIVE.includes(x.state) }); return g.state === 'back' && !g.award.told ? tell(g, options) : g; };
-// What this Peer's own checks and judges said of a delivery that was examined.
-export const judge = (id, accepted, why = null) => noteGiven(id, { type: 'judged', number: given(id).number, accepted, why: why === null ? null : [why].flat() }, { only: (g) => g.state === 'delivered' });
+// What this Peer's own checks and judges said of a delivery that was examined. `tests`: its tests are at fault, and not its code.
+export const judge = (id, accepted, why = null, { tests = false } = {}) => noteGiven(id, { type: 'judged', number: given(id).number, accepted, why: why === null ? null : [why].flat(), ...(tests && { tests }) }, { only: (g) => g.state === 'delivered' });
+// A question that no mind of this Peer answers is for its person.
+export const raise = (id, question) => noteGiven(id, { type: 'raised', number: given(id).number, question }, { only: (g) => g.asked.some((q) => q.number === question && !q.up) });
 export const close = (id, why = null) => { if (LIVE.includes(given(id).state)) stop(`${id} is with ${given(id).award.to}: take it back first`); return noteGiven(id, { type: 'closed', why }); };

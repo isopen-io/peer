@@ -57,6 +57,8 @@ export const offerOf = (work, { me, from = null, depth = 1, lease_hours: lease =
 const tame = (text) => withoutOrders(withoutLoops(text.replace(/^(?:[ \t]*#{1,6}[ \t]+)+/gm, ''))).split('\n').filter((l) => !/^[ \t]*(?:[-*][ \t]+)?\**depends on\b/i.test(l)).join('\n').trim();
 const points = (all) => all.map((c) => tame(`- ${c}`)).filter((l) => l !== '' && l !== '-').join('\n');
 export const requestText = (offer) => ({ title: tame(offer.title) || 'Work given by another Peer', body: [`## Context\n\n${tame(offer.goal) || offer.title}`, `## Done when\n\n${points(offer.criteria) || '- what the context says holds'}`, ...(offer.without.length > 0 ? [`## Left out\n\n${points(offer.without)}`] : []), `## What may change\n\nOnly files that match ${opened(offer.zones)}.`].join('\n\n') });
+// The text of a work without its criteria, which an offer holds apart.
+const BOX = /^\s*[-*+]\s+\[[ xX]\]\s+/; export const withoutCriteria = (body) => String(body ?? '').split(/^(?=#{1,6}\s)/m).map((part) => part.split('\n').filter((l) => !BOX.test(l)).join('\n')).filter((part, i, all) => part.replace(/^#.*/, '').trim() !== '' || (all.length === 1 && part.trim() !== '')).join('').trim();
 // Nobody gives work back to one of those who gave it.
 export const circle = (offer, id) => offer.above.some((a) => a.id === id);
 
@@ -114,6 +116,14 @@ export const readDelivery = (v, { offer, number }) => {
   const proven = (Array.isArray(v.proven) ? v.proven : []).slice(0, MOST.lines).filter(isMap).map((p) => ({ what: line(p.what), result: line(p.result) })).filter((p) => p.what);
   return why.length > 0 ? { delivery: null, why } : { why, delivery: { number, commit: v.commit, how, ref: how === 'remote' ? v.ref : null, words: words(v.words, MOST.words), proven, not_proven: lines(v.not_proven) } };
 };
+// A delivery says in these words what every Peer has: whoever reads it knows which of them it has played again.
+export const BEFORE = 'failing test before the code'; export const HIDDEN = 'hidden check'; export const UNSEEN = 'its screen: seen by nobody';
+// What the one who delivered says of it, and nothing here has shown again. `f`, what was seen here: { red, proofs, accepted, hidden, seen }.
+export const unproven = ({ proven = [], not_proven = [] }, { red, proofs = [], accepted = {}, hidden = false, seen }) => {
+  const names = [...proofs.filter((p) => p.state !== 'elsewhere').map((p) => p.name), ...Object.keys(accepted)];
+  const here = (what) => (what === BEFORE ? red !== undefined : what === HIDDEN ? hidden : names.includes(what));
+  return [...proven.filter((p) => !here(p.what)).map((p) => `${p.what}: ${p.result}, in its words`), ...not_proven.filter((l) => !(l === UNSEEN && seen !== 'no') && !names.some((n) => l.startsWith(`${n}:`)))];
+};
 // The files that the contract did not open. One of them refuses the whole delivery.
 export const outOfZones = (files, zones) => files.filter((f) => !matches(f, zones));
 // The same for the one who works, before it hands anything in: with what builds and judges, unless the offer opened it.
@@ -125,6 +135,15 @@ export const outsideText = (files, { zones, by }) => `${by} gave this work, and 
 // Whether two works could touch one file. In doubt, they do: what cannot be separated is not given.
 const rootOf = (zone) => { const i = zone.search(/[*?{[]/); return { at: i < 0 ? zone : zone.slice(0, i), one: i < 0 }; };
 export const overlap = (zones, others) => zones.some((a) => others.some((b) => { const [x, y] = [rootOf(a), rootOf(b)]; return x.one && y.one ? x.at === y.at : (!y.one && x.at.startsWith(y.at)) || (!x.one && y.at.startsWith(x.at)); }));
+// Which of the pieces that wait for nobody go to neighbours. `due`: [{ id, zones }], in their order; `live`: the zones of what is under way,
+// null when nobody knows them; `busy`: this machine has something else to do, and keeps none of them. → [id]: each one shares no file with
+// what is under way, with the one that is kept, nor with another.
+export const spread = (due, { live = [], busy = false } = {}) => {
+  const taken = [...live, ...(busy ? [] : due.slice(0, 1).map((p) => p.zones ?? null))];
+  return due.slice(busy ? 0 : 1).filter((p) => { const apart = p.zones && taken.every((z) => z && !overlap(p.zones, z)); if (apart) taken.push(p.zones); return apart; }).map((p) => p.id);
+};
+// The task says it: a neighbour has it, and nothing of it is done here meanwhile. `came`: what it delivered is here, to be proven again.
+export const isAway = (task) => Boolean(task?.given) && !task.given.came;
 // The zones that a person or a model wrote, as a list. → { zones } or { problem }.
 export const readZones = (list) => { const zones = [...new Set((Array.isArray(list) ? list : []).map((z) => (typeof z === 'string' ? z.trim() : z)).filter((z) => z !== ''))]; const problem = zones.length === 0 ? 'no zone is named' : zones.length > MOST.zones ? `more than ${MOST.zones} zones` : zones.map(zoneProblem).find(Boolean); return problem ? { problem } : { zones }; };
 

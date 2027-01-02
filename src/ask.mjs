@@ -2,8 +2,8 @@
 // model is: src/models/talk.mjs speaks to it.
 
 import { resolveAgent } from './agents.mjs';
-import { HostFailure, hostFailure, machine, stop } from './config.mjs';
-import { P, policy, serve } from './host.mjs';
+import { HostFailure, hostFailure, machine, Spent, stop } from './config.mjs';
+import { P, policy, say, serve } from './host.mjs';
 import { converse } from './models/talk.mjs';
 
 export const settings = () => (P ? policy() : machine());
@@ -28,10 +28,12 @@ export const askAgent = async (agent, messages, minutes, { role = 'hand' } = {})
 // --- who decides ------------------------------------------------------------------------------------
 // `use.mind`, one model or several, or the one that writes.
 export const minds = (all = settings()) => [all.use.mind ?? all.use.text].flat().map((name) => textAgent(all, name));
-// The next one is asked only when the one before does not answer, or may not be asked any more: from this machine to the cloud, or
-// back, is a decision of the person who named both. → what `converse` gives, and `by`, the one that answered.
-export const converseWith = async (agents, request) => {
-  let last;
-  for (const agent of agents) try { await awake(agent); return { ...(await converse(agent, request)), by: agent }; } catch (e) { if (!(e instanceof HostFailure)) throw e; last = e; }
-  throw last;
+// The next one is asked only when the one before does not answer or cannot be asked, and it is said: from this machine to the cloud,
+// or back, is a decision of the person who named both. The money of the day is not that: Peer waits for the next one.
+// → what `converse` gives, and `by`, the one that answered.
+export const converseWith = async ([agent, ...others], request) => {
+  try { await awake(agent); return { ...(await converse(agent, request)), by: agent }; } catch (e) {
+    if (!(e instanceof HostFailure) || e instanceof Spent || others.length === 0) throw e;
+    say(`${e.message}. I ask ${others[0].entry ?? others[0].model}`); return converseWith(others, request);
+  }
 };

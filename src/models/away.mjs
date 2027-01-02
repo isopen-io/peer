@@ -26,6 +26,9 @@ export const awayNow = (m = machine()) => Object.entries(m.projects).flatMap(([n
   } catch { return []; }
 });
 
+// Whether some work is for the model of this machine: where every one is elsewhere, its server may be missing.
+export const usesEngine = (m = machine()) => { const names = Object.keys(m.projects); return names.length === 0 || names.some((name) => { try { return usesOf(policyFor(name)).some(({ agent }) => !agent.provider && new URL(agent.url).host === `127.0.0.1:${m.engine.port}`); } catch { return true; } }); };
+
 export const doctorLines = () => {
   const m = machine(); const all = awayNow(m); const agents = [...new Map(all.flatMap((p) => p.away).filter(({ agent }) => agent.provider).map(({ agent }) => [agent.entry, agent])).values()];
   const missing = [...new Set(agents.map((a) => keyMissing(a.provider)).filter(Boolean))]; const { day, work } = m.limits.spend; const full = dayFull(m);

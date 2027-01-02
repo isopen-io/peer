@@ -27,8 +27,9 @@ limits: { spend: { day: 10, work: 4 } }  # then Peer waits, or stops that work
 | `responses` | `/v1/responses` | Codex |
 | `anthropic` | `/v1/messages` | Claude Code; the mind when the provider speaks it |
 
-A tool and a model that do not speak the same language are refused when the settings are read, with the one that fits. Peer translates nothing between
-them: a gateway of the trade that does is one more provider, by its address.
+OpenCode also speaks `anthropic`, by a package of its own, and takes it where the provider prefers it. A tool and a model that do not speak the same
+language are refused when the settings are read, with the one that fits. Peer translates nothing between them: a gateway of the trade that does is one more
+provider, by its address. [The page for people](../docs/settings/clouds.md) names the providers and says where each address was read.
 
 **The key** is never in `peer.yaml`. `peer keys add <provider>` reads it from the terminal, never from its arguments, into `~/.peer/keys.json`, readable by
 you alone; or the provider names where it is: `key: { env: NAME }`, `key: { command: "op read …" }`. `peer keys` says which ones are there, never what they are.
@@ -52,6 +53,13 @@ flowchart LR
 The door lets through the calls of a model and nothing else: the paths above, the model that was chosen, whatever the agent asks for. It counts what is
 spent from what the provider says, and closes when the limit is reached. Neither the key nor the address of the provider is in what it answers.
 
+- It opens for every model of a provider, with a key or without: the address is not for the sandbox either.
+- A question is a list of fields that it knows, for each language. The others are left out, and said: a fallback to another model, a faster price, and the
+  tools that the provider would run itself, its web included unless the agent was given the web.
+- The headers of the box stay there, but `anthropic-version` and `anthropic-beta`, without which Claude Code loses what it asks for.
+- It knows who is behind, and the agent does not: it gives the longest answer the name that this provider reads.
+- A key refused, an empty account and an unknown model end the call and go to the person. An agent whose provider went away has failed at nothing.
+
 ## Who agrees that code leaves
 
 | | Says | Wins |
@@ -68,29 +76,53 @@ is not "elsewhere".
 |---|---|
 | `src/models/providers.mjs` | the providers built in, what each speaks, what fits what. Pure |
 | `src/models/keys.mjs` | where a key is, and reading it at the moment it serves |
+| `src/models/wire.mjs` | one request with its key, a stream read event by event, and what an answer says it used: for the two below |
 | `src/models/talk.mjs` | `converse`: one exchange with tools, in the two languages, in one form for whoever calls |
 | `src/models/door.mjs` | the door |
 | `src/models/spend.mjs` | what was spent, by day, by work, by role |
+| `src/models/reach.mjs` | whether a provider answers, without buying a word of it |
+| `src/models/away.mjs` | what leaves for a model, for each project: `peer doctor`, `peer models` and the page |
+| `src/ask.mjs` | `ask` for the studio and the documents; `minds` and `converseWith` for who decides |
 
 ```js
 // src/models/talk.mjs. `agent` is what resolveAgent gives, with `speaks` and `provider`.
 // messages: { role: 'user', text } · { role: 'model', text, calls } · { role: 'result', id, text, bad }   tools: { name, does, args: <JSON schema> }
-// → { text, calls: [{ id, name, args }], usage: { in, out, cached }, stop: 'end' | 'calls' | 'length' | 'refused' }
-export const converse = async (agent, { system, messages, tools, minutes, most }) => { … };
+// → { text, calls: [{ id, name, args, problem? }], usage: { in, out, cached, written }, stop: 'end' | 'calls' | 'length' | 'refused', kept? }
+export const converse = async (agent, { system, messages, tools, minutes, most, role, signal }) => { … };
 ```
+
+- The answer goes back as it came, `messages.push({ role: 'model', ...answer })`. `kept` holds the thoughts of a model that wants them back: whoever shortens
+  the conversation takes `kept` out of all its messages.
+- `problem` says why the arguments of a call cannot be read. The caller shows it to the model instead of playing the call.
+- A conversation that is too long throws a `Stop` with `tooLong: true`. A provider that does not answer throws a `HostFailure`, which no work pays for.
+- `speaks` and `provider` are there only with a provider: without one, nothing changes of what an agent is.
 
 ## Decisions
 
 | Question | Decision | Why |
 |---|---|---|
 | Translate between the APIs? | No | Gateways of the trade do it, and a translation that is a little wrong is a model that looks stupid |
-| A SDK for each provider? | No: two small clients over `fetch`, next to `yaml`, the only dependency | The mind needs one exchange with tools, and nothing else |
+| A SDK for each provider? | No: two small clients over `node:http`, next to `yaml`, the only dependency. Not `fetch`, which gives up when a model thinks for five minutes before its first word, and follows a redirection with the key | The mind needs one exchange with tools, and nothing else |
+| The day's money with a second model named? | Peer waits all the same | A limit that only changes the model would not hold what it was written for |
 | Fall back from one model to another by itself? | Only to one that the person names (`use: { mind: [large, default] }`) | From here to the cloud is a decision of a person |
 | Your subscription to a coding tool? | Peer uses keys of an API. What a subscription allows is between you and its provider | |
 
 ## Proof
 
-- Two imitated providers, one for each language: tools called, several at once, cut, refused, too many requests, a server that breaks.
-- The door, with a program in the real sandbox: the key is nowhere in the box, another model is refused, another path too, the limit closes it.
-- OpenCode, for real, through the door to an imitated provider.
-- Left: a real key at a real provider.
+- Two imitated providers, one for each language, and a third for the door: tools called, several at once, cut, refused, too many requests, a server that
+  breaks, a key that is refused, and prices (`test/models-from-anywhere.test.mjs`, `test/door.test.mjs`, `test/models-commands.test.mjs`).
+- The door, with a program in the real sandbox of Linux: it reads its environment, the processes and the files, and the key is nowhere. Another model is
+  replaced, another path is refused, the limit ends the agent, and the door is closed after each call (`test/door-sandbox.test.mjs`).
+- By hand, on 2 January 2027, in the real sandbox of Linux and through the door to an imitated provider that answers with a tool call, then a text: OpenCode
+  2.7.0 in `openai` and in `anthropic`, Codex 0.180.0 in `responses`, Claude Code 2.1.358 in `anthropic`. Each ran the command and finished. The settings of
+  `templates/opencode.json` are those of OpenCode 2, `@opencode/cli` at npm: `opencode-ai`, still at 1.19.6, refuses the command line of Peer.
+
+## Left
+
+- A real key at a real provider: none was there. Each may refuse a field that its packages do not tell of.
+- The door on a Mac and on Windows: nono and WSL2 reach `127.0.0.1` as they reach the model of the machine, and nobody has looked.
+- What a provider bills beside the tokens, such as its searches on the web. Its invoice is what counts.
+- Codex and a tool of one's own receive the word of their door on the command line, where another account of the same machine can read it while a call
+  lasts.
+- A machine whose every work goes to a provider still installs and starts its own model server; `peer doctor` no longer asks for it.
+- A gateway of your network that asks for no key and sends your code further is not recognised as elsewhere.

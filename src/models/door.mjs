@@ -24,16 +24,22 @@ const FIELDS = {
   responses: [...COMMON.filter((k) => k !== 'messages'), 'input', 'instructions', 'parallel_tool_calls', 'reasoning', 'text', 'include', 'max_output_tokens', 'stream_options', 'truncation', 'store', 'user', 'prompt_cache_key', 'prompt_cache_retention', 'previous_response_id'],
   anthropic: [...COMMON, 'system', 'max_tokens', 'stop_sequences', 'output_config', 'output_format', 'cache_control', 'context_management'],
 };
+// Replaced, or a mark of the program that asks: nobody misses them.
+const UNSAID = ['model', 'client_metadata'];
 // The tools that the agent itself runs, and the web where it was given: the others are programs of the provider, or other models.
 const RUN_HERE = /^(function|custom|namespace|local_shell|shell|apply_patch|tool_search|bash_\d+|text_editor_\d+|memory_\d+|tool_search_tool_\w+)$/;
 const ON_THE_WEB = /^web_(search|fetch)(_\w+)?$/;
 const mayUse = (t, web) => isMap(t) && (t.type === undefined || (typeof t.type === 'string' && (RUN_HERE.test(t.type) || (web && ON_THE_WEB.test(t.type)))));
+// An agent does not know who is behind the door: how a provider calls the longest answer (`most`) is said for it, and a field that
+// says nothing ("strict: false") but that some refuse is not.
+const plainTool = (t) => { if (t.function?.strict !== false) return t; const { strict, ...rest } = t.function; return { ...t, function: rest }; };
+const suited = ({ max_tokens: a, max_completion_tokens: b, ...body }, most) => ({ ...body, ...(a ?? b) !== undefined && (most ? { [most]: a ?? b } : { ...(a !== undefined && { max_tokens: a }), ...(b !== undefined && { max_completion_tokens: b }) }), ...(Array.isArray(body.tools) && { tools: body.tools.map(plainTool) }) });
 // → { body, left: the names of what was left out }. Pure.
-export const narrowed = (asked, { speaks, model, web }) => {
-  const body = Object.fromEntries(Object.entries(asked).filter(([k]) => FIELDS[speaks].includes(k))); const left = Object.keys(asked).filter((k) => k !== 'model' && !Object.hasOwn(body, k));
+export const narrowed = (asked, { speaks, model, web, most }) => {
+  const body = Object.fromEntries(Object.entries(asked).filter(([k]) => FIELDS[speaks].includes(k))); const left = Object.keys(asked).filter((k) => !UNSAID.includes(k) && !Object.hasOwn(body, k));
   if (Array.isArray(body.tools)) { left.push(...body.tools.filter((t) => !mayUse(t, web)).map((t) => `the tool ${String(t?.type ?? t?.name).slice(0, 60)}`)); body.tools = body.tools.filter((t) => mayUse(t, web)); if (body.tools.length === 0 && asked.tools.length > 0) { delete body.tools; delete body.tool_choice; } }
   // A stream says what it used only when it is asked to.
-  return { body: { ...body, model, ...(speaks === 'openai' && body.stream ? { stream_options: { ...(isMap(body.stream_options) ? body.stream_options : {}), include_usage: true } } : {}) }, left };
+  return { body: { ...(speaks === 'openai' ? suited(body, most) : body), model, ...(speaks === 'openai' && body.stream ? { stream_options: { ...(isMap(body.stream_options) ? body.stream_options : {}), include_usage: true } } : {}) }, left };
 };
 
 // --- what it answers --------------------------------------------------------------------------------
@@ -78,7 +84,7 @@ export const openDoor = async (agent, { role = 'hand' } = {}) => {
       let asked; try { asked = JSON.parse(await whole(q, LONGEST)); } catch (e) { return refuse(r, e.code === 'TOO_LARGE' ? 413 : 400, 'invalid_request_error', e.code === 'TOO_LARGE' ? `more than ${LONGEST / 1024 / 1024} MB` : 'the question is not JSON'); }
       if (!isMap(asked)) return refuse(r, 400, 'invalid_request_error', 'the question is not an object');
       const over = overSpent(agent); if (over) { ends(over); return closed(r); }
-      const { body, left: out } = narrowed(asked, { speaks, model, web: agent.web }); out.forEach((k) => left.size < 50 && left.add(k)); const text = JSON.stringify(body);
+      const { body, left: out } = narrowed(asked, { speaks, model, web: agent.web, most: provider.most }); out.forEach((k) => left.size < 50 && left.add(k)); const text = JSON.stringify(body);
       const beta = passed(q.headers['anthropic-beta'], /^[\w.,\- ]{1,2000}$/); const version = passed(q.headers['anthropic-version'], /^\d{4}-\d\d-\d\d$/);
       const a = await send(provider, `${pathOf(speaks)}${speaks === 'anthropic' && query === 'beta=true' ? '?beta=true' : ''}`, { speaks, body: text, signal: stopped.signal, headers: speaks === 'anthropic' ? { ...(beta && { 'anthropic-beta': beta }), ...(version && { 'anthropic-version': version }) } : {} });
       const wait = Object.fromEntries(['retry-after', 'retry-after-ms'].flatMap((k) => { const v = passed(a.headers[k], /^[\w ,:.+-]{1,64}$/); return v ? [[k, v]] : []; }));

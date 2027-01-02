@@ -69,7 +69,7 @@ export const providerNamed = (name, all = {}) => {
   const itself = own?.url === undefined ? known : undefined;
   // `key` says where the key is: a name of the environment, a command, or Peer's own file. One that is built in cannot do without;
   // another may have none, and then none is asked for.
-  return { name, at, key: own?.key ?? { kept: true }, needed: Boolean(own?.key ?? itself), ...(own?.header && { header: own.header }), ...(itself?.most && { most: itself.most }), ...(itself?.bearer && { bearer: true }) };
+  return { name, at, key: own?.key ?? { kept: true }, needed: Boolean(own?.key ?? itself), ...(own?.header && { header: own.header }), ...(itself && { most: itself.most ?? 'max_tokens' }), ...(itself?.bearer && { bearer: true }) };
 };
 // What an agent keeps of it, for the language it speaks: one address, and the header that carries the key.
 export const spokenTo = ({ name, at, key, needed, header, most, bearer }, speaks) => ({ name, at: at[speaks], key, needed, header: header ?? (speaks === 'anthropic' && !bearer ? 'x-api-key' : 'authorization'), ...(most && { most }) });

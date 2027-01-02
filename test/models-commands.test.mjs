@@ -8,10 +8,10 @@ import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 
-const { BadSettings, HostFailure, MACHINE_FILE, machine, policyFor } = await import('../src/config.mjs');
+const { BadSettings, HostFailure, MACHINE_FILE, machine, policyFor, Spent } = await import('../src/config.mjs');
 const { ask, conversationOf, converseWith, minds, textAgent } = await import('../src/ask.mjs');
 const { typed } = await import('../src/interfaces/cli/keys.mjs');
-const { awayNow, doctorLines } = await import('../src/models/away.mjs');
+const { awayNow, doctorLines, usesEngine } = await import('../src/models/away.mjs');
 const { KEYS_FILE, keepKey } = await import('../src/models/keys.mjs');
 const { forgetReach } = await import('../src/models/reach.mjs');
 const readJournal = (number) => readFileSync(join(host.taskFolder(number), 'journal.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
@@ -65,7 +65,10 @@ test('the model that decides is the one that was named, and the next one only wh
   settings(`providers: { one: { url: "${first.url}/v1" }, two: { url: "${second.url}/v1" } }\nmodels: { large: { kind: text, model: vendor/large-model, provider: one }, other: { kind: text, model: vendor/other, provider: two } }\nuse: { mind: [large, other] }\nprojects: { demo: { repo: me/demo } }\n`); const all = minds(policyFor('demo')); assert.deepEqual(all.map((a) => a.entry), ['large', 'other']);
   const said = async () => { const r = await converseWith(all, { messages: [{ role: 'user', text: 'a' }], minutes: 1 }); return [r.text, r.by.entry]; }; assert.deepEqual(await said(), ['first', 'large']); assert.equal(second.seen.length, 0);
   first.say(refused(400, { error: { message: 'a question that is wrong' } })); await assert.rejects(said(), (e) => !(e instanceof HostFailure)); assert.equal(second.seen.length, 0, 'another model would not answer a wrong question better');
-  first.say((q, r) => (q.method === 'GET' ? list('a')(q, r) : refused(401, { error: { message: 'no' } })(q, r))); assert.deepEqual(await said(), ['second', 'other']); settings('projects: { demo: { repo: me/demo } }\nuse: { text: qwen4-35b }\n'); assert.deepEqual(minds(policyFor('demo')).map((a) => a.entry), ['qwen4-35b']);
+  first.say((q, r) => (q.method === 'GET' ? list('a')(q, r) : refused(401, { error: { message: 'no' } })(q, r))); assert.deepEqual(await said(), ['second', 'other']);
+  // The money of the day is used: Peer waits, and does not go on with another one.
+  first.say((q, r) => (q.method === 'GET' ? list('a')(q, r) : streamed(openaiStream({ text: 'first' }))(q, r))); settings(readFileSync(MACHINE_FILE, 'utf8').replace('provider: one }', 'provider: one, price: { in: 10000, out: 10000 } }') + 'limits: { spend: { day: 1 } }\n'); forgetReach('one'); const dear = minds(policyFor('demo')); const last = () => converseWith(dear, { messages: [{ role: 'user', text: 'a' }], minutes: 1 });
+  assert.equal((await last()).text, 'first'); await assert.rejects(last(), (e) => e instanceof Spent); settings('projects: { demo: { repo: me/demo } }\nuse: { text: qwen4-35b }\n'); assert.deepEqual(minds(policyFor('demo')).map((a) => a.entry), ['qwen4-35b']);
 });
 
 // --- what leaves ------------------------------------------------------------------------------------
@@ -73,7 +76,8 @@ test('for each project it is said which model is elsewhere and for what, what is
   rmSync(KEYS_FILE, { force: true }); const text = 'models: { large: { kind: text, model: vendor/large-model, provider: mistral }, near: { kind: text, model: a/b, url: "http://192.168.1.9:1" } }\nagents: { reviewer: { model: large } }\nuse: { mind: [large, default] }\n'; const lines = () => doctorLines().map((l) => (l.ok ? `+ ${l.good}` : `- ${l.bad}`));
   settings(`${text}projects: { shop: { repo: me/shop }, closed: { repo: me/closed, grants: { cloud: false } }, local: { repo: me/local, use: { mind: near }, agents: { reviewer: { model: near } } } }\n`); const now = awayNow(); assert.deepEqual(now.map((p) => [p.name, p.refused, p.away.map((a) => a.agent.entry)]), [['shop', false, ['large']], ['closed', true, ['large']], ['local', false, []]]); assert.ok(now[0].away[0].what.includes('the step review') && now[0].away[0].what.includes('what it decides') && !now[0].away[0].what.includes('the step code'));
   const said = lines(); assert.match(said[0], /^\+ shop: what its work needs leaves for large, at the provider "mistral", for the step review/); assert.match(said[1], /^- closed refuses a model that is elsewhere, and is given large/); assert.equal(said[2], '+ local: no model elsewhere'); assert.match(said[3], /^- no key for the provider "mistral": "peer keys add mistral"/); assert.equal(said.length, 4);
-  keepKey('mistral', KEY); settings(`${text}limits: { spend: { day: 5 } }\nprojects: { shop: { repo: me/shop } }\n`); assert.match(lines()[1], /^\+ large has no price \(models\.large\.price\): limits\.spend does not hold it/); settings('projects: { shop: { repo: me/shop } }\n'); assert.deepEqual(lines(), ['+ no model in use is elsewhere: no code leaves for one']);
+  keepKey('mistral', KEY); settings(`${text}limits: { spend: { day: 5 } }\nprojects: { shop: { repo: me/shop } }\n`); assert.match(lines()[1], /^\+ large has no price \(models\.large\.price\): limits\.spend does not hold it/); settings('projects: { shop: { repo: me/shop } }\n'); assert.deepEqual([lines(), usesEngine()], [['+ no model in use is elsewhere: no code leaves for one'], true]);
+  settings(`${text.replace('mind: [large, default]', 'text: large, diagram: large')}projects: { shop: { repo: me/shop } }\n`); assert.equal(usesEngine(), false, 'then its own server may be missing');
 });
 test('a work whose steps are made by a model of a provider keeps in its journal what each one used', async () => {
   const there = await imitate((q, r) => (q.method === 'GET' ? list('a')(q, r) : streamed(openaiStream({ text: 'yes' }))(q, r)));

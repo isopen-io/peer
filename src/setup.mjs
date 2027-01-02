@@ -11,6 +11,7 @@ import { activity, agentNamed, APP, callAgent, cannotRefuse, engineReady, ensure
 import { OS, platform } from './platform.mjs';
 import { which } from './platform/common.mjs';
 import { accountsHere, addRemote, cloneProject, createProject, helpFor, placeOfProject, reachOf, STARTS } from './projects.mjs';
+import { usesEngine } from './models/away.mjs';
 import { plainPicture } from './rules.mjs';
 import { allDoctorLines, DOCTORS } from './seams.mjs';
 import { installServices, serviceState, startService } from './services.mjs';
@@ -152,15 +153,16 @@ export const doctor = async () => {
   // An older Peer works: it is said, not counted as missing.
   console.log(`  ${asked && behind === 0 ? '✓' : '·'} ${!asked ? 'the latest version of Peer could not be read' : behind === 0 ? 'Peer is the latest' : `Peer is ${behind} change(s) behind: "peer update"`}`);
   const tools = [...new Set(Object.keys(m.projects).flatMap((n) => { useProject(n); const p = policy(); return p.flow.map((s) => agentNamed(s.agent).tool); }))].filter((t) => BUILT_IN.includes(t));
-  ['git', ...(usesGithub(m) ? ['gh'] : []), ...platform().needs, ...tools, m.engine.serve.split(' ')[0]].forEach((t) => line(present(t), t, `${t} is missing`));
-  const model = modelSaid({ ready: await engineReady({ seconds: 60 }), busy: Boolean(activity()) });
+  const own = usesEngine(m);
+  ['git', ...(usesGithub(m) ? ['gh'] : []), ...platform().needs, ...tools, ...(own ? [m.engine.serve.split(' ')[0]] : [])].forEach((t) => line(present(t), t, `${t} is missing`));
+  const model = own ? modelSaid({ ready: await engineReady({ seconds: 60 }), busy: Boolean(activity()) }) : { ok: null, text: 'no work uses the model of this machine' };
   if (model.ok === null) console.log(`  · ${model.text}`); else line(model.ok, model.text, model.text);
   const eyes = Object.keys(m.projects).length > 0 && agentNamed();
   // A question to a provider is paid: nobody asks it at each look.
   if (eyes?.provider) console.log(`  · ${eyes.entry} is at the provider "${eyes.provider.name}"${eyes.vision ? ', and sees pictures, as peer.yaml says' : ''}: "peer models test ${eyes.entry}" asks it something`);
   else if (eyes?.vision) line(await seesPictures(eyes), 'the model sees pictures', 'the model does not see pictures: "peer logs engine", or remove --language-only from engine.serve');
   else if (eyes) console.log('  – the model does not see pictures: remove --language-only from engine.serve');
-  line(serviceState('engine') === 'running', 'engine service', 'engine service is off: "peer start"');
+  if (own) line(serviceState('engine') === 'running', 'engine service', 'engine service is off: "peer start"');
   (await allDoctorLines()).forEach((l) => line(l.ok, l.good, l.bad));
   // What is not set up stops nothing here: it is said with the gesture that sets it up.
   helpFor(accountsHere()).forEach((h) => console.log(`  · ${h.why}${h.run ? `: ${h.run}` : ''}`));
@@ -188,12 +190,12 @@ export const doctor = async () => {
 // The fleet's part is left out, since it asks the other machines. → [{ ok, text }]
 export const quickCheck = async () => {
   const m = machine();
-  const line = (ok, good, bad = good) => ({ ok: Boolean(ok), text: ok ? good : bad });
+  const line = (ok, good, bad = good) => ({ ok: Boolean(ok), text: ok ? good : bad }); const own = usesEngine(m);
   const each = await allDoctorLines(DOCTORS.filter((f) => f !== './fleet.mjs'));
   return [
     line(true, 'peer.yaml is valid'),
-    ...['git', ...(usesGithub(m) ? ['gh'] : []), ...platform().needs, m.engine.serve.split(' ')[0]].map((t) => line(which(t) !== null, t, `${t} is missing`)),
-    ...[['engine', 'the model server'], ['loop', 'the loop']].map(([name, words]) => line(serviceState(name) === 'running', `${words} runs`, `${words} is off: "peer start"`)),
+    ...['git', ...(usesGithub(m) ? ['gh'] : []), ...platform().needs, ...(own ? [m.engine.serve.split(' ')[0]] : [])].map((t) => line(which(t) !== null, t, `${t} is missing`)),
+    ...[...(own ? [['engine', 'the model server']] : []), ['loop', 'the loop']].map(([name, words]) => line(serviceState(name) === 'running', `${words} runs`, `${words} is off: "peer start"`)),
     ...each.map((l) => line(l.ok, l.good, l.bad)),
     ...Object.keys(m.projects).map((name) => {
       useProject(name);

@@ -90,7 +90,7 @@ The sandbox holds code that nobody has proven, so no key enters it, nor the addr
 - It leaves out of a question what would call something else: another model to fall back on, a faster price, a program or a server run by the provider, its web when the agent has none. Peer says what it left out.
 - It closes with the call, whatever the end, and when the money is used.
 
-While a call lasts, another account of the same machine could read that word in the list of processes, and ask questions to that model at your expense. On a machine that you share with people you do not trust, do not use a provider.
+Codex and a tool of your own receive that word on their command line: while the call lasts, another account of the same machine could read it in the list of processes, and ask questions to that model at your expense. On a machine that you share with people you do not trust, take OpenCode or Claude Code, which do not.
 
 ## Money
 
@@ -112,10 +112,12 @@ It is an estimate from what the provider says of each answer, and its invoice is
 
 Too many requests, or a server that breaks: Peer waits as long as the provider says and asks again, six times at most, within `limits.agent_minutes`. Then it is a provider that does not answer: no task pays for it, and Peer tries again by itself. A key that is refused, a model that does not exist or an empty account waits for you, with what to do.
 
-Nothing goes from one model to another by itself. You may name several that decide, and the next one is asked only when the one before does not answer:
+Nothing goes from one model to another by itself. You may name several that decide. The next one is asked only when the one before does not answer, or cannot be asked because its key is missing or the repository refuses it, and Peer says so:
 
 ```yaml
 use: { mind: [large, default] }
 ```
+
+The money of the day is not such a case: Peer waits for the next one.
 
 To see whether a provider is there, Peer reads its list of models, which is free, and remembers the answer for ten minutes. It never buys a word for that.

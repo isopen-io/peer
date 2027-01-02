@@ -18,7 +18,7 @@ import { baseRef, cloneGit, gitList, P, policy, readTask, say, taskFolder, under
 import { heldElsewhere } from '../lanes.mjs';
 import { criteriaIn } from '../mind/work.mjs';
 import { inStudio, mayStart } from '../pieces.mjs';
-import { appendJournal } from '../pipeline.mjs';
+import { noteOnce } from '../pipeline.mjs';
 import { flowFor } from '../proven.mjs';
 import { mayGoOn, piecesOf, requestIssue, requestOf, requests, wake } from '../requests.mjs';
 import { isRequest, kindOf, MAKERS, nameOf, nextStep, stripJournalSection, writerOf } from '../rules.mjs';
@@ -64,8 +64,9 @@ const handOut = async (number, names, mark, { free = false, ...options } = {}) =
 const comesBack = (number, to, why, more = {}) => {
   const { given: mark, ...known } = readTask(number); const task = { ...known, ...more }; const { kept, step } = mark; const begun = task.stage !== 'ready'; const words = `${to} had this work, and it is made here: ${why}`;
   const next = kept ? { ...task, stage: writerOf(flowFor(task))?.step ?? task.stage, adopted: { ...kept.adopted, again: true }, feedback: kept.feedback, told: undefined } : step || !begun ? task : { ...task, stage: nextStep(flowFor(task), 'ready'), lesson: words };
+  noteOnce(number, 'taken-back', { from: to, why: why.slice(0, 1000) });
   writeTask(number, { ...next, ...(step && task.mind ? { talk: [...(task.talk ?? []), { by: to, text: `The step "${step}" comes back: ${why}` }].slice(-20) } : {}) });
-  appendJournal(number, 'taken-back', { from: to, why: why.slice(0, 1000) }); say(`${nameOf(number)} comes back from ${to}: ${first(why)}`);
+  say(`${nameOf(number)} comes back from ${to}: ${first(why)}`);
 };
 // Refused once, its reason goes back to who made it. → whether it went.
 const sendAgain = async (number, g, options) => {
@@ -76,11 +77,11 @@ const sendAgain = async (number, g, options) => {
 const settle = async (number, options) => {
   const { given: mark } = readTask(number); if (!mark || mark.came) return;
   const g = mark.id ? given(mark.id) : mine().findLast((x) => x.serves === number && x.number > 0 && x.award.at >= (mark.at ?? Infinity)); if (!g) return; const { to } = g.award; const write = (more) => writeTask(number, { ...readTask(number), given: { ...mark, to, id: g.id, number: g.number, ...more } });
-  if (LIVE.includes(g.state)) { if (mark.id === g.id && mark.number === g.number) return; write({}); appendJournal(number, 'given', { to, offer: g.id, number: g.number, ...(mark.step && { step: mark.step }), zones: g.offer.zones }); say(`${nameOf(number)}${mark.step ? `: "${mark.step}"` : ''} is with ${to}`); return; }
-  if (g.state === 'delivered') { write({ came: true }); appendJournal(number, 'delivered', { by: to, offer: g.id, number: g.number, files: g.delivery.files.length }); say(`${nameOf(number)}: ${to} delivers ${g.delivery.files.length} file(s), to be proven here`); return; }
+  if (LIVE.includes(g.state)) { if (mark.id === g.id && mark.number === g.number) return; noteOnce(number, 'given', { to, offer: g.id, number: g.number, ...(mark.step && { step: mark.step }), zones: g.offer.zones }); write({}); say(`${nameOf(number)}${mark.step ? `: "${mark.step}"` : ''} is with ${to}`); return; }
+  if (g.state === 'delivered') { noteOnce(number, 'delivered', { by: to, offer: g.id, number: g.number, files: g.delivery.files.length }); write({ came: true }); say(`${nameOf(number)}: ${to} delivers ${g.delivery.files.length} file(s), to be proven here`); return; }
   if (g.state === 'refused' && !g.award.refused) {
     let went = false; try { went = await sendAgain(number, g, options); } catch (e) { if (!(e instanceof Stop)) throw e; say(`${nameOf(number)}: ${first(e.message)}`); }
-    if (went) { write({ number: given(g.id).number }); appendJournal(number, 'given', { to, offer: g.id, number: given(g.id).number, again: true, why: both(g.why).slice(0, 1000) }); say(`${nameOf(number)}: what ${to} delivered is refused, and goes back to it once: ${first(both(g.why))}`); return; }
+    if (went) { noteOnce(number, 'given', { to, offer: g.id, number: given(g.id).number, again: true, why: both(g.why).slice(0, 1000) }); write({ number: given(g.id).number }); say(`${nameOf(number)}: what ${to} delivered is refused, and goes back to it once: ${first(both(g.why))}`); return; }
   }
   if (!['closed', 'accepted'].includes(g.state)) close(g.id, 'it is made by its owner'); comesBack(number, to, both(given(g.id).tried.at(-1)?.why ?? g.why));
 };

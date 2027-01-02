@@ -92,6 +92,11 @@ export const appendJournal = (number, type, facts) => {
   writeFileSync(journalFile(number), `${JSON.stringify(entry)}\n`, { flag: 'a' });
   return entry;
 };
+// What is said again after an interruption is written once: of an award, each thing happens once.
+export const noteOnce = (number, type, facts) => {
+  const same = (e) => e?.type === type && (facts.offer ? e.facts.offer === facts.offer && e.facts.number === facts.number : Object.keys(facts).every((k) => e.facts[k] === facts[k]));
+  const all = readJournal(number); if (!(facts.offer ? all.some(same) : same(all.at(-1)))) appendJournal(number, type, facts);
+};
 // A broken chain is never resumed silently: the resume stops and says why.
 const checkedJournal = (number) => {
   const entries = readJournal(number);
@@ -1240,6 +1245,7 @@ export const kinds = {
     const { resolved } = await joinBase(task, base);
     // The reviews read another text: they read this one too, once the checks have judged it.
     if (resolved) return { stage: codeStep(task), base, accepted: {}, feedback: '' };
+    if (since(base).length === 0) stop(`${policy().base} already holds all of this work: nothing of it is left to merge`);
     // The base may have changed the lines around it: those who must have read this very text read it again.
     const again = owedReview({ ...task, base }, since(base));
     if (again) { say(`${again} has read an earlier version: once more`); return { stage: again, base }; }
@@ -1366,7 +1372,7 @@ const adopted = async (task, step) => {
   const head = () => git('rev-parse', 'HEAD'); const keep = (more) => { task = writeTask(number, { ...readTask(number), given: { ...task.given, ...more } }) && { ...task, given: { ...task.given, ...more } }; }; task = { ...task, base: mark.base };
   if (!mark.before) keep({ before: mark.kept?.adopted.mark.before ?? head() }); const { before } = task.given; const at = mark.laid; const laid = at && at.at === head() && changes().length === 0;
   const refuse = (words, tests = false) => {
-    restore(changes()); git('reset', '-q', '--hard', mark.kept?.head ?? before); judgeDelivery(mark.id, false, words, { tests }); appendJournal(number, 'refused', { by, offer: mark.id, number: deal.number, why: words.slice(0, 1000) }); say(`${nameOf(number)}: what ${by} delivered is refused: ${words.split('\n').find((l) => l.trim() !== '' && !l.startsWith('#'))?.slice(0, 300) ?? words.slice(0, 300)}`); return null;
+    restore(changes()); git('reset', '-q', '--hard', mark.kept?.head ?? before); noteOnce(number, 'refused', { by, offer: mark.id, number: deal.number, why: words.slice(0, 1000) }); judgeDelivery(mark.id, false, words, { tests }); say(`${nameOf(number)}: what ${by} delivered is refused: ${words.split('\n').find((l) => l.trim() !== '' && !l.startsWith('#'))?.slice(0, 300) ?? words.slice(0, 300)}`); return null;
   };
   let proof = at;
   if (!laid) {
@@ -1390,7 +1396,7 @@ const adopted = async (task, step) => {
   }
   const { red, tests, provenAt } = proof; const made = { ...task, red, tests, provenAt }; const paths = since(task.base); const here = head(); const passed = task.passed?.head === here && task.passed.base === task.base ? task.passed.proofs : null;
   const { failures, proofs } = await judge(task.base, paths, join(taskFolder(number), 'checks.log'), task.approved, { passed, targeted: true, full: Boolean(task.full), bare: kindOf(step) === 'make' || workOf(task, paths).every(isWords), own: () => provenTests(made), beforeNative: (done) => writeTask(number, { ...readTask(number), passed: { head: here, base: task.base, proofs: done } }) });
-  if (failures.length > 0) return refuse(digest(failures)); appendJournal(number, 'adopted', { by, offer: mark.id, number: deal.number, files: files.length, red: red ?? 'no test' });
+  if (failures.length > 0) return refuse(digest(failures)); noteOnce(number, 'adopted', { by, offer: mark.id, number: deal.number, files: files.length, red: red ?? 'no test' });
   const { kept, laid: _, came, ...deed } = task.given; const steps = mark.whole ? flowFor(task).filter((s) => MAKERS.includes(kindOf(s))).map((s) => s.step) : [step.step];
   return { stage: next(task, paths), base: task.base, feedback: '', told: undefined, wants: undefined, entered: undefined, accepted: {}, proofs, judged: here, full: false, tests, red, provenAt, given: undefined, ...(staged(task) ? { played: [...new Set([...(task.played ?? []), ...steps])] } : {}),
     adopted: { by, offer: mark.id, number: deal.number, files: files.length, proven: delivery.proven, not_proven: delivery.not_proven, mark: deed, ...(deal.award.refused && { again: true }) } };

@@ -1,6 +1,6 @@
 // What was given and taken, as files that only grow: read again from the events, whoever wrote them, and however often they come.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -66,7 +66,8 @@ test('several programs write at once, and nothing is lost; a lock left by a cras
   const o = offer({ zones: ['src/**'] }); const at = JSON.stringify(new URL('../src/team/desk.mjs', import.meta.url).href); const program = `const d = await import(${at}); const o = ${JSON.stringify(o)}; const by = ${JSON.stringify({ ...ATLAS, key: 'link 9' })}; const t = d.noteOffer(o, by, 'other'); const { work } = d.takeWork(t.id, 1); for (let i = 0; i < 10; i += 1) d.tellGiver(t.id, 'n'); console.log(work.request);`;
   const all = await Promise.all([1, 2, 3, 4].map(() => new Promise((done) => { let text = ''; const p = spawn(process.execPath, ['--input-type=module', '-e', program], { env: { ...process.env, PEER_HOME: home } }); p.stdout.on('data', (b) => { text += b; }); p.stderr.on('data', (b) => { text += b; }); p.on('close', () => done(text.trim())); })));
   assert.deepEqual(new Set(all), new Set(['r1']), 'four programs took it at once: it is one request'); assert.equal(requests('other').length, 1); assert.ok(!existsSync(join(home, 'team/desk.lock')));
-  const lock = join(home, 'team/desk.lock'); writeFileSync(lock, ''); utimesSync(lock, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000)); desk.atDesk(() => {}); assert.ok(!existsSync(lock));
+  const lock = join(home, 'team/desk.lock'); writeFileSync(lock, ''); utimesSync(lock, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000)); desk.atDesk(() => {});
+  const { pid } = spawnSync(process.execPath, ['-e', '']); writeFileSync(lock, String(pid)); const from = Date.now(); desk.atDesk(() => {}); assert.ok(Date.now() - from < 5000, 'its holder is dead: nobody waits'); assert.deepEqual(readdirSync(join(home, 'team')).filter((f) => f.startsWith('desk.lock')), []); assert.ok(!existsSync(lock));
 });
 
 test('the commits that wait have a name of this Peer, and no other', () => {

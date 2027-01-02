@@ -11,9 +11,10 @@ import { free, git, peer, shared } from './team-peers.mjs';
 const CLI = new URL('../src/cli.mjs', import.meta.url).pathname; const OPEN = new URL('./open-sandbox.mjs', import.meta.url).href;
 // The clock of a turn, as far ahead as the one of its page.
 const CLOCK = `data:text/javascript,${encodeURIComponent('const real = Date.now; const skew = Number(process.env.SKEW ?? 0); Date.now = () => real() + skew;')}`;
-// A program that dies just before its nth write on its disk: what it had told somebody is said, and it has not written it.
-const DIES = `data:text/javascript,${encodeURIComponent(`import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module'; const at = Number(process.env.DIES ?? 0); let n = 0; const home = process.env.PEER_HOME;
-if (at > 0) { for (const [name, which] of [['writeFileSync', 0], ['appendFileSync', 0], ['renameSync', 1], ['linkSync', 1]]) { const own = fs[name]; fs[name] = (...all) => { const p = String(all[which]); if (p.startsWith(home) && !/\\.log$|\\/now|\\/work\\/|\\/fake\\//.test(p)) { n += 1; if (n === at) { fs.writeSync(1, 'DIES BEFORE ' + name + ' ' + p.slice(home.length) + '\\n'); process.kill(-process.pid, 'SIGKILL'); } } return own(...all); }; } syncBuiltinESMExports(); }`)}`;
+// A program that dies just before one write on its disk, the nth or the first that holds these words: what it told somebody is told, and
+// it has not written it.
+const DIES = `data:text/javascript,${encodeURIComponent(`import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module'; const at = Number(process.env.DIES); const words = at >= 0 ? null : new RegExp(process.env.DIES); let n = 0; const home = process.env.PEER_HOME;
+if (at !== 0) { for (const [name, which] of [['writeFileSync', 0], ['appendFileSync', 0], ['renameSync', 1], ['linkSync', 1]]) { const own = fs[name]; fs[name] = (...all) => { const p = String(all[which]); if (p.startsWith(home) && !/\\.log$|\\/now|\\/work\\/|\\/fake\\//.test(p)) { n += 1; if (words ? words.test((p.slice(home.length) + ' ' + all[1 - which]).replace(/\\s+/g, ' ')) : n === at) { fs.writeSync(1, 'DIES BEFORE ' + name + ' ' + p.slice(home.length) + '\\n'); process.kill(-process.pid, 'SIGKILL'); } } return own(...all); }; } syncBuiltinESMExports(); }`)}`;
 export const PROJECT = `zones:
   code:
     paths: ["src/**", "test/**"]
@@ -70,11 +71,11 @@ ${more.yaml ?? ''}` });
   it.model = model; it.plays = (own = {}) => writeFileSync(join(it.home, 'fake/agent.mjs'), agent(it.home, { ...PLAYS, ...own })); it.plays();
   it.seen = (which) => readdirSync(join(it.home, 'fake/seen')).sort().filter((f) => !which || f.includes(`-${which}.`)).map((f) => readFileSync(join(it.home, 'fake/seen', f), 'utf8'));
   // One turn of its loop, as the loop plays it: a program of its own. `cut`: looked at all along, and the program is killed once it says so.
-  // `dies`: it dies just before this write on its disk, counted from 1.
+  // `dies`: it dies just before this write on its disk, counted from 1, or the first whose place and text match these words.
   it.log = ''; it.turn = (cut, { dies = 0 } = {}) => new Promise((done) => {
     let text = ''; let dead = false; const p = spawn(process.execPath, ['--import', CLOCK, '--import', DIES, '--import', OPEN, CLI, 'turn', 'shop'], { env: { ...process.env, PEER_HOME: it.home, SKEW: String(it.skewed), DIES: String(dies) }, detached: true }); for (const s of [p.stdout, p.stderr]) s.on('data', (b) => { text += b; it.log += b; });
     const watch = cut && setInterval(() => { let now = false; try { now = cut(text); } catch { /* not there yet */ } if (now && !dead) { dead = true; try { process.kill(-p.pid, 'SIGKILL'); } catch { /* already over */ } } }, 5);
-    p.on('close', (code, signal) => { clearInterval(watch); done({ code, text, dead: dead || (dies > 0 && signal === 'SIGKILL') }); });
+    p.on('close', (code, signal) => { clearInterval(watch); done({ code, text, dead: dead || (dies !== 0 && signal === 'SIGKILL') }); });
   });
   // A goal that a person has accepted already, cut into these pieces: [{ letter, zones, needs, kind }], each "Make <letter>".
   it.goal = (pieces, { title = 'The whole shop', body = pieces.map((p) => `- [ ] the shop says ${p.letter}`).join('\n') } = {}) => {
@@ -102,3 +103,26 @@ ${more.yaml ?? ''}` });
 };
 // Turns of several loops, one after the other, until `over()`.
 export const until = async (over, peers, { most = 30 } = {}) => { for (let i = 0; i < most; i += 1) { if (await over()) return; for (const p of peers) { const r = await p.turn(); assert.ok([0, 10, 11, 13].includes(r.code), `${p.name}: ${r.code}\n${r.text}`); } } assert.fail(`not over after ${most} rounds:\n${peers.map((p) => `=== ${p.name}\n${p.log.slice(-6000)}`).join('\n')}`); };
+
+// --- what the tests of a team share ------------------------------------------------------------------------
+// A leader and its neighbours, linked both ways, in a repository of their own.
+export const three = async ({ leader = {}, tower = {}, barn } = {}) => {
+  const origin = world(); const names = ['tower', ...(barn ? ['barn'] : [])];
+  const [laptop, ...others] = await Promise.all([hands('laptop', { origin, team: `{ give: [${names.join(', ')}], lease_hours: 1 }`, ...leader }), hands('tower', { origin, team: '{ take: linked }', ...tower }), ...(barn ? [hands('barn', { origin, team: '{ take: linked }', ...barn })] : [])]);
+  for (const o of others) await laptop.ok('link', 'here', o.home); return { origin, laptop, tower: others[0], barn: others[1] };
+};
+export const merged = (origin) => git(origin, 'log', '--first-parent', '--format=%s', 'main').split('\n').filter((l) => l.startsWith('Merge')); export const filesOf = (origin) => git(origin, 'ls-tree', '-r', '--name-only', 'main').split('\n');
+// A piece made here and one at the neighbour's, which the test delivers itself: whatever somebody hostile would send.
+export const TEST = (l, says = `assert.equal(m.${l}?.(), '${l}')`) => `import assert from 'node:assert/strict';\nimport { test } from 'node:test';\nconst m = await import('../../src/${l}/index.mjs').catch(() => ({}));\ntest('says ${l}', () => { ${says}; });\n`;
+export const CODE = (l, more = '') => `export const ${l} = () => '${l}';${more}\n`; export const PROVEN = { words: 'All of it is there.', proven: [{ what: 'failing test before the code', result: 'proven' }] };
+export const two = async (options) => { const all = await three(options); const goal = all.laptop.goal([{ letter: 'a' }, { letter: 'b' }]); const r = await all.laptop.turn(); assert.equal(all.laptop.task('r3').given?.to, 'tower', r.text); return { ...all, goal }; };
+export const last = async (it) => (await it.do('desk.allTaken')).at(-1);
+// The mind of the leader: `of` answers for the goal, from the text of its scene, and the one of each work lets its flow go on.
+export const WHY = 'it is what was read under what has happened'; export const act = (name, args = {}) => ({ calls: [{ name, args: { why: WHY, ...args } }] });
+export const led = (it, of) => { it.scenes = []; it.model.decides = async ({ messages }) => { if (!messages[0].content.startsWith('You lead a goal')) return act('next'); const text = messages.findLast((m) => m.role === 'user').content; it.scenes.push(text); return of(text, messages) ?? act('next'); }; };
+// The mind of one work: what it answers at each of its decisions, from what it reads.
+export const leads = (it, of) => { it.scenes = []; it.model.decides = async ({ messages }) => { const text = messages.findLast((m) => m.role === 'user').content; it.scenes.push(text); return of(text, messages) ?? act('next'); }; };
+// The plan of the neighbour asks when its own request is about "b", until it has read an answer.
+export const ASKS = { plan: "put('.peer-task/plan.md', letter === 'b' && !prompt.includes('one letter') ? 'BLOCKED: should it say one letter or two?' : '# Plan\\n\\nsrc/' + letter + '/index.mjs\\n\\n## Decided by default\\n\\nNone\\n');" };
+// Where the leader dies, one after the other in the same goal: what it had told the other is told, and it has not written it.
+export const dying = async (it, moments) => { for (const [what, where] of moments) { const r = await it.turn(null, { dies: where }); assert.ok(r.dead, `it did not die before ${what}: ${r.text}`); } };

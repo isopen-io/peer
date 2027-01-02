@@ -10,7 +10,7 @@
 // event is added under a short lock, and what is late or says the same thing twice changes nothing.
 
 import { createHash, randomBytes } from 'node:crypto';
-import { appendFileSync, closeSync, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { hostname, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { HOME, stop } from '../config.mjs';
@@ -25,10 +25,14 @@ const fileOf = (side, id) => join(folder(side), `${NAMED[side].test(id) ? id : s
 // --- one at a time -------------------------------------------------------------------------------------
 // The page is a thread of the loop's own process: a lock that only knows processes would let both in.
 let held = false; const nap = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5 + Math.random() * 20);
+const holder = (lock) => { try { return Number(readFileSync(lock, 'utf8')) || null; } catch { return null; } }; const gone = (pid) => { try { process.kill(pid, 0); return false; } catch (e) { return e.code === 'ESRCH'; } };
+// Whoever held it was killed: it is taken out of the way first, and given back if somebody else had just taken it.
+const clear = (lock, pid) => { const aside = `${lock}.${randomBytes(4).toString('hex')}`; try { renameSync(lock, aside); } catch { return; } try { if (holder(aside) !== pid) linkSync(aside, lock); } catch { /* somebody has it */ } finally { rmSync(aside, { force: true }); } };
 export const atDesk = (work) => {
   if (held) return work(); const lock = join(folder(), 'desk.lock');
   for (const start = Date.now(); ;) {
-    try { closeSync(openSync(lock, 'wx')); break; } catch (e) { if (e.code !== 'EEXIST') throw e; }
+    try { writeFileSync(lock, String(process.pid), { flag: 'wx' }); break; } catch (e) { if (e.code !== 'EEXIST') throw e; }
+    const pid = holder(lock); if (pid && gone(pid)) { clear(lock, pid); continue; }
     // It is held for an instant: an old one was left by a crash.
     try { if (Date.now() - statSync(lock).mtimeMs > 30_000) rmSync(lock, { force: true }); } catch { /* just given back */ }
     if (Date.now() - start > 60_000) stop(`${lock} stays held: delete it if Peer is not running`); nap();

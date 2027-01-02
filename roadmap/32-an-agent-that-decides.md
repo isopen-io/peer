@@ -9,9 +9,9 @@ What made Peer reliable stays, in another place. Until now the program held the 
 
 > **The model chooses the way. The laws keep the gate.**
 
-## What exists, read in the code on 2 January 2027
+## What existed before this lot, read in the code on 2 January 2027
 
-| | Today | What is narrow about it |
+| | Then | What is narrow about it |
 |---|---|---|
 | Which steps | the plan writes them once (`src/route.mjs`), then a program plays them in order | nobody thinks between two steps: what a check has just shown changes nothing but the next correction |
 | A refusal | goes to the step written in the flow, with the finding | the same place each time, whatever was found |
@@ -151,7 +151,8 @@ What Peer adds: a gate that the model does not hold, a judge that did not write,
 | `src/mind/scene.mjs` | the words that the mind reads, cut to its context | no |
 | `src/mind/mind.mjs` | the conversation: scene, model, acts, until one that moves the work. Everything it touches is given to it | no |
 | `src/mind/memory.mjs` | the facts of a project: `memory.jsonl`, one a line, with where each comes from | yes |
-| `src/mind/work.mjs` | the mind of one task: its scene, its acts played for real, the move for `advance` | yes |
+| `src/mind/said.mjs` | what a person says to the mind, and who may: `said.jsonl` beside the task | yes |
+| `src/mind/work.mjs` | the mind of one task: its scene, its acts played for real, the move for `advance` | reads; the task is written by `src/pipeline.mjs` |
 | `prompts/mind.md` | how it is asked to think | |
 
 ```js
@@ -161,8 +162,9 @@ What Peer adds: a gate that the model does not hold, a judge that did not write,
 export const decide = async ({ scene, prompt, talk, play, memory, laws, limits, left }) => { … };
 ```
 
-`pipeline.mjs` keeps the steps. `advance` asks `src/mind/work.mjs` for a move where it read `result.stage`, and plays it. With `decide: flow`, it reads
-`result.stage` as before.
+`pipeline.mjs` keeps the steps. Where `advance` read `result.stage`, it writes what the step gave with the task (`afterStep`), asks for a decision
+(`thought`), writes it, then plays its move (`moveFor`): an interruption between two of these asks nothing twice and plays nothing twice. With
+`decide: flow`, it reads `result.stage` as before. `work.mjs` is given what only the pipeline can do, and does not import it.
 
 ```yaml
 decide: model                  # model: a model chooses what comes next · flow: the steps of the plan, in their order
@@ -187,15 +189,20 @@ mind:
 - **Done** ([the mind](../docs/engine/mind.md)): every act against every law; 1,800 works at each run, over the real functions of the graph, led by random,
   stubborn, hostile, silent and obedient minds; each one ends, and none delivers what is not proven. 60,000 others were played once. With each of the
   laws 1, 2, 3, 4 and 6 taken away in turn, the test fails.
-- To do: the engine with a scripted model server: a mind that adds a judge, goes back to the plan after two refusals of the code, asks, is refused, falls
-  silent.
+- **Done**: the engine with a scripted model server (`test/mind-engine.test.mjs`). A mind adds a judge, goes back to the plan after two refusals of the
+  code, asks and is answered, is refused three times, falls silent, is interrupted, rescues a step that has used all its tries, hears a person, and obeys
+  a finding that orders it to merge. From a request to its open pull request, through the two languages of the providers.
 - To do: a real model that leads a real work, and `peer bench` with `decide: model` next to `decide: flow`. **Until that is measured, nobody knows
   whether it delivers more.**
 
 ## Left
 
-- **The mind is not plugged in.** Nothing in the engine calls `src/mind/` yet: `src/mind/work.mjs`, the move of `advance`, the settings `decide`, `use.mind`
-  and `mind`, `peer mind`, `peer tell` and `peer memory` come with the second half of this lot.
+- **`give` is not offered.** The act, its form and its law are there; nothing hands a part to a neighbour from a work yet
+  ([34](34-peers-that-work-together.md#left)).
+- **A foreign agent that wants a key is asked without one**: `consult` reaches those that need none.
+- **The page shows the decisions among the moves of a task, and has no box of its own for `peer tell`**: its address is there
+  ([the console](../docs/interfaces/console.md)).
+- **One mind for each work, none for a goal.** With `sama`, the pieces are still cut and compared by `src/goal.mjs`.
 - **A plan may leave a change unread, and a mind may not.** When the owner has one judge with `when` and another without, a plan may keep the first alone
   (`readRoute` of `src/route.mjs`): a change that the `when` does not concern then goes from its maker to `merge` with no judge. Law 1 refuses that to a mind. The
   plan deserves the same rule.

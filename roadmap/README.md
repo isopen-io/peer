@@ -55,9 +55,9 @@ run for real, on the machine it is meant for.
 | Fully local, open models | yes; LTX-2.5 and Stable Audio have conditions | no | 15 |
 | Large models with colibri | yes, offered where it helps | no | 21 |
 | `peer update` and `peer upgrade` | yes | not on a Mac | 15 |
-| A model decides each step of a work, under laws that a program keeps | the mind and its laws are written; the engine does not call them yet | thousands of simulated works; no real model | 32 |
+| A model decides each step of a work, under laws that a program keeps | yes, on by default; `decide: flow` does without it | thousands of simulated works, and the engine itself with a scripted model server; no real model | 32 |
 | Any model for any role, commercial or not, its key out of the reach of agents | yes, with imitated providers | OpenCode, Codex and Claude Code through the real sandbox on Linux; no real key at a real provider | 33 |
-| Several Peers, and other agents, on one heavy work | they offer, take, ask and deliver; no goal uses it yet | three instances on one Linux, and the official library of A2A; no real model, no two machines | 34 |
+| Several Peers, and other agents, on one heavy work | they offer, take, ask and deliver, and a mind may ask them; no goal uses it yet | three instances on one Linux, and the official library of A2A; no real model, no two machines | 34 |
 
 `examples/sonde/` is the example product, on the tool of `tools/sonde/`: it reads how the machine
 it runs on is set, on Linux, macOS and Windows, by domain (devices and drivers, kernel, power and heat,

@@ -137,6 +137,16 @@ export const cancel = (project, id) => {
   return requestOf(project, id);
 };
 
+// Work that another Peer gave, once it is taken (src/team/desk.mjs). Its terms were accepted with the award, so the request is born
+// accepted, in one file written in one go. `from`: { work, offer, number, by, zones, build, commit, until, above, depth }. One award
+// opens one request, however often it comes: whoever calls holds the lock of the desk.
+export const openGiven = (project, { title, body, from }) => {
+  const known = requests(project).find((r) => r.from?.work === from.work && r.from.number === from.number); if (known) return known.number;
+  const state = stateOf(project); const id = newName(state); const at = new Date().toISOString();
+  const all = [{ type: 'opened', key: randomBytes(3).toString('hex'), by: { owner: true, hub: from.by }, link: true, from }, { type: 'said', text: `Work given by ${from.by}: ${title}` }, { type: 'proposed', revision: 1, read: 2, title, body }, { type: 'accepted', revision: 1 }];
+  writeFileSync(`${file(project, id)}.new`, `${all.map((e) => JSON.stringify({ ...e, at })).join('\n')}\n`); renameSync(`${file(project, id)}.new`, file(project, id)); wake();
+  return id;
+};
 // A conversation about an existing issue ends with that issue, which is then done like any other.
 export const settled = (project, id) => note(project, id, { type: 'cancelled', text: 'its issue now says it' });
 // What the pipeline works from: the accepted text, with the shape of an issue.

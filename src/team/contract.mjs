@@ -4,7 +4,9 @@
 // The other side is hostile until proven otherwise, a Peer as any agent: what it says is read field by field here, and what it
 // brings is examined (parcel.mjs), then played again at home. A bid is answered by a program, from what this machine is.
 
+import { withoutOrders } from '../orders.mjs';
 import { exact, matches } from '../rules.mjs';
+import { withoutLoops } from '../shape.mjs';
 import { secretIn } from '../trust.mjs';
 
 const HOUR = 3_600_000;
@@ -50,6 +52,11 @@ export const offerOf = (work, { me, from = null, depth = 1, lease_hours: lease =
   const above = [...(from?.above ?? []), me]; const { offer, why } = readOffer({ needs: {}, without: [], build: false, until: now + 7 * 24 * HOUR, lease_hours: lease, ...work, until: Math.min(work.until ?? now + 7 * 24 * HOUR, from?.until ?? Infinity), above, depth: left - 1 }, { now });
   if (!offer) return { offer, why }; const secret = secretIn(JSON.stringify(offer)); return secret ? { offer: null, why: [`it holds what looks like ${secret}: nothing left this machine`] } : { offer, why };
 };
+// The offer as the text of a request, once it is taken. Its words are those of somebody else: they say what is wanted, and never how far
+// Peer goes, how often it tries, what its merge may do without or what it waits for. A title in them opens no section.
+const tame = (text) => withoutOrders(withoutLoops(text.replace(/^(?:[ \t]*#{1,6}[ \t]+)+/gm, ''))).split('\n').filter((l) => !/^[ \t]*(?:[-*][ \t]+)?\**depends on\b/i.test(l)).join('\n').trim();
+const points = (all) => all.map((c) => tame(`- ${c}`)).filter((l) => l !== '' && l !== '-').join('\n');
+export const requestText = (offer) => ({ title: tame(offer.title) || 'Work given by another Peer', body: [`## Context\n\n${tame(offer.goal) || offer.title}`, `## Done when\n\n${points(offer.criteria) || '- what the context says holds'}`, ...(offer.without.length > 0 ? [`## Left out\n\n${points(offer.without)}`] : []), `## What may change\n\nOnly files that match ${offer.zones.map((z) => `\`${z}\``).join(', ')}.`].join('\n\n') });
 // Nobody gives work back to one of those who gave it.
 export const circle = (offer, id) => offer.above.some((a) => a.id === id);
 
@@ -107,6 +114,10 @@ export const readDelivery = (v, { offer, number }) => {
 };
 // The files that the contract did not open. One of them refuses the whole delivery.
 export const outOfZones = (files, zones) => files.filter((f) => !matches(f, zones));
+
+// --- what leaves with words --------------------------------------------------------------------------------
+// A line that looks like a secret is held back, and this is said. `places`: the folders of this machine, which say who its user is.
+export const told = (text, places = []) => places.filter(Boolean).reduce((t, p) => t.replaceAll(p, '~'), String(text ?? '')).split('\n').map((l) => (secretIn(l) ? '(a line that looks like a secret was held back)' : l)).join('\n');
 
 // --- the time ----------------------------------------------------------------------------------------------
 // → why the work is taken back, or null. `heard`: when the other side last answered for it, whatever it said.

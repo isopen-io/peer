@@ -4,10 +4,10 @@
 // there. Refused, nothing of it stays; accepted, it is kept under refs/peer/given/<name>. Nothing here lays down a file or runs
 // one: no hook, no attribute, no program of the other side.
 
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { stop } from '../config.mjs';
-import { must, P, project, remoteFailure, run } from '../host.mjs';
+import { HOME, readProjectFile, stop } from '../config.mjs';
+import { must, remoteFailure, run } from '../host.mjs';
 import { isTest, protectedPaths, sensitiveReasons } from '../rules.mjs';
 import { exclusively } from '../slots.mjs';
 import { secretIn, secretsAdded } from '../trust.mjs';
@@ -18,19 +18,24 @@ export const MOST = { bytes: 5_000_000, blob: 10_000_000, all: 50_000_000, commi
 const COMMIT = /^[0-9a-f]{40}$/; const NAME = /^[a-z0-9][a-z0-9-]{0,60}$/; const sha = (v) => (COMMIT.test(v) ? v : stop('not a commit')); const MINUTE = 60_000;
 const refOf = (kind, name) => `refs/peer/${kind}/${NAME.test(name) ? name : stop(`not the name of a parcel: ${JSON.stringify(name)}`)}`;
 export const givenRef = (name) => refOf('given', name); export const startRef = (name) => refOf('start', name);
-const here = () => { const { protected: closed, test_files: tests } = project(); return { clone: P.clone, closed, tests }; };
+// Where the commits of a project are, and what its own file says of them: the file of its base branch, or the one kept on this machine.
+export const cloneOf = (project) => join(HOME, 'projects', project, 'repo');
+export const placeOf = (project) => {
+  const clone = cloneOf(project); const file = [join(HOME, 'projects', project, 'project.yaml'), join(clone, '.peer/project.yaml')].find((f) => existsSync(f)) ?? stop(`${project} has no .peer/project.yaml`);
+  const { protected: closed, test_files: tests } = readProjectFile(file); return { clone, closed, tests };
+};
 // The settings of whoever started Peer decide nothing of how a stranger's commits are read.
 const SAFE = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'transfer.fsckObjects=true', '-c', 'fetch.fsckObjects=true', '-c', 'fetch.unpackLimit=1', '-c', 'transfer.unpackLimit=1', '-c', 'core.bigFileThreshold=8m', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false', '-c', 'core.quotePath=false', '-c', 'protocol.ext.allow=never'];
 const git = (clone, args, options = {}) => run('git', [...SAFE, '-C', clone, ...args], { timeout: MINUTE, ...options });
 const sure = (clone, args, options = {}) => must('git', [...SAFE, '-C', clone, ...args], { timeout: MINUTE, ...options });
 const isThere = (clone, commit, options) => git(clone, ['cat-file', '-t', commit], options).text === 'commit';
-export const knows = (commit, { clone } = { clone: P.clone }) => COMMIT.test(commit) && isThere(clone, commit);
+export const knows = (commit, { clone }) => COMMIT.test(commit) && isThere(clone, commit);
 const over = (clone, from, to, options) => git(clone, ['merge-base', '--is-ancestor', from, to], options).code === 0;
 
 // --- wrapped ------------------------------------------------------------------------------------------
 // → the bytes of the bundle: what `to` has and `from` has not. `from` null: the whole of it.
-export const wrap = (to, { from = null, clone } = { clone: P.clone }) => {
-  const at = clone ?? P.clone; if (!isThere(at, sha(to))) stop(`the commit ${to.slice(0, 10)} is not here`); if (from !== null && !over(at, sha(from), to)) stop(`${to.slice(0, 10)} does not come after ${from.slice(0, 10)}`);
+export const wrap = (to, { from = null, clone: at }) => {
+  if (!isThere(at, sha(to))) stop(`the commit ${to.slice(0, 10)} is not here`); if (from !== null && !over(at, sha(from), to)) stop(`${to.slice(0, 10)} does not come after ${from.slice(0, 10)}`);
   const box = mkdtempSync(join(storeOf(at), 'tmp_objdir-peer-')); const ref = refOf('parcel', box.slice(-6).toLowerCase().replaceAll(/[^a-z0-9]/g, '0'));
   try {
     sure(at, ['update-ref', ref, to]); sure(at, ['bundle', 'create', '-q', '--version=2', join(box, 'bundle'), ref, ...(from ? [`^${from}`] : [])]); const bytes = readFileSync(join(box, 'bundle'));
@@ -70,7 +75,7 @@ const fetched = (clone, ref, commit, env) => {
 };
 const bring = (clone, { bytes, ref, commit }, env) => (ref ? fetched(clone, ref, commit, env) : unpack(clone, bytes, commit, env)) ?? (isThere(clone, commit, { env }) ? null : 'the commit that it names did not come with it');
 // The commit a work starts from, from the one who gives it. → { ref } or { why }.
-export const receiveStart = (name, { bytes, commit }, { clone } = { clone: P.clone }) => (COMMIT.test(commit) ? aside(clone ?? P.clone, ({ env, keep }) => { const no = bring(clone ?? P.clone, { bytes, commit }, env); if (no) return { why: [no] }; keep(startRef(name), commit); return { ref: startRef(name) }; }) : { why: ['it names no commit'] });
+export const receiveStart = (name, { bytes, commit }, { clone }) => (COMMIT.test(commit) ? aside(clone, ({ env, keep }) => { const no = bring(clone, { bytes, commit }, env); if (no) return { why: [no] }; keep(startRef(name), commit); return { ref: startRef(name) }; }) : { why: ['it names no commit'] });
 
 // --- examined --------------------------------------------------------------------------------------------
 // Each commit of it, one by one: what a commit adds and the next one takes away stays in the history.
@@ -82,7 +87,7 @@ const changesOf = (clone, commits, env) => {
 const some = (list, most = 5) => { const all = [...new Set(list)]; return `${all.slice(0, most).join(', ')}${all.length > most ? ` and ${all.length - most} more` : ''}`; };
 const shown = (p) => (/[\p{C}\p{Zl}\p{Zp}"\\`]/u.test(p) ? JSON.stringify(p).slice(0, 120) : p);
 // → every reason to refuse it whole. An empty list, and only that, lets it in.
-const examined = (clone, { from, commit, zones, build }, { closed, tests }, env) => {
+const examined = (clone, { from, commit, zones, build }, { closed, tests }, env = process.env) => {
   const on = { env }; if (!over(clone, from, commit, on)) return { why: [`it does not come after ${from.slice(0, 10)}, the commit that was agreed`] }; const commits = sure(clone, ['rev-list', '--reverse', `--max-count=${MOST.commits + 1}`, `${from}..${commit}`], on).split('\n').filter(Boolean);
   if (commits.length === 0) return { why: ['it changes nothing'] }; if (commits.length > MOST.commits) return { why: [`it holds more than ${MOST.commits} commits`] }; if (sure(clone, ['rev-list', '--merges', `${from}..${commit}`], on) !== '') return { why: ['it holds a merge: only commits that follow the agreed one are taken'] };
   const changes = changesOf(clone, commits, env); const paths = [...new Set(changes.map((c) => c.path))]; if (paths.length === 0) return { why: ['it changes nothing'] }; if (paths.length > MOST.files) return { why: [`it changes more than ${MOST.files} files`] };
@@ -99,7 +104,7 @@ const examined = (clone, { from, commit, zones, build }, { closed, tests }, env)
 };
 // The delivery of a neighbour, brought in and examined. → { ok: true, ref, commit, files, commits, touched } with `touched` the tests
 // that were there before and that it changes, or { ok: false, why }. Nothing of it was run: what it proves is still to be played.
-export const receive = (name, { bytes = null, ref = null, commit }, { from, zones, build = false }, at = here()) => {
+export const receive = (name, { bytes = null, ref = null, commit }, { from, zones, build = false }, at) => {
   const { clone } = at; if (!COMMIT.test(commit) || !COMMIT.test(from)) return { ok: false, why: ['it names no commit'] }; if (!isThere(clone, from)) return { ok: false, why: [`the commit that was agreed, ${from.slice(0, 10)}, is not here any more`] };
   return aside(clone, ({ env, keep }) => {
     const no = bring(clone, { bytes, ref, commit }, env); if (no) return { ok: false, why: [no] }; const read = examined(clone, { from, commit, zones, build }, at, env); if (read.why.length > 0) return { ok: false, why: read.why };
@@ -108,4 +113,8 @@ export const receive = (name, { bytes = null, ref = null, commit }, { from, zone
   });
 };
 // What was kept of one is forgotten, and git removes its objects when it cleans.
-export const forget = (name, { clone } = { clone: P.clone }) => { for (const ref of [givenRef(name), startRef(name)]) git(clone ?? P.clone, ['update-ref', '-d', ref]); };
+export const forget = (name, { clone }) => { for (const ref of [givenRef(name), startRef(name)]) git(clone, ['update-ref', '-d', ref]); };
+// The same reading, by the one who delivers: what would be refused there is known here first. → every reason, or an empty list.
+export const examine = (commit, { from, zones, build = false }, at) => (isThere(at.clone, sha(commit)) && isThere(at.clone, sha(from)) ? examined(at.clone, { from, commit, zones, build }, at).why : ['the commit, or the one that it starts from, is not here']);
+export const isBefore = (from, to, { clone }) => over(clone, from, to);
+export const tipOf = (ref, { clone }) => { const t = git(clone, ['rev-parse', '--verify', '-q', `${ref}^{commit}`]).text; return COMMIT.test(t) ? t : null; };

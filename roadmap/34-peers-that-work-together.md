@@ -47,6 +47,7 @@ sequenceDiagram
 | the goal, the criteria, what is left out | the other one knows nothing else |
 | the commit it starts from, and how to have it (a shared remote, or the commits themselves) | both work on the same thing |
 | the **zones** it may change | two agents that share files succeed less often than one alone ([CooperBench](https://arxiv.org/html/2601.13295v1)): a part that cannot be separated is not given |
+| the tests that are there already and fail today, when it is one step of a work | they are not written twice, and may not be changed |
 | what it needs: a system, programs, memory, a project known | a program answers, without a model |
 | until when, and the lease: no news for that long, and the work is taken back | a neighbour may be switched off |
 | who is above, and how deep | nobody gives work back to one of those who gave it; one level by default |
@@ -96,9 +97,13 @@ peer give r3 tower                                            # by hand
 | `src/team/a2a.mjs` | the card, the messages, the states, the envelope of A2A 1.0. Pure |
 | `src/team/neighbours.mjs` | who can be reached, and by which carrier. The links bring theirs through `src/seams.mjs`, so the backend still imports no interface |
 | `src/team/desk.mjs` | what was offered, taken, asked and delivered, both ways: `~/.peer/team/` |
-| `src/team/parcel.mjs` | the commits: wrapped, fetched aside, examined. It lays down and runs nothing: adopting them as the work of a hand belongs to the goal |
+| `src/team/parcel.mjs` | the commits: wrapped, fetched aside, examined. It lays down and runs nothing: `adopted` of `src/pipeline.mjs` does, as the work of a hand |
 | `src/team/answer.mjs` | the one who takes: the card, each message of A2A answered by a program, the delivery handed in |
 | `src/team/give.mjs` | the one who gives: offer, award, hear, answer, take back, judge |
+| `src/team/share.mjs` | what of a goal or of a task goes to a neighbour and what comes back, at each turn of the loop: it offers, takes back, and writes `given` in the task |
+| `src/team/taken.mjs` | a work that somebody else gave: its terms, its news, its questions, and the delivery at its end |
+| `src/mind/goal-rules.mjs` | the acts, the laws and the scene of the mind of a goal. Pure |
+| `src/mind/goal.mjs` | that mind at work: what has happened, one decision, what it moves |
 | `src/team/consult.mjs` | a question about a project, answered by a session that only reads |
 | `src/team/outside.mjs`, `src/team/away.mjs` | the road to an agent of somebody else, and what "it does not answer" is |
 | `src/interfaces/links/link-here.mjs` | `peer link here`: both folders must belong to the one who runs it |
@@ -112,28 +117,51 @@ peer give r3 tower                                            # by hand
 | Its library at run time? | No, only in the tests | One dependency, `yaml`. The part we need is small, and the library plays the other side in `npm test` |
 | Who calls whom? | The one that leads calls; the other answers and is asked again | A link has one direction, and a machine behind a router is reached by a tunnel that its owner opens |
 | Several hands in the same files? | No | See the zones |
+| Who says which piece goes, and to whom? | A program, by default: what is due, has files of its own, to whoever is free and fits. The mind of the goal when it has a reason | The program needs no model, and is right most of the time. What it cannot see is why a piece failed, or what a neighbour asks |
+| Which questions does the mind answer alone? | Those whose answer is written: a criterion, the goal, a file, the words of the person. It names where, and a program looks | Otherwise it would invent what the person wants |
+| Who commits what was delivered? | This Peer, in the branch of the piece: the tests first, then the code | The proof of the tests is made here, and the history says it |
+| Refused by our judges: what then? | Back to who made it, once, with the reason. Then it is made here | Who made it knows it best; twice is enough |
+| Does a whole request or only a step go? | Both. A piece goes whole before it begins; of a work under way, the next step that makes something, with the tests that are there | The mind of a work knows its steps and no other |
 | Does it go faster on one machine with one local model? | No: both wait for the same model. It does with a model elsewhere, or a second machine | The bid says it |
 
 ## Proof
 
 - Pure: contracts that are wrong in every field, late, double, in a circle.
 - Two and three real instances on one machine, with scripted agents: a goal whose pieces go to two neighbours, a question, one that is switched off in the
-  middle, one that lies about its tests, one that writes outside its zone.
+  middle, one that lies about its tests, one that writes outside its zone, work that goes two levels down and never up, a leader killed at each moment.
 - The official A2A library calls Peer, and Peer calls an agent made with it.
 
 ## Built so far
 
-Everything above this line but what "Left" says. [Peers that work together](../docs/work/team.md) is the page of whoever uses it, and holds the extension field by field.
+Everything above this line. [Peers that work together](../docs/work/team.md) is the page of whoever uses it, and holds the extension field by field.
 
 Seen on Linux, on 2 January 2027: three instances on one machine, each with its own folder, port and clone, through real links: an offer to two, a refusal in
 words, an award whose commit travels with it, an accepted request, a question and its answer, news, a delivery by bundle and by a branch of the shared remote;
 refused whole: a file outside the zones, a protected one, a secret, a link, a hook; one neighbour switched off and its work given to another, its late delivery that
 changes nothing, a circle refused on both sides. The library `@a2a-js/sdk` 1.3.0 asked Peer and Peer asked an agent made with it.
 
+And the work itself, the same day, on the same machine: real loops, judges, links, git and merges, with sessions that are scripts (`test/team-work.test.mjs`,
+`test/team-goal.test.mjs`, `test/team-cuts.test.mjs`).
+
+- A goal of three pieces: two neighbours made one each while this machine made the third, and all three were merged here. None was made twice, and no branch of
+  a neighbour was on the remote.
+- Tests that pass without their code were refused twice, whatever was said of them, and the piece was made here. A file outside the zones had the whole refused. A
+  judge of this machine that refused had its reason read by the neighbour, and the second version was merged. A neighbour that fell silent lost its piece after the
+  lease, and what it delivered late changed nothing.
+- A question was answered by the mind of the goal from a criterion; another one went up to the person, and their words went down.
+- The mind gave two pieces to the two that it named, had a third cut again, took one back, asked, stopped and went on. The mind of one work had its code written by a
+  neighbour, from tests that were there.
+- Work went down two levels and came back. Nobody could give it to one who stood above, and the last one could not give it at all.
+- The leader was killed before each of its writes, one run for each: the 40 first of the turn that gives and then one in nine, the 60 first of the turn that receives
+  and then one in four. Each time the goal ended with one pull request and one merge for each piece, each made once. Two faults were found that way and repaired: a project
+  that Peer keeps itself forgot a merge that was cut after its push, and its work then went round without end; and a dead program held the desk for 30 seconds.
+
 ## Left
 
-- The mind of a work may ask a neighbour (`consult`, [32](32-an-agent-that-decides.md)). For the rest, goals and tasks do not use it yet: nobody decides by itself what to give, nobody plays again what was delivered nor adopts it, `peer give r3 tower` does not exist, `hearAll` is called by no loop, and a request that
-  came from an offer is made like any other. It must start from the given commit, keep to its zones, ask the one who gave it and end by a delivery, not by a pull request.
-- The answer of a question of a neighbour by the mind that leads; today a person answers it (`peer team answer`).
-- A key for a foreign agent that asks for one: it waits for the keys of [33](33-models-from-anywhere.md).
+- **A question about a step that one work gave goes to the person.** The mind of a work is asked between its steps, and while a neighbour makes one there is none: only
+  the mind of a goal answers.
+- **A piece without files of its own stays here.** The one that cuts is asked for them and may leave them out.
+- **A piece that names its code and not the folder of its tests** is given as it is: the neighbour cannot write its tests there, and says so.
+- A key for a foreign agent that asks for one: it waits for the keys of [33](33-models-from-anywhere.md). Work given to an agent that is not a Peer was not tried.
+- An interruption of the neighbour itself was not swept as the one of the leader was: it was stopped once, in the middle.
 - Two machines apart, a real model on either side, macOS and Windows, and a measure: does a goal end sooner?

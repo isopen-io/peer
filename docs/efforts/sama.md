@@ -16,7 +16,7 @@ On the page, choose it under **Effort**. In your words, "sama mode" or "effort s
 2. **Cut.** A session that only reads the repository writes your goal with its criteria (40 at most), and the pieces that reach it (12 at most, 7 criteria each). [It asks you only what is ambiguous](#what-it-asks); what it decides in your place is written under `Assumptions`. Each piece says its kind, which criteria it serves and which pieces it needs.
 3. **Sorted, by a program.** Two pieces that say the same thing are joined, and nothing that one of them asks for is lost. They are ordered: what others need first, then by kind (study, base, fix, new, document, film, music, proof, tidy). The session has to write again a piece that is too large, pieces that wait for each other, a criterion that no piece serves, and work already under way, asked for or open as an issue.
 4. **Started.** Nobody presses anything. [When it waits for you](#when-it-waits-for-you) says the exceptions.
-5. **Made one after the other.** Each piece is then a request of its own, with its proofs, its pull request and its specialist. It starts once the pieces it needs are delivered. A request that you ask for in one piece goes before those that wait.
+5. **Made one after the other**, and some of them elsewhere at the same time when [other Peers may be given work](#with-other-peers). Each piece is then a request of its own, with its proofs, its pull request and its specialist. It starts once the pieces it needs are delivered. A request that you ask for in one piece goes before those that wait.
 6. **Merged by itself**, even with `merge: draft`, under [the same conditions as `merge: auto`](#what-it-merges).
 7. **Compared with your goal.** When no piece can go on any more, the reviewer reads the whole result and says, for each criterion, where it is met or what is missing. A program checks that the files it names exist.
 8. **Completed.** What is missing becomes new pieces, 6 at most each time, for the criteria of your goal and no others, by another way than the one that was not enough. Then it compares again.
@@ -40,6 +40,12 @@ Later, a choice that appears during the work is treated the same way: it finds t
 
 With `questions: decide`, it never asks.
 
+## With other Peers
+
+`peer config set team.give '[tower]'` names the [neighbours](../work/team.md) that may make a part of it. The pieces that wait for nobody and have files of their own then go to those that are free, while this machine makes one. What comes back is proven again here, like the work of any session, before it is merged.
+
+[A mind](../engine/mind.md#the-mind-of-a-goal) leads the goal. When something has happened (a piece ended, stopped or came back, a neighbour asks, you spoke), it may give a piece to the one it names, take one back, answer a neighbour, have a piece that is badly cut set aside and cut again at the next look, ask you, or stop. It changes none of your criteria, and never says that the goal is reached: the session that compares does. `peer mind r1` shows what it chose, and `peer tell r1 "the prices come first"` speaks to it.
+
 ## For any subject
 
 What is delivered is what the subject needs, and [the model chooses the steps](../work/steps.md) of each piece:
@@ -60,7 +66,8 @@ No number ends it. It stops:
 - **when your goal is reached**;
 - **when you say so**: `peer hold r1`, or `peer drop r1`;
 - **when it goes round, or is about to**: the session that compares says so itself, with its reason, each time it looks;
-- **when it drifts**: the work grows or becomes finer, and your criteria are no closer.
+- **when it drifts**: the work grows or becomes finer, and your criteria are no closer;
+- **when its mind says that it cannot be reached**, and why. `peer tell r1` or `peer retry r1` has it go on.
 
 It may judge its own course badly, so a program also counts, without asking it. It stops the goal when three looks in a row reach nothing new and miss the same things, when six reach nothing new although what is missing changes, when the same criterion was reached and lost twice, or when each of the last two looks reaches less than the one before.
 

@@ -49,7 +49,7 @@ What these acts can reach:
 - `try` runs in the sandbox of the checks, 5 minutes at most. The files of the repository come back as they were. What git ignores stays, such as a build folder: the checks of the merged tree start from nothing.
 - `look_up` is one question to the session that [reads the web](../efforts/research.md), with its limits: nobody else gets the answer.
 - `consult` asks [another Peer, or an agent of somebody else](../work/team.md). That agent is told the name of the project only when you named this repository for it.
-- `give` is not offered yet: nobody is given work from here ([what is left](../../roadmap/32-an-agent-that-decides.md#left)).
+- `give` has the next step made by [a neighbour](../work/team.md), in the files that the mind names, when one that takes work is there and this step makes something. What it delivers is proven again here, and the work goes on at its next step. What nobody takes comes back: the mind reads why, and decides again.
 
 The acts are called as tools. A small model that writes `{"act": "next", "args": {"why": "…"}}` in its text is read too. What can mean two things is not guessed: it is told what is missing, and answers again.
 
@@ -67,6 +67,29 @@ peer memory forget 3                            # gone for good
 **A word is not an order that goes around a law.** After `peer tell`, what was refused stays refused. What must be done whatever the mind thinks is [`peer back`](graph.md#the-loops), `peer hold`, or a new text of the issue. Your words start the hours and the counts of the mind again, as they do with `peer back`. A session at work is not cut for them. On a task that stopped, they start it again, unless it waits for an approval or you stopped it yourself. From the page and from [a phone](../interfaces/remote.md), `tell` takes the right `control`, as sending back does on the page.
 
 **When it asks**, the task waits with the question and the answers that it found, the best one first. `peer tell` answers. `peer retry` without a word leaves the choice to it. The same question is not asked twice. With `questions: decide`, or the effort `sama`, it is told to ask only about security, personal data, money and what cannot be undone.
+
+## The mind of a goal
+
+With [`sama`](../efforts/sama.md), a goal is cut in pieces, each with a mind of its own. The goal has one too: same model, same conversation, same seven laws, and other acts. It does not lead the steps of a piece. **It says who makes what.**
+
+| To look | To speak | To remember | To move the goal |
+|---|---|---|---|
+| `read`, `find` in the base branch | `tell` the person | `remember`, `recall` | `next`: the program does what it foresaw |
+| `report`: a piece, in full | `ask` the person | | `give` a piece to a neighbour that it names |
+| | | | `take_back` a piece: it is made here |
+| | | | `answer` what a neighbour asks |
+| | | | `cut_again`: a piece that is badly cut is set aside, and the next look cuts again what it was for |
+| | | | `stop`: the goal cannot be reached |
+
+**When it is asked.** When a piece has failed or stopped, a neighbour asks, refuses, is gone or delivered what was refused here, or you spoke; and, when a neighbour is free and a piece could go to it, after pieces were opened or delivered. It is asked again after each of its acts, until it says `next`. In a project whose `team.give` is empty it is asked about failures and your words only.
+
+**What is refused to it**, by programs: a piece that waits for another, or that shares files with what is under way; an answer to a neighbour that does not say which criterion, file or words of yours it comes from, or whose file does not exist; to cut again what you refused; a secret, in any of its words; a question that you have answered. `give`, `take_back` and `cut_again` are [ways of its own](#what-ends-a-work): three in a row that change nothing close them until a piece is delivered or a criterion reached.
+
+It changes no criterion, and no act says that the goal is reached: a fresh session looks at it once every piece has ended, as before.
+
+**Without an answer**, the program goes on as it does without a mind: it shares the pieces that stand alone, and a question of a neighbour goes to you.
+
+Its question does not stop the goal: the pieces go on, and `peer status` shows it. `peer tell r1 "…"` answers. `peer mind r1` shows each decision.
 
 ## Its model
 
@@ -140,7 +163,7 @@ One event `decided` for each decision, in `journal.jsonl` beside the task:
 
 ```js
 { after: 'review',            // the step that had just ended
-  act: 'back',                // next, steps, back, give, ask or stop
+  act: 'back',                // next, steps, back, give, ask or stop; for a goal, also take_back, answer and cut_again
   why: 'the plan never speaks of negative numbers',   // null when nobody decided
   to: 'plan',                 // the step that is played now; null when the work waits or ends there
   steps: null,                // with `steps`: the names of those that it wrote, in order
@@ -150,6 +173,8 @@ One event `decided` for each decision, in `journal.jsonl` beside the task:
   model: 'default',           // its name in the catalogue; null when none was asked
   tokens: { in: 4120, out: 96 }, seconds: 9 }
 ```
+
+For a goal, the event also has `goal: true`, `piece`, the piece it is about, and `who`, the neighbour; `after` says in words what had happened, and `act` is one of the acts of a goal.
 
 And one event `said` for each word: `{ by: 'person' | 'mind' | 'peer', words }`, with `asks: true` and `options: […]` when it is a question to you. `peer` is what Peer itself told it: that no answer came.
 
@@ -167,9 +192,11 @@ Each run plays 1,800 works, and says which seed fails. `SEEDS=20001-30000 node -
 
 Those works are simulated. `test/mind-engine.test.mjs` plays the engine itself: a real tree, real checks, a real journal, agents that are scripts, and a server that answers in the two languages of the providers. There a mind adds a judge; goes back to the plan after two refusals of the code; asks, waits and is answered; is refused three times; falls silent; is cut in the middle, before and after its decision; finds another way for a step that has used all its tries; reads your words; looks on the web and asks an agent; and obeys a finding that orders it to merge, which changes nothing. A judge that never agrees and a mind that never gives up still end. With `max`, ways that prove nothing lead to [the difficulty seen again](../efforts/max.md#when-it-is-hard).
 
+The mind of a goal is tried in the same way. `test/mind-goal.test.mjs` holds each of its acts against its laws. `test/team-goal.test.mjs` and `test/team-cuts.test.mjs` play it with two and three real Peers on one machine, whose sessions are scripts: it gives two pieces to two neighbours, answers a question from a criterion, passes another one to the person and their words to the neighbour, takes back a piece from a neighbour that is gone, has one cut again, stops, goes on with the words of the person, and is killed before each thing that it writes: each decision is played once.
+
 **Not proven:**
 
-- **No real model has led a work.** Whether a mind delivers more, or better, than the steps of the plan is not known. It will be measured with the [bench](bench.md), `decide: model` next to `decide: flow`.
+- **No real model has led a work**, nor a goal. Whether a mind delivers more, or better, than the steps of the plan is not known. It will be measured with the [bench](bench.md), `decide: model` next to `decide: flow`.
 - No real provider was asked, and no mind has worked on a Mac.
 - A criterion is linked to what a judge or a hidden check says by their words: most of them have to be the same. A judge that says it otherwise proves it only by accepting the whole.
 - That a model chooses well. The laws keep a bad choice from being delivered; they do not make it a good one.

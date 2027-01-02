@@ -2,7 +2,7 @@
 
 A heavy work can be shared. One Peer leads; others take parts of it, ask questions and deliver. Agents that are not Peer may be asked too, and may ask Peer. All of them speak [A2A 1.0](https://a2a-protocol.org/v1.0.0/specification), the open protocol between agents.
 
-> Tested between three instances on one machine, with scripted work, and with the official library of A2A on the other side, as client and as server. Nothing has been given between two machines apart yet, nor by a real model. And what is here is how Peers talk: a goal does not hand out its parts by itself yet, nor does a command.
+> Tested between three instances on one machine, on Linux, whose sessions are scripts: their loops, their judges, git and the merges are the real ones. And with the official library of A2A on the other side, as client and as server. No real model has worked this way, nothing has been given between two machines apart, and nobody has measured whether a goal ends sooner.
 
 Nothing is taken and nothing is given until you say so, on both sides.
 
@@ -39,26 +39,57 @@ peer config set team.give '[tower]'
 
 The one that leads calls, and the other one answers and is asked again: a machine behind a router is reached by the road that its owner opened.
 
+## Who gets what
+
+**The pieces of a goal go by themselves.** With [`sama`](../efforts/sama.md), a goal is cut in pieces. Once `team.give` names somebody, those that wait for nobody and name files that nobody else touches are offered to the neighbours that are free. This machine keeps one and makes it meanwhile. A piece that names no files, or shares them with another one, stays here: two agents that share files do less than one alone. So do a film and a piece of music. A neighbour that has work already, or that waits for the same model as this machine, is passed over.
+
+**A model chooses otherwise when it has a reason.** [The mind of the goal](../engine/mind.md#the-mind-of-a-goal) gives a piece to the one it names, takes it back, or has it cut again. The mind of a work may also have its next step made by a neighbour.
+
+**By hand**, a request that has not begun, or the next step of a work that makes something:
+
+```bash
+peer give r3 tower                                         # a piece that names its files
+peer give r7 tower --zones "src/import/**,test/import/**"  # any other request: you say which files
+peer give 42 tower "Keep to the format of 2024" --zones "src/export/**"   # the next step of a work under way, with your words
+peer hold r3                                               # takes it back; peer retry r3 then makes it here
+```
+
+What is given does not hold the loop: it goes on with another work. Neighbours are heard at each of its turns, and between two steps.
+
 ## What is agreed
 
 An offer says all that the other one will know: the goal, the criteria, what is left out, the commit it starts from, **the files it may change**, what it needs (a system, memory, programs), until when, who gives it and how far it may be given again. A program answers, without a model: able or not, and why; free or not; with which models, here or elsewhere. Then the work goes to one of them, under a number.
 
-Once given, it is a [request](requests.md) of that project over there, already accepted, and it goes its usual way: `peer team` shows it on both sides, with its news. A question of the one who works comes back to the one who leads:
+Once given, it is a [request](requests.md) of that project over there, already accepted, and it goes its usual way, with a mind, hands and judges of its own. Three things change: it starts from the agreed commit, it may only change the agreed files, which its plan is told and a program checks, and it ends with a delivery in place of a pull request. It opens no branch on the shared remote. `peer team` shows it on both sides, with its news.
+
+**A question** of the one who works comes back to the one who leads, with the answers that it found. The mind of the goal answers when a criterion, the goal, a file or your words say it, and must name where; a program refuses an answer that comes from nowhere. Otherwise, and always without such a mind, it is yours, and the rest goes on meanwhile:
 
 ```bash
 peer team                                        # who is there, free or not, with what; what was given, taken and delivered
 peer team answer o-5a1c9e0f7b2d4c68 "a comma"    # when the question waits for you
 ```
 
-**What comes back is never believed.** The commits are fetched aside, under a name of their own, and examined before anything else: they start from the agreed commit, change only the agreed files, and hold no protected file, no link, no submodule, nothing that looks like a secret, nor a change of what builds or judges the project unless the offer said so. One thing wrong refuses the whole. Nothing of it is laid down in a working folder nor run at that point; that its tests prove something, and that the checks pass, is for this Peer to play again.
+**What comes back is never believed.** The commits are fetched aside, under a name of their own, and examined before anything else: they start from the agreed commit, change only the agreed files, and hold no protected file, no link, no submodule, nothing that looks like a secret, nor a change of what builds or judges the project unless the offer said so. One thing wrong refuses the whole. Nothing of it is laid down in a working folder nor run at that point.
+
+Then it is **proven again here**, as the work of a hand of this Peer, in the branch of the work and in commits of its own:
+
+1. its tests are laid down without its code, and must fail. Those that the offer held may not be changed;
+2. its code is laid down, and your checks are played;
+3. the work goes on at its first judge after the code: the hidden checks, the reviews, the merged tree, the specialist, the pull request.
+
+The pull request says who made it, under which contract. What the other one could not prove, or proved with something that this machine does not have, is written there as **not proven here**, and then nothing merges it but you.
+
+**Refused, it goes back once**, with the reason, to the one who made it. Refused again, the work is made here, or offered to somebody else, and whoever makes it reads why.
 
 **Late, twice, or never.** Each time a work is given, it has a new number, and only the last one counts. Without news for `team.lease_hours`, it is taken back, and the other one is told as soon as it answers. What it delivers later changes nothing.
 
 **In a circle, never.** Work is not given back to one of those who gave it, and goes down `team.depth` levels at most: one by default.
 
+**Cut anywhere.** A Peer that is killed in the middle of this finds the same thing to do at its next turn: an award that left is sent again under its number and taken once, and a delivery is adopted once.
+
 ## What a neighbour cannot do
 
-It cannot approve, merge, change a setting or a limit, give a right, read another project, or make Peer run a command: there is no message for it. The words of an offer say what is wanted; a line in them that looks like an order to Peer, on its effort, its merge, its loops or what it waits for, is taken out. A message that holds what looks like a secret does not leave. That search knows usual shapes; it is not a proof.
+It cannot approve, merge, change a setting or a limit, give a right, read another project, or make Peer run a command: there is no message for it. Its tests and its code run here as those of any session do: in the sandbox. The words of an offer say what is wanted; a line in them that looks like an order to Peer, on its effort, its merge, its loops or what it waits for, is taken out. A message that holds what looks like a secret does not leave. That search knows usual shapes; it is not a proof.
 
 ## Agents of somebody else
 
@@ -114,12 +145,12 @@ It is optional: without it, a message is words, and words are a question. With i
 |---|---|---|
 | `offer` | the one who gives, in a message without a task | `offer`: see below |
 | `bid` | the status of the task that answers | `offer`, `able`, `why` [words], `by`, `name`; when able: `os`, `memory_gb`, `machine`, `ahead`, `models` [`{ name, where: here\|elsewhere }`], `known`, `base`, `lease_hours` |
-| `award` | the one who gives, in that task | `offer`, `number`; with a file, a git bundle, when `known` was false |
+| `award` | the one who gives, in that task | `offer`, `number`; with a file, a git bundle, when `known` was false; `refused` `{ words, tests }` when what was delivered under the number before is refused, and why |
 | `news` | the status, while it works | `offer`, `award`, `words`, `at` |
 | `question` | the status, `input-required` | `offer`, `award`, `number`, `words` |
 | `answer` | the one who gives, in that task | `question`, `words` |
 | `delivery` | the artifact of the completed task | `offer`, `number`, `commit`, `how: bundle\|remote`, `ref` when it is a branch `refs/heads/peer/…` of the shared remote, `words`, `proven` [`{ what, result }`], `not_proven` [words]; with a file, a git bundle, when `how` is `bundle` |
 
-An offer: `id` (`o-` and 16 hexadecimal digits), `repo` (`owner/name`), `title`, `goal`, `criteria` [words], `without` [words], `commit` (40 hexadecimal digits), `zones` [patterns of files], `build` (whether what builds and judges may change), `needs` `{ os, memory_gb, programs }`, `until` (milliseconds), `lease_hours`, `above` [`{ id, name }`, from the first who gave it to the last], `depth`.
+An offer: `id` (`o-` and 16 hexadecimal digits), `repo` (`owner/name`), `title`, `goal`, `criteria` [words], `without` [words], `commit` (40 hexadecimal digits), `zones` [patterns of files], `tests` [files of that commit that fail today and must pass, as they are; optional], `build` (whether what builds and judges may change), `needs` `{ os, memory_gb, programs }`, `until` (milliseconds), `lease_hours`, `above` [`{ id, name }`, from the first who gave it to the last], `depth`.
 
 The task of an offer is `submitted` when the answer is a yes and `rejected` when it is a no, then `working` from the award on, `input-required` while a question waits, and `completed`, `failed` or `canceled`.

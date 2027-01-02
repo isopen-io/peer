@@ -74,6 +74,7 @@ test('a session fits its shape, hides a secret and an address that is not of the
   const s = session('r1', 'accepted', { proposal: { title: `key ghp_${'a1'.repeat(20)}` }, by: { person: 'ana', hub: 'desk' }, task: { stage: 'code', url: 'javascript:alert(1)', stopped: 'no\nmore' } });
   assert.deepEqual(fits('session', s), []); assert.deepEqual([s.title, s.task.url, s.task.stopped, s.at], ['(hidden: it looks like a secret)', null, 'no', Date.parse('2026-01-01')]);
   assert.deepEqual(fits('session', session('r2', 'accepted', { kind: 'film', production: { step: 'studio', folder: '/x' } })), []);
+  const stopped = (more) => session('r6', 'accepted', { task: { stage: 'test', stopped: 'it asks you: which one?', ...more } }); assert.deepEqual([stopped({ asks: true }).task.asks, stopped({}).task.asks], [true, false]); assert.deepEqual(fits('session', stopped({})), []);
   const all = withAhead([s, session('r2', 'accepted'), session('r3', 'accepted'), session('r4', 'asks'), session('r5', 'cancelled')]);
   assert.deepEqual(all.map((x) => x.ahead), [0, 0, 1, 2, 0], 'r1 has started: it holds nobody');
   // The pieces of a goal wait for each other, and behind what was asked for in one piece, however late.

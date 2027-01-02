@@ -10,7 +10,7 @@ import { bodyOf, Refused, refuse, route, told } from '../api.mjs';
 import { HOME, machine, policyFor, Stop } from '../../config.mjs';
 import { mapOf, standingOf, titleOf, wayOf } from './console-graph.mjs';
 import { journal, note } from './console-journal.mjs';
-import { canForget, forgetHere, memoryOf, mindOf, withoutCost } from './console-mind.mjs';
+import { canForget, forgetHere, memoryOf, mindOf, withoutMachines } from './console-mind.mjs';
 import { modelsOf } from './console-models.mjs';
 import { teamNow } from './console-team.mjs';
 import { asked, asksCode, bareSummary, both, byOf, codeRight, effortProblem, hasHole, isChange, isKind, isTheirs, leaving, nameOfCaller, names, notNow, nowhere, openedBy, placeFor, received, refusal, reposOf, rightFor, RIGHTS, sessionOf, rightsHere, silent, speaksOf, steers, summaryOf, TO_TASK, unlinked, unsteered, viewFor, WHOLE, withAhead } from './console-rules.mjs';
@@ -102,7 +102,7 @@ const SAID = {
   clock: 'has a clock that is too far from this one: set both to the same time',
 };
 // One session that cannot be read is left out. When none can, it is the instance: another version, or not Peer.
-const readable = (body) => { if (!Array.isArray(body?.sessions)) return body; const good = body.sessions.filter((s) => fits('session', s).length === 0); return good.length > 0 ? { ...body, sessions: good } : body; };
+const readable = (body) => { if (!Array.isArray(body?.sessions)) return body; const good = body.sessions.map((s) => (s?.task ? { ...s, task: { asks: false, ...s.task } } : s)).filter((s) => fits('session', s).length === 0); return good.length > 0 ? { ...body, sessions: good } : body; };
 const within = (work, ms) => { let timer; return Promise.race([work, new Promise((r) => { timer = setTimeout(r, ms); })]).finally(() => clearTimeout(timer)); };
 const watching = (ask, patience) => {
   const all = new Map();
@@ -238,7 +238,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     if (!Object.hasOwn(all, project)) refuse(caller.kind === 'link' && caller.projects !== null ? 403 : 404, `no project "${project}" here for you`);
     const by = NUMBER.test(number) ? openerOf(project, number, self()) ?? null : null; const theirs = by !== null && isTheirs(caller, by);
     no(refusal(caller, 'mind', { repo: all[project].repo, theirs })); if (!whole && !theirs) refuse(403, 'this work is not one of yours');
-    const found = (NUMBER.test(number) && mindOf(project, number, by)) || refuse(404, `no task "${number}"`); return whole ? found : withoutCost(found);
+    const found = (NUMBER.test(number) && mindOf(project, number, by)) || refuse(404, `no task "${number}"`); return whole ? found : withoutMachines(found);
   };
   // What the machine works with, and with whom: a link reads the part of its own repositories.
   const runHere = (caller, ground, what, { project }) => {
@@ -342,7 +342,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
       if (WHOLE_READ.includes(what) || what === 'mind') {
         if (fits(what, body).length > 0) refuse(502, `${link.name} answered something that is not ${NAMED[what] ?? 'a graph'}: the two may have different versions`);
         if (what === 'mind' && mine && body.by?.person !== person) refuse(403, 'this work is not one of yours');
-        return [status, what !== 'mind' ? body : ours(link, mine ? withoutCost(body) : body)];
+        return [status, what !== 'mind' ? body : ours(link, mine ? withoutMachines(body) : body)];
       }
       return [status, { requests: (Array.isArray(body.requests) ? body.requests : []).filter((r) => !mine || r?.by?.person === person).map((r) => ours(link, r)) }];
     }

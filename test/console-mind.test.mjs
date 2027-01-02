@@ -8,7 +8,7 @@ import { test } from 'node:test';
 
 const { refuse } = await import('../src/interfaces/api.mjs');
 const { consoleWith } = await import('../src/interfaces/console/console.mjs');
-const { momentsOf } = await import('../src/interfaces/console/console-mind.mjs');
+const { momentsOf, withoutMachines } = await import('../src/interfaces/console/console-mind.mjs');
 const { teamWith } = await import('../src/interfaces/console/console-team.mjs');
 const { fits } = await import('../src/interfaces/console/console-shapes.mjs');
 const { HOME } = await import('../src/config.mjs');
@@ -62,6 +62,15 @@ test('the decisions of a work: all of it for who sees the machine, their own wit
   const way = (await here(OWNER, 'GET', '/instances/desk/graphs/demo/r1')).body; assert.deepEqual(fits('way', way), []); assert.deepEqual(way.trail.map((l) => [l.from, l.to, l.who, l.foreseen]), [['test', 'rates', 'mind', 'code'], ['rates', 'code', 'flow', null]]); assert.ok(way.graph.nodes.some((n) => n.name === 'rates')); assert.ok(!way.foreseen.includes('rates'));
   // A flow alone has nothing to tell it, and says so in one word.
   scene('flow'); const alone = (await here(OWNER, 'GET', path)).body; assert.deepEqual([alone.led, alone.deaf], [false, 'flow']);
+});
+test('who only asks is told that a step was given away, and not to which machine', () => {
+  const given = { at: 1, after: 'plan', nobody: false, act: 'give', to: 'test', why: 'tower is free', steps: [], seen: ['read src/rates.mjs', 'consult tower about the rate'], refused: [{ act: 'give', why: 'van takes no work', law: null }, { act: 'next', why: 'a file was not read', law: 4 }], seconds: 2, used: { model: 'cloud', in: 9, out: 1 } };
+  const seen = withoutMachines({ cost: {}, moments: [given, { ...given, act: 'next', why: 'it is small' }] }); assert.doesNotMatch(JSON.stringify(seen), /tower|van|cloud/); assert.deepEqual(seen.moments.map((m) => [m.act, m.to, m.why, m.seen]), [['give', 'test', '', ['read src/rates.mjs']], ['next', 'test', 'it is small', ['read src/rates.mjs']]]); assert.equal(seen.moments[0].refused[1].why, 'a file was not read');
+});
+test('a linked Peer that does not say yet whether a mind asks keeps its sessions in the list', async () => {
+  const task = { stage: 'code', stages: ['code'], url: null, stopped: null, further: false }; const old = { instance: 'desk', project: 'demo', repo: 'me/demo', id: 'r1', kind: 'software', status: 'accepted', title: 'One rate', by: null, at: 1, turn: 'work', task, issue: null, production: null, ahead: 0, count: 2 };
+  const beside = asked(consoleWith({ self: () => 'hub', team, patience: 1000, followed: () => [{ name: 'desk', me: 'hub', address: 'http://desk', may: ['read', 'talk'], projects: null, since: 1, fingerprint: 'f' }], ask: async () => ({ state: 'ok', status: 200, body: { at: 1, sessions: [old], missing: [] }, ms: 1 }) }));
+  const { sessions } = (await beside(OWNER, 'GET', '/sessions.json')).body; assert.deepEqual(sessions.filter((s) => s.instance === 'desk').map((s) => [s.id, s.task.asks]), [['r1', false]]);
 });
 test('through a link the same: the hub gives who only talks their own, without its cost, whatever the other side sent', async () => {
   scene(); const path = '/instances/desk/mind/demo/r1'; const { openRequest, requests } = await import('../src/requests.mjs'); openRequest('demo', 'two rates', undefined, { by: { person: 'leo', hub: 'hub' } }); const { number } = requests('demo').at(-1); put(host.P.state, `${number}/task.json`, JSON.stringify({ stage: 'code', branch: 'x' })); put(host.P.state, `${number}/journal.jsonl`, ENTRIES.map((e) => JSON.stringify(e)).join('\n'));

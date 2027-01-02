@@ -24,7 +24,7 @@ export const PRICES = {
     [33 * M, done('one-price', 'test', 'next', { kind: 'make' })], [32 * M, chose('one-price', 'give', 'test', 'The tests need nothing of this machine, and tower is free: it writes them while the model here stays loaded.', { seen: ['report one-price'], seconds: 6 })],
     [31 * M, said('mind', 'An old order keeps the rate of its day, so that an invoice never changes. Tell me if you want it otherwise.')],
     [25 * M, said('person', 'Good. And the yen has no decimals.')], [13 * M, done('test', 'code')],
-    [12 * M, chose('test', 'next', 'code', 'The tests of tower fail for the right reason, and one of them writes the yen without decimals, as you asked.', { seen: ['change test/price.test.ts', 'try npm test -- test/price.test.ts'], seconds: 8 })],
+    [12 * M, chose('test', 'next', 'code', 'The tests fail for the right reason, and one of them writes the yen without decimals, as you asked.', { seen: ['change test/price.test.ts', 'try npm test -- test/price.test.ts'], seconds: 8 })],
   ]),
 };
 // One that a judge refused three times: what it tried each time.

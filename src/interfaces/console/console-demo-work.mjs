@@ -74,23 +74,23 @@ export const world = ({ clock = Date.now, version = '0.1.0' } = {}) => {
     const c = conversationOf(s.events); const t = taskOf(s);
     return {
       instance: s.instance, project: s.project, repo: repoOf(s), id: s.id, kind: s.kind, status: c.status, title: c.proposal?.title ?? short(said(s)[0].text), by: s.by, at: s.opened, turn: turnOf(s, c.status),
-      task: t && { stage: t.stage, stages: c.proposal?.goal ? [] : stagesOf(s), url: t.url, stopped: t.stopped, further: Boolean(t.stopped && t.further) }, issue: s.issue, production: s.production, count: s.events.length,
+      task: t && { stage: t.stage, stages: c.proposal?.goal ? [] : stagesOf(s), url: t.url, stopped: t.stopped, further: Boolean(t.stopped && t.further), asks: Boolean(t.stopped && s.waits) }, issue: s.issue, production: s.production, count: s.events.length,
       ahead: unstarted(s) ? w.sessions.filter((o) => o !== s && o.instance === s.instance && o.opened < s.opened && unstarted(o)).length : 0,
     };
   };
   const toldOf = (s) => {
     const c = conversationOf(s.events); const t = taskOf(s);
-    return { id: s.id, project: s.project, kind: s.kind, status: c.status, questions: c.questions, proposal: c.proposal && light(c.proposal), ...standOf(s, c), why: c.status === 'failed' ? c.why : null, ...(s.kind === 'software' ? { task: t && { stage: t.stage, url: t.url, stopped: t.stopped } } : { production: s.production }), by: s.by, count: s.events.length, events: s.events.map(({ key, read, ...e }) => (e.type === 'looked' ? lookOf(e) : light(e))) };
+    return { id: s.id, project: s.project, kind: s.kind, status: c.status, questions: c.questions, proposal: c.proposal && light(c.proposal), ...standOf(s, c), why: c.status === 'failed' ? c.why : null, ...(s.kind === 'software' ? { task: t && { stage: t.stage, url: t.url, stopped: t.stopped, ...(t.stopped && s.waits && { asks: true }) } } : { production: s.production }), by: s.by, count: s.events.length, events: s.events.map(({ key, read, ...e }) => (e.type === 'looked' ? lookOf(e) : light(e))) };
   };
   const working = (i) => (i.paused ? [] : w.sessions.filter((s) => s.instance === i.name && s.task && !s.task.stopped && !['open', 'closed', 'goal'].includes(taskOf(s).stage)));
   const sinceOf = (s) => taskOf(s).since ?? s.started + Math.floor((clock() - s.started) / STEP) * STEP;
   const graphFor = (s, route = s?.route) => graphOf(routed(MACHINE_DEFAULTS.flow, route), { shape: s?.shape }); const graph = graphFor();
   // What each work went through, as its journal says it: the story that it has, then what the flow foresaw up to where it stands.
-  // What a person told it is answered a moment later.
+  // What a person told it is read, and answered, a moment later.
   const entriesOf = (s, { stage, stopped }) => {
     const moving = s?.task?.stage === 'moving'; const since = moving ? sinceOf(s) : s?.started ? sinceOf(s) : w.at - 20 * 60_000; const model = (s?.instance ?? self.name) === self.name ? 'cloud' : 'default';
     const own = goneOn(s?.log ?? [], stagesOf(s), stage, { since, each: s?.started ? STEP : moving ? named(s.instance).move.every : 9 * 60_000, model });
-    const walked = s?.log || !stopped ? own : [...own, { at: iso(since), type: 'step-stopped', facts: { step: stage, seconds: 300 } }]; const words = (s?.told ?? []).flatMap((m) => [{ at: iso(m.at), type: 'said', facts: { by: 'person', words: m.words } }, ...(clock() - m.at < THINKS ? [] : [{ at: iso(m.at + THINKS), ...heard(m.words) }])]);
+    const walked = s?.log || !stopped ? own : [...own, { at: iso(since), type: 'step-stopped', facts: { step: stage, seconds: 300 } }]; const words = (s?.told ?? []).filter((m) => clock() - m.at >= THINKS).flatMap((m) => [{ at: iso(m.at + THINKS - 1), type: 'said', facts: { by: 'person', words: m.words } }, { at: iso(m.at + THINKS), ...heard(m.words) }]);
     return [...walked, ...words].map((e, n) => [e, n]).sort(([a, n], [b, m]) => Date.parse(a.at) - Date.parse(b.at) || n - m).map(([e]) => e);
   };
   // What a person does to a work ends its story there: what comes next is told from that point.

@@ -16,7 +16,7 @@ import { demoProjects } from './console-demo-projects.mjs';
 import { projectsRoute } from './console-projects.mjs';
 import { world } from './console-demo-work.mjs';
 import { HEADERS, movedTo, pageFile } from './console-page.mjs';
-import { withoutCost } from './console-mind.mjs';
+import { withoutMachines } from './console-mind.mjs';
 import { mayGive, papersRoute, veiled } from './console-papers.mjs';
 import { effortProblem, TO_TASK } from './console-rules.mjs';
 import { cameFrom, listen } from './dashboard.mjs';
@@ -150,7 +150,7 @@ export const demoServer = ({ clock = Date.now, wait = 250 } = {}) => {
     if (['machine', 'terminal'].includes(head)) return inside(caller, request, url, gone, i, [head, ...rest]); const ofProject = () => i.projects.some((p) => p.name === rest[0]) || refuse(404, `no project "${rest[0]}" here for you`);
     if (request.method === 'GET' && head === 'mind' && rest.length === 2) {
       const whole = caller.may.includes('read'); if (i.link && !i.link.may.includes(whole ? 'read' : 'talk')) refuse(403, `the link to ${name} does not allow this (${whole ? 'read' : 'talk'})`); const s = d.find(name, ...rest); if (!whole && !(s && theirs(caller, s))) refuse(403, 'this work is not one of yours');
-      const found = d.mindOf(i, ...rest) ?? refuse(404, `no task "${rest[1]}"`); return [200, whole ? found : withoutCost(found)];
+      const found = d.mindOf(i, ...rest) ?? refuse(404, `no task "${rest[1]}"`); return [200, whole ? found : withoutMachines(found)];
     }
     if (request.method === 'GET') {
       needs(caller, 'read'); if (i.link && !i.link.may.includes('read')) refuse(403, `the link to ${name} does not allow this (read)`); if (head === 'state.json') return [200, { ...d.stateOf(i), write: i.write, code: caller.code }];

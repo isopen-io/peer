@@ -47,8 +47,12 @@ export const mindOf = (project, id, by = null) => {
     cost: { in: sum((d) => d.used?.in ?? 0), out: sum((d) => d.used?.out ?? 0), money: on?.money ?? 0, currency: machine().currency, limit: spend?.work || null },
   };
 };
-// For whoever sees their own sessions, and not the machine: which model answered and what it cost stay with those who run it.
-export const withoutCost = (m) => ({ ...m, cost: null, moments: m.moments.map((x) => ('used' in x ? { ...x, used: null } : x)) });
+// For whoever sees their own sessions, and not the machines: which model answered, what it cost and who the neighbours are stay with
+// those who run them. What it wrote of giving a step away names them, so that it was given is all that is said.
+const ABROAD = ['give', 'consult'];
+export const withoutMachines = (m) => ({
+  ...m, cost: null, moments: m.moments.map((x) => ('used' in x ? { ...x, used: null, why: x.act === 'give' ? '' : x.why, seen: x.seen.filter((s) => !ABROAD.includes(s.split(' ')[0])), refused: x.refused.map((r) => (ABROAD.includes(r.act) ? { ...r, why: '' } : r)) } : x)),
+});
 
 // --- what is remembered of the project ---------------------------------------------------------------
 export const memoryOf = (project, repo) => {

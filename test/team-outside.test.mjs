@@ -6,6 +6,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
+import { peer } from './team-peers.mjs';
 import { AgentCard, Artifact, Message, SendMessageRequest, TaskState } from '@a2a-js/sdk';
 import { ClientFactory, ClientFactoryOptions, DefaultAgentCardResolver, JsonRpcTransportFactory } from '@a2a-js/sdk/client';
 import { AgentEvent, DefaultRequestHandler, InMemoryTaskStore, JsonRpcTransportHandler, ServerCallContext } from '@a2a-js/sdk/server';
@@ -61,6 +62,11 @@ test('a key with the right to work is the road of a contract, closed until this 
   assert.match((await allDoctorLines(['./interfaces/team/team.mjs']))[0].bad, /its page has no port/); takeKey('far'); takeKey('partner'); removeValue('team.take');
 });
 
+test('a linked Peer asks a question through its link, and the same session answers it', async () => {
+  agents({ consult: 'echo "In src/double.mjs." > .peer-task/answer.md' }); setValue('dashboard.port', at.split(':').at(-1)); const laptop = await peer('laptop'); const said = await laptop.ok('link', 'here', home, '--as', 'tower', '--projects', 'me/demo'); assert.match(said, /now follows tower/); assert.doesNotMatch(said, /Nothing answers there/);
+  const asking = laptop.do('neighbours.askNeighbour', 'tower', 'Where is the double computed?', { project: 'me/demo' }); while (!someoneWaits('demo')) await new Promise((d) => { setTimeout(d, 30); }); await answerAll(); assert.deepEqual(await asking, { words: 'In src/double.mjs.', from: 'tower', state: 'completed' }); assert.equal(questions().at(-1).by, 'laptop'); await assert.rejects(laptop.do('neighbours.askNeighbour', 'tower', 'x', { project: 'me/other' }), /may not ask about that project/); removeValue('dashboard.port');
+});
+
 // The other way: a server made with the official library, and Peer that asks it.
 const agentOf = async (execute, { secured = false, url } = {}) => {
   const heard = []; let handler; const s = createServer(async (q, r) => {
@@ -80,11 +86,11 @@ test('a server of the official library answers a question of Peer, at once or la
 });
 
 test('by hand: an agent is added from its card, asked, and removed; a key is given and taken', async () => {
-  const peer = (...args) => new Promise((done) => { let text = ''; const p = spawn(process.execPath, [join(host.APP, 'src/cli.mjs'), 'team', ...args], { env: { ...process.env, PEER_HOME: home } }); p.stdout.on('data', (b) => { text += b; }); p.stderr.on('data', (b) => { text += b; }); p.on('close', (code) => done({ code, text })); }); removeValue('agents.ledger');
-  const { base } = await agentOf(async (c, bus) => { bus.publish(reply(c, 'It is 20 %.\u001b[31m')); bus.finished?.(); }); const added = await peer('add', base); assert.equal(added.code, 0, added.text); assert.match(added.text, /ledger is Ledger, 2\.1: Knows the accounts\.\n  Accounts: Answers\nWhat you ask it leaves this machine\. peer team ask ledger/); assert.match((await peer('add', base)).text, /an agent is called ledger already/);
-  const asked = await peer('ask', 'ledger', '-p', 'demo', 'What', 'is the rate?'); assert.equal(asked.code, 0, asked.text); assert.match(asked.text, /^It is 20 %\./); assert.ok(!asked.text.includes('\u001b'), 'its words do not drive the terminal'); const key = await peer('key', 'partner', '--may', 'consult', '--projects', 'me/demo'); assert.equal(key.code, 0, key.text); assert.match(key.text, /\npeer-team-[\w-]{43}\n/); assert.match((await peer('key', 'partner')).text, /name its projects/);
-  const said = await peer(); assert.equal(said.code, 0, said.text); assert.match(said.text, /ledger +outside +Ledger 2\.1; answers questions, for any project you ask about/); assert.match(said.text, /partner +may consult, for me\/demo; since \d{4}-/); assert.match(said.text, /Asked here\n[\s\S]*q-[0-9a-f]{16}  partner, about demo: "Where is the double/); assert.ok(!said.text.includes(key.text.match(/peer-team-\S+/)[0]));
-  assert.match((await peer('remove', 'partner')).text, /The key of partner opens nothing any more/); assert.match((await peer('remove', 'ledger')).text, /ledger is not asked anything any more/); assert.match((await peer('remove', 'ledger')).text, /no agent and no key is called "ledger"/); assert.match((await peer('merge')).text, /usage: peer team/); setValue('agents.ledger', JSON.stringify({ a2a: base }));
+  const team = (...args) => new Promise((done) => { let text = ''; const p = spawn(process.execPath, [join(host.APP, 'src/cli.mjs'), 'team', ...args], { env: { ...process.env, PEER_HOME: home } }); p.stdout.on('data', (b) => { text += b; }); p.stderr.on('data', (b) => { text += b; }); p.on('close', (code) => done({ code, text })); }); removeValue('agents.ledger');
+  const { base } = await agentOf(async (c, bus) => { bus.publish(reply(c, 'It is 20 %.\u001b[31m')); bus.finished?.(); }); const added = await team('add', base); assert.equal(added.code, 0, added.text); assert.match(added.text, /ledger is Ledger, 2\.1: Knows the accounts\.\n  Accounts: Answers\nWhat you ask it leaves this machine\. peer team ask ledger/); assert.match((await team('add', base)).text, /an agent is called ledger already/);
+  const asked = await team('ask', 'ledger', '-p', 'demo', 'What', 'is the rate?'); assert.equal(asked.code, 0, asked.text); assert.match(asked.text, /^It is 20 %\./); assert.ok(!asked.text.includes('\u001b'), 'its words do not drive the terminal'); const key = await team('key', 'partner', '--may', 'consult', '--projects', 'me/demo'); assert.equal(key.code, 0, key.text); assert.match(key.text, /\npeer-team-[\w-]{43}\n/); assert.match((await team('key', 'partner')).text, /name its projects/);
+  const said = await team(); assert.equal(said.code, 0, said.text); assert.match(said.text, /ledger +outside +Ledger 2\.1; answers questions, for any project you ask about/); assert.match(said.text, /partner +may consult, for me\/demo; since \d{4}-/); assert.match(said.text, /Asked here\n[\s\S]*q-[0-9a-f]{16}  partner, about demo: "Where is the double/); assert.ok(!said.text.includes(key.text.match(/peer-team-\S+/)[0]));
+  assert.match((await team('remove', 'partner')).text, /The key of partner opens nothing any more/); assert.match((await team('remove', 'ledger')).text, /ledger is not asked anything any more/); assert.match((await team('remove', 'ledger')).text, /no agent and no key is called "ledger"/); assert.match((await team('merge')).text, /usage: peer team/); setValue('agents.ledger', JSON.stringify({ a2a: base }));
 });
 
 test('its key goes only where it was given for, and what holds a secret is not asked', async () => {

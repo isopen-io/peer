@@ -18,6 +18,7 @@ export const DOCTORS = [
   './fleet.mjs',
   './elsewhere.mjs',
   './grants.mjs',
+  './models/away.mjs',
   './interfaces/remote/remote.mjs',
   './interfaces/console/dashboard.mjs',
 ];

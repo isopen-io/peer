@@ -34,6 +34,12 @@ export const resolveAgent = (name, { agents, engine, models = {}, providers = {}
   return { name, edit: true, web: false, mcp: {}, env: {}, vision: a.url ? false : sees(engine.vision, engine.serve), ...a, model: a.model ?? engine.model, url: (a.url ?? local).replace(/\/$/, ''), context: a.context ?? engine.context };
 };
 
+// The agent of a step: the one it names, or the first, with the model of the step when it has its own.
+export const agentOf = (all, name, model) => {
+  const found = name && Object.hasOwn(all.agents, name) ? name : Object.keys(all.agents)[0];
+  return resolveAgent(found, model === undefined ? all : { ...all, agents: { ...all.agents, [found]: { ...all.agents[found], model } } });
+};
+
 // OpenCode speaks to each server in the language that it prefers.
 const PACKAGES = { anthropic: '@opencode/ai/providers/anthropic-compatible' };
 export const opencodeConfig = (template, agent) => ({

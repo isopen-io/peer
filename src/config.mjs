@@ -42,6 +42,8 @@ export class HostFailure extends Stop {}
 export class Offline extends HostFailure {}
 // A setting that cannot be read is nobody's failure: Peer waits for it, and no task pays for it.
 export class BadSettings extends HostFailure {}
+// The day's money for the models of a provider is used: that passes by itself, and no task pays for it.
+export class Spent extends BadSettings {}
 const unreadable = (reason) => { throw new BadSettings(reason); };
 export const hostFailure = (reason) => { throw new HostFailure(reason); };
 
@@ -440,6 +442,7 @@ const checkMachine = (raw, at) => {
     ...Object.entries(catalogue).flatMap(([n, m]) => [
       ...(n === DEFAULT_MODEL || !/^[a-z0-9][a-z0-9.-]*$/.test(n) ? [`models.${n}: choose another name (lower-case letters, digits, dots, dashes; not "${DEFAULT_MODEL}")`] : []),
       ...(m?.kind === 'text' && !m.model ? [`models.${n}.model: missing`] : []),
+      ...(m?.price !== undefined && m?.provider === undefined ? [`models.${n}.price: only with a provider, whose answers Peer counts`] : []),
       ...(m?.provider === undefined ? [] : [
         ...(m.kind !== 'text' ? [`models.${n}.provider: only for a text model, a ${m.kind} model is a command`] : []),
         ...['url', 'serve', 'memory'].filter((k) => m[k] !== undefined).map((k) => `models.${n}.${k}: not with a provider, which has its own address (providers.${m.provider}.url)`),

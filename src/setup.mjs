@@ -156,7 +156,9 @@ export const doctor = async () => {
   const model = modelSaid({ ready: await engineReady({ seconds: 60 }), busy: Boolean(activity()) });
   if (model.ok === null) console.log(`  · ${model.text}`); else line(model.ok, model.text, model.text);
   const eyes = Object.keys(m.projects).length > 0 && agentNamed();
-  if (eyes?.vision) line(await seesPictures(eyes), 'the model sees pictures', 'the model does not see pictures: "peer logs engine", or remove --language-only from engine.serve');
+  // A question to a provider is paid: nobody asks it at each look.
+  if (eyes?.provider) console.log(`  · ${eyes.entry} is at the provider "${eyes.provider.name}"${eyes.vision ? ', and sees pictures, as peer.yaml says' : ''}: "peer models test ${eyes.entry}" asks it something`);
+  else if (eyes?.vision) line(await seesPictures(eyes), 'the model sees pictures', 'the model does not see pictures: "peer logs engine", or remove --language-only from engine.serve');
   else if (eyes) console.log('  – the model does not see pictures: remove --language-only from engine.serve');
   line(serviceState('engine') === 'running', 'engine service', 'engine service is off: "peer start"');
   (await allDoctorLines()).forEach((l) => line(l.ok, l.good, l.bad));

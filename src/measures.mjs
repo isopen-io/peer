@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
 import { cpus, homedir, totalmem } from 'node:os';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { HOME, HostFailure, machine, setValue, Stop, stop } from './config.mjs';
 import { APP, run, say, serve, want, wanted, withoutModel } from './host.mjs';
 import { settings, textAgent } from './ask.mjs';
@@ -16,6 +17,12 @@ import { ffmpeg, measure, needFfmpeg } from './media.mjs';
 import { DEFAULT_MODEL, engineFor, MODEL_KINDS, takes } from './rules.mjs';
 import { sayReaders } from './senses.mjs';
 import { framesFor, judge, refusals } from './studio-rules.mjs';
+import { awayNow } from './models/away.mjs';
+import { keyMissing } from './models/keys.mjs';
+import { PROVIDERS, providerNamed, spokenTo } from './models/providers.mjs';
+import { listOf } from './models/reach.mjs';
+import { moneyText, spendLines, spentToday } from './models/spend.mjs';
+import { converse } from './models/talk.mjs';
 
 const FILE = join(HOME, 'measures.jsonl');
 const SAMPLES = join(HOME, 'measures');
@@ -60,7 +67,7 @@ export const sayMeasure = (m) => {
   if (install) return `not installed here (${day})`;
   if (!m.works) return `does not work here (${day}): ${m.why.split('\n')[0].slice(0, 160)}`;
   return [`works here (${day})`, m.speed && `${m.speed} tokens/s`, m.first !== undefined && `first token in ${m.first} s`, m.tools && `${m.tools} tool calls right`,
-    m.job && `${m.job} in ${m.seconds} s`, m.memory && `about ${m.memory} GB more memory in use`].filter(Boolean).join(' · ');
+    m.job && `${m.job} in ${m.seconds} s`, m.cost && `for ${m.cost}`, m.memory && `about ${m.memory} GB more memory in use`].filter(Boolean).join(' · ');
 };
 
 // --- the jobs ---------------------------------------------------------------------------------------
@@ -125,8 +132,19 @@ const speedOf = async (agent, minutes) => {
   // A server that does not count its tokens gives no speed: none is guessed.
   return { first: round((first - start) / 1000, 2), ...(tokens > 1 && last > first ? { speed: round((tokens - 1) / ((last - first) / 1000)) } : {}) };
 };
+// At a provider, the same five calls by the way that the mind takes: how fast it writes is its own affair, and is not paid for.
+const farAnswer = async (agent, all) => {
+  if (!(await serve(agent))) stop(`the provider "${agent.provider.name}" does not answer`);
+  const tools = [{ name: TOOL.function.name, does: TOOL.function.description, args: TOOL.function.parameters }]; const start = Date.now(); const before = spentToday().money; let right = 0;
+  for (const [path, from, lines] of CALLS) {
+    const { calls } = await converse(agent, { messages: [{ role: 'user', text: `Call read_file on the file ${path}, from line ${from}, for ${lines} line(s).` }], tools, most: 4000, minutes: all.limits.agent_minutes, role: 'judge' });
+    if (calls.length === 1 && calls[0].name === 'read_file' && isDeepStrictEqual(calls[0].args, { path, from, lines })) right += 1;
+  }
+  const works = right === CALLS.length; const cost = spentToday().money - before;
+  return { works, ...(works ? {} : { why: `${right} of ${CALLS.length} tool calls right: an agent needs all of them` }), tools: `${right}/${CALLS.length}`, job: 'five questions', seconds: round((Date.now() - start) / 1000), ...(agent.price && { cost: moneyText(Math.max(0, cost), all.currency) }) };
+};
 const answer = async (name, all) => {
-  const agent = textAgent(all, name); const before = wanted();
+  const agent = textAgent(all, name); if (agent.provider) return farAnswer(agent, all); const before = wanted();
   try {
     if (!(await serve(agent, { minutes: 240 }))) stop('the model does not answer: "peer logs engine"');
     const minutes = all.limits.agent_minutes;
@@ -142,7 +160,7 @@ const answer = async (name, all) => {
 const testable = (kind) => kind === 'text' || Object.hasOwn(JOBS, kind);
 const testOne = async (all, name) => {
   const model = described(all, name);
-  say(`${name}: ${model.kind === 'text' ? 'its speed, then five tool calls' : JOBS[model.kind].job}`);
+  say(`${name}: ${model.provider ? `five tool calls, asked of the provider "${model.provider}"` : model.kind === 'text' ? 'its speed, then five tool calls' : JOBS[model.kind].job}`);
   let found;
   try { found = model.kind === 'text' ? await answer(name, all) : await makeOne(name, model, all.limits.make_minutes); } catch (e) {
     // What this machine interrupted says nothing of the model.
@@ -171,10 +189,25 @@ export const testModels = async (asked) => {
 
 // --- peer models add --------------------------------------------------------------------------------
 // A server that already runs, here or elsewhere: it is written in the catalogue only if it answers fast enough to be of use.
-export const addModel = async (name, address, id) => {
-  const all = machine();
-  if (!/^[a-z0-9][a-z0-9-]*$/.test(name ?? '') || name === DEFAULT_MODEL) stop('usage: peer models add <name> <url> [model], a name of lower-case letters, digits and dashes');
+const newName = (all, name, usage) => {
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(name ?? '') || name === DEFAULT_MODEL) stop(`usage: ${usage}, a name of lower-case letters, digits and dashes`);
   if (Object.hasOwn(all.models, name)) stop(`"${name}" is already in the catalogue: choose another name, or "peer config unset models.${name}"`);
+};
+// A model of a provider. Nothing is bought for it: its provider is asked for its list, when there is a key to ask with.
+export const addFrom = async (name, from, model) => {
+  const all = machine(); newName(all, name, 'peer models add <name> --provider <provider> <model>');
+  const provider = providerNamed(from, all.providers) ?? stop(`"${from}" is not a provider (built in: ${Object.keys(PROVIDERS).join(', ')}; yours go in "providers")`);
+  const speaks = Object.keys(provider.at)[0]; const missing = keyMissing(spokenTo(provider, speaks)); let known = null;
+  if (!missing) try { const r = await listOf(spokenTo(provider, speaks), speaks); if ([401, 403].includes(r.status)) stop(`the provider "${from}" refuses the key (${r.status}): "peer keys add ${from}" replaces it`); known = r.models?.length > 0 ? r.models : null; } catch (e) { if (e instanceof Stop) throw e; say(`the provider "${from}" does not answer now: the name of the model is not checked`); }
+  if (!model) stop(`which one? peer models add ${name} --provider ${from} <model>${known ? `: ${known.slice(0, 40).map((m) => m.id).join(', ')}` : ''}`);
+  const found = known?.find((m) => [model, `models/${model}`].includes(m.id));
+  if (known && !found) { const near = known.filter((m) => model.split(/[/:-]/).some((w) => w.length > 2 && m.id.includes(w))); stop(`the provider "${from}" has no "${model}": ${(near.length > 0 ? near : known).slice(0, 20).map((m) => m.id).join(', ')}`); }
+  setValue(`models.${name}`, JSON.stringify({ kind: 'text', provider: from, model, ...(found?.context && { context: found.context }) }));
+  say([`${name}: ${model}, at the provider "${from}"${found ? '' : known ? '' : ', a name that nobody has checked'}. Nothing uses it yet, and nothing leaves until you say so:`, ...(missing ? [`  ${missing}`] : []), `  peer models test ${name}                       five questions, to see that it calls a tool right`,
+    `  peer config set models.${name}.price '{ in: 3, out: 15 }'    its price for a million tokens, so that limits.spend holds it`, `  peer config set use.mind ${name}                it decides, and the model of this machine writes`].join('\n'));
+};
+export const addModel = async (name, address, id) => {
+  const all = machine(); newName(all, name, 'peer models add <name> <url> [model]');
   if (!/^https?:\/\/[^\s/?#@]+(\/[^\s?#@]*)?$/.test(address ?? '')) stop('the address is http://… or https://…, such as http://192.168.1.20:8000');
   const url = address.replace(/\/+$/, '').replace(/\/v1$/, '');
   const list = await fetch(`${url}/v1/models`, { headers: { authorization: 'Bearer local' }, signal: AbortSignal.timeout(30_000) }).then((r) => (r.ok ? r.json() : null), () => null);
@@ -194,11 +227,11 @@ export const addModel = async (name, address, id) => {
 export const listModels = () => {
   const m = machine(); const here = thisMachine(); const { bavail, bsize } = statfsSync(homedir());
   const line = (text) => `${' '.repeat(28)}${text}`;
-  const chosen = (use) => [...MODEL_KINDS, 'vision'].filter((k) => use?.[k]).map((k) => `${k} ${use[k]}`).join(' · ');
+  const chosen = (use) => ['mind', ...MODEL_KINDS, 'vision'].filter((k) => use?.[k]).map((k) => `${k} ${[use[k]].flat().join(', then ')}`).join(' · ');
   console.log(`this machine      ${here.chip}, ${here.memory} GB of memory, ${Math.floor((bavail * bsize) / 1e9)} GB of disk free\n`);
   console.log(`${DEFAULT_MODEL.padEnd(16)}${'text'.padEnd(12)}${m.engine.model}\n${line(sayMeasure(lastMeasure(m, DEFAULT_MODEL, here)))}`);
   Object.entries(m.models).forEach(([name, x]) => console.log([
-    `${name.padEnd(16)}${x.kind.padEnd(12)}${x.model ?? x.run.split('\n')[0].slice(0, 80)}`, ...[x.license, x.install && `install: ${x.install}`, testable(x.kind) && sayMeasure(lastMeasure(m, name, here))].filter(Boolean).map(line),
+    `${name.padEnd(16)}${x.kind.padEnd(12)}${x.model ?? x.run.split('\n')[0].slice(0, 80)}`, ...[x.provider && `at the provider "${x.provider}"${x.price ? `, ${x.price.in} and ${x.price.out} ${m.currency} for a million tokens read and written` : ', without a price'}`, x.license, x.install && `install: ${x.install}`, testable(x.kind) && sayMeasure(lastMeasure(m, name, here))].filter(Boolean).map(line),
   ].join('\n')));
   console.log(`\nused everywhere   ${chosen(m.use)}`);
   console.log(`\n${sayReaders(m)}\n`);
@@ -206,5 +239,7 @@ export const listModels = () => {
     if (p.use) console.log(`${name}   ${chosen(p.use)}`);
     (p.parts ?? []).forEach((x) => console.log(`${name}, ${x.part}   ${chosen(x.use) || 'its own agents'}`));
   });
+  const away = awayNow(m).filter((p) => p.away.length > 0); if (away.length > 0) console.log(`\nwhat leaves this machine for a model\n${away.flatMap((p) => p.away.map(({ agent, what }) => `  ${p.name}   ${agent.entry ?? agent.model}${agent.provider ? `, at the provider "${agent.provider.name}"` : ''}: ${what.join(', ')}${p.refused ? '. REFUSED by its settings' : ''}`)).join('\n')}`);
+  const paid = spendLines(m); if (paid.length > 0) console.log(`\nspent at providers\n${paid.map((l) => `  ${l}`).join('\n')}`);
   console.log('\n"peer models test all" runs each model in use once and keeps its speed and its memory.');
 };

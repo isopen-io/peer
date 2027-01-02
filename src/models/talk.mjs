@@ -10,7 +10,8 @@
 
 import { BadSettings, hostFailure, Stop, stop } from '../config.mjs';
 import { without } from './keys.mjs';
-import { pathOf, reader, send, usedIn, whole } from './wire.mjs';
+import { overSpent, spend } from './spend.mjs';
+import { counter, MOST, pathOf, reader, send, usedIn, whole } from './wire.mjs';
 
 const isMap = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 // Who wrote a message: another model would not read its thoughts.
@@ -148,31 +149,40 @@ export const verdictOf = (status, text) => {
 const sayingOf = (text) => { let j; try { j = JSON.parse(text); } catch { /* words, then */ } const e = (Array.isArray(j) ? j[0] : j)?.error ?? j?.message; return String((isMap(e) ? e.message : e) ?? text).replace(/\s+/g, ' ').trim().slice(0, 300); };
 // Statuses that come inside an answer, or in the middle of a stream.
 const NAMED = { overloaded_error: 529, rate_limit_error: 429, api_error: 500, authentication_error: 401, permission_error: 403, billing_error: 402, not_found_error: 404, request_too_large: 413, invalid_request_error: 400 };
-const inside = (error) => ({ status: Number.isInteger(error.code) && error.code >= 400 ? error.code : NAMED[error.type] ?? 500, text: JSON.stringify({ error }) });
+export const inside = (error) => ({ status: Number.isInteger(error.code) && error.code >= 400 ? error.code : NAMED[error.type] ?? 500, text: JSON.stringify({ error }) });
 
 const TRIES = 6;
 const nap = (ms, signal) => new Promise((done) => { const t = setTimeout(done, ms); signal?.addEventListener('abort', () => { clearTimeout(t); done(); }, { once: true }); });
 const once = async (agent, to, body, { speaks, signal, silence, forget, by }) => {
   let r; try { r = await send(to, pathOf(speaks), { speaks, body, signal, silence, forget }); } catch (e) { if (e instanceof BadSettings) throw e; return { lost: e }; }
+  const { from, join } = LANGUAGE[speaks]; let used;
   try {
-    const { from, join } = LANGUAGE[speaks];
     if (r.statusCode !== 200) return { status: r.statusCode, headers: r.headers, key: r.key, text: await whole(r, 1024 * 1024) };
-    let json;
-    if (/event-stream/.test(r.headers['content-type'] ?? '')) { const events = []; let size = 0; const hear = reader((e) => events.push(e)); for await (const b of r) { size += b.length; if (size > 128 * 1024 * 1024) { r.destroy(); throw Object.assign(new Error('an answer that does not end'), { code: 'TOO_LARGE' }); } hear(b); } hear(Buffer.from('\n')); json = join(events); if (json === null) return { lost: new Error('the answer was cut before its end') }; } else json = JSON.parse(await whole(r));
+    const c = counter(speaks, body); used = () => c.used(); let json;
+    if (/event-stream/.test(r.headers['content-type'] ?? '')) {
+      const events = []; let size = 0; const hear = reader((e) => { events.push(e); c.event(e); });
+      for await (const b of r) { size += b.length; if (size > 2 * MOST) { r.destroy(); throw Object.assign(new Error('an answer that does not end'), { code: 'TOO_LARGE' }); } hear(b); }
+      hear(Buffer.from('\n')); json = join(events); if (json === null) return { lost: new Error('the answer was cut before its end'), used };
+    } else { used = undefined; json = JSON.parse(await whole(r)); c.event(json); used = () => c.used(); }
     if (isMap(json?.error) && !json.choices && !json.content) return { ...inside(json.error), headers: r.headers, key: r.key };
-    const said = isMap(json) ? from(json, by) : null; return said ? { said } : { odd: true };
-  } catch (e) { if (e instanceof SyntaxError) return { odd: true }; if (e.code === 'TOO_LARGE') return { large: e.message }; return { lost: e }; }
+    const said = isMap(json) ? from(json, by) : null; return said ? { said, used } : { odd: true, used };
+  } catch (e) { if (e instanceof SyntaxError) return { odd: true }; if (e.code === 'TOO_LARGE') return { large: e.message, used }; return { lost: e, used }; }
 };
 // `minutes` holds every try, and the waits between them. `most`, in tokens, is the longest answer.
-export const converse = async (agent, { system, messages, tools, minutes = 10, most, signal: wanted } = {}) => {
+// `role` says for whom it is counted: src/models/spend.mjs.
+export const converse = async (agent, { system, messages, tools, minutes = 10, most, role = 'mind', signal: wanted } = {}) => {
   const speaks = agent.speaks ?? 'openai'; if (!LANGUAGE[speaks]) throw new BadSettings(`Peer itself speaks openai or anthropic, and "${agent.entry ?? agent.model}" ${speaks}`);
-  // Without a provider: a server of yours, asked as before. With one, the answer comes as it is written: nothing between here and there cuts a line that is never silent.
+  // Without a provider: a server of yours, asked as it always was. With one, the answer comes as it is written: what stands between
+  // here and there cuts a line that stays silent.
   const to = agent.provider ?? { at: `${agent.url}/v1` }; const far = Boolean(agent.provider); const who = far ? `the provider "${to.name}"` : 'the model'; const by = writerOf(agent);
   const body = JSON.stringify(LANGUAGE[speaks].to({ model: agent.model, system, messages, tools, most, mostAs: to.most, stream: far, by }));
   const until = Date.now() + minutes * 60_000; const signal = wanted ? AbortSignal.any([wanted, AbortSignal.timeout(minutes * 60_000)]) : AbortSignal.timeout(minutes * 60_000);
   let forget = false; let why = '';
   for (let n = 1; ; n += 1) {
-    const r = await once(agent, to, body, { speaks, signal, silence: far ? 10 * 60_000 : undefined, forget, by }); if (r.said) return r.said;
+    const over = far ? overSpent(agent) : null; if (over) throw over;
+    const r = await once(agent, to, body, { speaks, signal, silence: far ? 10 * 60_000 : undefined, forget, by });
+    // A half answer is paid like a whole one.
+    if (far && r.used) spend({ agent, role, used: r.used() }); if (r.said) return r.said;
     if (wanted?.aborted) stop('the question to the model was left'); if (Date.now() >= until) return hostFailure(`${who} did not answer within ${minutes} minutes${why && ` (${why})`}`);
     if (r.large) stop(`${who} gave ${r.large}`);
     const text = r.text === undefined ? '' : without(sayingOf(r.text), r.key); why = r.status ? `it answered ${r.status}: ${text}` : r.odd ? 'its answer cannot be read' : without(r.lost?.message ?? 'the connection was lost', null);

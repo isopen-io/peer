@@ -19,7 +19,7 @@ const PAPER = 'document|slides|sheet';
 const STATES = 'ok|late|unreachable|refused|unknown|clock|none';
 
 export const SHAPES = {
-  right: 'read|talk|control|admin|machine|terminal',
+  right: 'read|talk|control|admin|work|machine|terminal',
   // Who asks, as the page shows it.
   who: (v) => (KINDS.object(v) && (v.owner === true || typeof v.person === 'string') ? [] : ['expected { owner: true } or { person }']),
   // Who opened a session, and through which hub, as the instance that holds it knows it; `hub` is null at that instance's own

@@ -7,12 +7,13 @@
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { bodyOf, rawOf, refuse } from '../api.mjs';
-import { machine } from '../../config.mjs';
+import { machine, stop } from '../../config.mjs';
 import { note } from '../console/console-journal.mjs';
 import { say } from '../../host.mjs';
+import { Away } from '../../team/away.mjs';
 import { closesPorts } from '../../platform.mjs';
 import { ask, exchange, forgotten, healthOf } from './link-ask.mjs';
-import { addressProblem, CHANGES_AN_HOUR, CLOCK, EVERY, fingerprint, greeted, helloKey, INVITATION_LASTS, invitationText, isEvery, isHalf, isName, isRepo, judged, linkKey, localPort, own, readInvitation, rightsProblem, signAnswer, signedBy, without } from './link-rules.mjs';
+import { addressProblem, CHANGES_AN_HOUR, CLOCK, EVERY, fingerprint, greeted, helloKey, INVITATION_LASTS, invitationText, isEvery, isHalf, isName, isRepo, judged, linkKey, localPort, own, readInvitation, REQUEST_LIMIT, rightsProblem, signAnswer, signedBy, TEAM, TEAM_AN_HOUR, TEAM_LIMIT, without } from './link-rules.mjs';
 import { changeLinks, linksNow, nonceKeeper, selfName } from './link-store.mjs';
 
 export { ask, healthOf, selfName };
@@ -26,6 +27,13 @@ const sealing = (key, nonce) => (status, body) => ({ 'x-peer-proof': signAnswer(
 // Before a good signature, one answer for everything: a link that ended and one that never was look the same.
 const bare = () => refuse(401, 'no such link');
 const bytesOf = async (request) => { try { return await rawOf(request); } catch { return bare(); } };
+// The address of the team takes commits, when a link of this machine gives that right to somebody: a few at once, so that nobody
+// fills the memory before its signature is read. Which names exist is not told by it.
+let heavy = 0; const TEAMS = 4;
+const teamBytes = async (request) => {
+  const open = heavy < TEAMS && Object.values(kept(Date.now()).in).some((l) => l.may.includes('work')); if (open) heavy += 1;
+  try { return await rawOf(request, open ? TEAM_LIMIT : REQUEST_LIMIT); } catch { return bare(); } finally { if (open) heavy -= 1; }
+};
 const kept = (now) => { try { return linksNow({ now }); } catch (e) { console.error(e.message); return bare(); } };
 
 // --- making a link ----------------------------------------------------------------------------------
@@ -150,7 +158,7 @@ const hourlyOf = (mark, now) => {
 // says first, and so does whatever else asks it for anything.
 export const linkCaller = async (request, url, hub, { clock = Date.now, keeper = fresh, write = machine().dashboard.write } = {}) => {
   // Read before the name is looked up: whoever announces a body and sends none waits as long for any name.
-  const body = await bytesOf(request);
+  const body = await (url.pathname === TEAM && request.method === 'POST' ? teamBytes(request) : bytesOf(request));
   const now = clock(); const link = own(kept(now).in, hub) ?? bare(); const { method, headers } = request; const mark = fingerprint(link.key);
   const { bare: unknown, said, refused } = await judged(link, { method, target: request.url, pathname: url.pathname, headers, body }, {
     now, fresh: keeper, repoOf: (project) => own(machine().projects, project)?.repo ?? null, write, hourly: hourlyOf(mark, now),
@@ -162,7 +170,7 @@ export const linkCaller = async (request, url, hub, { clock = Date.now, keeper =
   const holds = () => { if (url.pathname === '/own/leave') return true; try { return fingerprint(own(linksNow().in, hub)?.key ?? '') === mark; } catch { return false; } };
   return {
     kind: 'link', from: 'link', person: said.person, hub, link: mark, refused, holds,
-    may: refused ? [] : [...link.may], projects: refused ? [] : isEvery(link.projects) ? null : [...link.projects], seal: sealing(link.key, said.nonce),
+    here: link.here === true, may: refused ? [] : [...link.may], projects: refused ? [] : isEvery(link.projects) ? null : [...link.projects], seal: sealing(link.key, said.nonce),
     code: (right) => { no(); return link.may.includes(right) ? null : refuse(403, `this link does not give "${right}"`); },
     // A change is counted before anybody hears of it: nothing is left to count here.
     spend: no,
@@ -199,6 +207,7 @@ const administers = async (caller, ground, change) => {
 };
 const ofLink = async (request, url, caller, ground) => {
   if (caller.refused) refuse(caller.refused.code, caller.refused.words);
+  if (url.pathname === TEAM) return ofTeam(request, caller);
   if (request.method === 'GET') return url.pathname === '/own/hello' ? [200, { name: selfName(), version: VERSION, at: ground.clock() }] : null;
   if (url.pathname === '/own/leave') {
     await changeLinks((s) => { const link = own(s.in, caller.hub); return { state: link && fingerprint(link.key) === caller.link ? { ...s, in: without(s.in, caller.hub) } : s }; });
@@ -207,6 +216,22 @@ const ofLink = async (request, url, caller, ground) => {
   }
   return null;
 };
+// What a neighbour says to this Peer, and what it answers (src/team/answer.mjs). The link names who speaks, and its projects.
+const calls = new Map();
+const ofTeam = async (request, caller) => {
+  const now = Date.now(); const lately = (calls.get(caller.link) ?? []).filter((t) => now - t < 3_600_000); if (lately.length >= TEAM_AN_HOUR) refuse(429, `this link was used ${TEAM_AN_HOUR} times in an hour by its team: wait`); calls.set(caller.link, [...lately, now]);
+  const { answerTo, cardFor } = await import('../../team/answer.mjs'); const me = selfName();
+  const who = { name: caller.hub, key: `link ${caller.link}`, circle: caller.here ? 'here' : 'fleet', may: ['work', 'consult'], projects: caller.projects, me }; return [200, request.method === 'GET' ? cardFor({ url: TEAM, name: me, caller: who }) : await answerTo(await bodyOf(request, TEAM_LIMIT), who)];
+};
+// The instances that this one follows with the right "work", as the neighbours of its team (src/seams.mjs).
+export const teammates = () => Object.entries(linksNow().out).filter(([, l]) => l.may.includes('work')).map(([name, link]) => {
+  const said = async (what) => {
+    const a = await ask(name, { path: TEAM, large: true, ...what }); if (a.state === 'ok' && a.status === 200) return a.body;
+    if (['late', 'unreachable'].includes(a.state) || (a.state === 'ok' && (a.status === 429 || a.status >= 500))) throw new Away(a.error ?? a.body?.error ?? `it answers ${a.status}`); stop(String(a.error ?? a.body?.error ?? `it answers ${a.status}`).slice(0, 300));
+  };
+  return { name, circle: link.here ? 'here' : 'fleet', may: ['work', 'consult'], projects: link.projects, address: link.address, card: () => said({}), talk: (envelope, { wait = 30_000 } = {}) => said({ method: 'POST', body: envelope, wait }) };
+});
+
 // The addresses of links: `/links.json`, `POST /links`, `POST /links/in`, `DELETE /links/out|in/<name>`, and `/own/hello`,
 // which a hub asks to see that the instance is there. → [status, body], null for any other address.
 export const linksRoute = async (request, url, caller, ground) => {

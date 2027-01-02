@@ -25,7 +25,7 @@ test('a fault is said with the place where it is', () => {
   assert.deepEqual(fits('summary', short), ['summary.role: absent']);
   assert.deepEqual(fits('summary', { ...summary(), extra: 1 }), ['summary.extra: no shape names it']);
   assert.deepEqual(fits('summary', { ...summary(), loop: 'busy' }), ['summary.loop: expected one of working|idle|paused|off, got "busy"']);
-  assert.deepEqual(fits('fleet', { at: 1, instances: [{ ...summary(), may: ['read', 'approve'] }] }), ['fleet.instances[0].may[1]: expected one of read|talk|control|admin|machine|terminal, got "approve"']);
+  assert.deepEqual(fits('fleet', { at: 1, instances: [{ ...summary(), may: ['read', 'approve'] }] }), ['fleet.instances[0].may[1]: expected one of read|talk|control|admin|work|machine|terminal, got "approve"']);
   assert.deepEqual(fits('session', null), ['session: expected an object']);
 });
 

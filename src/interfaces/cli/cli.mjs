@@ -11,7 +11,7 @@ import { bench } from '../../bench.mjs';
 import { investigate, reviewBranch } from '../../beside.mjs';
 import { benchFaces } from '../../bench-faces.mjs';
 import { benchMusic } from '../../bench-music.mjs';
-import { getValue, HOME, machine, MACHINE_FILE, removeValue, setValue, stop } from '../../config.mjs';
+import { getValue, HOME, isForeign, machine, MACHINE_FILE, removeValue, setValue, stop } from '../../config.mjs';
 import { others } from '../../elsewhere.mjs';
 import { help } from './help.mjs';
 import { alone, APP, engineReady, gh, LOGS, P, policy, project, readTask, reapOrphans, run, say, taskFolder, usePart, useProject } from '../../host.mjs';
@@ -152,7 +152,7 @@ export const main = async () => {
       if (args[0]) {
         const m = machine();
         if (![...BUILT_IN, ...Object.keys(m.tools)].includes(args[0])) stop(`tool: ${[...BUILT_IN, ...Object.keys(m.tools)].join(', ')}`);
-        Object.keys(m.agents).forEach((a) => setValue(`agents.${a}.tool`, args[0]));
+        Object.keys(m.agents).filter((a) => !isForeign(m.agents[a])).forEach((a) => setValue(`agents.${a}.tool`, args[0]));
       }
       for (const s of SERVICES) await startService(s);
       await status();
@@ -180,6 +180,7 @@ export const main = async () => {
     remote: async () => (await import('../remote/remote.mjs')).remoteCommand(args),
     dashboard: async () => (await import('../console/dashboard.mjs')).dashboard(args),
     link: async () => (await import('../links/links.mjs')).linkCommand(args),
+    team: async () => (await import('../team/team-command.mjs')).teamCommand(args, { project: named }),
     // models
     models: () => (args[0] === 'add' ? alone(() => addModel(args[1], args[2], args[3]), { wait: true }) : ['try', 'test'].includes(args[0]) && args[1] ? alone(() => (args[0] === 'try' ? tryModel : testModels)(args[1]), { wait: true }) : args[0] ? stop(help('models').split('\n')[0]) : listModels()),
     voice: () => { if (named) choose(named); return args[0] === 'add' ? alone(() => voiceCommand(args, voice), { wait: true }) : voiceCommand(args, voice); },

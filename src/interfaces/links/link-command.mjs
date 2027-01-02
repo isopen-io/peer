@@ -2,17 +2,18 @@
 
 import { createInterface } from 'node:readline/promises';
 import { Refused } from '../api.mjs';
-import { machine, stop } from '../../config.mjs';
+import { HOME, machine, stop } from '../../config.mjs';
 import { ask, follow, followed, following, invite, removeIn, removeOut, selfName } from './links.mjs';
 import { isEvery, isName, own } from './link-rules.mjs';
 import { linksNow, rename } from './link-store.mjs';
 
-const USAGE = 'peer link [invite <hub> [--may read,talk,control,machine,terminal] [--projects <repository>,…|all] | add [--as <name>] [--at <address>] | remove <name> | name <name>]';
+const USAGE = 'peer link [invite <hub> [--may read,talk,control,work,machine,terminal] [--projects <repository>,…|all] | here <folder> [--as <name>] [--may …] [--projects …] | add [--as <name>] [--at <address>] | remove <name> | name <name>]';
 export const LEAVES = `What will leave this machine through this link, to that hub and whoever reads its page:
   read       names of projects, issue numbers and titles, the step under way, what holds Peer back, why a task stopped (first
              line), your pause reasons, addresses of pull requests, the check-up's lines
   talk       the sessions of the projects you name: what was asked, the questions and the proposals in full
-  Never      code, a diff, a log, a folder of this machine. A line that looks like a secret is hidden: that search knows usual
+  work       to the Peer of that hub, and not to its page: answers about the projects you name, and the commits of the work it gave
+  Never      through the others: code, a diff, a log, a folder of this machine. A line that looks like a secret is hidden: that search knows usual
              shapes, it is not a proof`;
 
 const options = (args, names) => {
@@ -53,7 +54,13 @@ const VERBS = {
     // the hub's page usually has this one.
     const end = port > 64_535 ? port - 1000 : port + 1000;
     const how = hosts.length > 0 ? 'peer link add' : `open a tunnel, then follow through it:\n  ssh -N -L ${end}:127.0.0.1:${port} <this machine>\n  peer link add --at http://127.0.0.1:${end}`;
-    console.log(`${LEAVES}\n\n${hub} may ${may.join(', ')}, for ${repos(given, 'no project: it sees the machine, not what it works on')}.\n${may.some((r) => r !== 'read') && !write ? 'Nothing can be changed here until: peer config set dashboard.write true\n' : ''}\n${invitation}\n\nIt serves once, until ${new Date(expires).toTimeString().slice(0, 5)}. It holds a secret: whoever has it first is the hub. On ${hub}: ${how}\nThe page must be served here: peer start, or peer dashboard.`);
+    console.log(`${LEAVES}\n\n${hub} may ${may.join(', ')}, for ${repos(given, 'no project: it sees the machine, not what it works on')}.\n${may.some((r) => !['read', 'work'].includes(r)) && !write ? 'Nothing can be changed here until: peer config set dashboard.write true\n' : ''}${may.includes('work') && machine().team.take === 'never' ? 'No work is taken here until: peer config set team.take linked\n' : ''}\n${invitation}\n\nIt serves once, until ${new Date(expires).toTimeString().slice(0, 5)}. It holds a secret: whoever has it first is the hub. On ${hub}: ${how}\nThe page must be served here: peer start, or peer dashboard.`);
+  },
+  here: async (args) => {
+    const { rest: [folder, ...more], found } = options(args, ['as', 'may', 'projects']); if (!folder || more.length > 0) stop(`usage: ${USAGE}`); const { linkHere } = await import('./link-here.mjs');
+    const l = await linkHere(folder, { as: found.as, ...(found.may ? { may: split(found.may) } : {}), ...(found.projects && found.projects.trim() !== 'all' ? { projects: split(found.projects) } : {}) });
+    const answers = (await ask(l.name, { path: '/own/hello', wait: 3000 })).state === 'ok';
+    console.log([`This Peer now follows ${l.name}, at ${l.address}, which knows it as ${l.me}. It may ${l.may.join(', ')}, for ${repos(l.projects)}.`, ...(answers ? [] : [`Nothing answers there yet: PEER_HOME=${l.folder} peer start, or peer dashboard`]), ...(l.may.includes('work') ? [...(l.take === 'never' ? [`It takes no work yet: PEER_HOME=${l.folder} peer config set team.take linked`] : []), ...(machine().team.give.includes(l.name) ? [] : [`Nothing is given to it yet: peer config set team.give '[${[...machine().team.give, l.name].join(', ')}]'`])] : []), `For the other way, from there to here: PEER_HOME=${l.folder} peer link here ${HOME}`].join('\n'));
   },
   add: async (args) => {
     const { rest, found } = options(args, ['as', 'at']);

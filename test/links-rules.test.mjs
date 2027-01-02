@@ -61,10 +61,15 @@ test('an address of this machine is known in every spelling', () => {
   for (const here of ['127.0.0.1', '127.9.9.9', '0.0.0.0', '::1', '0:0:0:0:0:0:0:1', '::', '::ffff:127.0.0.1', '::ffff:7f00:1']) assert.equal(isLoopback(here), true, here);
   for (const away of ['10.0.0.1', '192.168.1.2', '128.0.0.1', '2001:db8::1', '::ffff:10.0.0.1', 'fe80::1']) assert.equal(isLoopback(away), false, away);
 });
-test('a link never administers, and what it may do is one of three rights', () => {
+test('a link never administers, and what it may do is one of a few rights', () => {
   assert.equal(rightsProblem(['read', 'talk', 'control']), null);
   assert.match(rightsProblem(['admin']), /never administers/);
   for (const bad of [[], 'read', undefined, ['root'], [7]]) assert.ok(rightsProblem(bad));
+});
+test('work between two Peers has a right of its own, which opens one address, and each message serves once', async () => {
+  const seen = []; const judge = (may, path, method = 'POST', projects = ['me/shop']) => judged({ key: KEY, may, projects }, { method, target: path, pathname: path, headers: signedHeaders(KEY, { hub: 'laptop', method, target: path, at: NOW, nonce: NONCE }) }, { now: NOW, write: false, fresh: async (_, kept) => { seen.push(kept); return null; }, repoOf: () => 'me/shop', hourly: { take: () => { seen.push('taken'); return null; }, back: () => {} } });
+  assert.equal(rightsProblem(['work']), null); assert.equal((await judge(['work'], '/own/team')).refused, null); assert.deepEqual(seen, [true], 'noted on disk, and not one of the changes of a person: dashboard.write says nothing of it'); assert.equal((await judge(['work'], '/own/team', 'GET')).refused, null);
+  assert.match((await judge(['read', 'talk', 'control'], '/own/team')).refused.words, /does not give "work"/); for (const [path, method] of [['/own/requests/shop', 'GET'], ['/own/requests/shop', 'POST'], ['/own/pause', 'POST'], ['/own/state', 'GET'], ['/own/retry/shop/7', 'POST']]) assert.equal((await judge(['work'], path, method)).refused?.code, 403, path);
 });
 test('a link for every repository names none of them, and no list of repositories reads as one', async () => {
   const judge = (projects, path) => judged({ key: KEY, may: ['talk'], projects }, { method: 'GET', target: path, pathname: path, headers: signedHeaders(KEY, { hub: 'laptop', method: 'GET', target: path, at: NOW, nonce: NONCE }) }, { now: NOW, fresh: async () => null, repoOf: (p) => ({ shop: 'me/shop' }[p] ?? null) });

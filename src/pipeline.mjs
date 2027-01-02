@@ -35,7 +35,7 @@ import { measure, threePictures } from './media.mjs';
 import { approvedFiles, approvedText } from './productions.mjs';
 import {
   bytesFromWork, agentNamed, APP, baseRef, callAgent, check, cloneGit, ensureWorkTree, fetchBase, freshNotes, gh, git, gitList, giveAgent, NOTES, now, onBase, onHost, P, policy,
-  prepareSandbox, project, readFromAgent, reapOrphans, readTask, remoteFailure, run, say, serve, taskFolder, takeFromAgent, tryGit, usePart, webGranted, writeTask,
+  prepareSandbox, project, readFromAgent, reapOrphans, readTask, remoteFailure, run, say, serve, taskFolder, takeFromAgent, tryGit, underContract, usePart, webGranted, writeTask,
 } from './host.mjs';
 import { byHand, listen, ordersOf } from './remarks.mjs';
 import { baseMoved, changeOf, factsOf, flowFor, flowNow, forgetSecrets, holdsOf, owedReview, secretsOf, sentBack, settle, withoutCi } from './proven.mjs';
@@ -57,6 +57,8 @@ import { foldersOf, guardedPaths, pullHolds, readSecurity } from './trust.mjs';
 import { renewed, turning as mindTurns } from './mind/ledger.mjs';
 import { goesOnWith, leads, saidTo } from './mind/said.mjs';
 import { afterStep, moveFor, thought } from './mind/work.mjs';
+import { outOfTerms, outsideText, termsText } from './team/contract.mjs';
+import { handBack, news, termsOf } from './team/taken.mjs';
 
 // A judge that the plan asked for has what it verifies in its own words (src/route.mjs).
 const judgesOne = (step) => kindOf(step) === 'review' && Boolean(step.what);
@@ -451,7 +453,8 @@ const claim = async (task) => {
   }
   // The push is the claim: git creates the branch only if nobody has, so two machines cannot both win. A branch that is
   // already here may have been cut off before its push: it is pushed again, which changes nothing when it was there.
-  const claimed = tryGit('push', '--porcelain', ...(again ? [] : [`--force-with-lease=refs/heads/${task.branch}:`]), 'origin', `HEAD:refs/heads/${task.branch}`);
+  // Work that another Peer gave was claimed by its award, and leaves this machine by its delivery alone.
+  const claimed = P.contract ? { code: 0, output: '' } : tryGit('push', '--porcelain', ...(again ? [] : [`--force-with-lease=refs/heads/${task.branch}:`]), 'origin', `HEAD:refs/heads/${task.branch}`);
   if (claimed.code !== 0 && !(direct && networkLoss(claimed.output))) {
     if (tryGit('ls-remote', '--exit-code', '--heads', 'origin', task.branch).code !== 0) remoteFailure(`the branch cannot be pushed: ${claimed.output.trim().slice(-400)}`);
     git('switch', '-q', '--detach', baseRef()); if (!again) git('branch', '-q', '-D', task.branch);
@@ -930,13 +933,13 @@ export const kinds = {
     for (let attempt = 1; attempt <= tries; attempt += 1) {
       doubted = false; now({ attempt, tries });
       if (media) guidesFor(media).forEach(([name, text]) => giveAgent(name, text));
-      await ask(task, step, [lesson, task.reread, decides(task.issue) && DECIDE, tradeIn(), free && stepsText(flow, media, web), media && offer(media), refused].filter(Boolean).join('\n\n'));
+      await ask(task, step, [lesson, task.reread, P.contract && termsText(P.contract), decides(task.issue) && DECIDE, tradeIn(), free && stepsText(flow, media, web), media && offer(media), refused].filter(Boolean).join('\n\n'));
       restore(changes());
       const plan = readFromAgent('plan.md') ?? stop('the model wrote no plan');
       writeFileSync(join(taskFolder(number), 'plan.md'), plan);
       const [first] = plan.trim().split('\n');
       // A decision that the plan leaves to a person: no other way would take it in their place.
-      if (/^\W*BLOCKED/i.test(first)) throw Object.assign(new Stop(first), { person: true });
+      if (/^\W*BLOCKED/i.test(first)) throw Object.assign(new Stop(P.contract ? plan.trim().slice(0, 3000) : first), { person: true, asks: true });
       const claim = readDelivered(plan);
       if (claim) {
         const { problem, delivered } = await proveDelivered(task, claim);
@@ -1068,6 +1071,7 @@ export const kinds = {
       const { tests, sources } = separate(changes());
       restore(sources);
       if (tests.length > 0) checkShape(task.base, tests);
+      const outside = outOfTerms(tests, P.contract); if (outside.length > 0) { feedback = outsideText(outside, P.contract); continue; }
       const runs = testChecks(tests);
       const scope = zonesTouched(tests)[0] ?? 'repo';
       if (tests.length > 0 && runs.length === 0) {
@@ -1086,7 +1090,7 @@ export const kinds = {
       if (these('fails', MISSING).length === 0) { feedback = `These tests already pass without any code (${passing.join(', ')}): they prove nothing. Write the ones that fail today.`; continue; }
       if (passing.length > 0) { say(`put back, they already pass: ${passing.join(', ')}`); restore(passing); }
       commit(`test(${scope}): failing tests for ${nameOf(number)}\n\n${trailer(number)}`);
-      ifOnline(() => { sendLarge(task.branch, since(task.base)); git('push', '-q', 'origin', `HEAD:refs/heads/${task.branch}`); });
+      if (!P.contract) ifOnline(() => { sendLarge(task.branch, since(task.base)); git('push', '-q', 'origin', `HEAD:refs/heads/${task.branch}`); });
       const weak = kept.filter((f) => state[f] !== 'fails');
       const red = weak.length === 0 ? 'proven' : `partly proven, to read: ${weak.map((f) => `${f} (${state[f] ?? 'not played: its zone has no quick test command'})`).join(', ')}`;
       say(weak.length === 0 ? 'the tests fail for the right reason: proven' : red);
@@ -1219,7 +1223,7 @@ export const kinds = {
     const log = (name) => join(taskFolder(number), name);
     // A native approval is worth the tree that was read: the base does not move under it.
     const read = task.approved === git('rev-parse', 'HEAD');
-    if (!read) fetchBase();
+    if (!read && !P.contract) fetchBase();
     const base = read ? git('merge-base', 'HEAD', baseRef()) : git('rev-parse', baseRef());
     const { resolved } = await joinBase(task, base);
     // The reviews read another text: they read this one too, once the checks have judged it.
@@ -1270,6 +1274,10 @@ export const kinds = {
     checkShape(task.base, paths);
     // No test and no code judged it, so nothing but its files may be in it.
     const more = task.work ? workOf(task, paths) : []; if (more.length > 0 || (task.work && paths.length === 0)) stop(more.length > 0 ? `this task delivers media only, and its branch also changes ${more.join(', ')}` : 'the base already holds these very files: nothing is left to deliver');
+    if (P.contract) {
+      const handed = handBack(number, head, delivery(task, facts, findings)); say(`${nameOf(number)}: delivered to ${handed.to}, which proves it again at home`);
+      return { stage: 'closed', handed: { ...handed, at: Date.now() } };
+    }
     const surprises = unannounced(separate(workOf(task, paths)).sources, plan);
     const media = (task.assets ?? []).filter((a) => !isDocument(a.kind) && !a.of); const documents = (task.assets ?? []).filter((a) => isDocument(a.kind)); const reviewed = task.work === 'media' ? flow.filter((s) => kindOf(s) === 'review' && task.accepted?.[s.step]).map((s) => s.step) : [];
     // Read again by the loop until it merges: the CI answers later, and people may change their mind.
@@ -1329,6 +1337,16 @@ export const kinds = {
   },
 };
 
+// What the one who gave this work is told of it: what was seen to hold here, and what nobody has judged. It believes neither.
+const delivery = (task, { paths, decided, hidden, seen }, findings) => {
+  const { number, title } = task.issue; const away = task.proofs.filter((p) => p.state === 'elsewhere'); const asked = hidden.played ? readHidden(number).requirements : []; const played = new Set(hiddenFiles(number).map((x) => x.path));
+  return {
+    title, words: [`${title}\n\n${paths.length} file(s): ${paths.slice(0, 50).join(', ')}`, decided && `## Decided by default\n\n${decided}`, findings.length > 0 && `## Noted by the reviews, and left as it is\n\n${findings.map((f) => `- ${f.where ?? ''} ${f.text ?? ''}`).join('\n')}`].filter(Boolean).join('\n\n'),
+    proven: [...(task.red ? [{ what: BEFORE, result: task.red }] : []), ...task.proofs.filter((p) => p.state !== 'elsewhere').map((p) => ({ what: p.name, result: p.state })), ...asked.filter((x) => played.has(x.file)).map((x) => ({ what: 'hidden check', result: x.requirement })), ...Object.keys(task.accepted ?? {}).map((name) => ({ what: name, result: 'accepted by a fresh session' }))],
+    not_proven: [...away.map((p) => `${p.name}: not played there`), ...(seen === 'no' ? ['its screen: seen by nobody'] : [])],
+  };
+};
+export const BEFORE = 'failing test before the code';
 // Words of the model in a pull request: on one line and as code, so that they mention nobody and close nothing. A cut is said.
 const shown = (text) => { const line = text.replace(/[`\s]+/g, ' ').trim(); return `\`${line.slice(0, 1500)}\`${line.length > 1500 ? ' (cut)' : ''}`; };
 const stepNow = (task) => flowFor(task).find((s) => s.step === task.stage);
@@ -1397,7 +1415,8 @@ const steered = (number) => {
   dropNote(P.state, number, 'change'); say(`${nameOf(number)} has the text you accepted (${given.from})`);
 };
 // `between` is played between two steps: the model is then free, and somebody may be waiting for an answer.
-export const runTask = async (number, approved, { between, assets, script } = {}) => {
+export const runTask = async (number, approved, options) => { underContract(termsOf(number)); try { return await carried(number, approved, options); } finally { underContract(null); } };
+const carried = async (number, approved, { between, assets, script } = {}) => {
   // Whoever runs a task that was stopped has answered what stopped it.
   if (readTask(number).stopped) dropNote(P.state, number, 'hold');
   steered(number);
@@ -1409,7 +1428,7 @@ export const runTask = async (number, approved, { between, assets, script } = {}
   if (begun && existsSync(kept) && !readTask(number).asked) writeTask(number, { ...readTask(number), asked: { revision: 1, hash: askedOf(JSON.parse(readFileSync(kept, 'utf8'))) } });
   const accepted = (read) => {
     if (!isRequest(number)) { writeFileSync(`${kept}.new`, JSON.stringify(read)); renameSync(`${kept}.new`, kept); }
-    const reasons = read.kind ? [] : notReady(read, project().issues);
+    const reasons = read.kind || P.contract ? [] : notReady(read, project().issues);
     if (reasons.length > 0) stop(`${nameOf(number)} is not ready:\n- ${reasons.join('\n- ')}`);
     return read;
   };
@@ -1456,7 +1475,7 @@ export const runTask = async (number, approved, { between, assets, script } = {}
   }
   // A task without native code does not need the simulator: its absence does not stop it.
   try { process.env.PEER_UDID ??= testSimulator(); } catch { say('simulator missing: a native task would stop'); }
-  await advance(task, issue, branch, approved, ['open'], between, latest);
+  await advance(task, issue, branch, approved, ['open', 'closed'], between, latest);
 };
 // Judges that read together: the answer of one is held until the last has read, then the code hears them all.
 const together = (task, step, result) => {
@@ -1487,10 +1506,10 @@ const shaped = (task, issue, words = {}) => {
 // Between two steps, what a person asked for from the command line or the page.
 const heard = (task, number, issue) => {
   const asked = sentTo(number, flowFor(task), standsAt(task)); if (!asked) return task;
-  say(`${nameOf(number)}: sent back to "${asked.to}" by a person`);
+  say(`${nameOf(number)}: sent back to "${asked.to}" by ${asked.by ?? 'a person'}`);
   const from = task.stage;
   const moved = writeTask(number, { ...task, ...wentBack({ ...task, issue: { number } }, asked), ...spokenTo(task) });
-  forgetSent(number); appendJournal(number, 'sent-back', { from, to: asked.to, words: asked.words.slice(0, 1000) });
+  forgetSent(number); appendJournal(number, 'sent-back', { from, to: asked.to, words: asked.words.slice(0, 1000), ...(asked.by && { by: asked.by }) });
   return shaped(moved, issue, limitsIn(asked.words).limits);
 };
 // A plan, a test or a verdict is worth something for the text it was made from. When that text is another one, the task goes
@@ -1596,9 +1615,10 @@ const listened = (task, { number }) => {
   if (!leads(task) || !task.last || task.undecided?.entry) return task;
   const said = saidTo(number); const fresh = said.slice(task.listened ?? 0).filter(Boolean); const { question } = task.undecided ?? {}; if (fresh.length === 0 && !question) return task;
   // It had asked, and somebody started the work again without a word.
-  const heardNow = fresh.length > 0 ? fresh.map(({ words }, i) => ({ by: 'person', text: words, ...(i === 0 && question && { asked: question }) })) : [{ by: 'person', text: 'No answer came, and the work was started again: this one is yours to settle.', asked: question }];
-  heardNow.forEach(({ text }) => appendJournal(number, 'said', { by: fresh.length > 0 ? 'person' : 'peer', words: text })); if (fresh.length > 0) say(`${nameOf(number)}: what you said is read before anything else`);
-  return writeTask(number, { ...task, ...(fresh.length > 0 ? spokenTo(task) : {}), listened: said.length, talk: [...(task.talk ?? []), ...heardNow].slice(-20), undecided: { at: Date.now() } });
+  const heardNow = fresh.length > 0 ? fresh.map(({ words, peer }, i) => ({ by: peer ?? 'person', text: words, ...(i === 0 && question && { asked: question }) })) : [{ by: 'person', text: 'No answer came, and the work was started again: this one is yours to settle.', asked: question }];
+  const person = fresh.some((m) => !m.peer);
+  heardNow.forEach(({ by, text }) => appendJournal(number, 'said', { by: fresh.length > 0 ? by : 'peer', words: text })); if (fresh.length > 0) say(`${nameOf(number)}: what ${person ? 'you' : fresh[0].peer} said is read before anything else`);
+  return writeTask(number, { ...task, ...(person ? spokenTo(task) : {}), listened: said.length, talk: [...(task.talk ?? []), ...heardNow].slice(-20), undecided: { at: Date.now() } });
 };
 // What comes after the step that has just ended. The decision is written before it is played, so an interruption asks for it once and
 // plays it once.
@@ -1683,7 +1703,7 @@ export const advance = async (task, issue, branch, approved, until, between, lat
     if (kind === 'make' && result.route !== task.route) { say(`${nameOf(number)}: other steps after "${from}": ${routeText(result.route)}`); appendJournal(number, 'routed', { from, steps: result.route.steps.map((s) => s.step), why: result.route.why }); }
     const done = { ...task, branch, approved, ...result }; const gave = leads(done) ? gaveOf(task, { kind, own, refused, restarted, replanned }) : null;
     task = writeTask(number, { ...done, ...(gave ? afterStep(done, issue, { step: from, kind, gave, ...(gave === 'refused' && { of: correctedBy(task, kind) }), own }, engineOf(done, issue)) : {}) });
-    appendJournal(number, 'step-done', { step: from, kind, branch, to: result.stage, by: by ?? 'unknown', seconds: took(), ...(refused && { refused }) });
+    appendJournal(number, 'step-done', { step: from, kind, branch, to: result.stage, by: by ?? 'unknown', seconds: took(), ...(refused && { refused }) }); news(number, refused ? `"${from}" refuses it: it is corrected` : `"${from}" is done, "${task.stage}" comes next`);
     compact(number, task, issue.title);
   }
   return task;

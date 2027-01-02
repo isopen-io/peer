@@ -5,11 +5,12 @@
 // checks pass and that the judges accept is still to be played, by whoever adopts it. Who decides what to give is above this file.
 
 import { existsSync } from 'node:fs';
-import { machine, Stop, stop } from '../config.mjs';
+import { homedir } from 'node:os';
+import { HOME, machine, Stop, stop } from '../config.mjs';
 import { secretIn } from '../trust.mjs';
 import { filePart, message } from './a2a.mjs';
 import { Away } from './away.mjs';
-import { chosen, circle, offerOf, readAsked, readBid, readDelivery, readNews, readOffer, takenBack } from './contract.mjs';
+import { chosen, circle, offerOf, readAsked, readBid, readDelivery, readNews, readOffer, takenBack, told } from './contract.mjs';
 import { allGiven, given, machineId, myId, newOfferId, noteGiven } from './desk.mjs';
 import { myName, reach } from './neighbours.mjs';
 import { cloneOf, isBefore, knows, placeOf, receive, wrap } from './parcel.mjs';
@@ -45,12 +46,13 @@ export const bestFor = (g) => chosen(Object.entries(g.bids).map(([to, bid]) => (
 // --- given ----------------------------------------------------------------------------------------------------
 // What the other side needs to start: nothing when it has the commit, or the commits that it lacks.
 const startFor = (g, bid) => { if (bid.known) return []; const at = { clone: cloneOf(g.project) }; const from = bid.base && knows(bid.base, at) && isBefore(bid.base, g.offer.commit, at) ? bid.base : null; return [filePart('start.bundle', 'application/x-git-bundle', wrap(g.offer.commit, { from, ...at }))]; };
-// The number is noted before the award leaves: whatever happens on the way, no other award will ever have the same one.
-export const award = async (id, to, options = {}) => {
+// The number is noted before the award leaves: whatever happens on the way, no other award will ever have the same one. `refused`:
+// { words, tests }, why what it delivered under the number before was not accepted: it goes on from there.
+export const award = async (id, to, { refused = null, ...options } = {}) => {
   const g = given(id); if (LIVE.includes(g.state)) stop(`${id} is with ${g.award.to} already`); if (['accepted', 'closed', 'delivered'].includes(g.state)) stop(`${id} is ${g.state}`); const bid = Object.hasOwn(g.bids, to) ? g.bids[to] : stop(`${to} was not offered ${id}`); if (!bid.able || !bid.task) stop(`${to} does not take ${id}: ${bid.why.join('; ')}`);
   const files = startFor(g, bid); const n = await reach(to, options); const number = g.number + 1; noteGiven(id, { type: 'awarded', to, number, task: bid.task });
   const lost = (why) => noteGiven(id, { type: 'back', number, why });
-  try { const { task } = await n.send(saying(given(id), { kind: 'award', offer: id, number }, { files }), { wait: 120_000 }); return task?.id === bid.task && ['working', 'submitted'].includes(task.state) ? given(id) : lost(`${to} did not take the award`); } catch (e) { if (!(e instanceof Stop)) throw e; return lost(`the award did not reach it: ${e.message.split('\n')[0]}`); }
+  try { const { task } = await n.send(saying(given(id), { kind: 'award', offer: id, number, ...(refused && { refused: { ...refused, words: told(refused.words, [HOME, homedir()]).slice(0, 10_000) } }) }, { files }), { wait: 120_000 }); return task?.id === bid.task && ['working', 'submitted'].includes(task.state) ? given(id) : lost(`${to} did not take the award`); } catch (e) { if (!(e instanceof Stop)) throw e; return lost(`the award did not reach it: ${e.message.split('\n')[0]}`); }
 };
 
 // --- heard ------------------------------------------------------------------------------------------------------

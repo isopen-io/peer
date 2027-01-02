@@ -5,7 +5,7 @@
 // brings is examined (parcel.mjs), then played again at home. A bid is answered by a program, from what this machine is.
 
 import { withoutOrders } from '../orders.mjs';
-import { exact, matches } from '../rules.mjs';
+import { exact, matches, sensitiveReasons } from '../rules.mjs';
 import { withoutLoops } from '../shape.mjs';
 import { secretIn } from '../trust.mjs';
 
@@ -56,7 +56,7 @@ export const offerOf = (work, { me, from = null, depth = 1, lease_hours: lease =
 // Peer goes, how often it tries, what its merge may do without or what it waits for. A title in them opens no section.
 const tame = (text) => withoutOrders(withoutLoops(text.replace(/^(?:[ \t]*#{1,6}[ \t]+)+/gm, ''))).split('\n').filter((l) => !/^[ \t]*(?:[-*][ \t]+)?\**depends on\b/i.test(l)).join('\n').trim();
 const points = (all) => all.map((c) => tame(`- ${c}`)).filter((l) => l !== '' && l !== '-').join('\n');
-export const requestText = (offer) => ({ title: tame(offer.title) || 'Work given by another Peer', body: [`## Context\n\n${tame(offer.goal) || offer.title}`, `## Done when\n\n${points(offer.criteria) || '- what the context says holds'}`, ...(offer.without.length > 0 ? [`## Left out\n\n${points(offer.without)}`] : []), `## What may change\n\nOnly files that match ${offer.zones.map((z) => `\`${z}\``).join(', ')}.`].join('\n\n') });
+export const requestText = (offer) => ({ title: tame(offer.title) || 'Work given by another Peer', body: [`## Context\n\n${tame(offer.goal) || offer.title}`, `## Done when\n\n${points(offer.criteria) || '- what the context says holds'}`, ...(offer.without.length > 0 ? [`## Left out\n\n${points(offer.without)}`] : []), `## What may change\n\nOnly files that match ${opened(offer.zones)}.`].join('\n\n') });
 // Nobody gives work back to one of those who gave it.
 export const circle = (offer, id) => offer.above.some((a) => a.id === id);
 
@@ -94,8 +94,10 @@ export const chosen = (bids, { mine = null } = {}) => {
 };
 
 // --- the award, and its number ---------------------------------------------------------------------------
-// Work that is taken back is given again under the next number. Only the last one counts, on both sides.
-export const readAward = (v, offer) => (isMap(v) && v.offer === offer && isCount(v.number, 1000) && v.number > 0 ? { number: v.number } : null);
+// Work that is taken back is given again under the next number. Only the last one counts, on both sides. `refused`: what was delivered
+// under the number before was not accepted, and why; `tests` when its tests are at fault, and not its code.
+const refusedIn = (v) => (isMap(v) && words(v.words, MOST.words) ? { refused: { words: words(v.words, MOST.words), tests: v.tests === true } } : {});
+export const readAward = (v, offer) => (isMap(v) && v.offer === offer && isCount(v.number, 1000) && v.number > 0 ? { number: v.number, ...refusedIn(v.refused) } : null);
 export const awardSays = (number, last) => (last === null || number > last ? 'new' : number === last ? 'same' : 'old');
 
 // --- a question, its answer, news -------------------------------------------------------------------------
@@ -114,6 +116,17 @@ export const readDelivery = (v, { offer, number }) => {
 };
 // The files that the contract did not open. One of them refuses the whole delivery.
 export const outOfZones = (files, zones) => files.filter((f) => !matches(f, zones));
+// The same for the one who works, before it hands anything in: with what builds and judges, unless the offer opened it.
+export const outOfTerms = (files, terms) => (terms ? files.filter((f) => !matches(f, terms.zones) || (!terms.build && sensitiveReasons([f]).includes('what builds and tests it'))) : []);
+const opened = (zones) => zones.map((z) => `\`${z}\``).join(', ');
+// Said to the plan, which is the first to choose files and the first to lack an answer.
+export const termsText = ({ zones, by }) => `## This work was given by ${by}\n\nIt is a part of a larger one, under a contract. Only files that match ${opened(zones)} may change, tests included: one change elsewhere, and ${by} refuses all of it. What this text, the repository and good sense cannot settle, ask: write \`BLOCKED: <your question>\` as the first line of the plan, then the answers that you have found, the best one first and why. ${by} answers, and you go on.`;
+export const outsideText = (files, { zones, by }) => `${by} gave this work, and opened ${opened(zones)} only. These files are not among them: ${files.slice(0, 20).join(', ')}${files.length > 20 ? ` and ${files.length - 20} more` : ''}. Put them back as they were, remove them if they are new, and do it in the files that are open.`;
+// Whether two works could touch one file. In doubt, they do: what cannot be separated is not given.
+const rootOf = (zone) => { const i = zone.search(/[*?{[]/); return { at: i < 0 ? zone : zone.slice(0, i), one: i < 0 }; };
+export const overlap = (zones, others) => zones.some((a) => others.some((b) => { const [x, y] = [rootOf(a), rootOf(b)]; return x.one && y.one ? x.at === y.at : (!y.one && x.at.startsWith(y.at)) || (!x.one && y.at.startsWith(x.at)); }));
+// The zones that a person or a model wrote, as a list. → { zones } or { problem }.
+export const readZones = (list) => { const zones = [...new Set((Array.isArray(list) ? list : []).map((z) => (typeof z === 'string' ? z.trim() : z)).filter((z) => z !== ''))]; const problem = zones.length === 0 ? 'no zone is named' : zones.length > MOST.zones ? `more than ${MOST.zones} zones` : zones.map(zoneProblem).find(Boolean); return problem ? { problem } : { zones }; };
 
 // --- what leaves with words --------------------------------------------------------------------------------
 // A line that looks like a secret is held back, and this is said. `places`: the folders of this machine, which say who its user is.

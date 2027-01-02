@@ -71,14 +71,14 @@ export const isAside = () => beside;
 // `described`: another file describes it there than the one of the clone, which may be late.
 export const inTree = async (folder, work, { described } = {}) => {
   const before = P;
-  P = { ...before, work: join(before.root, beside ? `${folder}-beside` : folder), part: undefined, described };
+  P = { ...before, work: join(before.root, beside ? `${folder}-beside` : folder), part: undefined, contract: undefined, described };
   try { return await work(); } finally { P = before; }
 };
 // A tree of its own on the base branch, clean, for a session that reads beside a task: that of the task is not touched.
 export const inOwnTree = (folder, work) => {
-  const { part } = P;
+  const { part, contract } = P;
   return inTree(nameIn(folder), async () => {
-    usePart(part); rmSync(join(P.common, 'worktrees', basename(P.work), 'index.lock'), { force: true });
+    usePart(part); underContract(contract); rmSync(join(P.common, 'worktrees', basename(P.work), 'index.lock'), { force: true });
     ensureWorkTree(); git('checkout', '-q', '-f', '--detach', baseRef()); git('clean', '-ffdxq'); freshNotes(); return work();
   });
 };
@@ -88,7 +88,10 @@ export const usePart = (part) => {
   if (part !== undefined && !policy().parts.some((p) => p.part === part)) stop(`part: ${policy().parts.map((p) => p.part).join(' or ') || `${P.name} has none`}`);
   P.part = part;
 };
-export const baseRef = () => `origin/${policy().base}`;
+// Work that another Peer gave (src/team/taken.mjs) starts from the commit that was agreed, and nothing that others deliver moves it:
+// { start, zones, build }. Nothing, for the work of this machine. What governs it is read from the base of this machine all the same.
+export const underContract = (terms) => { P.contract = terms ?? undefined; };
+export const baseRef = () => P.contract?.start ?? `origin/${policy().base}`;
 // A file kept on this machine wins over the one in the repository: that is how a project is tried before committing it.
 export const projectFile = () => [join(P.root, 'project.yaml'), P.described ?? join(P.clone, '.peer/project.yaml')].find((f) => existsSync(f));
 export const project = () => readProjectFile(projectFile() ?? stop(`${P.name} has no .peer/project.yaml: run "peer init ${P.repo}"`));

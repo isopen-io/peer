@@ -80,9 +80,9 @@ export const noteGiven = (id, event, { at, only = () => true } = {}) => atDesk((
 // `state`: offered · working · asks · delivered · failed · canceled. The last three are ends.
 const ENDS = ['delivered', 'failed', 'canceled'];
 export const takenFrom = (id, events) => events.reduce((t, e) => {
-  if (e.type === 'offered') return { ...t, id, offer: e.offer, by: e.by, key: e.key, circle: e.circle, project: e.project, at: e.at, last: e.at, state: 'offered', number: 0, request: null, start: null, asked: [], news: null, delivery: null, why: null };
+  if (e.type === 'offered') return { ...t, id, offer: e.offer, by: e.by, key: e.key, circle: e.circle, project: e.project, at: e.at, last: e.at, state: 'offered', number: 0, request: null, start: null, refused: null, asked: [], news: null, delivery: null, why: null };
   if (!t.offer || ENDS.includes(t.state)) return t; const now = { ...t, last: e.at };
-  if (e.type === 'awarded') return awardSays(e.number, t.number || null) === 'new' ? { ...now, state: 'working', number: e.number, start: e.start ?? t.start } : t; if (t.number === 0) return e.type === 'canceled' ? { ...now, state: 'canceled', why: e.why ?? null } : t;
+  if (e.type === 'awarded') return awardSays(e.number, t.number || null) === 'new' ? { ...now, state: 'working', number: e.number, start: e.start ?? t.start, refused: e.refused ?? null } : t; if (t.number === 0) return e.type === 'canceled' ? { ...now, state: 'canceled', why: e.why ?? null } : t;
   if (e.type === 'opened') return { ...now, request: e.request }; if (e.type === 'news') return { ...now, news: e.words }; if (e.type === 'failed' || e.type === 'canceled') return { ...now, state: e.type, why: e.why ?? null };
   if (e.type === 'asked') return { ...now, state: 'asks', asked: [...t.asked, { number: t.asked.length + 1, words: e.words, answer: null }] };
   if (e.type === 'answered') { const asked = t.asked.map((q) => (q.number === e.question && q.answer === null ? { ...q, answer: e.words } : q)); return { ...now, asked, state: asked.every((q) => q.answer !== null) ? 'working' : t.state }; }
@@ -104,17 +104,19 @@ export const noteOffer = (offer, by, project, { now = Date.now() } = {}) => atDe
   if (allTaken().filter((t) => t.state === 'offered' && t.key === by.key).length >= WAITING) stop(`${WAITING} offers wait for an answer already`);
   const id = `t-${hash(by.key, offer.id, before.length)}`; add('taken', id, { type: 'offered', offer, by: by.name, key: by.key, circle: by.circle, project }, now); return taken(id);
 });
-// The award: the offer becomes a request of that project, already accepted. → { work } or { why }. Made twice, it is one request.
-export const takeWork = (id, number, { start = null, now = Date.now() } = {}) => atDesk(() => {
+// The award: the offer becomes a request of that project, already accepted. → { work } or { why }. Made twice, it is one request. What was
+// delivered and `refused` goes on in the request that made it: its reason goes back to who made it, and nothing begins from nothing.
+export const takeWork = (id, number, { start = null, refused = null, now = Date.now() } = {}) => atDesk(() => {
   const t = taken(id); const last = Math.max(0, ...sameOffer(t.key, t.offer.id).map((x) => x.number)); const says = awardSays(number, last || null);
   if (says === 'old' || (says === 'same' && t.number !== number)) return { why: `award ${number} is over: the last one is ${last}` }; if (ENDS.includes(t.state)) return { why: `this work is over here: ${t.state}` };
   // Given again before this side heard that it had been taken back: the work goes on, under the new number.
-  if (says === 'new') add('taken', id, { type: 'awarded', number, start }, now); if (t.request) return { work: taken(id) };
+  if (says === 'new') add('taken', id, { type: 'awarded', number, start, ...(refused && { refused }) }, now); if (t.request) return { work: taken(id) };
+  const before = refused && sameOffer(t.key, t.offer.id).findLast((x) => x.id !== id && x.state === 'delivered' && x.request); if (before) { add('taken', id, { type: 'opened', request: before.request }, now); wake(); return { work: taken(id) }; }
   const { offer } = t; const request = openGiven(t.project, { ...requestText(offer), from: { work: id, offer: offer.id, number, by: t.by, zones: offer.zones, build: offer.build, commit: offer.commit, start: start ?? t.start, until: offer.until, above: offer.above, depth: offer.depth } });
   add('taken', id, { type: 'opened', request }, now); return { work: taken(id) };
 });
-// The work that a request of this machine came from, or null: nobody gave it.
-export const workOf = (project, request) => allTaken().find((t) => t.project === project && t.request === request) ?? null;
+// The work that a request of this machine came from, under its last award, or null: nobody gave it.
+export const workOf = (project, request) => allTaken().findLast((t) => t.project === project && t.request === request) ?? null;
 const during = (id, event, at) => atDesk(() => { const t = taken(id); if (ENDS.includes(t.state)) stop(`this work is over: ${t.state}${t.why ? `, ${t.why}` : ''}`); if (t.number === 0) stop('nobody gave this work yet'); add('taken', id, event, at); return taken(id); });
 // What the one who works says to the one who gave it. Nothing is sent: it is read at the next time it is asked for.
 export const tellGiver = (id, words, { at } = {}) => during(id, { type: 'news', words: String(words).slice(0, 1000) }, at);

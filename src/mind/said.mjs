@@ -4,8 +4,8 @@
 // is heard as the words of the person, and it goes round no law: the same may be done afterwards as before. What must be done whatever the mind
 // thinks is for "peer back", "peer hold" and "peer talk --about".
 //
-//   said.jsonl   {"at": …, "words": "…", "by": …}, one message a line. `task.listened` says how many of them were taken up
-
+//   said.jsonl   {"at": …, "words": "…", "by": …}, one message a line. `task.listened` says how many of them were taken up. `peer`: another
+//                Peer said it, and not the person: it is read as material, and gives no new counts
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { stop } from '../config.mjs';
@@ -39,9 +39,11 @@ export const canTell = (number, words) => {
   if (typeof words !== 'string' || words.trim() === '') stop('say something: peer tell <issue> "<words>"'); if (words.length > MOST) stop(`${MOST} characters at most`);
   const secret = secretIn(words); if (secret) stop(`this holds what looks like ${secret}: a model would read it, and so would its journal. Nothing was kept`);
 };
+const add = (number, line) => { taskFolder(number); const cut = linesOf(number).at(-1); appendFileSync(fileOf(number), `${cut ? '\n' : ''}${JSON.stringify({ at: new Date().toISOString(), ...line })}\n`); wake(); };
+// What another Peer answers to the mind of this work (src/team/). Said twice, it is heard once.
+export const heardFrom = (number, peer, words) => { if (!saidTo(number).slice(readTask(number).listened ?? 0).some((m) => m?.peer === peer && m.words === words)) add(number, { words, peer }); };
 export const tell = (number, words, by) => {
-  canTell(number, words); const task = readTask(number); taskFolder(number);
-  const cut = linesOf(number).at(-1); appendFileSync(fileOf(number), `${cut ? '\n' : ''}${JSON.stringify({ at: new Date().toISOString(), words: words.trim(), ...(by && { by }) })}\n`); wake();
+  canTell(number, words); const task = readTask(number); add(number, { words: words.trim(), ...(by && { by }) });
   const where = `"peer mind ${number}" shows its answer`;
   return say(`${nameOf(number)}: ${!task.stopped ? `the mind reads it before its next decision, once "${task.stage}" has ended. ${where}` : answerable(task) ? `it goes on with these words. ${where}` : `kept. It reads them when it starts again: peer retry ${number}`}`);
 };

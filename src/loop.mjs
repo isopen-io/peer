@@ -36,6 +36,7 @@ import { keepIssues } from './steer.mjs';
 import { isRequest, nameOf, taskOrder, taskToResume } from './rules.mjs';
 import { crowded, nameIn, SLOT, WRITERS } from './slots.mjs';
 import { plain } from './status.mjs';
+import { tendTaken } from './team/taken.mjs';
 
 const WORKED = 0; const IDLE = 10; const RETRY = 11; const NO_MODEL = 12;
 
@@ -109,7 +110,7 @@ const failed = (number, e, more) => {
   // "max" and "sama" do not stop there: the next turn sees the difficulty again (src/again.mjs).
   if (itself && e.tried && heldFast(number, e.message)) { rmSync(SICK, { force: true }); return WORKED; }
   const further = Boolean(itself && e.tried && mayGoFurther(number));
-  noteStop(number, e instanceof Stop ? `${e.message.slice(0, 3600)}${further ? goFurther(number) : ''}` : `Peer crashed: ${e.stack}`, { ...more, ...(itself ? { itself } : {}), ...(further ? { further } : {}) });
+  noteStop(number, e instanceof Stop ? `${e.message.slice(0, 3600)}${further ? goFurther(number) : ''}` : `Peer crashed: ${e.stack}`, { ...more, ...(itself ? { itself } : {}), ...(e.asks ? { asks: true } : {}), ...(further ? { further } : {}) });
   // Two tasks in a row fell on the machine: it is not them. The queue waits for a human.
   if (itsFault) rmSync(SICK, { force: true });
   else if (existsSync(SICK)) { rmSync(SICK); pause('two failures in a row come from this Mac'); }
@@ -195,7 +196,7 @@ const softwareTurn = async () => {
   const { limits } = policy();
   if (!(await modelAnswers())) return NO_MODEL;
   if (someoneWaits(P.name)) await alone(answerAll, { wait: true });
-  heardAll(); tendGoals();
+  tendTaken(); heardAll(); tendGoals();
   const known = tasks();
   if (connected) followPulls(known);
   // What is almost delivered goes before anything new: its specialist reads it, in a tree of its own.
@@ -247,7 +248,7 @@ const takeOne = async () => {
     const connected = SLOT === 0 ? online() : !networkDown();
     if (!connected) say(noted().network?.text ?? 'network down');
     if (SLOT === 0) await answerAll();
-    if (SLOT === 0) { heardAll(); tendGoals(); }
+    if (SLOT === 0) { tendTaken(); heardAll(); tendGoals(); }
     if (SLOT === 0 && connected) followPulls(tasks());
     const due = SLOT === 0 && connected ? toRead(tasks()) : undefined;
     if (due !== undefined) { await readNext(due); finished(due); return WORKED; }

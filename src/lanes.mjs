@@ -10,12 +10,13 @@ import { HOME, HostFailure, machine, Stop, stop } from './config.mjs';
 import { textAgent } from './ask.mjs';
 import { mayClaim } from './fleet.mjs';
 import { noted } from './hindrance.mjs';
-import { agentNamed, baseRef, cloneGit, doingIn, git, inTree, lives, localEntry, modelChanging, now, P, policy, project, readTask, replaceWorkTree, say, sleep, taskFolder, tryGit, wanted, writeTask } from './host.mjs';
+import { agentNamed, baseRef, cloneGit, doingIn, git, inTree, lives, localEntry, modelChanging, now, P, policy, project, readTask, replaceWorkTree, say, sleep, taskFolder, tryGit, underContract, wanted, writeTask } from './host.mjs';
 import { runTask, setAside } from './pipeline.mjs';
 import { closesPorts, OS } from './platform.mjs';
 import { flowFor } from './proven.mjs';
 import { kindOf, nameOf, partOf, stripJournalSection } from './rules.mjs';
 import { seer } from './sight.mjs';
+import { termsOf } from './team/taken.mjs';
 import { announced, crowded, exclusively, mayStart, nameIn, SLOT, take, taken, WRITERS } from './slots.mjs';
 
 // The task goes on later, from where it is: nothing failed.
@@ -38,7 +39,7 @@ const READS = ['plan', 'spec'];
 const list = (...args) => cloneGit(...args).split('\0').filter(Boolean);
 // Read from the clone, the plan and the pushed or local commits: the task may not be in any tree now.
 export const footprint = (number, part) => {
-  const task = readTask(number); const before = P.part; P.part = part;
+  const task = readTask(number); const { part: before, contract } = P; P.part = part; underContract(termsOf(number));
   try {
     const flow = flowFor(task); const p = project(); const step = flow.find((s) => s.step === task.stage);
     const models = [...new Set(flow.filter((s) => kindOf(s) !== 'assets').map((s) => localEntry(agentNamed(s.agent, s.model))).filter(Boolean))];
@@ -50,7 +51,7 @@ export const footprint = (number, part) => {
     const mine = task.branch && list('for-each-ref', `refs/heads/${task.branch}`).length > 0;
     const changed = mine ? list('diff', '--name-only', '-z', '--no-renames', `${baseRef()}...refs/heads/${task.branch}`, '--') : [];
     return { ...base, writes: taken(announced(`${stripJournalSection(read('plan.md'))}\n${read('assets.json')}\n${task.wants ? read('asked.json') : ''}`, list('ls-tree', '-r', '-z', '--name-only', baseRef()), changed), p) };
-  } finally { P.part = before; }
+  } finally { P.part = before; underContract(contract); }
 };
 
 // --- may it go on? ----------------------------------------------------------------------------------

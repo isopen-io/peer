@@ -9,6 +9,7 @@ import { check, CODE_BOX, genuine, git, gitList, inSandbox, NOTES, noteTime, now
 import { others, placeHere, thisHost } from './elsewhere.mjs';
 import { affectedTests, READABLE } from './impact.mjs';
 import { nameIn } from './slots.mjs';
+import { outOfTerms, outsideText } from './team/contract.mjs';
 import { inPlace, noPlace, sayPlace } from './places.mjs';
 import { escapingLines, filesFor, fill, interrupted, isTest, lostNetwork, matches, newFailures, reaches, overBudget, protectedPaths, signatures, zonesOf } from './rules.mjs';
 
@@ -227,6 +228,8 @@ export const judge = async (base, paths, trace, approved, { skipHost = false, cl
   if (human) stop(`${human}: ${zones[human].human_only}`);
   const long = checkShape(base, paths);
   if (long.length > 0) return { failures: [{ name: 'file size', details: long.join('\n') }], proofs: [] };
+  // Given by another Peer, it keeps to the files that were agreed: one elsewhere would have the whole of it refused.
+  const outside = outOfTerms(paths, P.contract); if (outside.length > 0) return { failures: [{ name: 'the files of the contract', details: outsideText(outside, P.contract) }], proofs: [] };
 
   await others;
   const all = [...touched.flatMap((z) => zones[z].checks ?? []), ...checks]

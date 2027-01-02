@@ -13,7 +13,7 @@ const url = (f) => JSON.stringify(new URL(`../src/${f}`, import.meta.url).href);
 const PROGRAM = `
   const real = Date.now; let skew = Number(process.env.SKEW ?? 0); Date.now = () => real() + skew;
   const { dashboardServer, listen } = await import(${url('interfaces/console/dashboard.mjs')}); const { machine } = await import(${url('config.mjs')}); const { token } = await import(${url('interfaces/api.mjs')});
-  const parts = Object.fromEntries(await Promise.all(['team/give', 'team/answer', 'team/desk', 'team/neighbours', 'team/parcel', 'interfaces/links/links', 'requests', 'change', 'config'].map(async (n) => [n.split('/').at(-1), await import(${url('')} + n + '.mjs')])));
+  const parts = Object.fromEntries(await Promise.all(['team/give', 'team/answer', 'team/desk', 'team/neighbours', 'team/parcel', 'interfaces/links/links', 'requests', 'change', 'config', 'host'].map(async (n) => [n.split('/').at(-1), await import(${url('')} + n + '.mjs')])));
   const does = {
     skew: (ms) => { skew = ms; },
     // What a Peer that somebody changed would hand in: its own look at the delivery left out.
@@ -32,13 +32,13 @@ export const git = (at, ...args) => { const r = spawnSync('git', ['-C', at, ...a
 export const put = (at, files) => { for (const [name, text] of Object.entries(files)) { mkdirSync(dirname(join(at, name)), { recursive: true }); writeFileSync(join(at, name), text); } };
 export const commit = (at, files, words = 'x') => { put(at, files); git(at, 'add', '-A', '-f'); git(at, 'commit', '-qm', words); return git(at, 'rev-parse', 'HEAD'); };
 // The project that they share, and its remote.
-export const shared = () => {
+export const shared = (files = {}) => {
   const box = realpathSync(mkdtempSync(join(homedir(), '.peer-test-origin-'))); made.push({ home: box, stop: async () => {} }); const from = join(box, 'shop'); mkdirSync(from); git(from, 'init', '-qb', 'main');
-  commit(from, { 'README.md': 'shop\n', 'src/price.mjs': 'export const price = (o) => o.lines.length * 3;\n', '.peer/project.yaml': 'protected: ["infra/**"]\n', 'package.json': '{}\n' }, 'base'); git(box, 'clone', '-q', '--bare', from, join(box, 'shop.git')); return join(box, 'shop.git');
+  commit(from, { 'README.md': 'shop\n', 'src/price.mjs': 'export const price = (o) => o.lines.length * 3;\n', '.peer/project.yaml': 'protected: ["infra/**"]\n', 'package.json': '{}\n', ...files }, 'base'); git(box, 'clone', '-q', '--bare', from, join(box, 'shop.git')); return join(box, 'shop.git');
 };
-export const peer = async (name, { origin, yaml = '', team = '', skew = 0 } = {}) => {
+export const peer = async (name, { origin, yaml = '', team = '', project = '', engine, skew = 0 } = {}) => {
   const home = realpathSync(mkdtempSync(join(homedir(), '.peer-test-team-'))); const port = await free(); let child; let count = 0; const waiting = new Map(); const env = { ...process.env, PEER_HOME: home };
-  writeFileSync(join(home, 'peer.yaml'), `engine: { port: ${await free()} }\ndashboard: { port: ${port} }\n${team && `team: ${team}\n`}projects: { shop: { repo: me/shop } }\n${yaml}`);
+  writeFileSync(join(home, 'peer.yaml'), `engine: { port: ${engine ?? await free()} }\ndashboard: { port: ${port} }\n${team && `team: ${team}\n`}projects: { shop: { repo: me/shop${project} } }\n${yaml}`);
   mkdirSync(join(home, 'console')); writeFileSync(join(home, 'console/self.json'), JSON.stringify({ name })); const clone = join(home, 'projects/shop/repo'); if (origin) { mkdirSync(dirname(clone), { recursive: true }); git(home, 'clone', '-q', origin, clone); }
   const it = {
     name, home, port, clone, at: `http://127.0.0.1:${port}`, said: '', skewed: skew, read: (f) => readFileSync(join(home, f), 'utf8'),

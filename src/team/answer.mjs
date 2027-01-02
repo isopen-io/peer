@@ -32,9 +32,11 @@ export const modelsOf = (project) => {
   for (const s of all.flow.filter((x) => Object.hasOwn(all.agents, x.agent ?? 'builder'))) { const a = resolveAgent(s.agent ?? 'builder', s.model === undefined ? all : { ...all, agents: { ...all.agents, [s.agent ?? 'builder']: { ...all.agents[s.agent ?? 'builder'], model: s.model } } }); seen.set(`${a.model} ${a.url}`, { name: a.model, where: /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/.test(a.url) ? 'here' : 'elsewhere' }); }
   return [...seen.values()];
 };
-// The works that are accepted here and not delivered yet, in every project: a new one waits behind them.
-const DONE = ['open', 'closed', 'ready']; const stageOf = (project, id) => { try { return JSON.parse(readFileSync(join(HOME, 'projects', project, 'state', id, 'task.json'), 'utf8')).stage; } catch { return null; } };
-export const aheadHere = () => Object.entries(machine().projects).filter(([, p]) => p.enabled !== false).reduce((n, [name]) => n + requests(name).filter((r) => r.status === 'accepted' && !r.kind && !r.proposal?.goal && !DONE.includes(stageOf(name, r.number))).length, 0);
+// The works that are accepted here and not delivered yet, in every project: a new one waits behind them. What is stopped, or with another
+// Peer, keeps nobody waiting.
+const taskIn = (project, id) => { try { return JSON.parse(readFileSync(join(HOME, 'projects', project, 'state', id, 'task.json'), 'utf8')); } catch { return {}; } };
+const waitsHere = (task) => !['open', 'closed'].includes(task.stage) && !task.stopped && !(task.given && !task.given.state);
+export const aheadHere = () => Object.entries(machine().projects).filter(([, p]) => p.enabled !== false).reduce((n, [name]) => n + requests(name).filter((r) => r.status === 'accepted' && !r.kind && !r.proposal?.goal && waitsHere(taskIn(name, r.number))).length, 0);
 const covers = (caller, repo) => caller.projects === null || caller.projects.some((p) => same(p, repo));
 const projectsFor = (caller) => Object.entries(machine().projects).filter(([name, p]) => p.enabled !== false && covers(caller, p.repo) && existsSync(cloneOf(name))).map(([name, p]) => ({ name, repo: p.repo, base: p.base ?? 'main' }));
 export const hereFor = (caller, offer = null) => {
@@ -75,7 +77,7 @@ const awarded = (caller, t, { said, files }) => {
   const award = readAward(said, t.offer.id) ?? fault('params', 'this award is not one of this offer'); if (machine().team.take === 'never') fault('unsupported', 'this Peer takes no work any more (team.take: never)');
   const place = { clone: cloneOf(t.project) }; let start = null;
   if (t.number === 0 && !knows(t.offer.commit, place)) { const r = files[0] ? receiveStart(t.id, { bytes: files[0].bytes, commit: t.offer.commit }, place) : { why: [`the commit ${t.offer.commit.slice(0, 10)} is not here: send it with the award`] }; if (r.why) fault('params', r.why.join('; ')); start = r.ref; }
-  const { work, why } = takeWork(t.id, award.number, { start }); return work ? workTask(work) : fault('params', why);
+  const { work, why } = takeWork(t.id, award.number, { start, refused: award.refused ?? null }); return work ? workTask(work) : fault('params', why);
 };
 // The project that a question is about: named beside it, the only one that this caller may ask about, or the only one that its words name.
 const aboutWhich = (caller, m) => {

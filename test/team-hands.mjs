@@ -1,0 +1,79 @@
+// Peers that really work, for the tests of what they give to each other: each one has its own loop, its own model server and agents
+// whose sessions are scripts. What a session would write is invented; the loop, the judges, the links, git and the merges are the real ones.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { join } from 'node:path';
+import { after } from 'node:test';
+import { free, git, peer, shared } from './team-peers.mjs';
+
+const CLI = new URL('../src/cli.mjs', import.meta.url).pathname; const OPEN = new URL('./open-sandbox.mjs', import.meta.url).href;
+export const PROJECT = `zones:
+  code:
+    paths: ["src/**", "test/**"]
+    tests: { run: "node --test {files}", files: ["test/**"] }
+    checks:
+      - { name: suite, run: "node --test test/*/*.test.mjs" }
+`;
+export const world = () => shared({ '.peer/project.yaml': PROJECT, 'test/base/price.test.mjs': "import { test } from 'node:test';\nimport '../../src/price.mjs';\ntest('loads', () => {});\n" });
+
+// What the session of a step writes, for a work whose title is "Make a": a folder of its own, and its test. A test replaces one with
+// `it.plays({ code: '…' })`, in words of JavaScript: `letter`, `prompt`, `put(path, text)` and `out(words)` are there.
+const PLAYS = {
+  plan: "put('.peer-task/plan.md', '# Plan\\n\\nsrc/' + letter + '/index.mjs\\n\\n## Decided by default\\n\\nNone\\n');",
+  test: "put('test/' + letter + '/' + letter + '.test.mjs', \"import assert from 'node:assert/strict';\\nimport { test } from 'node:test';\\nimport { \" + letter + \" } from '../../src/\" + letter + \"/index.mjs';\\ntest('says \" + letter + \"', () => { assert.equal(\" + letter + \"(), '\" + letter + \"'); });\\n\");",
+  code: "put('src/' + letter + '/index.mjs', 'export const ' + letter + ' = () => \\'' + letter + '\\';\\n');",
+  fix: "put('src/' + letter + '/index.mjs', 'export const ' + letter + ' = () => \\'' + letter + '\\'; // corrected\\n');",
+  examiner: "put('test/examiner.test.mjs', \"import assert from 'node:assert/strict';\\nimport { test } from 'node:test';\\nimport * as m from '../src/\" + letter + \"/index.mjs';\\ntest('hidden', () => { assert.equal(m.\" + letter + \"().length, 1); });\\n\"); put('.peer-task/hidden.json', JSON.stringify([{ requirement: 'it is one letter', file: 'test/examiner.test.mjs' }]));",
+  review: "out('VERDICT: {\"accepted\":true,\"findings\":[]}');",
+  consult: "put('.peer-task/answer.md', 'src/price.mjs holds it');",
+  goal: "const all = (prompt.match(/^\\\\d+\\\\. /gm) ?? []).length; put('.peer-task/goal.json', JSON.stringify({ criteria: Array.from({ length: all }, (_, i) => ({ criterion: i + 1, reached: true, where: ['src/price.mjs'] })), course: { state: 'forward', why: 'it is there' } }));",
+};
+const WHICH = { 'Step: THE PLAN': 'plan', 'THE EXAMINER': 'examiner', 'THE FIX': 'fix', 'THE CODE.': 'code', 'THE FAILING TEST': 'test', 'THE REVIEW': 'review', 'ANSWER ANOTHER AGENT': 'consult', 'IS THE GOAL REACHED': 'goal' };
+const agent = (home, plays) => `import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'; import { dirname } from 'node:path';
+const prompt = process.argv[2]; const seen = ${JSON.stringify(join(home, 'fake/seen'))};
+const which = Object.entries(${JSON.stringify(WHICH)}).find(([w]) => prompt.includes(w))?.[1] ?? 'none'; writeFileSync(seen + '/' + String(readdirSync(seen).length).padStart(3, '0') + '-' + which + '.txt', prompt);
+const letter = /Make ([a-z])\\b/.exec(prompt)?.[1] ?? 'z'; const put = (path, text) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); }; const out = (words) => console.log(words);
+const plays = {\n${Object.entries(plays).map(([k, v]) => `${k}: async () => { ${v} },`).join('\n')}\n};
+if (!plays[which]) { console.error('no script for this step: ' + prompt.slice(0, 200)); process.exit(3); } await plays[which]();\n`;
+
+const servers = []; after(() => servers.forEach((s) => s.close()));
+// `plan: true`: its flow begins with a plan. `decide: 'model'`: `it.model.decides(request)` is its mind, asked with the tools of its acts.
+export const hands = async (name, { origin, plan = false, decide = 'flow', team = '', ...more } = {}) => {
+  const engine = await free(); const model = { decides: null, asked: 0 };
+  const server = createServer((q, r) => { let text = ''; q.on('data', (b) => { text += b; }); q.on('end', async () => {
+    r.setHeader('connection', 'close'); r.setHeader('content-type', 'application/json'); const request = JSON.parse(text || '{}'); if (!request.tools || !model.decides) return r.end(JSON.stringify({ choices: [] })); model.asked += 1;
+    const said = await model.decides(request) ?? {}; const { text: content = '', calls = [] } = said; return r.end(JSON.stringify({ choices: [{ message: { content, tool_calls: calls.map((c, i) => ({ id: `c${i}`, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args) } })) }, finish_reason: 'stop' }], usage: { prompt_tokens: 1000, completion_tokens: 10 } })); }); });
+  await new Promise((done) => { server.listen(engine, '127.0.0.1', done); }); servers.push(server);
+  // The model is said to be elsewhere, so that two Peers of this computer do not pass for waiting for the same one.
+  const it = await peer(name, { origin, engine, team, project: `, forge: peer`, ...more, yaml: `tools: { fake: { run: "${process.execPath} HOME/fake/agent.mjs {prompt}" } }
+agents: { builder: { tool: fake, url: "http://0.0.0.0:${engine}", model: fake }, reviewer: { tool: fake, url: "http://0.0.0.0:${engine}", model: fake }, examiner: { tool: fake, url: "http://0.0.0.0:${engine}", model: fake } }
+flow:${plan ? '\n  - { step: plan, agent: builder }' : ''}
+  - { step: test, agent: builder }
+  - { step: code, agent: builder, tries: 2, restarts: 0 }
+  - { step: hidden, agent: examiner, tries: 2 }
+  - { step: review, agent: reviewer }
+limits: { build_lock: "HOME/lock" }
+specialist: ask
+merge: auto
+decide: ${decide}
+lead: ask
+${more.yaml ?? ''}` });
+  const file = join(it.home, 'peer.yaml'); writeFileSync(file, readFileSync(file, 'utf8').replaceAll('HOME', it.home)); mkdirSync(join(it.home, 'fake/seen'), { recursive: true });
+  for (const [k, v] of [['user.name', name], ['user.email', `${name}@example.com`]]) git(it.clone, 'config', k, v);
+  it.model = model; it.plays = (own = {}) => writeFileSync(join(it.home, 'fake/agent.mjs'), agent(it.home, { ...PLAYS, ...own })); it.plays();
+  it.seen = (which) => readdirSync(join(it.home, 'fake/seen')).sort().filter((f) => !which || f.includes(`-${which}.`)).map((f) => readFileSync(join(it.home, 'fake/seen', f), 'utf8'));
+  // One turn of its loop, as the loop plays it: a program of its own. `cut`: looked at all along, and the program is killed once it says so.
+  it.log = ''; it.turn = (cut) => new Promise((done) => {
+    let text = ''; let dead = false; const p = spawn(process.execPath, ['--import', OPEN, CLI, 'turn', 'shop'], { env: { ...process.env, PEER_HOME: it.home }, detached: true }); for (const s of [p.stdout, p.stderr]) s.on('data', (b) => { text += b; it.log += b; });
+    const watch = cut && setInterval(() => { let now = false; try { now = cut(text); } catch { /* not there yet */ } if (now && !dead) { dead = true; try { process.kill(-p.pid, 'SIGKILL'); } catch { /* already over */ } } }, 5);
+    p.on('close', (code) => { clearInterval(watch); done({ code, text, dead }); });
+  });
+  it.task = (n) => { const f = join(it.home, `projects/shop/state/${n}/task.json`); return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {}; };
+  it.journal = (n, type) => readFileSync(join(it.home, `projects/shop/state/${n}/journal.jsonl`), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => !type || e.type === type).map((e) => e.facts);
+  it.pulls = () => { const d = join(it.home, 'projects/shop/forge'); return (existsSync(d) ? readdirSync(d) : []).filter((f) => /^\d+\.json$/.test(f)).map((f) => JSON.parse(readFileSync(join(d, f), 'utf8'))); };
+  return it;
+};
+// Turns of several loops, one after the other, until `over()`.
+export const until = async (over, peers, { most = 30 } = {}) => { for (let i = 0; i < most; i += 1) { if (await over()) return; for (const p of peers) { const r = await p.turn(); assert.ok([0, 10, 11].includes(r.code), `${p.name}: ${r.code}\n${r.text}`); } } assert.fail(`not over after ${most} rounds:\n${peers.map((p) => `=== ${p.name}\n${p.log.slice(-6000)}`).join('\n')}`); };

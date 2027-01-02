@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { BadSettings, HOME, HostFailure, machine, Offline, policyFor, Stop, stop, Taken } from './config.mjs';
+import { BadSettings, HOME, HostFailure, machine, Offline, policyFor, Spent, Stop, stop, Taken } from './config.mjs';
 import { mayClaim } from './fleet.mjs';
 import { forget } from './handoff.mjs';
 import {
@@ -93,7 +93,7 @@ let trouble;
 
 // The machine failed, or the work did: the first is tried again, the second waits for a human.
 const failed = (number, e, more) => {
-  if (e instanceof BadSettings) { trouble = e; say(`waiting for a setting to be corrected: ${e.message}`); return RETRY; }
+  if (e instanceof BadSettings) { trouble = e; say(e instanceof Spent ? e.message : `waiting for a setting to be corrected: ${e.message}`); return RETRY; }
   // Expected between several machines: nobody has to be told, and the next issue is taken.
   if (e instanceof Taken && machine().fleet) { writeTask(number, { stage: 'ready', taken: Date.now() }); say(`${nameOf(number)} belongs to another machine: ${e.message.split('\n')[0]}`); return WORKED; }
   const itsFault = e instanceof Stop && !(e instanceof HostFailure);
@@ -141,7 +141,7 @@ export const turn = async () => {
     const said = trouble && `${name}: ${trouble.message.replace(/\s+/g, ' ').slice(0, 300)}`;
     if (!said) freed(`turn of ${name}`);
     // A setting stays wrong until a person corrects it; anything else is first tried again.
-    else if (trouble instanceof BadSettings) hindered(`turn of ${name}`, { text: said, misses: undefined, remedy: 'correct it, Peer reads it again by itself' });
+    else if (trouble instanceof BadSettings) hindered(`turn of ${name}`, { text: said, misses: undefined, remedy: trouble instanceof Spent ? 'Peer goes on by itself' : 'correct it, Peer reads it again by itself' });
     else missed(`turn of ${name}`, { text: said, remedy: '"peer logs loop"; Peer tries again by itself' });
   }
 };
@@ -162,12 +162,12 @@ const share = async () => {
 // On this Mac, any model that answers will do here: each step then asks for its own.
 const modelAnswers = async () => {
   const first = agentNamed(); const own = first.url.includes(`127.0.0.1:${machine().engine.port}`);
-  const cause = own ? 'model' : `model at ${new URL(first.url).host}`;
+  const cause = own ? 'model' : first.provider ? `provider ${first.provider.name}` : `model at ${new URL(first.url).host}`;
   if (await engineReady(own ? {} : { agent: first })) { freed(cause); return true; }
   // A command played by hand may have taken the memory back: that server is not dead.
   if (activity() || wanted() === null) return false;
   const tried = own && noted().model?.restarted;
-  missed(cause, tried ? {} : { text: `the ${own ? 'model server' : cause} does not answer`, remedy: own ? '"peer logs engine" says why' : 'start that server, Peer goes on by itself' });
+  missed(cause, tried ? {} : { text: `the ${own ? 'model server' : cause} does not answer`, remedy: own ? '"peer logs engine" says why' : first.provider ? 'Peer tries again by itself' : 'start that server, Peer goes on by itself' });
   return false;
 };
 // These two begin with what others delivered: without the network they wait, and playing them would only prepare for nothing.

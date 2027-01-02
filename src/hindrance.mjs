@@ -10,6 +10,7 @@ import { HOME, Offline } from './config.mjs';
 import { P, PAUSE_FILE, run, say } from './host.mjs';
 import { platform } from './platform.mjs';
 import { networkLoss } from './rules.mjs';
+import { dayFull } from './models/spend.mjs';
 import { exclusively } from './slots.mjs';
 
 // A question asked to this machine never holds the loop: ten seconds, then the program is killed.
@@ -27,7 +28,7 @@ export const hindered = (cause, found) => exclusively('hindrances', () => { cons
 export const freed = (cause) => { if (noted()[cause]) exclusively('hindrances', () => { const { [cause]: gone, ...rest } = noted(); if (gone) write(rest); }); };
 
 // --- this machine -----------------------------------------------------------------------------------
-const LOOKED = ['disk', 'battery', 'thermal'];
+const LOOKED = ['disk', 'battery', 'thermal', 'spend'];
 export const paused = () => (existsSync(PAUSE_FILE) ? readFileSync(PAUSE_FILE, 'utf8').trim() || true : false);
 const freeBytes = () => { const { bavail, bsize } = statfsSync(homedir()); return bavail * bsize; };
 // The first cause that blocks, or the ones that only slow this machine down.
@@ -41,6 +42,8 @@ export const hindrances = (limits, { power = platform().power, free = freeBytes,
   }
   const { battery, hot } = power();
   if (battery && !battery.plugged && battery.percent < limits.battery_percent) return [{ cause: 'battery', blocks: true, text: `battery below ${limits.battery_percent}%, unplugged`, remedy: platform().plug }];
+  // The money of the day for the models of a provider: it comes back with the next one.
+  const full = limits.spend?.day ? dayFull() : null; if (full) return [{ cause: 'spend', blocks: true, text: full, remedy: 'Peer goes on tomorrow, or once you raise it: peer config set limits.spend.day <n>' }];
   // Said, never waited for.
   return hot ? [{ cause: 'thermal', blocks: false, text: `${platform().name} is hot and slows down`, remedy: 'the work goes on, more slowly' }] : [];
 };

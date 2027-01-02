@@ -1,4 +1,4 @@
-// THE HANDS OF AN AGENT: which commands, which servers, and whether the web.
+// THE HANDS OF AN AGENT: which commands, which servers, whether the web, and whether a model that is elsewhere.
 //
 // Two files may speak. `projects.<name>.grants` in peer.yaml is this machine's word, `tools` in the project file is the
 // project's, read from its base branch. A file that says nothing has no opinion; when both speak, the narrower one wins.
@@ -17,12 +17,16 @@ const covers = (wide, narrow) => wide === narrow || (wide.endsWith(' *') && (nar
 const both = (a, b) => (a === undefined || b === undefined ? a ?? b
   : [...new Set([...a.filter((x) => b.some((y) => covers(y, x))), ...b.filter((x) => a.some((y) => covers(y, x)))])]);
 
+// Whether the code of a project may go to a model that is elsewhere. Naming one in peer.yaml says yes; a "no" of anybody wins.
+export const cloudGranted = (own, asked) => own?.cloud !== false && asked?.cloud !== false;
+export const noCloud = (model, who) => `"${model}" is elsewhere, and ${who} refuses a model of the cloud: name one of this machine or of your network ("use" and "agents" in peer.yaml, "peer models" lists them), or take the refusal away`;
+
 // → null when nobody says anything: an agent then has what peer.yaml gives it, as before.
 export const grantsFor = (servers = {}, own, asked) => {
   if (own === undefined && asked === undefined) return null;
   const lent = own?.mcp ?? []; const named = (list) => Object.fromEntries(list.filter((n) => Object.hasOwn(servers, n)).map((n) => [n, servers[n]]));
   return {
-    shell: both(own?.shell, asked?.shell) ?? null, web: own?.web !== false && asked?.web !== false,
+    shell: both(own?.shell, asked?.shell) ?? null, web: own?.web !== false && asked?.web !== false, cloud: cloudGranted(own, asked),
     // What this machine lends, unless the project asks for less. `only` narrows the servers an agent has of its own.
     mcp: named(asked?.mcp ? lent.filter((n) => asked.mcp.includes(n)) : lent), only: asked?.mcp ?? null,
     refused: (asked?.mcp ?? []).filter((n) => !lent.includes(n) || !Object.hasOwn(servers, n)),
@@ -44,7 +48,7 @@ export const cannotHold = (agent) => (agent.shell && !HOLDS.includes(agent.tool)
 // What the journal keeps: the lists, and one word that says whether they changed.
 export const grantFacts = ({ granted, tool }) => ({ tool, ...granted, hash: createHash('sha256').update(JSON.stringify(granted)).digest('hex').slice(0, 12) });
 
-export const sayGrants = (g) => [`shell: ${g.shell ? g.shell.join(', ') || 'none' : 'any command, inside the sandbox'}`, `web: ${g.web ? 'as each agent says' : 'no'}`, `MCP: ${Object.keys(g.mcp).join(', ') || 'none lent'}`].join(' · ');
+export const sayGrants = (g) => [`shell: ${g.shell ? g.shell.join(', ') || 'none' : 'any command, inside the sandbox'}`, `web: ${g.web ? 'as each agent says' : 'no'}`, ...(g.cloud ? [] : ['a model elsewhere: no']), `MCP: ${Object.keys(g.mcp).join(', ') || 'none lent'}`].join(' · ');
 export const linesFor = (name, g) => (g === null ? [] : [
   { ok: true, good: `${name}: ${sayGrants(g)}` },
   ...g.refused.map((s) => ({ ok: true, good: `${name} asks for the MCP server "${s}", which this machine does not lend it (mcp, and projects.${name}.grants.mcp)` })),

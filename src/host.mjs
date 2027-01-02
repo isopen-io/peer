@@ -10,11 +10,15 @@ import {
 import { homedir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { agentCommand, opencodeConfig, resolveAgent } from './agents.mjs';
+import { agentCommand, agentOf, opencodeConfig } from './agents.mjs';
 import { BadSettings, HOME, HostFailure, hostFailure, machine, MACHINE_FILE, Offline, policyFor, readProjectFile, same, stop } from './config.mjs';
 import { closesPorts, platform } from './platform.mjs';
 import { librariesNow, removeNewLibraries } from './platform/common.mjs';
-import { cannotHold, grantsFor, withGrants } from './grants.mjs';
+import { cannotHold, grantsFor, noCloud, withGrants } from './grants.mjs';
+import { openDoor } from './models/door.mjs';
+import { leaves, withoutKeys } from './models/keys.mjs';
+import { reachable } from './models/reach.mjs';
+import { overSpent, workIs } from './models/spend.mjs';
 import { verdict } from './tiers.mjs';
 import { DEFAULT_MODEL, engineFor, fill, hasName, nameOf, networkLoss, quote, visible } from './rules.mjs';
 import { crowded, exclusively, nameIn, portsIn, SLOT, WRITERS } from './slots.mjs';
@@ -275,10 +279,16 @@ export const agentNamed = (name, model, { free = false } = {}) => {
 // What the project's agents may do here. A project without its file yet asks for nothing.
 export const webGranted = () => grants()?.web !== false;
 const grants = () => { const all = policy(); const file = projectFile(); return grantsFor(all.mcp, all.grants, file && readProjectFile(file).tools); };
-const named = (name, model) => {
-  const all = policy(); const found = name && Object.hasOwn(all.agents, name) ? name : Object.keys(all.agents)[0];
-  return resolveAgent(found, model === undefined ? all : { ...all, agents: { ...all.agents, [found]: { ...all.agents[found], model } } });
+// A "no" to the cloud, of this machine or of the project, holds wherever a question would leave: here, before the model is asked.
+export const cloudRefused = (agent) => {
+  if (!leaves(agent)) return null;
+  const who = !machine().grants.cloud ? 'peer.yaml (grants.cloud)' : P && policy().grants?.cloud === false ? `projects.${P.name}.grants.cloud` : P && grants()?.cloud === false ? `the project ${P.name} (tools.cloud in its project file)` : null;
+  return who && noCloud(agent.entry ?? agent.model, who);
 };
+const mayLeave = (agent) => { const no = cloudRefused(agent); if (no) throw new BadSettings(no); };
+const named = (name, model) => agentOf(policy(), name, model);
+const NOWHERE = 'http://127.0.0.1:9';
+const tellOpencode = (agent) => { const f = join(AGENT_BOX, 'config/opencode/opencode.json'); rmSync(f, { force: true }); writeFileSync(f, JSON.stringify(opencodeConfig(JSON.parse(readFileSync(join(APP, 'templates/opencode.json'), 'utf8')), agent), null, 2), { flag: 'wx' }); };
 // Built again before every call: nothing an agent wrote there reaches the next one.
 export const prepareSandbox = (agent = agentNamed()) => {
   reapOrphans();
@@ -286,8 +296,8 @@ export const prepareSandbox = (agent = agentNamed()) => {
   rmSync(AGENT_BOX, { recursive: true, force: true });
   ['config/opencode', 'claude', 'codex', ...FOLDERS].forEach((d) => mkdirSync(join(AGENT_BOX, d), { recursive: true }));
   const write = (f, text) => writeFileSync(join(AGENT_BOX, f), text, { flag: 'wx' });
-  const template = JSON.parse(readFileSync(join(APP, 'templates/opencode.json'), 'utf8'));
-  write('config/opencode/opencode.json', JSON.stringify(opencodeConfig(template, agent), null, 2));
+  // The address of a provider is never written there: callAgent says the one of its door.
+  tellOpencode(agent.provider ? { ...agent, url: NOWHERE } : agent);
   const { instructions, language } = project();
   // Taken from the base branch, not from the task's branch.
   const own = instructions ? readFileSync(join(P.guide, instructions), 'utf8') : '';
@@ -407,11 +417,26 @@ export const inFolder = async (cmd, { work, read = [], env = {}, minutes = 5, tr
 // Outside the sandbox, with the rights of the person who read these very words and agreed (src/runs.mjs). Nothing it started outlives it.
 export const onComputer = (cmd, { cwd, env = {}, minutes, trace }) => { here(); return follow(cmd[0], cmd.slice(1), { cwd, env: { ...environment(), ...env }, minutes, trace, whole: true }); };
 
-export const callAgent = (agent, prompt, { title, minutes, trace, leave, more = NOTHING }) => {
+// `role` says for whom it is counted, when the model is one of a provider: src/models/spend.mjs. `used` then says what it took.
+export const callAgent = async (agent, prompt, { title, minutes, trace, leave, more = NOTHING, role }) => {
   const { tools, limits } = policy();
   const loose = cannotHold(agent); if (loose) stop(loose);
-  const { cmd, env, read } = agentCommand(agent, tools, { prompt, title, box: AGENT_BOX });
-  return inSandbox(cmd, { env: { ...env, ...more.env, ...(more.folders.length > 0 ? { PATH: pathWith(more.folders) } : {}) }, read: [...(read ?? []), ...more.read], box: AGENT_BOX, minutes: minutes ?? limits.agent_minutes, silence: limits.agent_silence_minutes, trace, leave });
+  mayLeave(agent);
+  const play = (as, left) => {
+    const { cmd, env, read } = agentCommand(as, tools, { prompt, title, box: AGENT_BOX });
+    return inSandbox(cmd, { env: { ...env, ...more.env, ...(more.folders.length > 0 ? { PATH: pathWith(more.folders) } : {}) }, read: [...(read ?? []), ...more.read], box: AGENT_BOX, minutes: minutes ?? limits.agent_minutes, silence: limits.agent_silence_minutes, trace, leave: left });
+  };
+  if (!agent.provider) return play(agent, leave);
+  // The key stays on this side: the agent speaks to a door, open for this call alone.
+  const over = overSpent(agent); if (over) throw over;
+  const door = await openDoor(agent, { role }); let r;
+  try { const as = { ...agent, url: door.url }; tellOpencode(as); r = await play(as, () => door.over() || Boolean(leave?.())); } finally { await door.close(); }
+  if (door.left().length > 0) say(`  · not given to the provider "${agent.provider.name}": ${door.left().slice(0, 8).join(', ')}`);
+  // Whatever the agent made of a closed door, this is why.
+  const trouble = door.trouble(); if (trouble) throw trouble;
+  // An agent whose provider went away has failed at nothing.
+  if (r.code !== 0 && !r.left && door.lost()) hostFailure(`the provider "${agent.provider.name}" did not answer until the end: ${door.lost()}`);
+  return { ...r, used: door.used() };
 };
 
 // The next check would load the libraries that this one has made, and git does not see them.
@@ -437,7 +462,7 @@ export const check = async (shell, { host = false, trace, cwd = '', locked = fal
 // A program the user installed and described in peer.yaml, started by the user: never on behalf of a model.
 export const onHost = async (shell, { cwd, minutes, trace }) => here() ?? follow('/bin/sh', ['-c', shell], { cwd, env: environment(), minutes, trace });
 // A command of the project file that needs GitHub or the real repository: it runs from the clone, on the base branch.
-export const onBase = (shell, values) => here() ?? run('/bin/sh', ['-c', fill(shell, values)], { cwd: P.clone, env: { ...process.env, PATH } });
+export const onBase = (shell, values) => here() ?? run('/bin/sh', ['-c', fill(shell, values)], { cwd: P.clone, env: withoutKeys({ ...process.env, PATH }) });
 
 // --- one text model at a time -----------------------------------------------------------------------
 // Two do not fit in one machine. Whoever needs a model writes its name in one file; the engine service serves it and
@@ -476,6 +501,7 @@ const inMemory = (entry) => (served() ? same(served().engine, engineFor(machine(
 export const fetchesModel = (entry) => entry === null || (!beside && SLOT === 0) || inMemory(entry);
 // Work beside a task takes the model it finds, even once that task has ended: the loop alone chooses the next one.
 export const serve = async (agent, options) => {
+  mayLeave(agent);
   const entry = crowded() && !beside ? localEntry(agent) : null;
   if (entry === null || (SLOT === 0 && wanted() === entry)) return bringIn(agent, options);
   return SLOT === 0 ? aloneWithModel(() => bringIn(agent, options)) : answersAsItIs(agent, entry, options);
@@ -528,7 +554,9 @@ const outOfMemory = async (work) => {
 };
 
 // A frozen engine still lists its model: only a generation proves that it answers.
+// A provider is not asked for a word, which it would sell: src/models/reach.mjs.
 export const engineReady = async ({ seconds = 120, agent, again = true } = {}) => {
+  if (agent?.provider) { mayLeave(agent); return reachable(agent, { seconds: Math.min(seconds, 20) }); }
   const { engine } = machine();
   const url = agent?.url ?? `http://127.0.0.1:${engine.port}`;
   try {
@@ -571,6 +599,8 @@ export const now = (part) => {
   current = { ...current, ...(elsewhere ? { stageSince: t, attempt: undefined, tries: undefined } : {}), ...(part.doing === undefined ? {} : { since: t, usual: undefined, log: undefined }), ...part, pid: process.pid };
   try { writeFileSync(`${NOW}.new`, JSON.stringify(current)); renameSync(`${NOW}.new`, NOW); } catch { /* it only informs */ }
 };
+// What a model of a provider costs is counted for the work under way, since a person last spoke of it.
+workIs(() => (P && current.number !== undefined ? { key: `${P.name} ${current.number}`, since: readTask(current.number).since ?? 0 } : null));
 export const doingIn = (slot) => {
   let pid; try { pid = Number(readFileSync(join(HOME, nameIn('busy.pid', slot)), 'utf8')); } catch { return null; }
   if (!pid || !lives(pid)) return null;

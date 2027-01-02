@@ -362,7 +362,8 @@ export const ask = async (task, step, more = '', holes = {}) => {
     const trace = join(taskFolder(issue.number), `${stage}.log`);
     now({ doing: `${agent.name}, with ${agent.tool}, ${agent.entry ?? agent.model}`, log: trace });
     if (agent.granted) appendJournal(issue.number, 'grants', { step: stage, agent: agent.name, ...grantFacts(agent) });
-    const r = await callAgent(agent, text, { title: `${nameOf(issue.number)} ${stage}`, minutes: step.minutes, trace, more: gained, leave: task.stillAsked && (() => isSteered(P.state, issue.number)) });
+    const r = await callAgent(agent, text, { title: `${nameOf(issue.number)} ${stage}`, minutes: step.minutes, trace, more: gained, role: JUDGES.includes(kindOf(step)) || judgesOne(step) || kindOf(step) === 'specialist' ? 'judge' : 'hand', leave: task.stillAsked && (() => isSteered(P.state, issue.number)) });
+    if (r.used?.length > 0) appendJournal(issue.number, 'used', { step: stage, agent: agent.name, model: agent.entry, role: r.used[0].role, answers: r.used.length, ...Object.fromEntries(['in', 'out', 'cached', 'money'].map((k) => [k, r.used.reduce((n, u) => n + u[k], 0)])), currency: policy().currency });
     // A person stopped the task, or gave it another text: this says which, and nothing of that session is kept.
     if (r.left) task.stillAsked();
     if (r.code === 0 && !r.cut) {

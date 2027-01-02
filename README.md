@@ -2,7 +2,7 @@
 
 Peer turns GitHub issues, or what you ask it in a chat, into proven pull requests, day and night, with a model that runs on your own machine.
 
-You write an issue. Peer plans it, writes a test that fails, writes the code, runs your checks, has the work reviewed by a fresh session, uses the application on screen, and opens a pull request with the evidence. No code goes to a model vendor, and nothing is billed per token.
+You write an issue. Peer plans it, writes a test that fails, writes the code, runs your checks, has the work reviewed by a fresh session, uses the application on screen, and opens a pull request with the evidence. No code goes to a model vendor, and nothing is billed per token, unless you name a model of one: [models that are elsewhere](docs/settings/clouds.md).
 
 Peer is developed on a real product, [Meeshy](https://github.com/isopen-io/meeshy): a web app, an iOS app, an Android app and several services in one repository.
 
@@ -229,6 +229,8 @@ peer make image "a lighthouse at dawn" -p shop            # one file, with its p
 peer make word "an offer for a bookshop's new site"         # .docx, .pptx, .xlsx, .csv, .pdf, Mermaid, UML, HTML
 ```
 
+A model of a provider, commercial or not, is one more name, for what you choose: it may decide while the model of your machine writes. Its key never enters the sandbox, a limit holds what it costs, and a repository may refuse it: [models that are elsewhere](docs/settings/clouds.md).
+
 `peer models test all` runs one small job with each model in use, and says whether it works on your machine, how fast, and with how much memory for a generator.
 
 Generators are programs you install yourself; `peer models` gives the command and the licence. [Where the platform is going](docs/engine/platform.md) covers music and film.
@@ -282,7 +284,7 @@ People, Claude Code sessions and several Peers can push to the same repository. 
 
 ## Safety
 
-The model writes and runs code in a sandbox: [nono](https://nono.sh) on a Mac, bubblewrap on Linux. Without a sandbox that works, Peer runs nothing. It cannot read your GitHub token, SSH keys, keychain or other folders. It can reach the network, because it must install dependencies and call your test server.
+The model writes and runs code in a sandbox: [nono](https://nono.sh) on a Mac, bubblewrap on Linux. Without a sandbox that works, Peer runs nothing. It cannot read your GitHub token, SSH keys, keychain, the keys of your [providers](docs/settings/clouds.md#the-key) or other folders. It can reach the network, because it must install dependencies and call your test server.
 
 iOS and Android suites cannot run in that sandbox. Once every other check has passed, Peer shows you the change and asks, commit by commit, unless you set `native: auto`.
 

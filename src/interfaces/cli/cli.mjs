@@ -18,7 +18,7 @@ import { alone, APP, engineReady, gh, LOGS, P, policy, project, readTask, reapOr
 import { candidates, pause, remind, resume, retry } from '../../loop.mjs';
 import { make, tryModel, planMake } from '../../make.mjs';
 import { checkMarks, testMarks } from '../../marks.mjs';
-import { addModel, listModels, testModels } from '../../measures.mjs';
+import { addFrom, addModel, listModels, testModels } from '../../measures.mjs';
 import { closeTask, designProject, draftIssue, openIssue, readIssue } from '../../pipeline.mjs';
 import { fleetText } from '../../fleet.mjs';
 import { runHere } from '../../lanes.mjs';
@@ -123,6 +123,7 @@ export const main = async () => {
   const take = argv[0] === 'approve' ? flag('--take') : undefined;
   const to = argv[0] === 'approve' ? flag('--to') : undefined;
   const starting = argv[0] === 'init' ? { kind: flag('--kind'), from: flag('--from'), about: flag('--about') } : {};
+  const provider = argv[0] === 'models' && argv[1] === 'add' ? flag('--provider') : undefined;
   const open = ['connect'].includes(argv[0]) && argv.includes('--public'); if (open) argv.splice(argv.indexOf('--public'), 1);
   const [command, ...args] = argv;
   const inProject = (work) => () => { choose(named); if (part) usePart(part); return work(); };
@@ -181,7 +182,8 @@ export const main = async () => {
     dashboard: async () => (await import('../console/dashboard.mjs')).dashboard(args),
     link: async () => (await import('../links/links.mjs')).linkCommand(args),
     // models
-    models: () => (args[0] === 'add' ? alone(() => addModel(args[1], args[2], args[3]), { wait: true }) : ['try', 'test'].includes(args[0]) && args[1] ? alone(() => (args[0] === 'try' ? tryModel : testModels)(args[1]), { wait: true }) : args[0] ? stop(help('models').split('\n')[0]) : listModels()),
+    models: () => (args[0] === 'add' ? provider !== undefined ? addFrom(args[1], provider, args[2]) : alone(() => addModel(args[1], args[2], args[3]), { wait: true }) : ['try', 'test'].includes(args[0]) && args[1] ? alone(() => (args[0] === 'try' ? tryModel : testModels)(args[1]), { wait: true }) : args[0] ? stop(help('models').split('\n')[0]) : listModels()),
+    keys: async () => (await import('./keys.mjs')).keysCommand(args),
     voice: () => { if (named) choose(named); return args[0] === 'add' ? alone(() => voiceCommand(args, voice), { wait: true }) : voiceCommand(args, voice); },
     tools: inProject(() => toolsCommand(args, P.name)),
     toolbox: () => { chooseModels(); return toolboxCommand(args); },

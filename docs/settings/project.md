@@ -185,9 +185,10 @@ tools:
   shell: [npm test *, npx tsc --noEmit, git diff *]
   web: false
   mcp: [docs]
+  cloud: false
 ```
 
-It can only ask for less than [this machine lends](peer-yaml.md#what-the-agents-of-a-project-may-use). `shell` lists the only commands an agent may run, in plain words, with ` *` at the end to allow what follows. `mcp` names servers of `peer.yaml`: one it does not lend is not given, and `peer doctor` says so. Without this section, nothing changes. Peer's own checks are not concerned.
+It can only ask for less than [this machine lends](peer-yaml.md#what-the-agents-of-a-project-may-use). `shell` lists the only commands an agent may run, in plain words, with ` *` at the end to allow what follows. `mcp` names servers of `peer.yaml`: one it does not lend is not given, and `peer doctor` says so. `cloud: false` keeps this repository away from any [model that is elsewhere](clouds.md), whatever the machine allows. Without this section, nothing changes. Peer's own checks are not concerned.
 
 ## Hooks
 

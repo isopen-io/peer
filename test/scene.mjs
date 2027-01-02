@@ -16,7 +16,12 @@ const { MACHINE_FILE } = await import('../src/config.mjs');
 const { advance } = await import('../src/pipeline.mjs');
 
 // One answer per connection: a test that blocks for longer than a kept one lives would find it closed.
-const engine = createServer((_, r) => { r.setHeader('connection', 'close'); r.setHeader('content-type', 'application/json'); r.end('{"choices":[]}'); });
+// A test may say what the model answers to a question that has instructions: `model.says(messages)`. When that throws, the line is cut.
+export const model = { says: null };
+const engine = createServer((q, r) => {
+  r.setHeader('connection', 'close'); r.setHeader('content-type', 'application/json'); let text = ''; q.on('data', (b) => { text += b; });
+  q.on('end', () => { let content; if (model.says && text.includes('"system"')) try { content = model.says(JSON.parse(text).messages); } catch { return r.destroy(); } return r.end(JSON.stringify({ choices: content === undefined ? [] : [{ message: { content } }] })); });
+});
 export const put = (root, path, text) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), text); };
 export const sh = (cwd, ...args) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
 export const spec = (name, body) => `import assert from 'node:assert/strict';\nimport { test } from 'node:test';\nimport * as m from '../src/double.mjs';\ntest('${name}', () => { ${body} });\n`;

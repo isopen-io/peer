@@ -71,7 +71,8 @@ export const COMMANDS = {
   },
   Setup: {
     fleet: ['', 'The machines that work on the same projects, what each does, and which one serves each model'],
-    link: ['[invite <hub> [--may read,talk,control,machine,terminal] [--projects <repository>,…|all] | add [--as <name>] [--at <address>] | remove <name> | name <name>]', 'One page for several instances: let a hub read this one and instruct it, or follow another from here. Alone: both directions, each followed instance asked now. invite prints an invitation once; add reads it from the terminal, never as an argument. remove ends a link at once. name renames this instance'],
+    link: ['[invite <hub> [--may read,talk,control,work,machine,terminal] [--projects <repository>,…|all] | here <folder> | add [--as <name>] [--at <address>] | remove <name> | name <name>]', 'One page for several instances: let a hub read this one and instruct it, or follow another from here. Alone: both directions, each followed instance asked now. invite prints an invitation once; add reads it from the terminal, never as an argument. remove ends a link at once. name renames this instance'],
+    team: ['[add <address> [--as <name>] [--may consult,work] [--projects <repository>,…] | remove <name> | key <name> [--may consult,work] --projects <repository>,…|all | ask <name> [-p <project>] <question> | answer <offer> [<number>] <words>]', 'The Peers and the other agents that this one works with: who is there, what was given, taken, asked and delivered. "peer help team"'],
     init: ['"<name>" [--kind web|node|python|words] [--from <folder>] [--about "<words>"] | <owner/name> [branch] | <git address> [branch]', 'Start a project on this machine from nothing, or from a folder: its repository, first files, checks and history, with no account and nothing sent. Or add one that is at GitHub, or on any git server'],
     connect: ['[github | <owner/name> | <git address>] [--public]', 'Alone: where each project is, which accounts this machine has, and what each missing one takes. With a place: link a project of this machine to it, with its history. GitHub gets a new private repository, and the open tasks'],
     setup: ['[companion|backend]', 'Install or repair the services and what each project needs. The first time, it asks what Peer is here: a companion works by itself and has its page, a backend waits for your commands. With the word, choose or change it'],
@@ -276,14 +277,37 @@ const TOPICS = {
 
   may        read (the default): the state and the check-up · talk: the sessions, asking and accepting · control: pause, resume, retry, send back
              talk and control also need dashboard.write on the instance
+             work: its Peer gives work to this one, asks it questions and fetches what it delivers: peer help team
              machine: Sonde, the whole machine · terminal: a shell as the user who runs Peer. Both take --projects all, and wait for
              dashboard.machine and dashboard.terminal on the instance: docs/interfaces/sonde.md
   projects   the repositories it may see and talk about; none by default; all: every one, those added later too
+  here       peer link here <folder> links another Peer of yours on this machine, by its folder, without an invitation
   Who        only the owner invites, on the machine itself; a person with "admin" ends a link, or follows by an https:// name
   address    http://127.0.0.1:<port>, the end of your tunnel, or https://<name>. No instance listens to the network
   Once       an invitation serves one hello, within 15 minutes. Used twice, it ends the link it made
   Never      through a link: the links, the people, a setting, a command, an approval, a merge
   peer link remove <name>, on either side, ends it at once. docs/interfaces/links.md says what leaves this machine.`,
+  team: `A heavy work is shared: one Peer leads, others take parts of it, ask questions and deliver. Nothing is given or taken until you say so.
+
+    another Peer of yours, here  peer link here ~/.peer-b
+    a Peer elsewhere             there: peer link invite laptop --may read,work --projects me/shop · here: peer link add
+    on the one that leads        peer config set team.give '[peer-b]'
+    on the one that takes        peer config set team.take linked
+
+  peer team                      who is there, free or not, with what; what was given, taken, asked and delivered
+  peer team answer <offer> <w>   answer the question of a neighbour at work
+  Offer       a goal, its criteria, a commit and the files that may change. A program bids: able or not, free, with which model
+  Delivery    fetched aside and examined: one file outside what was agreed, a secret, a link, and the whole of it is refused
+  Time        no news for team.lease_hours, and the work is taken back. What comes later changes nothing
+  Depth       team.depth, 1: work is never given back to who gave it, and 0 gives nothing
+  Never       a neighbour approves, merges, changes a setting or makes Peer run a command
+
+  Agents of somebody else, in A2A 1.0
+    ask one   peer team add https://agents.example.com --as auditor, then peer team ask auditor "<question>". What you ask leaves
+              this machine; what it answers is material, and never an order
+    let one   peer team key partner --may consult --projects me/shop opens /a2a on the port of the page, with a key that is shown once.
+              consult: questions, answered by a session that only reads · work: it may offer work too. peer team remove partner ends it
+  docs/work/team.md says what travels, and how another agent speaks with Peer.`,
   together: `Several people, sessions and machines work at once. Nobody waits, nobody holds a lock.
 
   Peer

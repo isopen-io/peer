@@ -27,6 +27,7 @@ flowchart LR
 | `src/interfaces/remote/` | a phone: the channels, who speaks, what they may ask |
 | `src/interfaces/machine/` | [the machine](../interfaces/sonde.md) an instance runs on: Sonde, and the terminals |
 | `src/interfaces/links/` | the right of one instance to read and instruct another |
+| `src/interfaces/team/` | the address that listens for agents of somebody else, its keys, and `peer team` |
 | `src/interfaces/api.mjs` | the local API for your own programs |
 | `src/` | the backend: the loop, the graph, the steps, the checks, the sandbox, the models, the studio, the documents |
 | `tools/sonde/` | what reads and changes a machine, for that page and for the [application](../../examples/sonde/) of its own: [three parts](../interfaces/sonde.md#three-parts-that-evolve-apart) |
@@ -41,6 +42,7 @@ Nothing central is needed. Each machine runs the same backend with its own `peer
 - **Who does what.** A task belongs to whoever pushed its branch first. A machine that joins or leaves changes nothing for the others.
 - **A check that needs another system** is asked and answered by git ([fleet](../settings/peer-yaml.md#fleet)).
 - **A model on another machine** is one more name of the catalogue: `role: model`.
+- **A part of a heavy work** goes from one Peer to another under a [contract](../work/team.md): a goal, a commit, the files that may change. What comes back is examined, then proven again here.
 - **Several tasks on one machine** each have their slot, folder and ports.
 
 A node opens no port by itself, except to its own machine for its model. The page, the API and the phone are closed until `peer.yaml` opens them, so a node may work without any of them.

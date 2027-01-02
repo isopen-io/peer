@@ -234,6 +234,7 @@ export const inviteSays = (may, which) => {
     ...(has('read') ? [which === 'none' ? 'It sees whether this machine works, and the name of no repository.' : `It sees the state of ${these}.`] : []),
     ...(has('talk') ? [which === 'none' ? 'It can ask for nothing: that takes a repository.' : `It asks for work in ${which === 'all' ? 'every repository' : 'these repositories'}, and goes on with the sessions it opened.`] : []),
     ...(which === 'all' && has('control') ? ['It can pause and resume this whole machine, retry any task and send it back to a step.'] : has('control') ? [`It cannot pause or resume this machine: that takes every repository.${which === 'some' ? ' It can retry a task of these.' : ''}`] : ['It cannot pause, resume or retry anything.']),
+    ...(has('work') ? [which === 'none' ? 'Its Peer can give no work here: that takes a repository.' : `Its Peer gives work to this one and asks it questions, for ${these}. What is delivered is code. This one takes work only once team.take says so.`] : []),
     ...(has('machine') || has('terminal') ? [which !== 'all' ? 'It sees nothing inside this machine and opens no terminal: that takes every repository.' : [has('machine') && `It sees this machine whole, in Sonde: its settings, its services, its processes, its files, its devices.${has('control') ? ' It changes the parts that dashboard.change names here.' : ''}`, has('terminal') && 'It opens a terminal here, and runs any command you could run yourself.'].filter(Boolean).join(' ')] : []),
   ];
 };

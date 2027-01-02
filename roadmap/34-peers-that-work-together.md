@@ -21,7 +21,7 @@ other too, with one extension for what makes a contract. So there is one way to 
 |---|---|---|---|
 | **Here** | another Peer of the same person on this machine | `peer link here <its folder>`: whoever can write in both folders is that person | what the link says |
 | **Fleet** | a Peer linked by its owner | [a link](../docs/interfaces/links.md), with the right `work`; every request is signed | the projects of the link |
-| **Outside** | any agent that speaks A2A | `peer team add <address>`, with a key of its own | questions; work only for the projects you name |
+| **Outside** | any agent that speaks A2A | `peer team add <address>` to ask it, `peer team key <name>` for it to ask Peer | questions; work only for the projects you name |
 
 ```mermaid
 sequenceDiagram
@@ -63,6 +63,9 @@ It cannot approve, merge, change a setting or a limit, give a right, read anothe
 commits. Its questions go to the mind, and to the person when the mind may not answer. What leaves with an offer is what the link already lets that neighbour
 read; anything that looks like a secret holds the message back.
 
+Its words stay words: in the request that an offer becomes, a line that would be an order (an effort, a merge, a limit on the loops, what it waits for) is taken
+out, and no title of it opens a section.
+
 ## The settings
 
 ```yaml
@@ -72,13 +75,16 @@ team:
   depth: 1               # how far work that was given may be given again
   lease_hours: 6         # without news for that long, the work is taken back
 agents:
-  auditor: { a2a: "https://agents.example.com", may: [consult] }    # a foreign agent, for questions
+  auditor: { a2a: "https://agents.example.com", may: [consult] }    # a foreign agent, for questions; with `projects`, it may have "work" too
 ```
 
 ```bash
 peer link invite laptop --may read,work --projects me/shop    # on the one that will take work
 peer link here ~/.peer-b                                      # two Peers of one person, on one machine
 peer team                                                     # who is there, free or not, with what; what was given, taken, delivered
+peer team add https://agents.example.com --as auditor         # an agent of somebody else, then: peer team ask auditor "…"
+peer team key partner --may consult --projects me/shop        # the other way: it asks this Peer
+peer team answer o-5a1c9e0f7b2d4c68 "a comma"                 # a question of a neighbour that waits for the person
 peer give r3 tower                                            # by hand
 ```
 
@@ -90,8 +96,13 @@ peer give r3 tower                                            # by hand
 | `src/team/a2a.mjs` | the card, the messages, the states, the envelope of A2A 1.0. Pure |
 | `src/team/neighbours.mjs` | who can be reached, and by which carrier. The links bring theirs through `src/seams.mjs`, so the backend still imports no interface |
 | `src/team/desk.mjs` | what was offered, taken, asked and delivered, both ways: `~/.peer/team/` |
-| `src/team/parcel.mjs` | the commits: wrapped, fetched aside, examined, adopted as the work of a hand |
-| `src/interfaces/team/` | the address that listens: `/.well-known/agent-card.json` and `/a2a`, on the port of the page, closed until a setting opens it |
+| `src/team/parcel.mjs` | the commits: wrapped, fetched aside, examined. It lays down and runs nothing: adopting them as the work of a hand belongs to the goal |
+| `src/team/answer.mjs` | the one who takes: the card, each message of A2A answered by a program, the delivery handed in |
+| `src/team/give.mjs` | the one who gives: offer, award, hear, answer, take back, judge |
+| `src/team/consult.mjs` | a question about a project, answered by a session that only reads |
+| `src/team/outside.mjs`, `src/team/away.mjs` | the road to an agent of somebody else, and what "it does not answer" is |
+| `src/interfaces/links/link-here.mjs` | `peer link here`: both folders must belong to the one who runs it |
+| `src/interfaces/team/` | the address that listens: `/.well-known/agent-card.json` and `/a2a`, on the port of the page; they do not exist until a first key is given. Its keys, and `peer team` |
 
 ## Decisions
 
@@ -109,4 +120,20 @@ peer give r3 tower                                            # by hand
 - Two and three real instances on one machine, with scripted agents: a goal whose pieces go to two neighbours, a question, one that is switched off in the
   middle, one that lies about its tests, one that writes outside its zone.
 - The official A2A library calls Peer, and Peer calls an agent made with it.
-- Left: two machines apart, real models, and a measure: does a goal end sooner?
+
+## Built so far
+
+Everything above this line but what "Left" says. [Peers that work together](../docs/work/team.md) is the page of whoever uses it, and holds the extension field by field.
+
+Seen on Linux, on 2 January 2027: three instances on one machine, each with its own folder, port and clone, through real links: an offer to two, a refusal in
+words, an award whose commit travels with it, an accepted request, a question and its answer, news, a delivery by bundle and by a branch of the shared remote;
+refused whole: a file outside the zones, a protected one, a secret, a link, a hook; one neighbour switched off and its work given to another, its late delivery that
+changes nothing, a circle refused on both sides. The library `@a2a-js/sdk` 1.3.0 asked Peer and Peer asked an agent made with it.
+
+## Left
+
+- Goals and tasks do not use it yet: nobody decides by itself what to give, nobody plays again what was delivered nor adopts it, `peer give r3 tower` does not exist, `hearAll` is called by no loop, and a request that
+  came from an offer is made like any other. It must start from the given commit, keep to its zones, ask the one who gave it and end by a delivery, not by a pull request.
+- The answer of a question of a neighbour by the mind that leads; today a person answers it (`peer team answer`).
+- A key for a foreign agent that asks for one: it waits for the keys of [33](33-models-from-anywhere.md).
+- Two machines apart, a real model on either side, macOS and Windows, and a measure: does a goal end sooner?

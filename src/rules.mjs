@@ -591,7 +591,7 @@ export const conversationOf = (events) => events.reduce((c, e, i) => {
   // Another text that the same person accepted for it, in another conversation (src/change.mjs).
   // A goal grows by what its looks open (src/goal.mjs).
   if (c.status === 'accepted') return e.type === 'amended' ? { ...c, proposal: { ...c.proposal, title: e.title, body: e.body } } : e.type === 'looked' ? { ...c, looks: [...(c.looks ?? []), { answers: e.answers, pieces: e.pieces, ...(e.course ? { course: e.course } : {}) }] } : c;
-  if (e.type === 'opened') return { ...c, key: e.key, part: e.part, issue: e.issue, kind: e.kind, about: e.about, apart: e.apart, effort: e.effort, ...(e.of ? { of: e.of } : {}), ...(e.wants ? { wants: e.wants } : {}), ...(e.lead ? { lead: true } : {}) };
+  if (e.type === 'opened') return { ...c, key: e.key, part: e.part, issue: e.issue, kind: e.kind, about: e.about, apart: e.apart, effort: e.effort, ...(e.of ? { of: e.of } : {}), ...(e.wants ? { wants: e.wants } : {}), ...(e.lead ? { lead: true } : {}), ...(e.from ? { from: e.from } : {}) };
   // "It is not about that task": from then on, it is something new.
   if (e.type === 'said' && e.apart) return { ...c, status: 'thinking', last: i, proposal: null, questions: [], about: undefined, apart: true };
   if (e.type === 'said') return { ...c, status: 'thinking', last: i, proposal: null, questions: [] };

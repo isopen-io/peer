@@ -11,6 +11,7 @@
 import { stop } from './config.mjs';
 import { onDisk } from './kept.mjs';
 import { unanswered, wake, worded } from './requests.mjs';
+import { waitingQuestions } from './team/desk.mjs';
 
 const isId = (id) => typeof id === 'string' && /^a[1-9]\d{0,8}$/.test(id);
 const number = (id) => Number(id.slice(1));
@@ -43,5 +44,5 @@ export const asksWith = (kept, { clock = Date.now, woken = () => {} } = {}) => {
   return { askOf, asksOf, waitingAsks, openAsk, answerAsk, closeAsk };
 };
 export const { askOf, asksOf, waitingAsks, openAsk, answerAsk, closeAsk } = asksWith(onDisk('asks'), { woken: wake });
-// Whoever waits for words of the model: a conversation, or a document.
-export const someoneWaits = (project) => unanswered(project).length > 0 || waitingAsks(project).length > 0;
+// Whoever waits for words of the model: a conversation, a document, or the question of another agent.
+export const someoneWaits = (project) => unanswered(project).length > 0 || waitingAsks(project).length > 0 || waitingQuestions(project).length > 0;

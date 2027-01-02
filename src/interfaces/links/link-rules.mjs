@@ -14,10 +14,14 @@ export const NONCES_LAST = 2 * CLOCK;
 export const CHANGES_AN_HOUR = 60;
 export const ANSWER_LIMIT = 2_000_000;
 export const REQUEST_LIMIT = 100_000;
-export const WAITS = { usual: 10_000, most: 35_000 };
+export const WAITS = { usual: 10_000, most: 35_000, team: 120_000 };
+// The commits of a neighbour travel in a message (src/team/): its address alone takes more, and no more than a few at once.
+export const TEAM = '/own/team'; export const TEAM_LIMIT = 9_000_000;
+// It is asked where a work is, again and again: counted apart from the changes of a person.
+export const TEAM_AN_HOUR = 1200;
 // How long an address that proved itself is trusted with words.
 export const PROVED_FOR = 10_000;
-export const LINK_RIGHTS = ['read', 'talk', 'control', 'machine', 'terminal'];
+export const LINK_RIGHTS = ['read', 'talk', 'control', 'work', 'machine', 'terminal'];
 
 const HEX = { nonce: /^[0-9a-f]{32}$/, half: /^[0-9a-f]{64}$/ };
 const NAME = /^[a-z0-9][a-z0-9.-]{0,62}$/;
@@ -94,6 +98,8 @@ const ASKS = [
   // The titles of the issues and the way of a task: what `state` shows, one at a time.
   ['GET', /^\/own\/graphs\/([^/]+)(\/[^/]+)?$/, 'read'],
   ['GET', /^\/own\/standing\/([^/]+)$/, 'read'],
+  // Work that one Peer gives to another, and questions about the projects of the link: this address, and nothing else.
+  ['GET', /^\/own\/team$/, 'work'], ['POST', /^\/own\/team$/, 'work'],
   // What is inside the machine, and a shell on it: rights of their own, never given with another one.
   ['GET', /^\/own\/machine(\/state)?$/, 'machine'], ['POST', /^\/own\/machine\/(plan|change)$/, 'machine'], ['POST', /^\/own\/terminal(\/[^/]+(\/end)?)?$/, 'terminal'], ['GET', /^\/own\/terminal\/[^/]+$/, 'terminal'],
 ];
@@ -107,7 +113,10 @@ export const asksFor = (method, pathname) => {
 export const covers = (projects, repo) => typeof repo === 'string' && projects.some((p) => p.toLowerCase() === repo.toLowerCase());
 
 // To leave takes nothing but the link itself, and is never too much. A plan says what a change would do, and does nothing.
-const isChange = (method, pathname) => method !== 'GET' && !['/own/leave', '/own/machine/plan'].includes(pathname);
+// What a neighbour says is not a change of a person: whether work is taken is a setting of its own (`team.take`), and it has its own count.
+const isChange = (method, pathname) => method !== 'GET' && !['/own/leave', '/own/machine/plan', TEAM].includes(pathname);
+// An award, an answer or a message that is sent again must not serve twice, whatever restarted in between.
+const isNoted = (method, pathname) => method !== 'GET' && pathname === TEAM;
 // To open a terminal is one change. What is typed in it afterwards is not one more each time: it is neither counted nor
 // noted on disk, and the same bytes sent again are still refused, for as long as that terminal can live.
 const isTyped = (pathname) => /^\/own\/terminal\/./.test(pathname);
@@ -138,7 +147,7 @@ export const judged = async (link, { method, target, pathname, headers, body }, 
   if (Math.abs(now - said.at) > CLOCK) return refused(401, 'the clocks of the two machines are more than 90 seconds apart: set them right');
   const change = isChange(method, pathname) && !isTyped(pathname); let why = notGiven(link, { method, pathname, person: said.person }, { repoOf, write }); let taken = false;
   if (!why && change) { why = hourly.take(); taken = !why; }
-  const again = await fresh(said.nonce, change && !why);
+  const again = await fresh(said.nonce, (change || isNoted(method, pathname)) && !why);
   if (again && taken) hourly.back();
   if (again ?? why) return refused((again ?? why).code, (again ?? why).words);
   return { said, refused: null };

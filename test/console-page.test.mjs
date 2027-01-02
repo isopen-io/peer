@@ -213,7 +213,7 @@ test('only the owner, on the machine, is offered to invite a hub and to give an 
 test('an invitation says what each choice lets the hub do, and only every repository gives the whole machine', () => {
   const says = (may, which) => inviteSays(may, which).join(' '); const every = ['read', 'talk', 'control'];
   assert.match(says(every, 'all'), /can pause and resume this whole machine/); for (const which of ['none', 'some']) assert.match(says(every, which), /cannot pause or resume this machine: that takes every repository/); assert.match(says(['read', 'talk'], 'all'), /cannot pause, resume or retry/);
-  assert.match(says(['read'], 'none'), /the name of no repository/); assert.match(says(['talk'], 'none'), /can ask for nothing/); assert.doesNotMatch(says(['control'], 'none'), /can retry/); assert.match(says(['control'], 'some'), /can retry a task of these/);
+  assert.match(says(['read'], 'none'), /the name of no repository/); assert.match(says(['work'], 'some'), /Its Peer gives work to this one and asks it questions, for these repositories/); assert.match(says(['work'], 'none'), /can give no work here/); assert.match(says(['talk'], 'none'), /can ask for nothing/); assert.doesNotMatch(says(['control'], 'none'), /can retry/); assert.match(says(['control'], 'some'), /can retry a task of these/);
   assert.deepEqual([['all'], ['acme/shop', 'acme/api'], []].map(reposLine), ['every repository', 'acme/shop, acme/api', 'no repository']);
 });
 test('what a summary does not say is not shown: no figure that is not known, no empty reason', () => {

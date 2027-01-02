@@ -135,6 +135,14 @@ limits:
 #     desk: { role: writer, os: macos }
 #     big: { role: model, model: owner/large-model, url: "http://192.168.1.20:8010" }   # then: use: { text: big }
 
+# Work given to other Peers, and taken from them: "peer help team". An agent of somebody else is under "agents", with its address:
+#   auditor: { a2a: "https://agents.example.com", may: [consult] }
+team:
+  take: never                 # never · linked: work that a linked Peer offers, within its rights
+  give: []                    # the neighbours that may be given work, by name
+  depth: 1                    # how far work may be given, from one to the next; 0: nothing is given
+  lease_hours: 6              # without news for that long, the work is taken back
+
 # "peer init" adds one: from nothing with a name, from GitHub with owner/name, from any git server with its address. Each may override agents, use, flow, pick, merge and native, and have parts:
 #   parts: [{ part: web, labels: [web], use: { text: qwen4-35b } }]
 projects: {}

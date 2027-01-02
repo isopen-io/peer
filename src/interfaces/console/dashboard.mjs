@@ -24,6 +24,7 @@ import { P, readTask, say } from '../../host.mjs';
 import { doctorLines as linkLines, hello, linkCaller } from '../links/links.mjs';
 import { waitingFor } from '../../notify.mjs';
 import { forgetCommand, inviteCommand, personCaller, proofFor, signin } from './people.mjs';
+import { teamRoute } from '../team/team.mjs';
 import { platform } from '../../platform.mjs';
 import { routed } from '../../route.mjs';
 import { nameOf, partFor, rowOf, shown } from '../../rules.mjs';
@@ -205,6 +206,8 @@ export const dashboardServer = ({ settings = () => machine().dashboard, state = 
       if (reading && url.pathname === '/who') return json(200, who(url, request.socket.localPort));
       if (url.pathname === '/signin') return json(...await signin(request, url, { from, clock }));
       if (url.pathname === '/link/hello') return json(...await hello(request, url));
+      // Agents that are not linked, with a key of their own. Without one that was given, these addresses do not exist.
+      const team = await teamRoute(request, url, { from, clock }); if (team) return json(...team);
       const caller = await callerOf(request, url, { from, allowed, clock, settings });
       seal = caller.seal ?? null; holds = caller.holds ?? holds; over = caller.over ?? over;
       // A hub is told why, with a proof: a refusal that comes after a good signature is thrown only once the answer can be sealed.

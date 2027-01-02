@@ -75,6 +75,8 @@ export const FORGES = ['github', 'peer'];
 // program; and no password, which belongs to the keychain of git.
 const ADDRESS = /^(https:\/\/[\w.-]+(:\d+)?\/[\w./~+-]+|ssh:\/\/([\w.-]+@)?[\w.-]+(:\d+)?\/[\w./~+-]+|[\w.-]+@[\w.-]+:[\w./~+-]+|(\/|[A-Za-z]:[\\/])[^\0\r\n]+)$/;
 export const isAddress = (v) => typeof v === 'string' && !v.startsWith('-') && !/(^|\/)-/.test(v.split(':').at(-1)) && ADDRESS.test(v);
+// Where an agent of somebody else answers: on the web, or at the end of a tunnel of this machine.
+export const isAgentAddress = (v) => typeof v === 'string' && v.length <= 500 && /^(https:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?|http:\/\/127\.0\.0\.1:\d{1,5})(\/[\w.~/-]*)?$/.test(v);
 const originFault = ({ origin: to, forge = FORGES[0] }) => (to === undefined ? [] : [
   ...(forge !== 'peer' ? ['only with "forge: peer": GitHub gives its own address'] : []),
   ...(typeof to === 'string' && /^\w+:\/\/[^/@]*:[^/@]*@/.test(to) ? ['no password in an address: git keeps it for you, "git credential approve"'] : typeof to === 'string' && !isAddress(to) ? ['expected an address such as https://git.example.com/team/shop.git or git@git.example.com:team/shop.git'] : []),
@@ -84,7 +86,7 @@ const server = shape({ command: words, env: mapOf(text), url: text, headers: map
 const commands = list((v, at) => { const why = commandProblem(v); return why ? [`${at}: ${why}`] : []; });
 // What the agents of one project may use: this machine lends it, and the project file may ask for less.
 const grants = shape({ shell: commands, web: flag, cloud: flag, mcp: words });
-const agents = mapOf(shape({ tool: text, model: text, url: text, context: number, vision: flag, edit: flag, web: flag, search: text, deny_commands: words, mcp: mapOf(server), instructions: text, env: mapOf(text) }));
+const agents = mapOf(shape({ tool: text, model: text, url: text, context: number, vision: flag, edit: flag, web: flag, search: text, deny_commands: words, mcp: mapOf(server), instructions: text, env: mapOf(text), a2a: text, may: list(one('consult', 'work')), projects: words }));
 const flow = list(shape({ step: text, kind: text, agent: text, model: text, prompt: text, when: patterns, tries: number, restarts: number, minutes: number, join: text, what: text, back: text, always: flag }, ['step']));
 // The numbers and the people of the remote control. A repository has no such section: only this machine names who commands it.
 const phone = (v, at) => (typeof v === 'string' && /^\+[1-9]\d{6,14}$/.test(v) ? [] : [`${at}: expected a number such as "+33600000000", between quotes`]);
@@ -140,6 +142,8 @@ const machineShape = shape({
   api: shape({ port: number }),
   dashboard: shape({ port: number, write: flag, hosts: words, machine: flag, change: list(one('devices', 'kernel', 'power', 'storage', 'network', 'services', 'identity')), terminal: flag }),
   notify: shape({ done: flag, remind_after: number }),
+  // Work given to other Peers, and taken from them: src/team/.
+  team: shape({ take: one('never', 'linked'), give: words, depth: number, lease_hours: number }),
   fleet: shape({ name: text, machines: mapOf(shape({ role: one(...ROLES), os: one('linux', 'macos', 'windows'), url: text, model: text, context: number, vision: flag }, ['role'])) }, ['name', 'machines']),
   remote,
   limits: shape({
@@ -325,6 +329,8 @@ export const MACHINE_DEFAULTS = {
   dashboard: { port: 0, write: false, hosts: [], machine: false, change: [], terminal: false },
   // remind_after, in hours; 0: never a second time.
   notify: { done: false, remind_after: 12 },
+  // Nothing is taken from another Peer, and nothing given to one, until a person says so.
+  team: { take: 'never', give: [], depth: 1, lease_hours: 6 },
   // Without a channel, nothing is asked and nothing leaves.
   remote: { poll_seconds: 20, approve: 'never', channels: {}, people: {}, notify: [] },
   limits: {
@@ -382,6 +388,22 @@ const unheld = (raw, n) => {
   return [...new Set((Array.isArray(steps) ? steps : []).map((s) => s?.agent ?? 'builder'))].filter((a) => !HOLDS.includes(toolOf(a)))
     .map((a) => `projects.${n}.grants.shell: the agent "${a}" works with ${toolOf(a)}, which cannot be held to a list of commands (${HOLDS.join(', ')} can)`);
 };
+// An agent of somebody else, which speaks A2A (src/team/): it answers questions, and plays no step of a flow.
+export const isForeign = (a) => isMap(a) && a.a2a !== undefined;
+const ours = (agents) => Object.fromEntries(Object.entries(isMap(agents) ? agents : {}).filter(([, a]) => !isForeign(a)));
+const foreignProblems = (agents, where) => Object.entries(isMap(agents) ? agents : {}).filter(([, a]) => isMap(a)).flatMap(([n, a]) => {
+  const at = `${where}agents.${n}`; if (!isForeign(a)) return ['may', 'projects'].filter((k) => a[k] !== undefined).map((k) => `${at}.${k}: only with "a2a", the address of an agent of somebody else`);
+  const more = Object.keys(a).filter((k) => !['a2a', 'may', 'projects'].includes(k)); const may = Array.isArray(a.may) ? a.may : []; const projects = Array.isArray(a.projects) ? a.projects : [];
+  return [
+    ...(where === '' ? [] : [`${at}.a2a: an agent of somebody else is named once, for the whole machine`]), ...(Object.hasOwn(MACHINE_DEFAULTS.agents, n) ? [`${at}.a2a: "${n}" is an agent of this Peer, choose another name`] : []), ...(/^[a-z0-9][a-z0-9-]{0,63}$/.test(n) ? [] : [`${at}: use lower-case letters, digits and dashes`]),
+    ...(typeof a.a2a === 'string' && !isAgentAddress(a.a2a) ? [`${at}.a2a: expected an address such as https://agents.example.com, without a password`] : []), ...more.map((k) => `${at}.${k}: an agent of somebody else has only "a2a", "may" and "projects"`),
+    ...(may.includes('work') && projects.length === 0 ? [`${at}.projects: name the projects that it may be given work for`] : []), ...projects.filter((p) => typeof p === 'string' && !/^[\w.-]+\/[\w.-]+$/.test(p)).map((p) => `${at}.projects: "${p}" is not owner/name`),
+  ];
+});
+const teamProblems = (team) => (isMap(team) ? [
+  ...(team.depth !== undefined && !(Number.isInteger(team.depth) && team.depth >= 0 && team.depth <= 5) ? ['team.depth: expected a whole number from 0 to 5'] : []), ...(typeof team.lease_hours === 'number' && !(team.lease_hours >= 0.01 && team.lease_hours <= 720) ? ['team.lease_hours: expected a number of hours, 720 at most'] : []),
+  ...(Array.isArray(team.give) ? team.give : []).filter((n) => typeof n === 'string' && !/^[a-z0-9][a-z0-9-]{0,63}$/.test(n)).map((n) => `team.give: "${n}" is not the name of a neighbour: lower-case letters, digits and dashes`),
+] : []);
 const LOOPS = [...new Set([...STEPS, ...Object.values(MADE).flat()])];
 const loopProblems = (loops, general, steps) => {
   if (!isMap(loops)) return [];
@@ -410,7 +432,7 @@ const checkMachine = (raw, at) => {
     }),
   ];
   const team = (own, where) => {
-    const all = { ...MACHINE_DEFAULTS.agents, ...(isMap(raw?.agents) ? raw.agents : {}), ...(isMap(own?.agents) ? own.agents : {}) };
+    const all = { ...MACHINE_DEFAULTS.agents, ...ours(raw?.agents), ...ours(own?.agents) };
     const steps = own?.flow ?? raw?.flow ?? MACHINE_DEFAULTS.flow;
     return [
       ...Object.entries(all).filter(([, a]) => a?.tool !== undefined && !tools.includes(a.tool)).map(([n, a]) => `${where}agents.${n}.tool: "${a.tool}" is not one of ${tools.join(', ')}`),
@@ -429,7 +451,7 @@ const checkMachine = (raw, at) => {
     ...machineShape(raw, at), ...team(raw, ''), ...names.flatMap((n) => (raw.projects[n]?.flow || raw.projects[n]?.agents || raw.projects[n]?.use ? team(raw.projects[n], `projects.${n}.`) : [])),
     ...names.flatMap((n) => {
       const all = Array.isArray(raw.projects[n]?.parts) ? raw.projects[n].parts.filter(isMap) : [];
-      const agentsOf = Object.keys({ ...MACHINE_DEFAULTS.agents, ...raw.agents, ...raw.projects[n]?.agents });
+      const agentsOf = Object.keys({ ...MACHINE_DEFAULTS.agents, ...ours(raw.agents), ...ours(raw.projects[n]?.agents) });
       return all.flatMap((p, i) => {
         const where = `projects.${n}.parts[${i}].`;
         return [
@@ -459,6 +481,7 @@ const checkMachine = (raw, at) => {
     ...(typeof raw?.currency === 'string' && !/^[A-Za-z$€£¥]{1,5}$/.test(raw.currency) ? ['currency: expected a word such as EUR, in which the prices of "models" are written'] : []),
     ...[raw?.limits?.writers].filter((n) => n !== undefined && ![1, 2, 3].includes(n)).map((n) => `limits.writers: ${n} is not 1, 2 or 3`),
     ...remoteProblems(raw?.remote),
+    ...teamProblems(raw?.team), ...foreignProblems(raw?.agents, ''), ...names.flatMap((n) => [raw.projects[n], ...(Array.isArray(raw.projects[n]?.parts) ? raw.projects[n].parts : [])].flatMap((p) => foreignProblems(p?.agents, `projects.${n}.`))),
     ...(raw?.api?.port ? [raw.api.port].filter((p) => !Number.isInteger(p) || p < 1024 || p > 65535 || p === engine.port).map((p) => `api.port: ${p} is not a free port between 1024 and 65535 (the model has ${engine.port})`) : []),
     ...(raw?.dashboard?.port ? [raw.dashboard.port].filter((p) => !Number.isInteger(p) || p < 1024 || p > 65535 || p === engine.port || p === raw?.api?.port).map((p) => `dashboard.port: ${p} is not a free port between 1024 and 65535 (the model has ${engine.port}${raw?.api?.port ? `, the API ${raw.api.port}` : ''})`) : []),
     ...(Array.isArray(raw?.dashboard?.hosts) ? raw.dashboard.hosts : []).filter((h) => typeof h === 'string' && !/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(h)).map((h) => `dashboard.hosts: "${h}" is not a name such as mac.example.ts.net, in lower case, without a scheme or a port`),
@@ -468,7 +491,7 @@ const checkMachine = (raw, at) => {
     ...names.flatMap((n) => originFault(raw.projects[n] ?? {}).map((w) => `projects.${n}.origin: ${w}`)),
     ...['before', 'after'].flatMap((when) => (Array.isArray(raw?.hooks?.[when]) ? raw.hooks[when] : []).flatMap((h, i) => {
       const at = `hooks.${when}[${i}]`;
-      const knownAgents = Object.keys({ ...MACHINE_DEFAULTS.agents, ...(isMap(raw?.agents) ? raw.agents : {}) });
+      const knownAgents = Object.keys({ ...MACHINE_DEFAULTS.agents, ...ours(raw?.agents) });
       return [
         ...(h?.kind !== undefined && !KINDS.includes(h.kind) ? [`${at}.kind: "${h.kind}" is not one of ${KINDS.join(', ')}`] : []),
         ...(h?.agent !== undefined && !knownAgents.includes(h.agent) ? [`${at}.agent: "${h.agent}" is not one of ${knownAgents.join(', ')}`] : []),
@@ -535,7 +558,7 @@ export const checkText = (kind, source) => load(kind, kind === 'project' ? check
 const withTools = (all) => Object.fromEntries(Object.entries(all).map(([n, a]) => [n, { tool: 'opencode', ...a }]));
 const teamOf = (m, own, piece) => {
   // An agent that names its own model or server keeps it; the machine's general choice only fills what is missing.
-  const agents = Object.fromEntries(Object.entries(m.agents).map(([n, a]) => [n, a.model === undefined && a.url === undefined && m.use.text !== DEFAULT_MODEL ? { ...a, model: m.use.text } : a]));
+  const agents = Object.fromEntries(Object.entries(ours(m.agents)).map(([n, a]) => [n, a.model === undefined && a.url === undefined && m.use.text !== DEFAULT_MODEL ? { ...a, model: m.use.text } : a]));
   const team = [own, piece].reduce((all, choice) => chooseAgents(all, choice, merge), agents);
   // Its own model does not answer at the builder's address.
   const { url, context, web, ...builder } = team.builder;

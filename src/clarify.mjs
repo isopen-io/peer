@@ -18,6 +18,7 @@ import { answerForStudio } from './productions.mjs';
 import { practicesHere } from './standing.mjs';
 import { researchFor } from './research.mjs';
 import { accept, note, requestOf, unanswered } from './requests.mjs';
+import { answerQuestions } from './team/consult.mjs';
 
 const ROUNDS = 3; const TRIES = 3;
 
@@ -153,5 +154,5 @@ export const answerAll = async () => {
   for (const { number } of unanswered(P.name)) {
     try { await clarify(number); } catch (e) { say(`${number}: not answered yet, ${e.message.slice(0, 300)}`); }
   }
-  await answerAsks();
+  await answerAsks(); await answerQuestions();
 };

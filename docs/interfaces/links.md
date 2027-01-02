@@ -32,6 +32,10 @@ It asks for the invitation. It reads it from the terminal or from its input, nev
 
 A hub cannot have the name of the instance it follows: its people would pass for the ones there.
 
+### Two Peers of one person, on one machine
+
+`peer link here <folder>` links this Peer to another one of yours, by its folder: `peer link here ~/.peer-b`. There is no invitation and no tunnel, since whoever can write in both folders is that person. Both folders must belong to you, be real folders and not links, and be writable by nobody else; the other Peer needs a port of its own. `--may` is `read,work` by default, `--projects` every repository. It makes one direction: this one follows the other.
+
 ## What it may do
 
 | `--may` | Gives |
@@ -39,12 +43,15 @@ A hub cannot have the name of the instance it follows: its people would pass for
 | `read` (the default) | the state and the check-up |
 | `talk` | the sessions: open, read, answer, accept, give up |
 | `control` | pause, resume, retry, stop a task or send it back to a step; with `machine`, change what `dashboard.change` opens |
+| `work` | its Peer offers [work](../work/team.md) to this one, asks it questions, and fetches what it delivers |
 | `machine` | [Sonde](sonde.md): the whole machine, its processes and the names of its files included |
 | `terminal` | a terminal on it, as the user who runs Peer there |
 
 `machine` and `terminal` reach past the repositories: they take `--projects all`, and stay closed until the instance itself sets `dashboard.machine` and `dashboard.terminal`.
 
 `--projects` names the repositories it may see and talk about; none by default. `--projects all` gives every repository, the ones you add later too, and the link is shown as such. `talk` and `control` also need `dashboard.write: true` on the instance. A link makes 60 changes an hour at most; the count is kept in memory, and a restart of the instance empties it.
+
+`work` opens one address, `/own/team`, where the two Peers talk in A2A; a person who uses the page of the hub gains nothing by it. It does not need `dashboard.write`: whether work is taken is a setting of its own, `team.take`, which is `never` until you change it. It has its own count, 1200 messages an hour.
 
 **Never through a link**: the links, the people, a setting, a command, an approval of any kind, a merge. A hub shows the instances it follows, not the ones they follow.
 
@@ -75,6 +82,8 @@ The name of an instance is chosen once, from `fleet.name` or the host name at th
 
 To the hub, then to whoever reads its page: the names of projects, issue numbers and titles, the step under way, what holds Peer back, your pause reasons, the first line of why a task stopped, the addresses of pull requests, the lines of the check-up; with `talk`, what was asked, the questions and the proposals in full, for the projects you named.
 
+With `work`, to the Peer of the hub and not to its page: the answers to its questions about the projects you named, and, for the work it gave, the news, the questions and the commits. The card that it reads says which system this is, its memory, its models and how many works wait.
+
 With `machine`, also what Sonde shows: its devices, settings and services and its processes, its connections and the names of its files, never what a file holds. With `terminal`, whatever that terminal shows.
 
 Never sent otherwise: code, a diff, a log, a folder of this machine. A line that looks like it holds a secret is hidden. That search knows usual shapes; it is not a proof.
@@ -84,7 +93,7 @@ Nothing leaves while no page of the hub looks.
 ## How it holds
 
 - **Every request is signed** with the link's key: its address, its words, the moment and a number that serves once. The key itself never travels. A change made once cannot be made again by sending the same bytes, not even after a restart. What the link does not give, or a change too many, writes nothing on the disk.
-- **Every answer is proven.** The hub shows nothing of an answer without its proof, follows no redirect and reads 2 MB at most. It sends words only to an address that proved itself in the last 10 seconds: when Peer stops, another program may take its port.
+- **Every answer is proven.** The hub shows nothing of an answer without its proof, follows no redirect and reads 2 MB at most, 9 MB where commits travel. It sends words only to an address that proved itself in the last 10 seconds: when Peer stops, another program may take its port.
 - **A link that is removed hears nothing more**, not even the answer to a question it had asked before.
 - **An invitation used twice ends the link.** One of the two was not your hub, and Peer cannot tell which. It says so on the instance's screen: invite the hub again. The very same hello, sent again by somebody who kept it, ends nothing.
 - **The person named by a hub is a label.** The right is the link's: give a hub only what you give to whoever uses it.

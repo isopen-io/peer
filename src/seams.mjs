@@ -21,7 +21,11 @@ export const DOCTORS = [
   './models/away.mjs',
   './interfaces/remote/remote.mjs',
   './interfaces/console/dashboard.mjs',
+  './interfaces/team/team.mjs',
 ];
+// Each brings neighbours to the team (src/team/neighbours.mjs): `teammates()` → [{ name, circle, may, projects, card, talk }], and
+// `selfName()`, the name that others know this Peer by.
+export const CARRIERS = ['./interfaces/links/links.mjs'];
 
 // One that fails is said, and the work goes on without it.
 const each = async (files, work) => { for (const file of files) { try { await work(await import(file)); } catch (e) { say(`${file}: ${e.message}`); } } };
@@ -31,3 +35,4 @@ export const allDoctorLines = async (files = DOCTORS) => {
   for (const file of files) { try { lines.push(...await (await import(file)).doctorLines()); } catch (e) { lines.push({ ok: false, good: '', bad: `${file}: ${e.message}` }); } }
   return lines;
 };
+export const carried = async (files = CARRIERS) => { const all = { names: [], mates: [] }; await each(files, async (m) => { all.names.push(m.selfName()); all.mates.push(...await m.teammates()); }); return all; };

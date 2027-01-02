@@ -22,13 +22,13 @@ export const world = () => shared({ '.peer/project.yaml': PROJECT, 'test/base/pr
 // `it.plays({ code: '…' })`, in words of JavaScript: `letter`, `prompt`, `put(path, text)` and `out(words)` are there.
 const PLAYS = {
   plan: "put('.peer-task/plan.md', '# Plan\\n\\nsrc/' + letter + '/index.mjs\\n\\n## Decided by default\\n\\nNone\\n');",
-  test: "put('test/' + letter + '/' + letter + '.test.mjs', \"import assert from 'node:assert/strict';\\nimport { test } from 'node:test';\\nimport { \" + letter + \" } from '../../src/\" + letter + \"/index.mjs';\\ntest('says \" + letter + \"', () => { assert.equal(\" + letter + \"(), '\" + letter + \"'); });\\n\");",
+  test: "put('test/' + letter + '/' + letter + '.test.mjs', \"import assert from 'node:assert/strict';\\nimport { test } from 'node:test';\\nconst m = await import('../../src/\" + letter + \"/index.mjs').catch(() => ({}));\\ntest('says \" + letter + \"', () => { assert.equal(m.\" + letter + \"?.(), '\" + letter + \"'); });\\n\");",
   code: "put('src/' + letter + '/index.mjs', 'export const ' + letter + ' = () => \\'' + letter + '\\';\\n');",
   fix: "put('src/' + letter + '/index.mjs', 'export const ' + letter + ' = () => \\'' + letter + '\\'; // corrected\\n');",
   examiner: "put('test/examiner.test.mjs', \"import assert from 'node:assert/strict';\\nimport { test } from 'node:test';\\nimport * as m from '../src/\" + letter + \"/index.mjs';\\ntest('hidden', () => { assert.equal(m.\" + letter + \"().length, 1); });\\n\"); put('.peer-task/hidden.json', JSON.stringify([{ requirement: 'it is one letter', file: 'test/examiner.test.mjs' }]));",
   review: "out('VERDICT: {\"accepted\":true,\"findings\":[]}');",
   consult: "put('.peer-task/answer.md', 'src/price.mjs holds it');",
-  goal: "const all = (prompt.match(/^\\\\d+\\\\. /gm) ?? []).length; put('.peer-task/goal.json', JSON.stringify({ criteria: Array.from({ length: all }, (_, i) => ({ criterion: i + 1, reached: true, where: ['src/price.mjs'] })), course: { state: 'forward', why: 'it is there' } }));",
+  goal: "const all = (prompt.match(/^\\d+\\. /gm) ?? []).length; put('.peer-task/goal.json', JSON.stringify({ criteria: Array.from({ length: all }, (_, i) => ({ criterion: i + 1, reached: true, where: ['src/price.mjs'] })), course: { state: 'forward', why: 'it is there' } }));",
 };
 const WHICH = { 'Step: THE PLAN': 'plan', 'THE EXAMINER': 'examiner', 'THE FIX': 'fix', 'THE CODE.': 'code', 'THE FAILING TEST': 'test', 'THE REVIEW': 'review', 'ANSWER ANOTHER AGENT': 'consult', 'IS THE GOAL REACHED': 'goal' };
 const agent = (home, plays) => `import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'; import { dirname } from 'node:path';
@@ -70,10 +70,17 @@ ${more.yaml ?? ''}` });
     const watch = cut && setInterval(() => { let now = false; try { now = cut(text); } catch { /* not there yet */ } if (now && !dead) { dead = true; try { process.kill(-p.pid, 'SIGKILL'); } catch { /* already over */ } } }, 5);
     p.on('close', (code) => { clearInterval(watch); done({ code, text, dead }); });
   });
+  // A goal that a person has accepted already, cut into these pieces: [{ letter, zones, needs, kind }], each "Make <letter>".
+  it.goal = (pieces, { title = 'The whole shop', body = pieces.map((p) => `- [ ] the shop says ${p.letter}`).join('\n') } = {}) => {
+    const dir = join(it.home, 'projects/shop/state'); const id = `r${(existsSync(dir) ? readdirSync(dir).filter((n) => /^r\d+$/.test(n)).length : 0) + 1}`; mkdirSync(join(dir, id), { recursive: true }); const text = `## Context\n\nA shop that says its letters.\n\n## Done when\n\n${body}`; const at = new Date().toISOString();
+    const cut = pieces.map((p, i) => ({ n: i + 1, title: `Make ${p.letter}`, kind: p.kind ?? 'new', needs: p.needs ?? [], serves: [i + 1], ...(p.zones === null ? {} : { zones: p.zones ?? [`src/${p.letter}/**`, `test/${p.letter}/**`] }), body: `## Context\n\nsrc/price.mjs has a price.\n\n## Done when\n\n- [ ] ${p.letter}() gives "${p.letter}"` }));
+    const all = [{ type: 'opened', key: `k${id}`, effort: 'sama' }, { type: 'said', text: title }, { type: 'proposed', revision: 1, read: 2, title, body: text, goal: { body: text, pieces: cut } }, { type: 'accepted', revision: 1 }];
+    writeFileSync(join(dir, id, 'talk.jsonl'), `${all.map((e) => JSON.stringify({ ...e, at })).join('\n')}\n`); return id;
+  };
   it.task = (n) => { const f = join(it.home, `projects/shop/state/${n}/task.json`); return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {}; };
   it.journal = (n, type) => readFileSync(join(it.home, `projects/shop/state/${n}/journal.jsonl`), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => !type || e.type === type).map((e) => e.facts);
   it.pulls = () => { const d = join(it.home, 'projects/shop/forge'); return (existsSync(d) ? readdirSync(d) : []).filter((f) => /^\d+\.json$/.test(f)).map((f) => JSON.parse(readFileSync(join(d, f), 'utf8'))); };
   return it;
 };
 // Turns of several loops, one after the other, until `over()`.
-export const until = async (over, peers, { most = 30 } = {}) => { for (let i = 0; i < most; i += 1) { if (await over()) return; for (const p of peers) { const r = await p.turn(); assert.ok([0, 10, 11].includes(r.code), `${p.name}: ${r.code}\n${r.text}`); } } assert.fail(`not over after ${most} rounds:\n${peers.map((p) => `=== ${p.name}\n${p.log.slice(-6000)}`).join('\n')}`); };
+export const until = async (over, peers, { most = 30 } = {}) => { for (let i = 0; i < most; i += 1) { if (await over()) return; for (const p of peers) { const r = await p.turn(); assert.ok([0, 10, 11, 13].includes(r.code), `${p.name}: ${r.code}\n${r.text}`); } } assert.fail(`not over after ${most} rounds:\n${peers.map((p) => `=== ${p.name}\n${p.log.slice(-6000)}`).join('\n')}`); };

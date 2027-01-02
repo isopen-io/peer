@@ -42,7 +42,7 @@ import { baseMoved, changeOf, factsOf, flowFor, flowNow, forgetSecrets, holdsOf,
 import { note, requestIssue, requestOf } from './requests.mjs';
 import {
   visible,
-  assertsFailure, branchName, compactPlan, dependsOn, draftDependencies, draftProblems, exact, fill, formatOf, hooksFor, imagesIn, interrupted, isMedia, isRequest, isWords, journalEntry, journalProblems, journalSection, linkDependencies, placeholdersIn, readRequirements, kindOf, matches, mediaOnly, nameOf, networkLoss, nextStep, notReady, partOf, protectedPaths, readReview, reasonFor, resumeBrief, sequence, signatures, MAKERS, stageNotes, standsAt, stripJournalSection, trailer, unannounced, readDelivered, writerOf,
+  assertsFailure, branchName, compactPlan, decidedIn, dependsOn, draftDependencies, draftProblems, exact, fill, formatOf, hooksFor, imagesIn, interrupted, isMedia, isRequest, isWords, journalEntry, journalProblems, journalSection, linkDependencies, placeholdersIn, readRequirements, kindOf, matches, mediaOnly, nameOf, networkLoss, nextStep, notReady, partOf, protectedPaths, readReview, reasonFor, resumeBrief, sequence, signatures, MAKERS, stageNotes, standsAt, stripJournalSection, trailer, unannounced, readDelivered, writerOf,
 } from './rules.mjs';
 import { sayPlace } from './places.mjs';
 import { DISCIPLINES } from './practices.mjs';
@@ -57,7 +57,9 @@ import { foldersOf, guardedPaths, pullHolds, readSecurity } from './trust.mjs';
 import { renewed, turning as mindTurns } from './mind/ledger.mjs';
 import { goesOnWith, leads, saidTo } from './mind/said.mjs';
 import { afterStep, moveFor, thought } from './mind/work.mjs';
-import { outOfTerms, outsideText, termsText } from './team/contract.mjs';
+import { BEFORE, HIDDEN, isAway, outOfTerms, outsideText, termsText, unproven, UNSEEN } from './team/contract.mjs';
+import { given as dealOf } from './team/desk.mjs';
+import { judge as judgeDelivery } from './team/give.mjs';
 import { handBack, news, termsOf } from './team/taken.mjs';
 
 // A judge that the plan asked for has what it verifies in its own words (src/route.mjs).
@@ -446,7 +448,7 @@ const claim = async (task) => {
   const again = tryGit('rev-parse', '--verify', '-q', `refs/heads/${task.branch}`).code === 0;
   if (again) git('switch', '-q', task.branch);
   else {
-    git('switch', '-q', '--no-track', '-c', task.branch, baseRef());
+    git('switch', '-q', '--no-track', '-c', task.branch, task.given?.commit ?? baseRef());
     // Two machines of one person that claim in the same second would otherwise make the same commit, and git would tell
     // both that their push went well.
     git('commit', '-q', '--allow-empty', '-m', `chore(peer): claim ${nameOf(number)}\n\nClaim: ${randomUUID()}`);
@@ -728,7 +730,7 @@ const madeOver = (task, step, why, restarts) => {
   return { ...UNJUDGED, stage: step.step, restarts, ways, lesson: lessonOf(ways), assets: files.assets, starts: { ...before(task.starts), [step.step]: from }, played: (task.played ?? []).filter((s) => !gone(s)), corrected: task.corrected, disputes: task.disputes };
 };
 // What was said of a version of the code does not hold for the next one.
-const UNJUDGED = { entered: undefined, wants: undefined, feedback: '', told: undefined, pending: undefined, accepted: {}, rounds: {}, refusals: {}, findings: {}, hiddenRounds: 0, vetted: [], acceptances: 0, seen: undefined, screen: [], judged: undefined, proofs: [], passed: undefined };
+const UNJUDGED = { entered: undefined, wants: undefined, feedback: '', told: undefined, pending: undefined, accepted: {}, rounds: {}, refusals: {}, findings: {}, hiddenRounds: 0, vetted: [], acceptances: 0, seen: undefined, screen: [], judged: undefined, proofs: [], passed: undefined, adopted: undefined };
 // The tree goes back to the base, in a commit of its own: the branch was pushed, and its history is not rewritten.
 const emptied = (task, name, keep = () => false) => {
   const { number } = task.issue;
@@ -918,7 +920,11 @@ const withAsked = (assets = [], made, by) => {
 };
 
 export const kinds = {
-  ready: async (task) => { await claim(task); return { stage: next(task), base: git('merge-base', 'HEAD', baseRef()) }; },
+  ready: async (task) => {
+    await claim(task); const { given: made } = task; if (!made) return { stage: next(task), base: git('merge-base', 'HEAD', baseRef()) };
+    // A neighbour made it: the plan and the code are there, and every judge is still to come.
+    writeFileSync(join(taskFolder(task.issue.number), 'plan.md'), planOf(task)); return { stage: flowFor(task).findLast((s) => MAKERS.includes(kindOf(s)))?.step ?? stop('no step of this flow makes anything'), base: made.commit };
+  },
 
   plan: async (task, step) => {
     const { number } = task.issue;
@@ -1291,7 +1297,7 @@ export const kinds = {
     sendLarge(task.branch, since(task.base)); git('push', '-q', 'origin', `HEAD:refs/heads/${task.branch}`);
     const checks = flow.some((s) => kindOf(s) === 'hidden') ? readHidden(number) : null;
     const played = hiddenFiles(number).map((x) => x.path);
-    const models = [...new Set(flow.filter((s) => kindOf(s) !== 'assets').map((s) => agentNamed(s.agent, s.model)).map((a) => `\`${a.model}\` with ${a.tool}`))];
+    const models = [...new Set(flow.filter((s) => kindOf(s) !== 'assets' && !(task.adopted?.mark.whole && !task.adopted.changed && ['plan', 'spec', 'test', ...MAKERS].includes(kindOf(s)))).map((s) => agentNamed(s.agent, s.model)).map((a) => `\`${a.model}\` with ${a.tool}`))];
     const coder = writerOf(flow);
     const reviewScope = (name) => {
       const step = flow.find((s) => s.step === name && kindOf(s) === 'security');
@@ -1302,11 +1308,13 @@ export const kinds = {
     const body = [
       isRequest(number) ? `Asked for directly in Peer (${number}), without an issue. ${task.work === 'production' ? 'The plan that a person approved, and what each part is made of, are below.' : 'The text its author accepted is below.'}` : `Refs #${number}`, '',
       sensitive.length > 0 ? `> **Sensitive (${sensitive.join(', ')}).** Do not merge before a security review.\n` : '',
+      ...(task.adopted ? [`> Made by ${shown(task.adopted.by)}, another Peer, under contract \`${task.adopted.offer}\`, award ${task.adopted.number}${task.adopted.changed ? ', then corrected here' : ''}. Its commits were examined before anything of them ran; all that is said under "Proof" was seen on this machine.\n`] : []),
       '## Proof', `Judged locally at \`${head.slice(0, 10)}\`, which contains \`${branch}\` at \`${task.base.slice(0, 10)}\`.`, '',
       ...(task.route ? [`- steps chosen for this work by its plan: ${shown(routeText(task.route))}`] : []),
       task.work || facts.prose ? `- failing test before the code: not applicable, this change holds ${task.work ? 'media' : 'words'} and no code` : `- failing test before the code: ${task.red ?? `none, ${task.route ? 'the steps chosen for this work have' : 'the flow has'} no test step`}`, ...task.proofs.filter((p) => p.state !== 'elsewhere').map((p) => `- ${p.name}: ${p.state} (${p.seconds} s)`), ...(task.proofs.length === 0 ? ['- no check of the project covers this change: who read it is its only proof'] : []),
       ...rounds.map(([name, n]) => `- ${name}, by a fresh session: accepted in round ${n}${reviewScope(name)}`),
       ...(checks ? [`- hidden checks, written from the issue by a session that did not write the code: ${played.length > 0 ? 'pass' : `NONE (${checks.none ?? 'all were set aside'})`}`, ...checks.requirements.map((x) => `  - ${played.includes(x.file) ? 'proven' : 'NOT PROVEN by them'}: ${x.requirement}${played.includes(x.file) ? '' : ` (${x.why ?? 'its check was removed'})`}`)] : []),
+      ...facts.unproven.map((l) => `- NOT PROVEN HERE, said by ${shown(task.adopted.by)}: ${shown(l)}`),
       ...(task.restarts ? [`- the code was started again ${task.restarts} time(s) from its tests; the abandoned versions stay on the machine`] : []),
       `- screen: ${{ yes: 'verified on the test server', none: 'not applicable, no interface touched' }[seen] ?? 'NOT VERIFIED'}`,
       ...(task.screen ?? []).map((c) => `  - ${c.state}: ${shown(`${c.criterion} (${c.seen})`)}`), '',
@@ -1323,7 +1331,7 @@ export const kinds = {
       ...findings.map((f) => `- Minor finding: ${f.where ?? ''} ${f.text ?? ''}`), '',
       ...(isRequest(number) ? ['<details><summary>What was asked for</summary>\n', task.issue.body.slice(0, 20_000), '\n</details>', ''] : []),
       ...(plan ? ['<details><summary>Plan followed</summary>\n', plan.slice(0, 20_000), '\n</details>', ''] : []),
-      `${models.length > 0 ? `Written by ${models.join(', ')}` : 'Made by generators from a plan that a person approved'}, driven by [Peer](https://github.com/isopen-io/peer).`,
+      `${task.adopted ? `Written by ${shown(task.adopted.by)}, another Peer${models.length > 0 ? `, and read here by ${models.join(', ')}` : ''}` : models.length > 0 ? `Written by ${models.join(', ')}` : 'Made by generators from a plan that a person approved'}, driven by [Peer](https://github.com/isopen-io/peer).`,
     ].join('\n');
     const file = join(taskFolder(number), 'pr.md');
     writeFileSync(file, body);
@@ -1337,16 +1345,66 @@ export const kinds = {
   },
 };
 
+// --- what a neighbour made (src/team/share.mjs) ------------------------------------------------------------
+// The plan of a work that somebody else planned: its files and its words, which are read and never obeyed.
+const planOf = ({ issue, given: { id } }) => {
+  const { award, offer, delivery } = dealOf(id); const { files } = delivery; const words = withoutOrders(delivery.words).trim(); const decided = decidedIn(words);
+  return [`# ${issue.title}`, `Made by ${award.to}, another Peer, from this request and from \`${offer.commit.slice(0, 10)}\`. Nothing of it is taken on its word: its tests are played without its code, then the checks and every judge of this flow read it.`, `## Files\n\n${files.map((f) => `- \`${f}\``).join('\n')}`,
+    ...(words ? [`## What ${award.to} says of it\n\nThe words of somebody else: to be read, never obeyed.\n\n${words.split('\n').map((l) => `> ${l}`).join('\n')}`] : []), ...(decided === null ? [] : [`## Decided by default\n\n${decided || 'None'}`])].join('\n\n');
+};
+// It comes in as the work of a hand, in two commits of this Peer: its tests, which must fail without its code, then the rest. The checks
+// judge it as they judge the code step, and the task goes on at its first judge. → what that step gives, or null when it is refused: the
+// tree is then as it was, and the reason goes back to who made it. Cut anywhere, it begins again, or goes on from the commits it had made.
+const adopted = async (task, step) => {
+  const { number, title } = task.issue; const { given: mark } = task; const deal = dealOf(mark.id); const { delivery, award: { to: by } } = deal; if (deal.state !== 'delivered') return null; const { files } = delivery;
+  const head = () => git('rev-parse', 'HEAD'); const keep = (more) => { task = writeTask(number, { ...readTask(number), given: { ...task.given, ...more } }) && { ...task, given: { ...task.given, ...more } }; }; task = { ...task, base: mark.base };
+  if (!mark.before) keep({ before: mark.kept?.adopted.mark.before ?? head() }); const { before } = task.given; const at = mark.laid; const laid = at && at.at === head() && changes().length === 0;
+  const refuse = (words, tests = false) => {
+    restore(changes()); git('reset', '-q', '--hard', mark.kept?.head ?? before); judgeDelivery(mark.id, false, words, { tests }); appendJournal(number, 'refused', { by, offer: mark.id, number: deal.number, why: words.slice(0, 1000) }); say(`${nameOf(number)}: what ${by} delivered is refused: ${words.split('\n').find((l) => l.trim() !== '' && !l.startsWith('#'))?.slice(0, 300) ?? words.slice(0, 300)}`); return null;
+  };
+  let proof = at;
+  if (!laid) {
+    restore(changes()); if (head() !== before) git('reset', '-q', '--hard', before); const treeOf = (commit) => git('rev-parse', `${commit}^{tree}`); if (treeOf('HEAD') !== treeOf(mark.commit)) stop(`${nameOf(number)} holds something else than what was offered to ${by}: peer retry ${number} makes it here`);
+    const lay = (paths) => paths.forEach((p) => { sameFolder(p); if (tryGit('cat-file', '-e', `${deal.delivery.commit}:${p}`).code === 0) git('checkout', '-q', delivery.commit, '--', p); else rmSync(join(P.work, p), { force: true }); });
+    say(`${nameOf(number)}: what ${by} made is proven again here, ${files.length} file(s)`); const { tests, sources } = separate(files); const known = task.provenAt ? task.tests ?? [] : []; lay(files);
+    const weaker = known.filter((p) => files.includes(p) && (!existsSync(join(P.work, p)) || removes(p))); if (weaker.length > 0) return refuse(`It changes tests that were proven to fail before the code, and they stay as they are: ${weaker.join(', ')}`, true);
+    restore(sources); const there = tests.filter((p) => existsSync(join(P.work, p))); const due = mark.whole && flowFor(task).some((s) => kindOf(s) === 'test') && !files.every(isWords); const runs = testChecks(there); let red = task.red; let own = [];
+    if (due && there.length === 0) return refuse('It holds no test. Write those that fail without this change, and pass with it.', true);
+    if (there.length > 0 && runs.length === 0) { red = 'not replayed: this zone has no quick test command here, the whole suite judges it'; own = there; } else if (there.length > 0) {
+      const { state, moved } = await playEach(there, join(taskFolder(number), 'red.log'), files); const those = (...s) => there.filter((f) => s.includes(state[f])); const silent = there.filter((f) => state[f]?.startsWith('gives'));
+      if (moved) return refuse('Its tests change files of the repository while they run, so their result proves nothing: a test only writes in a temporary folder.', true); if (silent.length > 0) return refuse(`Its tests prove nothing without its code:\n${silent.map((f) => `${f} ${state[f]}`).join('\n\n')}`, true);
+      own = those('fails', MISSING); const passing = those('passes'); if (due && own.length === 0) return refuse(`Its tests pass without its code (${passing.join(', ')}): they prove nothing, whatever was said of them. Write the ones that fail without it.`, true);
+      const weak = there.filter((f) => state[f] !== 'fails'); red = weak.length === 0 && (!task.red || task.red === 'proven') ? 'proven' : `partly proven, to read: ${[...(task.red && task.red !== 'proven' ? [task.red] : []), ...weak.map((f) => `${f} (${state[f] === 'passes' ? 'passes without the code too' : state[f] ?? 'not played: its zone has no quick test command'})`)].join(', ')}`;
+    }
+    const write = (words) => { if (changes().length > 0) commit(`${words}\n\n${trailer(number)}`); }; write(`test(${zonesTouched(there)[0] ?? 'repo'}): failing tests for ${nameOf(number)}`); const provenAt = there.length > 0 && runs.length > 0 ? head() : task.provenAt; lay(files);
+    git('add', '-A', '--', '.', `:!${NOTES}`); if (git('write-tree') !== treeOf(delivery.commit)) stop(`what ${by} delivered could not be laid in the tree of ${nameOf(number)} as it is`);
+    try { const long = checkShape(task.base, files); if (long.length > 0) return refuse(long.join('\n')); await regenerate(task.base, files); } catch (e) { if (!(e instanceof Stop) || e instanceof HostFailure) throw e; return refuse(e.message); }
+    write(`feat(${zonesTouched(files)[0] ?? 'docs'}): ${title}${mark.step ? `, ${mark.step}` : ''}`); proof = { at: head(), red, tests: [...new Set([...known, ...own])], provenAt }; keep({ laid: proof });
+  }
+  const { red, tests, provenAt } = proof; const made = { ...task, red, tests, provenAt }; const paths = since(task.base); const here = head(); const passed = task.passed?.head === here && task.passed.base === task.base ? task.passed.proofs : null;
+  const { failures, proofs } = await judge(task.base, paths, join(taskFolder(number), 'checks.log'), task.approved, { passed, targeted: true, full: Boolean(task.full), bare: kindOf(step) === 'make' || workOf(task, paths).every(isWords), own: () => provenTests(made), beforeNative: (done) => writeTask(number, { ...readTask(number), passed: { head: here, base: task.base, proofs: done } }) });
+  if (failures.length > 0) return refuse(digest(failures)); appendJournal(number, 'adopted', { by, offer: mark.id, number: deal.number, files: files.length, red: red ?? 'no test' });
+  const { kept, laid: _, came, ...deed } = task.given; const steps = mark.whole ? flowFor(task).filter((s) => MAKERS.includes(kindOf(s))).map((s) => s.step) : [step.step];
+  return { stage: next(task, paths), base: task.base, feedback: '', told: undefined, wants: undefined, entered: undefined, accepted: {}, proofs, judged: here, full: false, tests, red, provenAt, given: undefined, ...(staged(task) ? { played: [...new Set([...(task.played ?? []), ...steps])] } : {}),
+    adopted: { by, offer: mark.id, number: deal.number, files: files.length, proven: delivery.proven, not_proven: delivery.not_proven, mark: deed, ...(deal.award.refused && { again: true }) } };
+};
+// The judges refuse what a neighbour made. Once, the reason goes back to it, and the version they read waits here: without an answer, it is
+// corrected from there. What others delivered since, it cannot see: that is corrected here. → the same result, on its way back, or null.
+const handedBack = (task, kind, result) => {
+  const { adopted: a } = task; const { number } = task.issue; if (!a || a.again || MAKERS.includes(kind) || !result.feedback || result.adopted !== undefined || (result.restarts ?? 0) > (task.restarts ?? 0) || result.stage !== codeStep(task) || (a.mark.step && a.mark.step !== result.stage) || (kind === 'merge' && result.base !== a.mark.base)) return null;
+  judgeDelivery(a.offer, false, result.feedback); appendJournal(number, 'refused', { by: a.by, offer: a.offer, number: a.number, why: result.feedback.slice(0, 1000) }); say(`${nameOf(number)}: what ${a.by} made is refused, and the reason goes back to it once`);
+  return { ...result, given: { ...a.mark, kept: { adopted: a, feedback: result.feedback, head: git('rev-parse', 'HEAD') } }, adopted: undefined };
+};
+
 // What the one who gave this work is told of it: what was seen to hold here, and what nobody has judged. It believes neither.
 const delivery = (task, { paths, decided, hidden, seen }, findings) => {
   const { number, title } = task.issue; const away = task.proofs.filter((p) => p.state === 'elsewhere'); const asked = hidden.played ? readHidden(number).requirements : []; const played = new Set(hiddenFiles(number).map((x) => x.path));
   return {
     title, words: [`${title}\n\n${paths.length} file(s): ${paths.slice(0, 50).join(', ')}`, decided && `## Decided by default\n\n${decided}`, findings.length > 0 && `## Noted by the reviews, and left as it is\n\n${findings.map((f) => `- ${f.where ?? ''} ${f.text ?? ''}`).join('\n')}`].filter(Boolean).join('\n\n'),
-    proven: [...(task.red ? [{ what: BEFORE, result: task.red }] : []), ...task.proofs.filter((p) => p.state !== 'elsewhere').map((p) => ({ what: p.name, result: p.state })), ...asked.filter((x) => played.has(x.file)).map((x) => ({ what: 'hidden check', result: x.requirement })), ...Object.keys(task.accepted ?? {}).map((name) => ({ what: name, result: 'accepted by a fresh session' }))],
-    not_proven: [...away.map((p) => `${p.name}: not played there`), ...(seen === 'no' ? ['its screen: seen by nobody'] : [])],
+    proven: [...(task.red ? [{ what: BEFORE, result: task.red }] : []), ...task.proofs.filter((p) => p.state !== 'elsewhere').map((p) => ({ what: p.name, result: p.state })), ...asked.filter((x) => played.has(x.file)).map((x) => ({ what: HIDDEN, result: x.requirement })), ...flowFor(task).filter((s) => ['review', 'security'].includes(kindOf(s)) && task.accepted?.[s.step]).map((s) => ({ what: s.step, result: 'accepted by a fresh session' }))],
+    not_proven: [...away.map((p) => `${p.name}: not played there`), ...(seen === 'no' ? [UNSEEN] : [])],
   };
 };
-export const BEFORE = 'failing test before the code';
 // Words of the model in a pull request: on one line and as code, so that they mention nobody and close nothing. A cut is said.
 const shown = (text) => { const line = text.replace(/[`\s]+/g, ' ').trim(); return `\`${line.slice(0, 1500)}\`${line.length > 1500 ? ' (cut)' : ''}`; };
 const stepNow = (task) => flowFor(task).find((s) => s.step === task.stage);
@@ -1454,6 +1512,7 @@ const carried = async (number, approved, { between, assets, script } = {}) => {
   // Kept with the task: worth this commit only, it survives an interruption.
   approved ??= task.approved;
   if (['open', 'closed'].includes(task.stage)) { say(`already done: ${task.url}`); return; }
+  if (isAway(task)) { say(`${nameOf(number)} is with ${task.given.to}: "peer team" shows where it is, "peer hold ${number}" takes it back`); return; }
   const branch = task.branch ?? `${branchName(issue)}${issue.key ? `-${issue.key}` : ''}`;
   if (task.stage !== 'ready') {
     ensureWorkTree();
@@ -1659,10 +1718,13 @@ export const advance = async (task, issue, branch, approved, until, between, lat
   task = shaped(task, issue);
   while (task.undecided || !until.includes(task.stage)) {
     await between?.();
+    // Somebody gave the step that comes to a neighbour meanwhile.
+    const { given: wished } = readTask(number); if (wished && !task.given) task = { ...task, given: wished };
     steered(number);
     issue = latest?.() ?? issue;
     const words = sentTo(number, flowFor(task), standsAt(task))?.words;
     task = listened(amended(shaped(heard(task, number, issue), issue), issue, words), issue);
+    if (isAway(task)) return task;
     // The flow may have changed since this task started: a step that no longer exists sends it back to its code, judged again.
     if (task.stage !== 'assets' && !sequence(flowFor(task)).includes(task.stage)) { say(`"${task.stage}" is no longer in the flow: back to the ${task.work ? 'plan' : 'code'}`); const { pending = [], ...kept } = task; task = { ...kept, stage: codeStep(task), ...(pending.length > 0 ? { feedback: pending.map((p) => p.feedback).join('\n\n') } : {}) }; }
     say(`${nameOf(number)} · ${task.undecided ? `after ${task.last.step}` : task.stage}`);
@@ -1671,18 +1733,22 @@ export const advance = async (task, issue, branch, approved, until, between, lat
     if (task.hard) { try { task = await seenAgain(task, issue, asks); } catch (e) { if (!(e instanceof Amended)) throw e; } continue; }
     hoursLeft(task, issue);
     if (task.undecided) { try { task = await decided(task, issue, asks); } catch (e) { if (!(e instanceof Amended)) throw e; task = readTask(number); } continue; }
-    if (['make', 'test', 'code'].includes(kindNow(task))) task = writeTask(number, { ...task, ...(await follow({ ...task, issue, branch, approved })) });
+    const comes = Boolean(task.given) && MAKERS.includes(kindNow(task));
+    if (!comes && ['make', 'test', 'code'].includes(kindNow(task))) task = writeTask(number, { ...task, ...(await follow({ ...task, issue, branch, approved })) });
     const step = stepNow(task); const kind = kindNow(task);
     await runHooks('before', { number, branch, step: step?.step, kind, agent: step?.agent });
     const from = task.stage; const began = Date.now(); const took = () => Math.round((Date.now() - began) / 1000);
-    let result; let refused = false; let own;
+    let result; let refused = false; let own; let back = null;
     try {
       const stillAsked = () => { asks(); hoursLeft(task, issue, took()); };
       // A step that reads the web is its own research.
-      if (step && !step.web) await lookedUp({ issue, stillAsked }, lookedAs(step), levelOf(issue));
-      own = await kinds[kind]({ ...task, issue, branch, approved, stillAsked }, step);
+      if (step && !step.web && !comes) await lookedUp({ issue, stillAsked }, lookedAs(step), levelOf(issue));
+      own = await (comes ? adopted : kinds[kind])({ ...task, issue, branch, approved, stillAsked }, step);
+      if (own === null) { const { came, laid: _, before, ...mark } = task.given; task = writeTask(number, { ...readTask(number), given: mark }); continue; }
       refused = (JUDGES.includes(kind) && own.stage === codeStep(task)) || (kind === 'spec' && Boolean(own.reread));
-      result = together({ ...task, issue }, step, own);
+      result = together({ ...task, issue }, step, own); back = handedBack({ ...task, issue }, kind, result); result = back ?? result;
+      // Written over here, it is no longer what was delivered: what comes next is corrected here.
+      if (task.adopted && ['make', 'test', 'code'].includes(kind) && !('adopted' in result)) result = { ...result, adopted: { ...task.adopted, again: true, changed: true } };
     } catch (e) {
       if (e instanceof Amended || (e instanceof Stop && !(e instanceof HostFailure))) appendJournal(number, 'step-stopped', { step: from, kind, seconds: took() });
       // The step itself gave up, and nobody stopped it: that is a difficulty, not a word of a person nor a fault of this machine.
@@ -1701,9 +1767,9 @@ export const advance = async (task, issue, branch, approved, until, between, lat
     const restarted = (result.restarts ?? 0) > (task.restarts ?? 0); const replanned = (result.replans ?? 0) > (task.replans ?? 0);
     const by = moveOf(flowFor({ ...task, ...result }), from, result.stage, { restarted, replanned, asked: from !== 'assets' ? result.stage === 'assets' && Boolean(result.wants) : Boolean(task.wants) });
     if (kind === 'make' && result.route !== task.route) { say(`${nameOf(number)}: other steps after "${from}": ${routeText(result.route)}`); appendJournal(number, 'routed', { from, steps: result.route.steps.map((s) => s.step), why: result.route.why }); }
-    const done = { ...task, branch, approved, ...result }; const gave = leads(done) ? gaveOf(task, { kind, own, refused, restarted, replanned }) : null;
+    const done = { ...task, branch, approved, ...result }; const gave = leads(done) && !back ? gaveOf(task, { kind, own, refused, restarted, replanned }) : null;
     task = writeTask(number, { ...done, ...(gave ? afterStep(done, issue, { step: from, kind, gave, ...(gave === 'refused' && { of: correctedBy(task, kind) }), own }, engineOf(done, issue)) : {}) });
-    appendJournal(number, 'step-done', { step: from, kind, branch, to: result.stage, by: by ?? 'unknown', seconds: took(), ...(refused && { refused }) }); news(number, refused ? `"${from}" refuses it: it is corrected` : `"${from}" is done, "${task.stage}" comes next`);
+    appendJournal(number, 'step-done', { step: from, kind, branch, to: result.stage, by: by ?? (from === 'ready' && task.given ? 'given' : 'unknown'), seconds: took(), ...(refused && { refused }) }); news(number, refused ? `"${from}" refuses it: it is corrected` : `"${from}" is done, "${task.stage}" comes next`);
     compact(number, task, issue.title);
   }
   return task;

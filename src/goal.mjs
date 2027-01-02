@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { baseRef, freshNotes, gh, giveAgent, now, P, project, readFromAgent, readTask, say, tryGit, usePart, writeTask } from './host.mjs';
 import { fromBase, reader } from './beside.mjs';
 import { dropNote, noteLeft, withoutAbout } from './change.mjs';
-import { HostFailure, Stop, stop } from './config.mjs';
+import { HostFailure, machine, Stop, stop } from './config.mjs';
 import { knownWork } from './lead.mjs';
 import { allSettled, answersText, BOUNDS, COURSES, criteriaOf, goalText, hasFailed, historyText, inStudio, isLost, KINDS, pieceFile, readGoal, readPieces, roundIn, standWords, stillDue } from './pieces.mjs';
 import { ask } from './pipeline.mjs';
@@ -23,7 +23,9 @@ import { note, openPieces, piecesOf, requestOf, requests } from './requests.mjs'
 const TRIES = 3; const SPARE = 6;
 // Every piece the session wrote, up to a few more than it may: one too many is refused, not left unread.
 export const piecesWritten = (most) => Array.from({ length: most + SPARE }, (_, i) => ({ n: i + 1, text: readFromAgent(pieceFile(i + 1)) })).filter((p) => p.text !== null).map((p) => ({ ...p, text: withoutAbout(p.text) }));
-export const formOf = (rules) => `Kinds: ${Object.entries(KINDS).map(([k, what]) => `\`${k}\`, ${what}`).join('; ')}. Required sections of each piece, in this order: ${rules.required_sections.map(([n]) => `"## ${n}"`).join(', ')}.`;
+// Only said to who has somebody to give a piece to.
+const ZONES = ' Under its title, `Zones: src/import/**, test/import/**` names the files that a piece has for itself, its tests included: a neighbour may then make it while this machine makes another one. Cut so that pieces that wait for nobody share no file, when the subject allows it. Leave the line out when you cannot say: the piece is then made here.';
+export const formOf = (rules) => `Kinds: ${Object.entries(KINDS).map(([k, what]) => `\`${k}\`, ${what}`).join('; ')}. Required sections of each piece, in this order: ${rules.required_sections.map(([n]) => `"## ${n}"`).join(', ')}.${machine().team.give.length > 0 ? ZONES : ''}`;
 // What a new piece must not do again. `but`: the request that is being cut.
 export const takenNow = (but) => {
   const { live, asked, issues } = knownWork();

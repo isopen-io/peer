@@ -87,6 +87,8 @@ export const openRequest = (project, text, part, { files = [], given: ids, issue
   wake();
   return requestOf(project, id);
 };
+// One that was offered to a neighbour has a task too, and nothing of it is here yet.
+const begun = (task) => Boolean(task && (task.branch || task.stopped || !task.given));
 const started = (project, id) => existsSync(join(stateOf(project), id, 'task.json'));
 export const answer = (project, id, text, { files = [], given: ids, person, apart } = {}) => {
   const pictures = readPictures(files);
@@ -129,7 +131,7 @@ export const cancel = (project, id) => {
   // With a goal go the pieces that nobody has begun. One at work, or whose pull request is open, is stopped or closed by its name.
   if (proposal?.goal && status === 'accepted') {
     note(project, id, { type: 'cancelled' });
-    piecesOf(project, id).filter((p) => p.status !== 'cancelled' && !p.task).forEach((p) => note(project, p.id, { type: 'cancelled' }));
+    piecesOf(project, id).filter((p) => p.status !== 'cancelled' && !begun(p.task)).forEach((p) => note(project, p.id, { type: 'cancelled' }));
     wake(); return requestOf(project, id);
   }
   if ((!kind || deliver) && started(project, id) && (!kind || JSON.parse(readFileSync(join(stateOf(project), id, 'task.json'), 'utf8')).branch)) stop(`${id} has started: close its pull request instead`);
@@ -165,7 +167,7 @@ export const requestIssue = (project, id) => {
 // --- a request in pieces (src/pieces.mjs, src/goal.mjs) ----------------------------------------------
 const taskIn = (project, id) => { try { return JSON.parse(readFileSync(join(stateOf(project), id, 'task.json'), 'utf8')); } catch { return null; } };
 // The pieces of a goal, each with where it stands. `all`: the requests of this project, when they were just read.
-export const piecesOf = (project, goal, all = requests(project)) => statesOf(all.filter((r) => r.of?.goal === goal).map((r) => ({ id: r.number, title: r.proposal?.title ?? r.of.title ?? '', kind: r.of.kind, look: r.of.look, n: r.of.n, needs: r.of.needs, serves: r.of.serves, status: r.status, ...(r.why ? { why: r.why } : {}), task: taskIn(project, r.number) })));
+export const piecesOf = (project, goal, all = requests(project)) => statesOf(all.filter((r) => r.of?.goal === goal).map((r) => ({ id: r.number, title: r.proposal?.title ?? r.of.title ?? '', kind: r.of.kind, look: r.of.look, n: r.of.n, needs: r.of.needs, serves: r.of.serves, ...(r.of.zones && { zones: r.of.zones }), status: r.status, ...(r.why ? { why: r.why } : {}), task: taskIn(project, r.number) })));
 // A goal that a person stopped, or that stopped by itself, starts nothing, and what it has under way waits with it.
 const isHeld = (project, goal) => Boolean(taskIn(project, goal)?.stopped || noteLeft(stateOf(project), goal, 'hold'));
 export const mayGoOn = (project, r, all) => { if (!r.of) return true; const p = piecesOf(project, r.of.goal, all).find((x) => x.id === r.number); return !isHeld(project, r.of.goal) && p.waits.length === 0 && !isLost(p) && !hasFailed(p); };
@@ -193,7 +195,7 @@ export const openPieces = (project, goal) => {
       const id = newName(stateOf(project)); const at = new Date().toISOString(); had.set(p.n, id); opened.push(id);
       const text = pieceText(p, { goal, title: proposal.title, others }); const studio = inStudio(p.kind);
       const all = [
-        { type: 'opened', key: randomBytes(3).toString('hex'), ...(part === undefined ? {} : { part }), ...(by ? { by, ...(link ? { link } : {}) } : {}), ...(apart ? { apart } : {}), ...(studio ? { kind: p.kind, effort: WHOLE } : {}), of: { goal, look, n: p.n, title: p.title, kind: p.kind, needs: p.needs.map((n) => had.get(n)), serves: p.serves } },
+        { type: 'opened', key: randomBytes(3).toString('hex'), ...(part === undefined ? {} : { part }), ...(by ? { by, ...(link ? { link } : {}) } : {}), ...(apart ? { apart } : {}), ...(studio ? { kind: p.kind, effort: WHOLE } : {}), of: { goal, look, n: p.n, title: p.title, kind: p.kind, needs: p.needs.map((n) => had.get(n)), serves: p.serves, ...(p.zones && { zones: p.zones }) } },
         // The studio has a plan of its own, written from this brief when the turn of this piece comes.
         ...(studio ? [{ type: 'said', text: `${p.title}\n\n${text}`.slice(0, MOST) }] : [{ type: 'said', text: `One piece of ${goal}: ${p.title}` },
           { type: 'proposed', revision: 1, read: 2, title: p.title, body: [text, own].filter(Boolean).join('\n\n') }, { type: 'accepted', revision: 1 }]),

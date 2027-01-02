@@ -16,7 +16,7 @@ export const hashOf = (issue) => createHash('sha256').update(askedIn(issue)).dig
 const limitsOf = ({ body }) => JSON.stringify([Object.entries(loopsOf(body).limits).sort(), ordersKey(body)]);
 export const sameText = (a, b) => hashOf(a) === hashOf(b) && limitsOf(a) === limitsOf(b);
 const read = (file) => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; } };
-const FILES = { hold: 'hold.json', change: 'change.json' };
+const FILES = { hold: 'hold.json', change: 'change.json', give: 'give.json' };
 const at = (state, number, what) => join(state, String(number), FILES[what]);
 export const noteLeft = (state, number, what) => read(at(state, number, what));
 export const dropNote = (state, number, what) => rmSync(at(state, number, what), { force: true });
@@ -64,6 +64,9 @@ export const holdWhole = (state, goal, pieces, words = '') => {
 };
 // `hash`: the text that the person had before their eyes. Another one since, and nothing is written over it.
 export const change = (state, number, { title, body, hash, from }) => { const now = mayChange(state, number); leave(state, number, 'change', { title, body, hash, from, ...(!noteLeft(state, number, 'change') && hashOf(now) === hashOf({ title, body }) ? { limits: true } : {}) }); };
+
+// To a neighbour (src/team/share.mjs): the whole of it, or the step that comes. `zones`: the files that it may change there.
+export const giveTo = (state, number, { to, zones, words = '' }) => leave(state, number, 'give', { to, zones, words: wordsOf(words) });
 
 // --- the line that says it --------------------------------------------------------------------------
 // Peer writes it, above the text: the terminal, the page and a phone all show it, and it is what the person accepts.

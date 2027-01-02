@@ -14,6 +14,7 @@ import { decidedIn, holdsNoProgram, isProse, isWords, kindOf, lastJudges, partFo
 import { returnsOf } from './graph.mjs';
 import { routed } from './route.mjs';
 import { shapedFlow } from './shape.mjs';
+import { unproven } from './team/contract.mjs';
 import { changeId, ciVerdict, leftToPeople, mergeHolds, pullHolds, reviewOwed, secretsAdded, withSecurity } from './trust.mjs';
 
 export const flowNow = () => withSecurity(policy().flow, project().zones);
@@ -50,6 +51,8 @@ export const factsOf = (task, number, head) => {
     hidden: { wanted: kinds('hidden').length > 0 || (!prose && !task.work && kinds('hidden', flowNow()).length > 0), played: task.hidden, doubt: Boolean(JSON.parse(played(number, 'checks.json') ?? '{}')?.doubt) },
     owed: owedReview(task, paths, head), reviews: kinds('review', lastJudges(flow)).some((s) => task.accepted?.[s]),
     security: kinds('security').flatMap((s) => task.findings?.[s] ?? []), secrets: secretsOf(task.base, head).map((f) => f.where),
+    // What a neighbour says of its work, and that nothing has shown again here.
+    unproven: task.adopted ? unproven(task.adopted, { red: task.red, proofs: task.proofs, accepted: task.accepted, hidden: Boolean(task.hidden), seen: task.seen ?? (touchesScreen(paths) ? 'no' : 'none') }) : [],
     // You read it before it ran, not before it is delivered.
     native: task.approved === head || (native === 'ask' && (task.proofs ?? []).some((x) => x.host)),
   };

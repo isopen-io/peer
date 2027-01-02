@@ -36,17 +36,19 @@ import { keepIssues } from './steer.mjs';
 import { isRequest, nameOf, taskOrder, taskToResume } from './rules.mjs';
 import { crowded, nameIn, SLOT, WRITERS } from './slots.mjs';
 import { plain } from './status.mjs';
+import { isAway } from './team/contract.mjs';
+import { share as shareOut } from './team/share.mjs';
 import { tendTaken } from './team/taken.mjs';
 
-const WORKED = 0; const IDLE = 10; const RETRY = 11; const NO_MODEL = 12;
+const WORKED = 0; const IDLE = 10; const RETRY = 11; const NO_MODEL = 12; const AWAY = 13;
 
 export const pause = (why = '') => { writeFileSync(PAUSE_FILE, why); say('pausing: the current task ends first'); };
 export const resume = () => { rmSync(PAUSE_FILE, { force: true }); say('the loop goes on'); };
 
 const readable = (n) => { try { return readTask(n); } catch (e) { return { stage: 'unreadable', stopped: { reason: `unreadable state: ${e.message}` } }; } };
 export const tasks = () => (existsSync(P.state) ? readdirSync(P.state) : []).filter((n) => /^[1-9]\d*$/.test(n) || isRequest(n)).map((n) => ({ number: isRequest(n) ? n : Number(n), ...readable(n) }))
-  // A folder with neither a branch nor a stop is a false start: the issue is still to take.
-  .filter((t) => (t.branch || t.stopped) && t.stage !== 'studio');
+  // A folder with neither a branch nor a stop, and that nobody else has, is a false start: the issue is still to take.
+  .filter((t) => (t.branch || t.stopped || t.given) && t.stage !== 'studio');
 
 // One page at a time takes over a minute with thousands of issues: they are read ten at a time, until one is empty.
 const PAGES = 10;
@@ -158,6 +160,8 @@ const share = async () => {
     if (!made && !cut) throw e;
     say(`no software this time: ${e.message.slice(0, 300)}`); code = cut ? RETRY : IDLE;
   }
+  // Nothing to do here, and a neighbour at work for this project: it may ask something, or deliver, at any minute.
+  if (code === IDLE && !made && tasks().some(isAway)) return AWAY;
   return code === WORKED || !made ? code : studioTurn(nextProduction(P.name) ?? made);
 };
 // On this Mac, any model that answers will do here: each step then asks for its own.
@@ -173,6 +177,12 @@ const modelAnswers = async () => {
 };
 // These two begin with what others delivered: without the network they wait, and playing them would only prepare for nothing.
 const NEEDS_GITHUB = ['merge', 'pr'];
+// What this machine carries itself, and not what waits for a person or for a neighbour.
+const underWay = (known) => known.filter((t) => !['open', 'closed'].includes(t.stage) && !t.stopped && !isAway(t));
+// Neighbours: what they say, what they deliver, and what they may make while this machine goes on with something else.
+const neighbourhood = () => shareOut({ busy: underWay(tasks()).length > 0 || askedFor(tasks()).some((r) => !r.of) });
+// Between two steps the model is free: whoever waits for an answer gets it, here or at a neighbour's.
+const between = async () => { await answerAll(); await shareOut({ offers: false }); };
 const online = () => { if (networkDown()) return false; try { syncClone(); return true; } catch (e) { if (e instanceof Offline && networkDown()) return false; throw e; } };
 // A pull request that GitHub refuses to read does not stop the others.
 const followPulls = (known) => known.filter((t) => t.stage === 'open').forEach((t) => { try { closeTask(t.number, { quiet: true }); finished(t.number); } catch (e) { say(`${nameOf(t.number)}: not followed, ${e.message.slice(0, 200)}`); } });
@@ -196,14 +206,14 @@ const softwareTurn = async () => {
   const { limits } = policy();
   if (!(await modelAnswers())) return NO_MODEL;
   if (someoneWaits(P.name)) await alone(answerAll, { wait: true });
-  tendTaken(); heardAll(); tendGoals();
+  tendTaken(); heardAll(); tendGoals(); await neighbourhood();
   const known = tasks();
   if (connected) followPulls(known);
   // What is almost delivered goes before anything new: its specialist reads it, in a tree of its own.
   const due = connected ? toRead(tasks()) : undefined;
   if (due !== undefined) { await alone(() => readNext(due), { wait: true }); finished(due); return WORKED; }
   // One that may take weeks leaves a turn to the others each time it is about to be seen again.
-  const later = known.filter(yields); const resumed = (all) => taskToResume(all, existsSync(P.work) ? tryGit('symbolic-ref', '-q', '--short', 'HEAD').text : ''); const current = resumed(known.filter((t) => !yields(t)));
+  const later = known.filter((t) => yields(t) && !isAway(t)); const resumed = (all) => taskToResume(all, existsSync(P.work) ? tryGit('symbolic-ref', '-q', '--short', 'HEAD').text : ''); const current = resumed(known.filter((t) => !yields(t) && !isAway(t)));
   const waiting = stillOpen(known); const goal = connected && !current ? goalToRead() : undefined;
   if (goal !== undefined) return alone(() => goalRead(goal), { wait: true });
   // What you asked for yourself, and accepted, goes before the issues and does not wait for your other pull requests.
@@ -218,7 +228,7 @@ const softwareTurn = async () => {
 const playOne = async (number) => {
   writeFileSync(LAST(), 'software');
   try {
-    await alone(() => runHere(number, undefined, { between: answerAll }), { wait: true });
+    await alone(() => runHere(number, undefined, { between }), { wait: true });
     rmSync(SICK, { force: true });
     if (readTask(number).retries) writeTask(number, { ...readTask(number), retries: 0 });
     return WORKED;
@@ -248,7 +258,7 @@ const takeOne = async () => {
     const connected = SLOT === 0 ? online() : !networkDown();
     if (!connected) say(noted().network?.text ?? 'network down');
     if (SLOT === 0) await answerAll();
-    if (SLOT === 0) { tendTaken(); heardAll(); tendGoals(); }
+    if (SLOT === 0) { tendTaken(); heardAll(); tendGoals(); await neighbourhood(); }
     if (SLOT === 0 && connected) followPulls(tasks());
     const due = SLOT === 0 && connected ? toRead(tasks()) : undefined;
     if (due !== undefined) { await readNext(due); finished(due); return WORKED; }
@@ -258,7 +268,7 @@ const takeOne = async () => {
     const { number } = picked;
     if (SLOT === 0) writeFileSync(LAST(), 'software');
     try {
-      await runHere(number, undefined, { between: SLOT === 0 ? answerAll : undefined });
+      await runHere(number, undefined, { between: SLOT === 0 ? between : undefined });
       rmSync(SICK, { force: true });
       if (readTask(number).retries) writeTask(number, { ...readTask(number), retries: 0 });
       if (SLOT > 0) leave(number);
@@ -276,7 +286,7 @@ const kept = (e) => ({ ...(e.native && { native: e.native }), ...(e.assets && { 
 const pick = async (connected) => {
   const known = tasks(); const { limits } = policy();
   const mine = existsSync(P.work) ? tryGit('symbolic-ref', '-q', '--short', 'HEAD').text : '';
-  const active = known.filter((t) => !['open', 'closed'].includes(t.stage) && !t.stopped); const current = taskToResume(active, mine);
+  const active = underWay(known); const current = taskToResume(active, mine);
   let waits = 0;
   const take = (number, issue) => { const may = reserve(number, issue); if (may !== true) { waits += 1; say(`${nameOf(number)} ${may}`); } return may === true; };
   const later = active.filter(yields); const other = (number) => { later.forEach((t) => giveWay(t.number)); return { number }; }; const left = () => later.find((t) => take(t.number));
@@ -370,7 +380,7 @@ export const loop = async () => {
       if (nurseModel({ worked: codes.includes(WORKED) }) === 'stop') continue;
       if (codes.includes(NO_MODEL)) { await wait('the model does not answer yet', 1); continue; }
       if (codes.includes(WORKED)) { said = ''; continue; }
-      await wait(null, codes.some((c) => c !== IDLE) ? 5 : 10);
+      await wait(null, codes.includes(AWAY) ? 1 : codes.some((c) => c !== IDLE) ? 5 : 10);
     } catch (e) {
       hindered('loop', { text: `turn missed: ${e.message.replace(/\s+/g, ' ').slice(0, 300)}`, remedy: '"peer logs loop"; Peer tries again by itself' });
       notify();

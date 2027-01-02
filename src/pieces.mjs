@@ -10,6 +10,7 @@ import { issueGraph } from './graph.mjs';
 import { simple, withoutOrders } from './orders.mjs';
 import { readProposal } from './rules.mjs';
 import { sizeOf, withoutLoops } from './shape.mjs';
+import { isAway, readZones } from './team/contract.mjs';
 
 // How much is cut at once, never how much is done. `first`: pieces at the start; `more`: those that one look may add; `boxes`:
 // criteria of one piece; `criteria`: those of the goal. `still`: looks in a row that reach nothing new, which is going round.
@@ -38,9 +39,9 @@ const joined = (pieces) => {
     const had = new Set(twin.body.split('\n').map((l) => l.trim())); const more = p.body.split('\n').filter((l) => /^\s*(#{1,6}\s|$)/.test(l) || !had.has(l.trim())).join('\n');
     // A section whose every line was already there goes too.
     const rest = more.split(/^(?=#{1,6}\s)/m).filter((s) => s.replace(/^#.*/, '').trim() !== '').join('').replace(/\n{3,}/g, '\n\n').trim();
-    into.set(p.n, twin.n); Object.assign(twin, { needs: [...twin.needs, ...p.needs], serves: once([...twin.serves, ...p.serves]), body: rest === '' ? twin.body : `${twin.body}\n\n## Also asked as "${p.title}"\n\n${lower(rest, 1)}`, also: [...(twin.also ?? []), p.title] });
+    into.set(p.n, twin.n); Object.assign(twin, { zones: twin.zones && p.zones && [...new Set([...twin.zones, ...p.zones])], needs: [...twin.needs, ...p.needs], serves: once([...twin.serves, ...p.serves]), body: rest === '' ? twin.body : `${twin.body}\n\n## Also asked as "${p.title}"\n\n${lower(rest, 1)}`, also: [...(twin.also ?? []), p.title] });
   }
-  return kept.map((k) => ({ ...k, needs: once(k.needs.map((n) => into.get(n) ?? n)).filter((n) => n !== k.n) }));
+  return kept.map(({ zones, ...k }) => ({ ...k, ...(zones && { zones }), needs: once(k.needs.map((n) => into.get(n) ?? n)).filter((n) => n !== k.n) }));
 };
 
 // --- the links between them -------------------------------------------------------------------------
@@ -58,10 +59,12 @@ const inOrder = (pieces) => {
 
 // --- what the session wrote -------------------------------------------------------------------------
 const FIELD = (name) => new RegExp(`^[ \\t>]*(?:[-*][ \\t]+)?\\**${name}\\**[ \\t]*:\\**[ \\t]*(.*)$`, 'gim');
-const FIELDS = { kind: FIELD('kind'), needs: FIELD('depends on'), serves: FIELD('serves') };
+const FIELDS = { kind: FIELD('kind'), needs: FIELD('depends on'), serves: FIELD('serves'), zones: FIELD('zones') };
 // Read under the title alone, above its first section: further down, "kind:" may be a word of the product.
 const split = (text) => { const at = text.search(/^##\s/m); return at < 0 ? [text, ''] : [text.slice(0, at), text.slice(at)]; };
 const said = (head, name) => [...head.matchAll(FIELDS[name])].map((m) => m[1].trim());
+// The files that a piece has for itself, which a neighbour needs to take it. What cannot be read is as if it had named none: it is made here.
+const zonesIn = (texts) => { const { zones } = readZones(texts.flatMap((t) => t.replaceAll('`', '').split(/,(?![^{]*})|\s+/))); return zones ? { zones } : {}; };
 const numbers = (texts) => once(texts.flatMap((t) => t.match(/\d+/g) ?? []).map(Number));
 // `files`: [{ n, text }]. `count`: how many criteria the goal has; `due`: those that must be served, all of them at the start.
 // `taken`: [{ name, title }], what is known already. → { pieces, joined }, in the order they are taken, or { problem }.
@@ -80,7 +83,7 @@ export const readPieces = (files, { rules, count, due = Array.from({ length: cou
     serves.filter((s) => !due.includes(s)).forEach((s) => no(s >= 1 && s <= count ? `criterion ${s} is already reached` : `the goal has no criterion ${s}`));
     const size = sizeOf(body); if (size === 0) no('its criteria are boxes, "- [ ] …"'); if (size > BOUNDS.boxes) no(`${size} criteria: ${BOUNDS.boxes} at most, cut it`);
     // Only a person sets limits and gives orders: a line that a model wrote does neither.
-    return { n, title, kind, needs, serves, body: withoutOrders(withoutLoops(body)) };
+    return { n, title, kind, needs, serves, ...zonesIn(said(head, 'zones')), body: withoutOrders(withoutLoops(body)) };
   }).filter(Boolean);
   read.forEach((p) => { const same = taken.find((t) => twins(t.title, p.title)); if (same) bad.push(`${pieceFile(p.n)}: this is ${same.name}, "${same.title}", ${same.why ?? 'already known'}. Leave it out, or say in its title what it adds`); });
   if (bad.length > 0) return { problem: refusal(bad) };
@@ -102,7 +105,7 @@ export const planText = (body, pieces) => {
   if (pieces.length === 1 && pieces[0].whole) return [body, '## How Peer goes about it', `One piece carries all of it. Once it is delivered, a fresh session compares the result with the criteria above. ${ENDS}`].join('\n\n');
   return [body, `## The ${pieces.length} pieces, in the order Peer takes them`, `Each one becomes a request of its own, with its own proofs, and starts once those it needs are delivered. When none is left, a fresh session compares the result with the ${count} criteria above. ${ENDS} Accepting this text accepts all of it.${later.length > 0 ? ` Criteria ${later.join(', ')} come after these pieces, at the first comparison.` : ''}`, ...listedPieces(pieces)].join('\n\n');
 };
-const listedPieces = (pieces) => pieces.map((p) => `### ${p.n}. ${p.title}\n\n${p.kind}, ${after(p)}, for ${p.serves.length > 1 ? 'criteria' : 'criterion'} ${p.serves.join(', ')}\n\n${lower(p.body, 2)}`);
+const listedPieces = (pieces) => pieces.map((p) => `### ${p.n}. ${p.title}\n\n${p.kind}, ${after(p)}, for ${p.serves.length > 1 ? 'criteria' : 'criterion'} ${p.serves.join(', ')}${p.zones ? `, in ${p.zones.join(', ')}` : ''}\n\n${lower(p.body, 2)}`);
 // The text that one piece is made for. It names the others, so that nobody does their work, nor waits for what they bring.
 export const pieceText = (piece, { goal, title, others }) => [
   [`> This is ${piece.whole ? 'all' : 'one piece'} of ${goal}, "${title}". It does what follows and nothing else.`, ...others.map((o) => `> ${o.before ? 'Delivered before it' : 'Made apart, not here'}: ${o.name}, "${o.title}".`)].join('\n'), piece.body,
@@ -114,9 +117,9 @@ const LOST = ['refused', 'given up', 'blocked'];
 // These ended by themselves, or wait for one that did: what they were for is still to be done, by another way.
 const FAILED = ['failed', 'left behind'];
 const spent = (task) => task?.stage === 'open' && Boolean(task.specialist?.spent || task.merging?.spent);
-// What stopped on an approval, a decision or the word of a person waits for that person. `itself` (src/loop.mjs): it had tried all it could.
+// `given`: a neighbour makes it. What stopped on an approval, a decision or the word of a person waits for that person. `itself` (src/loop.mjs): it had tried all it could.
 const stateOf = ({ status, task }) => (status === 'cancelled' ? 'given up' : task?.stage === 'closed' ? (task.refused ? 'refused' : task.failed ? 'failed' : 'delivered') : task?.made ? 'delivered' : status === 'failed' || task?.stopped?.itself || spent(task) ? 'failed'
-  : task?.stopped ? 'stopped' : task?.stage === 'open' ? 'open' : task?.branch || task?.stage === 'studio' ? 'at work' : 'waits');
+  : task?.stopped ? 'stopped' : isAway(task) ? 'given' : task?.stage === 'open' ? 'open' : task?.branch || task?.given || task?.stage === 'studio' ? 'at work' : 'waits');
 const whyOf = ({ task, why }) => String(task?.failed ?? task?.stopped?.reason ?? (spent(task) ? `its pull request is still refused: ${[...(task.specialist?.findings ?? []).map((f) => f.text), ...(task.merging?.holds ?? [])].join('; ')}` : why) ?? '').split('\n').slice(0, 6).join(' ').slice(0, 600);
 // `pieces`: [{ id, needs, status, task }], each after those it needs. One that needs what a person refused will never start.
 export const statesOf = (pieces) => pieces.reduce((all, p) => {
@@ -129,10 +132,10 @@ export const isLost = (p) => LOST.includes(p.state);
 export const hasFailed = (p) => FAILED.includes(p.state);
 // Nothing more will come of any of them: it is time to look at the goal.
 export const allSettled = (states) => states.length > 0 && states.every((p) => p.state === 'delivered' || isLost(p) || hasFailed(p));
-export const standWords = (states) => [`${states.filter((p) => p.state === 'delivered').length} of ${states.length} pieces delivered`, ...['at work', 'open', 'stopped', ...FAILED, ...LOST].flatMap((s) => { const ids = states.filter((p) => p.state === s).map((p) => p.id); return ids.length > 0 ? [`${s}: ${ids.join(', ')}`] : []; })].join(' · ');
+export const standWords = (states) => [`${states.filter((p) => p.state === 'delivered').length} of ${states.length} pieces delivered`, ...['at work', 'given', 'open', 'stopped', ...FAILED, ...LOST].flatMap((s) => { const ids = states.filter((p) => p.state === s).map((p) => p.id); return ids.length > 0 ? [`${s}: ${ids.join(', ')}`] : []; })].join(' · ');
 
 // What whoever shows a goal is given: its pieces in order, and what the last look found of each criterion.
-export const goalStand = (body, looks, states, over) => ({ pieces: states.map(({ id, title, kind, state, waits }) => ({ id, title, kind, state, waits })), looks: looks.length, criteria: criteriaOf(body).map((text, i) => ({ text, ...(looks.at(-1)?.answers.find((a) => a.criterion === i + 1) ?? {}) })), course: looks.at(-1)?.course, over });
+export const goalStand = (body, looks, states, over) => ({ pieces: states.map(({ id, title, kind, state, waits, task }) => ({ id, title, kind, state, waits, ...(state === 'given' && { with: task.given.to }) })), looks: looks.length, criteria: criteriaOf(body).map((text, i) => ({ text, ...(looks.at(-1)?.answers.find((a) => a.criterion === i + 1) ?? {}) })), course: looks.at(-1)?.course, over });
 
 // --- the look at the goal ---------------------------------------------------------------------------
 // What the session is told: each criterion with what was done for it, so that it does not propose the same way again.

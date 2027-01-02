@@ -17,7 +17,7 @@ import { which } from '../platform/common.mjs';
 import { cancel, requests } from '../requests.mjs';
 import { memoryHere } from '../tiers.mjs';
 import * as a2a from './a2a.mjs';
-import { bidFor, readAward, readOffer, told } from './contract.mjs';
+import { bidFor, isAway, readAward, readOffer, told } from './contract.mjs';
 import { allTaken, answerTaken, askHere, cancelTaken, giveUpQuestion, handIn, keepParcel, machineId, myId, noteOffer, parcelOf, question, questions, taken, takeWork } from './desk.mjs';
 import { cloneOf, examine, knows, placeOf, receiveStart, tipOf, wrap } from './parcel.mjs';
 
@@ -35,7 +35,7 @@ export const modelsOf = (project) => {
 // The works that are accepted here and not delivered yet, in every project: a new one waits behind them. What is stopped, or with another
 // Peer, keeps nobody waiting.
 const taskIn = (project, id) => { try { return JSON.parse(readFileSync(join(HOME, 'projects', project, 'state', id, 'task.json'), 'utf8')); } catch { return {}; } };
-const waitsHere = (task) => !['open', 'closed'].includes(task.stage) && !task.stopped && !(task.given && !task.given.state);
+const waitsHere = (task) => !['open', 'closed'].includes(task.stage) && !task.stopped && !isAway(task);
 export const aheadHere = () => Object.entries(machine().projects).filter(([, p]) => p.enabled !== false).reduce((n, [name]) => n + requests(name).filter((r) => r.status === 'accepted' && !r.kind && !r.proposal?.goal && waitsHere(taskIn(name, r.number))).length, 0);
 const covers = (caller, repo) => caller.projects === null || caller.projects.some((p) => same(p, repo));
 const projectsFor = (caller) => Object.entries(machine().projects).filter(([name, p]) => p.enabled !== false && covers(caller, p.repo) && existsSync(cloneOf(name))).map(([name, p]) => ({ name, repo: p.repo, base: p.base ?? 'main' }));

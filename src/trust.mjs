@@ -104,6 +104,7 @@ export const mergeHolds = ({ without = [], ...f }) => {
       f.touched?.length !== 0 && `it changes existing tests: ${some(f.touched ?? ['unknown'])}`,
       f.corrected?.length > 0 && `it corrects a proven test: ${some(f.corrected)}`,
     ]),
+    f.unproven?.length > 0 && `a neighbour says it, and nothing has shown it again here: ${some(f.unproven)}`,
     f.owed && `the review "${f.owed}" has not accepted this version`,
     f.work !== 'production' && !f.reviews && 'no review has accepted it',
     f.work === 'production' && 'a film or a track is merged by a person',

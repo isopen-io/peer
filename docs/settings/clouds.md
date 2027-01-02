@@ -90,7 +90,7 @@ The sandbox holds code that nobody has proven, so no key enters it, nor the addr
 - It leaves out of a question what would call something else: another model to fall back on, a faster price, a program or a server run by the provider, its web when the agent has none. Peer says what it left out.
 - It closes with the call, whatever the end, and when the money is used.
 
-Codex and a tool of your own receive that word on their command line: while the call lasts, another account of the same machine could read it in the list of processes, and ask questions to that model at your expense. On a machine that you share with people you do not trust, take OpenCode or Claude Code, which do not.
+Claude Code, Codex and a tool of your own receive that word on a command line: while the call lasts, another account of the same machine could read it in the list of processes, and ask questions to that model at your expense. OpenCode reads it in a file of `~/.peer`. Take that one on a machine that you share with people you do not trust.
 
 ## Money
 

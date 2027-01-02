@@ -122,7 +122,7 @@ export const converse = async (agent, { system, messages, tools, minutes, most, 
 - A real key at a real provider: none was there. Each may refuse a field that its packages do not tell of.
 - The door on a Mac and on Windows: nono and WSL2 reach `127.0.0.1` as they reach the model of the machine, and nobody has looked.
 - What a provider bills beside the tokens, such as its searches on the web. Its invoice is what counts.
-- Codex and a tool of one's own receive the word of their door on the command line, where another account of the same machine can read it while a call
-  lasts.
+- Claude Code, Codex and a tool of one's own receive the word of their door on a command line, where another account of the same machine can read it while
+  a call lasts. OpenCode, looked at during its call, does not.
 - A machine whose every work goes to a provider still installs and starts its own model server; `peer doctor` no longer asks for it.
 - A gateway of your network that asks for no key and sends your code further is not recognised as elsewhere.

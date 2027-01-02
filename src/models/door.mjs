@@ -79,28 +79,30 @@ export const openDoor = async (agent, { role = 'hand' } = {}) => {
     if (q.method === 'GET' && asks.startsWith('/models/')) return say(r, 200, JSON.stringify(listed(agent)));
     if (q.method !== 'POST' || asks !== pathOf(speaks) || path === asks) { q.resume(); return refuse(r, 404, 'not_found_error', `this door only answers POST /v1${pathOf(speaks)} and GET /v1/models`); }
     if (going.size >= AT_ONCE) { q.resume(); return refuse(r, 429, 'rate_limit_error', 'too many questions at once', { 'retry-after': '5' }); }
-    const stopped = new AbortController(); going.add(stopped); r.on('close', () => stopped.abort());
+    const stopped = new AbortController(); let pay = () => {}; going.add(stopped); r.on('close', () => stopped.abort());
     try {
       let asked; try { asked = JSON.parse(await whole(q, LONGEST)); } catch (e) { return refuse(r, e.code === 'TOO_LARGE' ? 413 : 400, 'invalid_request_error', e.code === 'TOO_LARGE' ? `more than ${LONGEST / 1024 / 1024} MB` : 'the question is not JSON'); }
       if (!isMap(asked)) return refuse(r, 400, 'invalid_request_error', 'the question is not an object');
       const over = overSpent(agent); if (over) { ends(over); return closed(r); }
       const { body, left: out } = narrowed(asked, { speaks, model, web: agent.web, most: provider.most }); out.forEach((k) => left.size < 50 && left.add(k)); const text = JSON.stringify(body);
       const beta = passed(q.headers['anthropic-beta'], /^[\w.,\- ]{1,2000}$/); const version = passed(q.headers['anthropic-version'], /^\d{4}-\d\d-\d\d$/);
+      const c = counter(speaks, text); let owed = true; pay = () => { if (owed) { owed = false; count(c); } };
       const a = await send(provider, `${pathOf(speaks)}${speaks === 'anthropic' && query === 'beta=true' ? '?beta=true' : ''}`, { speaks, body: text, signal: stopped.signal, headers: speaks === 'anthropic' ? { ...(beta && { 'anthropic-beta': beta }), ...(version && { 'anthropic-version': version }) } : {} });
       const wait = Object.fromEntries(['retry-after', 'retry-after-ms'].flatMap((k) => { const v = passed(a.headers[k], /^[\w ,:.+-]{1,64}$/); return v ? [[k, v]] : []; }));
-      if (a.statusCode !== 200) return wrong(r, a.statusCode, await whole(a, 1024 * 1024), a.key, wait);
-      const c = counter(speaks, text); const clean = keyless(a.key); let done = false;
+      if (a.statusCode !== 200) { owed = false; return wrong(r, a.statusCode, await whole(a, 1024 * 1024), a.key, wait); }
+      const clean = keyless(a.key); let done = false;
       if (!/event-stream/.test(a.headers['content-type'] ?? '')) {
-        const said = await whole(a); let json; try { json = JSON.parse(said); } catch { return refuse(r, 502, 'api_error', 'the answer of the provider cannot be read'); }
-        if (isMap(json?.error) && !json.choices && !json.content && !json.output) { const { status, text: words } = inside(json.error); return wrong(r, status, words, a.key, wait); }
-        c.event(json); count(c); return say(r, 200, clean(Buffer.from(said), true));
+        const said = await whole(a); let json; try { json = JSON.parse(said); } catch { pay(); return refuse(r, 502, 'api_error', 'the answer of the provider cannot be read'); }
+        if (isMap(json?.error) && !json.choices && !json.content && !json.output) { owed = false; const { status, text: words } = inside(json.error); return wrong(r, status, words, a.key, wait); }
+        c.event(json); pay(); return say(r, 200, clean(Buffer.from(said), true));
       }
       try {
         r.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache' });
         for await (const b of a) { c.hear(b); if (!r.write(clean(b)) && !r.destroyed) await new Promise((go) => { r.once('drain', go); r.once('close', go); }); }
         c.hear(Buffer.from('\n')); done = true;
-      } finally { count(c); if (done) r.end(clean(Buffer.alloc(0), true)); else r.destroy(); }
-    } finally { going.delete(stopped); }
+      } finally { pay(); if (done) r.end(clean(Buffer.alloc(0), true)); else r.destroy(); }
+      // A question that the agent leaves was asked all the same.
+    } finally { going.delete(stopped); if (stopped.signal.aborted) pay(); }
   };
   // What the provider says is wrong: its words, which the agent may need, and nothing of where it is.
   const wrong = (r, status, text, key, wait) => {

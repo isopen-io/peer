@@ -11,7 +11,7 @@
 import { BadSettings, hostFailure, Stop, stop } from '../config.mjs';
 import { without } from './keys.mjs';
 import { overSpent, spend } from './spend.mjs';
-import { counter, MOST, pathOf, reader, send, usedIn, whole } from './wire.mjs';
+import { counter, guessed, MOST, pathOf, reader, send, usedIn, whole } from './wire.mjs';
 
 const isMap = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 // Who wrote a message: another model would not read its thoughts.
@@ -155,7 +155,7 @@ export const inside = (error) => ({ status: Number.isInteger(error.code) && erro
 const TRIES = 6; const TRIES_HERE = 3;
 const nap = (ms, signal) => new Promise((done) => { const t = setTimeout(done, ms); signal?.addEventListener('abort', () => { clearTimeout(t); done(); }, { once: true }); });
 const once = async (agent, to, body, { speaks, signal, silence, forget, by }) => {
-  let r; try { r = await send(to, pathOf(speaks), { speaks, body, signal, silence, forget }); } catch (e) { if (e instanceof BadSettings) throw e; return { lost: e }; }
+  let r; try { r = await send(to, pathOf(speaks), { speaks, body, signal, silence, forget }); } catch (e) { if (e instanceof BadSettings) throw e; return { lost: e, ...(signal.aborted && { used: () => guessed(body, 0) }) }; }
   const { from, join } = LANGUAGE[speaks]; let used;
   try {
     if (r.statusCode !== 200) return { status: r.statusCode, headers: r.headers, key: r.key, text: await whole(r, 1024 * 1024) };

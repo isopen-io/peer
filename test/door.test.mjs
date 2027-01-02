@@ -83,6 +83,9 @@ test('the door closes with the call: what was under way is ended, and counted', 
   let cut = false; const there = await imitate((q, r) => { r.writeHead(200, { 'content-type': 'text/event-stream' }); r.write(openaiStream({ text: 'a long answer that never ends' }).split('\n\n').slice(0, 4).join('\n\n')); r.on('close', () => { cut = true; }); }); const door = await opened(modelOf(there));
   const r = await post(door, '/v1/chat/completions', QUESTION); const reading = r.text().then(() => 'whole', () => 'cut'); await new Promise((go) => setTimeout(go, 100)); await door.close();
   assert.equal(await reading, 'cut'); assert.equal(cut, true); assert.deepEqual(door.used().map((u) => [u.guessed, u.in > 0]), [[true, true]]); await assert.rejects(post(door, '/v1/chat/completions', QUESTION));
+  // An agent that leaves before the first word has asked all the same: it is no way round a limit.
+  const slow = await opened(modelOf(await imitate(() => {}))); const left = new AbortController(); const asked = fetch(`${slow.url}/v1/chat/completions`, { method: 'POST', body: JSON.stringify(QUESTION), signal: left.signal }).catch(() => 'left'); await new Promise((go) => setTimeout(go, 100)); left.abort(); assert.equal(await asked, 'left'); await new Promise((go) => setTimeout(go, 100));
+  assert.deepEqual([slow.used().map((u) => [u.guessed, u.in > 0, u.out]), slow.lost()], [[[true, true, 0]], null]);
 });
 
 // --- what it costs ----------------------------------------------------------------------------------

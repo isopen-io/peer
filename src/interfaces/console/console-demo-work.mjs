@@ -2,13 +2,16 @@
 // answers. A world in memory and a clock: no file, no network, no timer. What is due is done when somebody looks.
 
 import { beginning } from './console-demo-fleet.mjs';
+import { goneOn, heard, modelsFor, teamFor } from './console-demo-mind.mjs';
+import { momentsOf } from './console-mind.mjs';
 import { MACHINE_DEFAULTS } from '../../config.mjs';
-import { graphOf, issueGraph, returnsFor, walkOf } from '../../graph.mjs';
+import { graphOf, issueGraph, returnsFor, trailOf, walkOf } from '../../graph.mjs';
 import { aboutLine } from '../../change.mjs';
 import { viewOf } from './dashboard.mjs';
 import { standingOf as phasesOf } from '../../practices.mjs';
 import { goalStand, statesOf } from '../../pieces.mjs';
-import { conversationOf, nameOf } from '../../rules.mjs';
+import { routed } from '../../route.mjs';
+import { conversationOf, nameOf, sequence } from '../../rules.mjs';
 import { light, lookOf } from '../api.mjs';
 import { productionGraph, productionWalk, standing } from '../../studio-graph.mjs';
 import { rightsHere } from './console-rules.mjs';
@@ -21,6 +24,7 @@ const short = (text) => { const line = text.replace(/\s+/g, ' ').trim(); return 
 export const world = ({ clock = Date.now, version = '0.1.0' } = {}) => {
   const w = beginning(clock()); const self = w.instances[0];
   const named = (name) => w.instances.find((i) => i.name === name); const well = (i) => i.link === null || i.link.state === 'ok';
+  const flowOf = (s) => routed(MACHINE_DEFAULTS.flow, s?.route); const stagesOf = (s) => (s?.route ? sequence(flowOf(s)) : w.stages);
   const note = (who, what, instance = self.name) => w.journal.unshift({ at: clock(), who, hub: null, what, instance });
   const find = (instance, project, id) => w.sessions.find((s) => s.instance === instance && s.project === project && s.id === id);
 
@@ -47,7 +51,7 @@ export const world = ({ clock = Date.now, version = '0.1.0' } = {}) => {
       const c = conversationOf(s.events); const last = s.events.at(-1);
       if (c.status === 'thinking' && !s.slow && at - Date.parse(last.at) >= THINKS) answerTo(s, Date.parse(last.at) + THINKS);
       if (s.started && !s.task?.stopped && s.kind === 'software') {
-        const n = Math.floor((at - s.started) / STEP); if (n < 1) continue; const stage = w.stages[n - 1] ?? 'open';
+        const n = Math.floor((at - s.started) / STEP); if (n < 1) continue; const stage = stagesOf(s)[n - 1] ?? 'open';
         s.task = { stage, url: stage === 'open' ? `https://github.com/${repoOf(s)}/pull/${300 + Number(s.id.slice(1))}` : null, stopped: null };
       }
       if (s.started && s.kind !== 'software' && !s.production) s.production = { step: 'studio', stopped: null };
@@ -56,7 +60,7 @@ export const world = ({ clock = Date.now, version = '0.1.0' } = {}) => {
 
   // --- a session, an instance ---------------------------------------------------------------------------
   const repoOf = (s) => named(s.instance).projects.find((p) => p.name === s.project).repo;
-  const taskOf = (s) => { if (s.task?.stage !== 'moving') return s.task; const { stage, since, every } = named(s.instance).move; const n = w.stages.indexOf(stage) + Math.floor((clock() - w.at) / every); return { ...s.task, stage: w.stages[Math.min(n, w.stages.length - 1)], since: n === w.stages.indexOf(stage) ? since : w.at + (n - w.stages.indexOf(stage)) * every }; };
+  const taskOf = (s) => { if (s.task?.stage !== 'moving') return s.task; const { stage, since, every } = named(s.instance).move; const all = stagesOf(s); const from = all.indexOf(stage); const n = from + Math.floor((clock() - w.at) / every); return { ...s.task, stage: all[Math.min(n, all.length - 1)], since: n === from ? since : w.at + (n - from) * every }; };
   const turnOf = (s, status) => {
     if (status === 'cancelled') return 'over'; if (status === 'thinking') return 'peer'; if (status !== 'accepted') return 'yours';
     if (s.production) return s.production.step === 'approved' ? 'over' : s.production.stopped || s.production.step === 'finished' ? 'yours' : 'work';
@@ -70,7 +74,7 @@ export const world = ({ clock = Date.now, version = '0.1.0' } = {}) => {
     const c = conversationOf(s.events); const t = taskOf(s);
     return {
       instance: s.instance, project: s.project, repo: repoOf(s), id: s.id, kind: s.kind, status: c.status, title: c.proposal?.title ?? short(said(s)[0].text), by: s.by, at: s.opened, turn: turnOf(s, c.status),
-      task: t && { stage: t.stage, stages: c.proposal?.goal ? [] : w.stages, url: t.url, stopped: t.stopped, further: Boolean(t.stopped && t.further) }, issue: s.issue, production: s.production, count: s.events.length,
+      task: t && { stage: t.stage, stages: c.proposal?.goal ? [] : stagesOf(s), url: t.url, stopped: t.stopped, further: Boolean(t.stopped && t.further) }, issue: s.issue, production: s.production, count: s.events.length,
       ahead: unstarted(s) ? w.sessions.filter((o) => o !== s && o.instance === s.instance && o.opened < s.opened && unstarted(o)).length : 0,
     };
   };
@@ -80,26 +84,41 @@ export const world = ({ clock = Date.now, version = '0.1.0' } = {}) => {
   };
   const working = (i) => (i.paused ? [] : w.sessions.filter((s) => s.instance === i.name && s.task && !s.task.stopped && !['open', 'closed', 'goal'].includes(taskOf(s).stage)));
   const sinceOf = (s) => taskOf(s).since ?? s.started + Math.floor((clock() - s.started) / STEP) * STEP;
-  // Every task went one step after the other; one that was refused went back to its code as often as it may.
-  const graphFor = (s) => graphOf(MACHINE_DEFAULTS.flow, { shape: s?.shape }); const graph = graphFor();
-  const walkTo = (stage, stopped) => {
-    const until = ['open', 'closed'].includes(stage) ? w.stages.length : w.stages.indexOf(stage); const done = (step, to, by = 'next') => ({ type: 'step-done', facts: { step, to, by, seconds: 240 + 60 * step.length, refused: by === 'back' } });
-    const way = w.stages.slice(0, until).map((s, n) => done(s, w.stages[n + 1] ?? 'open')); if (!stopped) return walkOf(way);
-    const again = w.stages.slice(w.stages.indexOf('code'), until).map((s) => done(s, w.stages[w.stages.indexOf(s) + 1]));
-    return walkOf([...way, done(stage, 'code', 'back'), ...again, done(stage, 'code', 'back'), ...again, { type: 'step-stopped', facts: { step: stage, seconds: 300 } }]);
+  const graphFor = (s, route = s?.route) => graphOf(routed(MACHINE_DEFAULTS.flow, route), { shape: s?.shape }); const graph = graphFor();
+  // What each work went through, as its journal says it: the story that it has, then what the flow foresaw up to where it stands.
+  // What a person told it is answered a moment later.
+  const entriesOf = (s, { stage, stopped }) => {
+    const moving = s?.task?.stage === 'moving'; const since = moving ? sinceOf(s) : s?.started ? sinceOf(s) : w.at - 20 * 60_000; const model = (s?.instance ?? self.name) === self.name ? 'cloud' : 'default';
+    const own = goneOn(s?.log ?? [], stagesOf(s), stage, { since, each: s?.started ? STEP : moving ? named(s.instance).move.every : 9 * 60_000, model });
+    const walked = s?.log || !stopped ? own : [...own, { at: iso(since), type: 'step-stopped', facts: { step: stage, seconds: 300 } }]; const words = (s?.told ?? []).flatMap((m) => [{ at: iso(m.at), type: 'said', facts: { by: 'person', words: m.words } }, ...(clock() - m.at < THINKS ? [] : [{ at: iso(m.at + THINKS), ...heard(m.words) }])]);
+    return [...walked, ...words].map((e, n) => [e, n]).sort(([a, n], [b, m]) => Date.parse(a.at) - Date.parse(b.at) || n - m).map(([e]) => e);
   };
+  // What a person does to a work ends its story there: what comes next is told from that point.
+  const closeStory = (s, ...more) => { s.log = entriesOf({ ...s, told: [] }, taskOf(s) ?? { stage: stagesOf(s)[0] }); s.log.push(...more.map((e) => ({ at: iso(clock()), ...e }))); };
   const issuesOf = (i, project) => issueGraph(w.map[i.name]?.[project] ?? []);
   const mapOf = (i, project) => { const { nodes, ...rest } = issuesOf(i, project); const titles = new Map((w.map[i.name]?.[project] ?? []).map((x) => [x.number, x.title])); return { at: nodes.length > 0 ? clock() - 4 * 60_000 : null, ...rest, issues: nodes.map((n) => ({ ...n, title: titles.get(n.number) })) }; };
   const madeOf = (s) => {
     const { plan, facts, steps } = s.made; const over = s.production.step !== 'studio'; const way = standing(productionGraph(s.kind, plan, facts), steps, { plan: true, board: true, final: s.production.step === 'approved' });
-    return { project: s.project, number: s.id, name: nameOf(s.id), title: sessionOf(s).title, stage: over ? way.graph.nodes.at(-1).name : way.stage, url: null, stopped: null, graph: way.graph, walk: productionWalk(way.graph, steps), ways: [], retry: false, approval: false, sent: false };
+    return { project: s.project, number: s.id, name: nameOf(s.id), title: sessionOf(s).title, stage: over ? way.graph.nodes.at(-1).name : way.stage, url: null, stopped: null, graph: way.graph, foreseen: way.graph.nodes.map((n) => n.name), walk: productionWalk(way.graph, steps), trail: [], ways: [], retry: false, approval: false, sent: false };
   };
   const wayOf = (i, project, number) => {
     const film = find(i.name, project, number); if (film?.made) return madeOf(film);
     const t = stateOf(i).projects.find((p) => p.name === project)?.tasks.find((x) => String(x.number) === number); if (!t) return null;
-    const s = find(i.name, project, number); const over = t.stage === 'closed';
-    return { project, number, name: nameOf(number), title: s ? sessionOf(s).title : '', stage: t.stage, url: t.url, stopped: t.stopped ? [t.stopped] : null, graph: graphFor(s), walk: walkTo(t.stage, t.stopped), ways: over || !s ? [] : returnsFor(MACHINE_DEFAULTS.flow, t.stage), retry: Boolean(t.stopped), approval: false, sent: false };
+    const s = find(i.name, project, number); const over = t.stage === 'closed'; const entries = entriesOf(s, t);
+    return { project, number, name: nameOf(number), title: s ? sessionOf(s).title : '', stage: t.stage, url: t.url, stopped: t.stopped ? [t.stopped] : null, graph: graphFor(s), foreseen: graphFor(s, null).nodes.map((n) => n.name), walk: walkOf(entries), trail: trailOf(entries), ways: over || !s ? [] : returnsFor(flowOf(s), t.stage), retry: Boolean(t.stopped), approval: false, sent: false };
   };
+  // What its mind decided, with what it cost for who sees the machine.
+  const mindOf = (i, project, number) => {
+    const t = stateOf(i).projects.find((p) => p.name === project)?.tasks.find((x) => String(x.number) === number); const s = find(i.name, project, number); if (!t || s?.made || t.stage === 'goal') return null;
+    const all = momentsOf(entriesOf(s, t)); const choices = all.filter((m) => m.after !== undefined); const sum = (f) => choices.reduce((n, d) => n + f(d), 0); const spent = modelsOf(i).spent.works.find((x) => x.project === project && x.number === number);
+    return {
+      project, number, name: nameOf(number), by: s?.by ?? null, led: true, stage: t.stage, deciding: null, waits: s?.waits && t.stopped ? s.waits : null, unread: (s?.told ?? []).some((m) => clock() - m.at < THINKS), deaf: ['open', 'closed'].includes(t.stage) ? 'over' : null, earlier: 0, moments: all,
+      sum: { decisions: choices.length, nobody: sum((d) => (d.nobody ? 1 : 0)), refused: sum((d) => d.refused.length), seconds: sum((d) => d.seconds) }, cost: { in: sum((d) => d.used?.in ?? 0), out: sum((d) => d.used?.out ?? 0), money: spent?.money ?? 0, currency: 'USD', limit: i === self ? 2 : null },
+    };
+  };
+  const modelsOf = (i) => modelsFor(i, { at: clock(), desk: i === self, named: (project, number) => { const s = find(i.name, project, number); return s ? sessionOf(s).title : ''; } });
+  const teamOf = (i) => teamFor(i, { at: clock(), desk: i === self });
+  const memoryOf = (i, project) => ({ project, repo: i.projects.find((p) => p.name === project).repo, led: true, facts: i === self ? w.memory[project] ?? [] : [] });
   const stateOf = (i) => {
     const [first] = working(i);
     const now = first ? { project: first.project, number: first.id, title: sessionOf(first).title, stage: taskOf(first).stage, attempt: 1, tries: 4, stageSince: sinceOf(first), doing: 'npm test -- src/price', since: clock() - 40_000, usual: 95, last: 'ok 41 - the price keeps two digits for the yen' } : null;
@@ -110,8 +129,8 @@ export const world = ({ clock = Date.now, version = '0.1.0' } = {}) => {
         tasks: [...(w.issues[i.name]?.[p.name] ?? []), ...mine.filter((s) => s.task && s.task.stage !== 'goal').map((s) => { const t = taskOf(s); return { number: s.id, stage: t.stage, branch: `peer/${s.id}-${sessionOf(s).title.toLowerCase().replace(/[^a-z]+/g, '-').slice(0, 28)}`, url: t.url, ...(t.stopped ? { stopped: { reason: t.stopped } } : {}) }; })],
       };
     });
-    const at = clock(); const journal = first ? w.stages.slice(1, w.stages.indexOf(taskOf(first).stage)).reverse().map((step, n) => ({ project: first.project, number: first.id, at: iso(sinceOf(first) - n * 9 * 60_000), type: 'step-done', facts: { step } })) : i.name === 'studio' ? [] : [{ project: i.projects[0].name, number: 91, at: iso(at - 42 * 60_000), type: 'step-done', facts: { step: 'pr' } }];
-    return viewOf({ engine: 'running', loop: i.on ? 'running' : 'off', paused: i.paused, hindrances: i.held, now, projects }, { at, machine: i.machine, flows: Object.fromEntries(i.projects.map((p) => [p.name, w.stages])), graphs: Object.fromEntries(i.projects.map((p) => [p.name, first?.project === p.name ? graphFor(first) : graph])), walk: first ? walkTo(taskOf(first).stage) : null, issues: Object.fromEntries(i.projects.map((p) => [p.name, issuesOf(i, p.name).nodes.length])), journal });
+    const at = clock(); const went = first ? entriesOf(first, taskOf(first)) : []; const journal = first ? went.slice(-8).reverse().map((e) => ({ project: first.project, number: first.id, ...e })) : i.name === 'studio' ? [] : [{ project: i.projects[0].name, number: 91, at: iso(at - 42 * 60_000), type: 'step-done', facts: { step: 'pr' } }];
+    return viewOf({ engine: 'running', loop: i.on ? 'running' : 'off', paused: i.paused, hindrances: i.held, now, projects }, { at, machine: i.machine, flows: Object.fromEntries(i.projects.map((p) => [p.name, first?.project === p.name ? stagesOf(first) : w.stages])), graphs: Object.fromEntries(i.projects.map((p) => [p.name, first?.project === p.name ? graphFor(first) : graph])), walk: first ? walkOf(went) : null, issues: Object.fromEntries(i.projects.map((p) => [p.name, issuesOf(i, p.name).nodes.length])), journal });
   };
   // Without "read", a caller learns that it is there and one word for its loop: no title and no reason.
   const reduced = (s) => ({ ...s, machine: null, paused: s.loop === 'paused', now: [], held: [], stopped: 0 });
@@ -138,5 +157,5 @@ export const world = ({ clock = Date.now, version = '0.1.0' } = {}) => {
   };
 
   const standingOf = (i, project) => { const { repo } = i.projects.find((p) => p.name === project); const { files, kinds, lead } = w.standing[project] ?? w.standing.other; return { project, repo, at: clock() - 11 * 60_000, kinds, phases: phasesOf({ files: Object.keys(files), read: (f) => files[f], kinds }).map(({ phase, items }) => ({ phase, items: items.map(({ name, what, seen, ask }) => ({ name, what, seen, ask })) })), state: lead?.state ?? null, moved: false, next: lead?.next ?? [] }; };
-  return { w, self, version, named, well, standingOf, find, note, settle, sessionOf, toldOf, stateOf, wayOf, mapOf, summaryOf, reposOf, placeFor, iso, clock };
+  return { w, self, version, named, well, standingOf, mindOf, modelsOf, teamOf, memoryOf, stagesOf, closeStory, find, note, settle, sessionOf, toldOf, stateOf, wayOf, mapOf, summaryOf, reposOf, placeFor, iso, clock };
 };

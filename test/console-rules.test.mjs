@@ -17,15 +17,15 @@ test('an address is known by its words and its method, and nothing is approved b
   for (const parts of [[], ['requests', 'shop', 'r1', 'approve'], ['requests', 'shop', 'r1', 'accept', 'x'], ['links.json'], ['constructor'], ['retry', 'shop'], ['pause', 'x'], ['requests', '']]) assert.equal(asked('POST', parts), null, parts.join('/'));
 });
 test('each right gives what the plan says, and no more', () => {
-  const all = ['state', 'doctor', 'summary', 'sessions', 'repos', 'conversation', 'open', 'answer', 'accept', 'cancel', 'pause', 'resume', 'retry', 'back', 'hold', 'tell', 'journal'];
+  const all = ['state', 'doctor', 'summary', 'sessions', 'repos', 'conversation', 'open', 'answer', 'accept', 'cancel', 'pause', 'resume', 'retry', 'back', 'hold', 'tell', 'forget', 'mind', 'memory', 'models', 'team', 'journal'];
   const may = (caller, more) => all.filter((w) => refusal(caller, w, more) === null);
   assert.deepEqual(may(owner), all);
-  assert.deepEqual(may(person('talk')), ['sessions', 'repos', 'conversation', 'open', 'answer', 'accept', 'cancel']);
-  assert.deepEqual(may(person('read')), ['state', 'doctor', 'summary', 'sessions', 'repos', 'conversation']);
-  assert.deepEqual(may(person('control')), ['pause', 'resume', 'retry', 'back', 'hold', 'tell']); assert.deepEqual(may(person('admin')), ['journal']); assert.deepEqual(may(person('approve')), []);
-  assert.deepEqual(may(link(['read'])), ['state', 'doctor', 'summary', 'repos']); assert.deepEqual(may(link(['talk'])), ['summary', 'sessions', 'repos', 'conversation', 'open', 'answer', 'accept', 'cancel']);
+  assert.deepEqual(may(person('talk')), ['sessions', 'repos', 'conversation', 'open', 'answer', 'accept', 'cancel', 'mind']); assert.equal(code(person('talk'), 'mind', { theirs: false }), 403);
+  assert.deepEqual(may(person('read')), ['state', 'doctor', 'summary', 'sessions', 'repos', 'conversation', 'mind', 'memory', 'models', 'team']);
+  assert.deepEqual(may(person('control')), ['pause', 'resume', 'retry', 'back', 'hold', 'tell', 'forget']); assert.deepEqual(may(person('admin')), ['journal']); assert.deepEqual(may(person('approve')), []);
+  assert.deepEqual(may(link(['read'])), ['state', 'doctor', 'summary', 'repos', 'mind', 'memory', 'models', 'team']); assert.deepEqual(may(link(['talk'])), ['summary', 'sessions', 'repos', 'conversation', 'open', 'answer', 'accept', 'cancel', 'mind']);
   assert.ok(!may(link(['read', 'talk', 'control', 'admin'])).includes('journal'));
-  assert.deepEqual(may(owner, { write: false }), ['state', 'doctor', 'summary', 'sessions', 'repos', 'conversation', 'journal'], 'dashboard.write off: nothing changes');
+  assert.deepEqual(may(owner, { write: false }), ['state', 'doctor', 'summary', 'sessions', 'repos', 'conversation', 'mind', 'memory', 'models', 'team', 'journal'], 'dashboard.write off: nothing changes');
   assert.match(refusal(person('read'), 'open').words, /remote\.people\.ana\.may/);
 });
 test('a merge without a safeguard is accepted only by who may change work under way; an effort is one of five words, whatever is made', () => {

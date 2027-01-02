@@ -8,8 +8,11 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { bodyOf, Refused, refuse, route, told } from '../api.mjs';
 import { HOME, machine, policyFor, Stop } from '../../config.mjs';
-import { mapOf, standingOf, wayOf } from './console-graph.mjs';
+import { mapOf, standingOf, titleOf, wayOf } from './console-graph.mjs';
 import { journal, note } from './console-journal.mjs';
+import { canForget, forgetHere, memoryOf, mindOf, withoutCost } from './console-mind.mjs';
+import { modelsOf } from './console-models.mjs';
+import { teamNow } from './console-team.mjs';
 import { asked, asksCode, bareSummary, both, byOf, codeRight, effortProblem, hasHole, isChange, isKind, isTheirs, leaving, nameOfCaller, names, notNow, nowhere, openedBy, placeFor, received, refusal, reposOf, rightFor, RIGHTS, sessionOf, rightsHere, silent, speaksOf, steers, summaryOf, TO_TASK, unlinked, unsteered, viewFor, WHOLE, withAhead } from './console-rules.mjs';
 import { notePause, pauseProblem } from './console-pause.mjs';
 import { fits } from './console-shapes.mjs';
@@ -144,12 +147,16 @@ const watching = (ask, patience) => {
 
 // A wait on a followed instance is made of short ones, in seconds.
 const SLICE = 5;
-const DONE = { open: 'opened', answer: 'answered', accept: 'accepted', cancel: 'gave up', pause: 'paused', resume: 'resumed', retry: 'retried', back: 'sent back', hold: 'stopped', tell: 'told the mind of' };
-const inWords = ({ what, id, number, to }, where) => [DONE[what], id ?? (/^\d/.test(number) ? `#${number}` : number), to && `to ${to}`, where && `in ${where}`].filter(Boolean).join(' ');
+// What is read of a whole instance, as its own page shows it, and how a wrong answer is called.
+const WHOLE_READ = ['state', 'doctor', 'map', 'way', 'standing', 'memory', 'models', 'team'];
+const NAMED = { doctor: 'a check-up', standing: 'the state of a project', mind: 'what a mind decided', memory: 'a memory', models: 'a list of models', team: 'a list of neighbours' };
+const DONE = { open: 'opened', answer: 'answered', accept: 'accepted', cancel: 'gave up', pause: 'paused', resume: 'resumed', retry: 'retried', back: 'sent back', hold: 'stopped', tell: 'told the mind of', forget: 'forgot fact' };
+const ABOUT = [...TO_TASK, 'forget']; // what is done inside one project
+const inWords = ({ what, id, number, to }, where) => [DONE[what], id ?? (/^\d/.test(number) && what !== 'forget' ? `#${number}` : number), to && `to ${to}`, where && `in ${where}`].filter(Boolean).join(' ');
 const enc = encodeURIComponent; const NUMBER = /^r?[1-9]\d{0,8}$/;
 
 // What a test gives in place of the links: `ask` and `followed` as in src/interfaces/links/links.mjs, `self` → this instance's name.
-export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a) => peopleRoute(...a), ask: question = (...a) => ask(...a), followed: following = () => followed(), self = () => selfName(), patience = 2000, waits = waiting() } = {}) => {
+export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a) => peopleRoute(...a), ask: question = (...a) => ask(...a), followed: following = () => followed(), self = () => selfName(), patience = 2000, waits = waiting(), team = teamNow } = {}) => {
   const watch = watching(question, patience);
   const writes = ({ settings }) => Boolean(settings().write);
   const codes = (caller, ground) => writes(ground) && asksCode(caller, 'accept');
@@ -200,19 +207,20 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     return [status, body];
   };
   const changeHere = async (request, caller, ground, { what, project, number }) => {
-    const own = machine().projects; const one = TO_TASK.includes(what); const found = !one || Object.hasOwn(own, project); const link = caller.kind === 'link' && caller.projects !== null;
+    const own = machine().projects; const one = ABOUT.includes(what); const found = !one || Object.hasOwn(own, project); const link = caller.kind === 'link' && caller.projects !== null;
     if (!found) refuse(link ? 403 : 404, `no project "${project}" here for you`);
     no(refusal(caller, what, { write: writes(ground), ...(one ? { repo: own[project].repo } : {}) }));
-    if (one && !NUMBER.test(number)) refuse(404, `no task "${number}"`);
+    if (TO_TASK.includes(what) && !NUMBER.test(number)) refuse(404, `no task "${number}"`);
     const { why, to, words, effort } = await bodyOf(request); const loop = await import('../../loop.mjs');
     if (caller.kind === 'link' && !one) no(pauseProblem(caller.hub, what));
     if (what === 'retry') { useProject(project); const t = readTask(number); if (!t.stopped && t.stage === 'ready' && !t.branch) refuse(409, `Peer does not know #${number}, or has not started it: there is nothing to try again`); no(effortProblem(effort)); }
     if (what === 'back') { useProject(project); canSendBack(number, to, words); }
     if (what === 'hold') { useProject(project); canHold(number); }
     if (what === 'tell') { useProject(project); canTell(number, words); }
-    const noted = permit(caller, what, one ? openerOf(project, number, self()) : undefined);
+    if (what === 'forget') canForget(project, number);
+    const noted = permit(caller, what, TO_TASK.includes(what) ? openerOf(project, number, self()) : undefined);
     if (what === 'pause') { loop.pause(typeof why === 'string' ? plain(why).slice(0, 200) : ''); if (caller.kind === 'link') notePause(caller.hub); }
-    else if (what === 'resume') loop.resume(); else if (what === 'back') sendBack(number, to, words); else if (what === 'hold') holdTask(number, words); else if (what === 'tell') tell(number, words, nameOfCaller(caller)); else { loop.retry(number, { effort }); wake(); }
+    else if (what === 'resume') loop.resume(); else if (what === 'back') sendBack(number, to, words); else if (what === 'hold') holdTask(number, words); else if (what === 'tell') tell(number, words, nameOfCaller(caller)); else if (what === 'forget') forgetHere(project, number); else { loop.retry(number, { effort }); wake(); }
     ground.look.forget?.();
     noted(self(), inWords({ what, number, to }, one ? own[project].repo : null));
     return [200, { done: true }];
@@ -223,6 +231,24 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     no(refusal(caller, what, { repo: all[project].repo }));
     if (what === 'standing') return standingOf(project, all[project].repo);
     return what === 'map' ? mapOf(project) : (NUMBER.test(number) && wayOf(project, number)) || refuse(404, `no task "${number}"`);
+  };
+  // What its mind decides. Who only talks reads that of their own sessions, without what it cost.
+  const mindHere = (url, caller, { project, number }) => {
+    const all = machine().projects; const whole = caller.kind === 'link' ? caller.may.includes('read') && url.searchParams.get('mine') !== '1' : caller.may.includes('read');
+    if (!Object.hasOwn(all, project)) refuse(caller.kind === 'link' && caller.projects !== null ? 403 : 404, `no project "${project}" here for you`);
+    const by = NUMBER.test(number) ? openerOf(project, number, self()) ?? null : null; const theirs = by !== null && isTheirs(caller, by);
+    no(refusal(caller, 'mind', { repo: all[project].repo, theirs })); if (!whole && !theirs) refuse(403, 'this work is not one of yours');
+    const found = (NUMBER.test(number) && mindOf(project, number, by)) || refuse(404, `no task "${number}"`); return whole ? found : withoutCost(found);
+  };
+  // What the machine works with, and with whom: a link reads the part of its own repositories.
+  const runHere = (caller, ground, what, { project }) => {
+    const all = machine().projects; no(refusal(caller, what));
+    if (what === 'memory') {
+      if (!Object.hasOwn(all, project)) refuse(caller.kind === 'link' && caller.projects !== null ? 403 : 404, `no project "${project}" here for you`);
+      no(refusal(caller, what, { repo: all[project].repo })); return memoryOf(project, all[project].repo);
+    }
+    const projects = projectsHere().filter((p) => names(caller.projects, p.repo)); const whole = caller.projects === null;
+    return what === 'team' ? team({ projects, all: whole, clock: ground.clock }) : modelsOf({ projects, whole, clock: ground.clock, titleOf: (name, number) => { try { useProject(name); return titleOf(number); } catch { return ''; } } });
   };
   const readHere = async (url, caller, ground, what) => {
     no(refusal(caller, what));
@@ -240,11 +266,12 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     return { at: ground.clock(), sessions: sessions.filter((s) => !onlyMine || isTheirs(caller, s.by)), missing: [] };
   };
   const here = async (request, url, caller, ground, act) => {
-    const places = { places: [HOME] };
+    const places = { places: [HOME] }; const { what } = act;
+    const reading = () => (['map', 'way', 'standing'].includes(what) ? graphHere(caller, act) : what === 'mind' ? mindHere(url, caller, act) : ['memory', 'models', 'team'].includes(what) ? runHere(caller, ground, what, act) : readHere(url, caller, ground, what));
     try {
-      const [status, body] = act.what in DONE || ['list', 'conversation'].includes(act.what)
-        ? await (['pause', 'resume', ...TO_TASK].includes(act.what) ? changeHere(request, caller, ground, act) : conversationHere(request, url, caller, ground, act))
-        : [200, ['map', 'way', 'standing'].includes(act.what) ? graphHere(caller, act) : await readHere(url, caller, ground, act.what)];
+      const [status, body] = what in DONE || ['list', 'conversation'].includes(what)
+        ? await (['pause', 'resume', ...ABOUT].includes(what) ? changeHere(request, caller, ground, act) : conversationHere(request, url, caller, ground, act))
+        : [200, await reading()];
       return [status, caller.kind === 'link' ? leaving(body, places) : shown(body)];
     } catch (e) {
       // The words of a refusal may name a folder too.
@@ -265,7 +292,7 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
   };
   // A followed instance names this hub as its invitation did; the page knows it by its own name.
   const ours = (link, said) => (link.me && said?.by?.hub === link.me ? { ...said, by: { ...said.by, hub: self() } } : said);
-  const FIELDS = { open: ['text', 'part', 'kind', 'effort'], answer: ['text', 'apart'], accept: ['revision'], cancel: [], pause: ['why'], resume: [], retry: ['effort'], back: ['to', 'words'], hold: ['words'], tell: ['words'] };
+  const FIELDS = { open: ['text', 'part', 'kind', 'effort'], answer: ['text', 'apart'], accept: ['revision'], cancel: [], pause: ['why'], resume: [], retry: ['effort'], back: ['to', 'words'], hold: ['words'], tell: ['words'], forget: [] };
   const conversationThere = async (link, caller, { path, mine, after, wait }, ground) => {
     const until = Date.now() + wait * 1000;
     // In short pieces: a page that leaves is noticed between two of them, on both machines.
@@ -303,15 +330,20 @@ export const consoleWith = ({ links = (...a) => linksRoute(...a), people = (...a
     const { what, project, id, number } = act; const mine = caller.kind === 'person' && (isChange(what) || !caller.may.includes('read'));
     if (['list', 'conversation'].includes(what) && !link.may.includes('talk')) refuse(403, `the link to ${link.name} does not allow its sessions (talk)`);
     if (isChange(what) && !link.may.includes(rightFor(what))) refuse(403, `the link to ${link.name} does not allow this (${rightFor(what)})`);
-    if (!isChange(what) && ['state', 'doctor', 'map', 'way', 'standing'].includes(what) && !link.may.includes('read')) refuse(403, `the link to ${link.name} does not allow this (read)`);
+    if (WHOLE_READ.includes(what) && !link.may.includes('read')) refuse(403, `the link to ${link.name} does not allow this (read)`);
+    if (what === 'mind' && !link.may.includes(mine ? 'talk' : 'read')) refuse(403, `the link to ${link.name} does not allow this (${mine ? 'talk' : 'read'})`);
     no(refusal({ ...caller, projects: null }, what, { write: writes(ground) }));
-    const path = `/own/${{ state: 'state.json', doctor: 'doctor.json', pause: 'pause', resume: 'resume', map: `graphs/${enc(project ?? '')}`, standing: `standing/${enc(project ?? '')}`, way: `graphs/${enc(project ?? '')}/${enc(number ?? '')}`, ...Object.fromEntries(TO_TASK.map((k) => [k, `${k}/${enc(project ?? '')}/${enc(number ?? '')}`])) }[what] ?? `requests/${enc(project)}${id === undefined ? '' : `/${enc(id)}`}${{ answer: '/messages', accept: '/accept', cancel: '/cancel' }[what] ?? ''}`}`;
+    const path = `/own/${{ state: 'state.json', doctor: 'doctor.json', pause: 'pause', resume: 'resume', map: `graphs/${enc(project ?? '')}`, standing: `standing/${enc(project ?? '')}`, way: `graphs/${enc(project ?? '')}/${enc(number ?? '')}`, models: 'models.json', team: 'team.json', memory: `memory/${enc(project ?? '')}`, ...Object.fromEntries(['mind', ...ABOUT].map((k) => [k, `${k}/${enc(project ?? '')}/${enc(number ?? '')}`])) }[what] ?? `requests/${enc(project)}${id === undefined ? '' : `/${enc(id)}`}${{ answer: '/messages', accept: '/accept', cancel: '/cancel' }[what] ?? ''}`}`;
     const { person } = caller;
     if (what === 'conversation') { const { after, wait } = waitOf(url); return waits(caller, wait, () => conversationThere(link, caller, { path, mine, after, wait }, ground)); }
     if (!isChange(what)) {
-      const [status, body] = answered(link.name, await question(link.name, { path: `${path}${mine && what === 'list' ? '?mine=1' : ''}`, person }));
+      const [status, body] = answered(link.name, await question(link.name, { path: `${path}${mine && ['list', 'mind'].includes(what) ? '?mine=1' : ''}`, person }));
       if (what === 'state') return [status, { ...body, write: body.write === true && writes(ground), code: codes(caller, ground) }];
-      if (['doctor', 'map', 'way', 'standing'].includes(what)) return fits(what, body).length === 0 ? [status, body] : refuse(502, `${link.name} answered something that is not ${{ doctor: 'a check-up', standing: 'the state of a project' }[what] ?? 'a graph'}`);
+      if (WHOLE_READ.includes(what) || what === 'mind') {
+        if (fits(what, body).length > 0) refuse(502, `${link.name} answered something that is not ${NAMED[what] ?? 'a graph'}: the two may have different versions`);
+        if (what === 'mind' && mine && body.by?.person !== person) refuse(403, 'this work is not one of yours');
+        return [status, what !== 'mind' ? body : ours(link, mine ? withoutCost(body) : body)];
+      }
       return [status, { requests: (Array.isArray(body.requests) ? body.requests : []).filter((r) => !mine || r?.by?.person === person).map((r) => ours(link, r)) }];
     }
     const given = await bodyOf(request); const body = Object.fromEntries(FIELDS[what].filter((k) => given[k] !== undefined).map((k) => [k, given[k]]));

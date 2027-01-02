@@ -132,7 +132,7 @@ changes nothing, a circle refused on both sides. The library `@a2a-js/sdk` 1.3.0
 
 ## Left
 
-- Goals and tasks do not use it yet: nobody decides by itself what to give, `peer give r3 tower` does not exist, `hearAll` is called by no loop, and a request that
+- Goals and tasks do not use it yet: nobody decides by itself what to give, nobody plays again what was delivered nor adopts it, `peer give r3 tower` does not exist, `hearAll` is called by no loop, and a request that
   came from an offer is made like any other. It must start from the given commit, keep to its zones, ask the one who gave it and end by a delivery, not by a pull request.
 - The answer of a question of a neighbour by the mind that leads; today a person answers it (`peer team answer`).
 - A key for a foreign agent that asks for one: it waits for the keys of [33](33-models-from-anywhere.md).

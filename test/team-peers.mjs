@@ -13,7 +13,7 @@ const url = (f) => JSON.stringify(new URL(`../src/${f}`, import.meta.url).href);
 const PROGRAM = `
   const real = Date.now; let skew = Number(process.env.SKEW ?? 0); Date.now = () => real() + skew;
   const { dashboardServer, listen } = await import(${url('interfaces/console/dashboard.mjs')}); const { machine } = await import(${url('config.mjs')}); const { token } = await import(${url('interfaces/api.mjs')});
-  const parts = Object.fromEntries(await Promise.all(['team/give', 'team/answer', 'team/desk', 'team/neighbours', 'team/parcel', 'interfaces/links/links', 'requests', 'config'].map(async (n) => [n.split('/').at(-1), await import(${url('')} + n + '.mjs')])));
+  const parts = Object.fromEntries(await Promise.all(['team/give', 'team/answer', 'team/desk', 'team/neighbours', 'team/parcel', 'interfaces/links/links', 'requests', 'change', 'config'].map(async (n) => [n.split('/').at(-1), await import(${url('')} + n + '.mjs')])));
   const does = {
     skew: (ms) => { skew = ms; },
     // What a Peer that somebody changed would hand in: its own look at the delivery left out.

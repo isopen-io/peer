@@ -4,7 +4,7 @@ import { existsSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { before, test } from 'node:test';
 import { EXTENSION, TYPE } from '../src/team/a2a.mjs';
-import { commit, git, peer, shared } from './team-peers.mjs';
+import { commit, git, peer, put, shared } from './team-peers.mjs';
 
 const HOUR = 3_600_000; let origin; let laptop; let tower; let studio;
 const WORK = (more = {}) => ({ title: 'Import orders', goal: 'Orders come in from a CSV file.', criteria: ['a file of 10 orders gives 10 orders'], zones: ['src/import/**', 'test/import/**'], commit: git(laptop.clone, 'rev-parse', 'HEAD'), ...more });
@@ -62,6 +62,8 @@ test('a delivery may also be a branch of Peer on the remote that both share', as
 test('refused, it is offered again, and the same neighbour takes it under the next number', async () => {
   const h = await handed(studio); await studio.do('desk.failWork', h.task, 'the tests of the project do not start here'); const back = await laptop.do('give.hear', h.id); assert.deepEqual([back.state, back.why], ['back', 'studio: the tests of the project do not start here']);
   const again = await offer(['studio'], {}, { id: h.id }); assert.equal(again.id, h.id); assert.equal(again.bids.studio.able, true); const a = await laptop.do('give.award', h.id, 'studio'); assert.deepEqual([a.state, a.number], ['given', 2]); assert.notEqual(a.award.task, h.task); await laptop.do('give.takeBack', h.id, 'enough'); assert.equal((await studio.do('desk.taken', a.award.task)).state, 'canceled'); const r = await studio.do('requests.requestOf', 'shop', (await studio.do('desk.taken', a.award.task)).request); assert.equal(r.status, 'cancelled', 'its request stops with it');
+  // Under way, it is held: what a session has begun there is for its person to look at.
+  const begun = await handed(studio); put(studio.home, { [`projects/shop/state/${begun.request}/task.json`]: JSON.stringify({ stage: 'code', branch: 'peer/x' }) }); await laptop.do('give.takeBack', begun.id, 'enough'); const held = await studio.do('change.noteLeft', join(studio.home, 'projects/shop/state'), begun.request, 'hold'); assert.match(held.words, /laptop took this work back/); assert.equal((await studio.do('requests.requestOf', 'shop', begun.request)).status, 'accepted');
 });
 
 test('work that was given is given on by its depth only, and never to one of those who gave it', async () => {

@@ -2,7 +2,7 @@
 
 A heavy work can be shared. One Peer leads; others take parts of it, ask questions and deliver. Agents that are not Peer may be asked too, and may ask Peer. All of them speak [A2A 1.0](https://a2a-protocol.org/v1.0.0/specification), the open protocol between agents.
 
-> Tested between three instances on one machine, with scripted work, and with the official library of A2A on the other side, as client and as server. Nothing has been given between two machines apart yet, nor by a real model.
+> Tested between three instances on one machine, with scripted work, and with the official library of A2A on the other side, as client and as server. Nothing has been given between two machines apart yet, nor by a real model. And what is here is how Peers talk: a goal does not hand out its parts by itself yet, nor does a command.
 
 Nothing is taken and nothing is given until you say so, on both sides.
 

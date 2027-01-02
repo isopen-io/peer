@@ -18,7 +18,6 @@ import { isSteered } from '../change.mjs';
 import { HostFailure, machine, Stop } from '../config.mjs';
 import { cutAgain, goOn, halted } from '../goal.mjs';
 import { APP, baseRef, ensureWorkTree, now as doing, P, policy, readTask, say, taskFolder, tryGit, usePart, writeTask } from '../host.mjs';
-import { heldElsewhere } from '../lanes.mjs';
 import { moneyText, spentOn } from '../models/spend.mjs';
 import { WHOLE } from '../orders.mjs';
 import { allSettled, criteriaOf, hasFailed, isLost, mayStart } from '../pieces.mjs';
@@ -28,7 +27,7 @@ import { journalHere } from '../steer.mjs';
 import { allGiven, machineId } from '../team/desk.mjs';
 import { waitsForMine } from '../team/contract.mjs';
 import { answerNeighbour, idle, raise } from '../team/give.mjs';
-import { asked, givePiece, mayGive, raiseAll, takeBackPiece, toShare } from '../team/share.mjs';
+import { asked, givePiece, inHand, mayGive, raiseAll, takeBackPiece, toShare } from '../team/share.mjs';
 import * as rules from './goal-rules.mjs';
 import { counted, leftOf, noted, reflexed, renewed } from './ledger.mjs';
 import { factsOf, memoryOf, near } from './memory.mjs';
@@ -42,7 +41,7 @@ const dealsOf = (id) => allGiven().filter((g) => g.project === P.name && g.serve
 // --- where the goal stands ------------------------------------------------------------------------------
 // What a person has to do about it is not for a mind, and what is under way has one of its own.
 const YOURS = ['held', 'with', 'native', 'assets', 'script', 'delivered', 'question'];
-const whyNotCut = (p) => (p.state === 'given' ? 'a neighbour has it: take it back first' : p.state === 'at work' || heldElsewhere(p.id) ? 'it is under way here' : p.state === 'open' ? 'its pull request is open' : p.state === 'delivered' ? 'it is delivered' : isLost(p) ? 'the person did not want it, or what it needs' : hasFailed(p) ? 'it ended already, and the next look cuts again what it was for'
+const whyNotCut = (p) => (p.state === 'given' ? 'a neighbour has it: take it back first' : p.state === 'at work' || inHand(p.id) ? 'it is under way here' : p.state === 'open' ? 'its pull request is open' : p.state === 'delivered' ? 'it is delivered' : isLost(p) ? 'the person did not want it, or what it needs' : hasFailed(p) ? 'it ended already, and the next look cuts again what it was for'
   : YOURS.some((k) => p.task?.stopped?.[k]) ? 'it waits for the person' : null);
 const standOf = (p, questions) => ({
   ...p, ...(p.task?.given && !p.task.given.came ? { with: p.task.given.to } : {}), why: p.why || (p.task?.stopped ? first(p.task.stopped.reason, 600) : ''), had: dealsOf(p.id).flatMap((g) => g.tried), asks: questions.filter((q) => q.piece === p.id), cuts: whyNotCut(p),

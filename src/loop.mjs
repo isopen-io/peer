@@ -181,10 +181,10 @@ const NEEDS_GITHUB = ['merge', 'pr'];
 // What this machine carries itself, and not what waits for a person or for a neighbour.
 const underWay = (known) => known.filter((t) => !['open', 'closed'].includes(t.stage) && !t.stopped && !isAway(t));
 // Neighbours: what they say and deliver, what the mind of each goal makes of it, and what they may make while this machine goes on with
-// something else.
-const neighbourhood = (busy = () => underWay(tasks()).length > 0 || askedFor(tasks()).some((r) => !r.of)) => shareOut({ busy, lead: (options) => tendMinds({ busy, ...options }) });
+// something else. `here`: the work that begins or goes on in this very slot.
+const neighbourhood = (busy = () => underWay(tasks()).length > 0 || askedFor(tasks()).some((r) => !r.of), here = null) => shareOut({ busy, here, lead: (options) => tendMinds({ busy, ...options }) });
 // Between two steps the model is free: whoever waits for an answer gets it, here or at a neighbour's.
-const between = async () => { await answerAll(); await neighbourhood(() => true); };
+const between = async (number) => { await answerAll(); await neighbourhood(() => true, number); };
 const online = () => { if (networkDown()) return false; try { syncClone(); return true; } catch (e) { if (e instanceof Offline && networkDown()) return false; throw e; } };
 // A pull request that GitHub refuses to read does not stop the others.
 const followPulls = (known) => known.filter((t) => t.stage === 'open').forEach((t) => { try { closeTask(t.number, { quiet: true }); finished(t.number); } catch (e) { say(`${nameOf(t.number)}: not followed, ${e.message.slice(0, 200)}`); } });

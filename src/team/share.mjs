@@ -31,6 +31,8 @@ import { termsOf } from './taken.mjs';
 
 const LIVE = ['given', 'asks']; const first = (text) => String(text ?? '').split('\n').find((l) => l.trim() !== '')?.slice(0, 300) ?? ''; const both = (why) => [why ?? 'it did not say why'].flat().join('\n');
 const numbers = () => (existsSync(P.state) ? readdirSync(P.state) : []).filter((n) => /^r?[1-9]\d*$/.test(n)).map((n) => (isRequest(n) ? n : Number(n)));
+// What is made here: by another slot, or by this one, whose task may say nothing of it yet.
+let here = null; export const inHand = (number) => number === here || Boolean(heldElsewhere(number));
 const marked = () => numbers().filter((n) => readTask(n).given); const mine = () => allGiven().filter((g) => g.project === P.name && g.serves);
 
 // --- what is offered ---------------------------------------------------------------------------------------------
@@ -131,8 +133,8 @@ const byHand = (number) => { const mark = heldElsewhere(number) ? null : wantedB
 const filesOf = (p) => p.zones ?? (p.state === 'open' && p.task.branch ? gitList('diff', '--name-only', '-z', '--no-renames', `${baseRef()}...refs/heads/${p.task.branch}`) : null);
 // The pieces of this goal that may go to a neighbour now, in their order. → [{ id, zones, title }]. `busy`: this machine keeps none for itself
 const dueIn = (goal, all) => {
-  const pieces = piecesOf(P.name, goal, all); const live = pieces.filter((p) => ['at work', 'given', 'open', 'stopped'].includes(p.state) || heldElsewhere(p.id)).map(filesOf);
-  return { live, due: pieces.filter((p) => mayStart(p) && !inStudio(p.kind) && !heldElsewhere(p.id) && mayGoOn(P.name, all.find((r) => r.number === p.id), all)) };
+  const pieces = piecesOf(P.name, goal, all); const live = pieces.filter((p) => ['at work', 'given', 'open', 'stopped'].includes(p.state) || inHand(p.id)).map(filesOf);
+  return { live, due: pieces.filter((p) => mayStart(p) && !inStudio(p.kind) && !inHand(p.id) && mayGoOn(P.name, all.find((r) => r.number === p.id), all)) };
 };
 export const toShare = (goal, { busy, all = requests(P.name) }) => { const { due, live } = dueIn(goal, all); const ids = spread(due, { live, busy }); return due.filter((p) => ids.includes(p.id) && !readTask(p.id).stays); };
 // Those that somebody may choose to give, each taken alone.
@@ -161,4 +163,4 @@ const shared = async ({ busy, lead, ...options }) => {
   return marked().some((n) => isAway(readTask(n)));
 };
 // Between two steps of a work that a neighbour gave, what governs that work has nothing to say about the others.
-export const share = async ({ busy = () => false, lead = async () => raiseAll(), ...options } = {}) => { const { contract } = P; underContract(null); try { return await shared({ busy, lead, ...options }); } finally { underContract(contract); } };
+export const share = async ({ busy = () => false, lead = async () => raiseAll(), here: mine = null, ...options } = {}) => { const { contract } = P; underContract(null); here = mine; try { return await shared({ busy, lead, ...options }); } finally { here = null; underContract(contract); } };

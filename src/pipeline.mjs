@@ -1730,7 +1730,7 @@ export const advance = async (task, issue, branch, approved, until, between, lat
   if (task.since === undefined) task = writeTask(number, { ...task, since: Date.now() });
   task = shaped(task, issue);
   while (task.undecided || !until.includes(task.stage)) {
-    await between?.();
+    await between?.(number);
     // Somebody gave the step that comes to a neighbour meanwhile.
     const { given: wished } = readTask(number); if (wished && !task.given) task = { ...task, given: wished };
     steered(number);

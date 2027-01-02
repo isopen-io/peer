@@ -41,3 +41,10 @@ test('the mind of a goal asks the person, hears the answer, stops, and goes on w
   await laptop.ok('tell', goal, 'Five', '-p', 'shop'); await until(() => laptop.task(goal).stopped, [laptop], { most: 4 }); assert.match(laptop.task(goal).stopped.reason, /cannot be reached, says the mind/); assert.equal(laptop.task(goal).question, undefined);
   await laptop.ok('tell', goal, 'Yes, go on', '-p', 'shop'); await until(() => laptop.task(goal).stage === 'closed', [laptop], { most: 12 }); assert.match(await laptop.ok('mind', goal, '-p', 'shop'), /IT ASKED YOU: Which price[\s\S]*you said: Five[\s\S]*stop/);
 });
+
+test('a neighbour falls silent, and the mind gives its piece to another one, which makes it', async () => {
+  const { laptop, tower, barn, origin } = await three({ leader: { decide: 'model' }, barn: {} }); const goal = laptop.goal([{ letter: 'a' }, { letter: 'b' }]);
+  led(laptop, (text) => (/r3, "Make b": waits/.test(text) ? act('give', { piece: 'r3', to: /tower has r3 no more: .*no news/.test(text) ? 'barn' : 'tower' }) : null)); await laptop.turn(); assert.equal(laptop.task('r3').given.to, 'tower'); await tower.stop();
+  await laptop.skew(61 * 60_000); await barn.skew(61 * 60_000); await until(() => laptop.task(goal).stage === 'closed', [laptop, barn], { most: 10 });
+  assert.deepEqual(laptop.journal('r3', 'given').map((f) => [f.to, f.number]), [['tower', 1], ['barn', 1]]); assert.match(laptop.journal('r3', 'taken-back')[0].why, /no news/); assert.equal(laptop.task('r3').adopted.by, 'barn'); assert.equal(laptop.journal('r2', 'given').length, 0, 'the one that this machine begins is not offered'); assert.equal(barn.seen('code').length, 1); assert.equal(merged(origin).length, 2); assert.match(await laptop.ok('team'), /tower had it: no news/);
+});

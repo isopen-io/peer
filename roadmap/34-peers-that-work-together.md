@@ -151,6 +151,7 @@ And the work itself, the same day, on the same machine: real loops, judges, link
 - A question was answered by the mind of the goal from a criterion; another one went up to the person, and their words went down.
 - The mind gave two pieces to the two that it named, had a third cut again, took one back, asked, stopped and went on. The mind of one work had its code written by a
   neighbour, from tests that were there.
+- A neighbour that fell silent had its piece given to another one, by the mind.
 - Work went down two levels and came back. Nobody could give it to one who stood above, and the last one could not give it at all.
 - The leader was killed before each of its writes, one run for each: the 40 first of the turn that gives and then one in nine, the 60 first of the turn that receives
   and then one in four. Each time the goal ended with one pull request and one merge for each piece, each made once. Two faults were found that way and repaired: a project

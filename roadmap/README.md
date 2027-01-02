@@ -60,6 +60,7 @@ run for real, on the machine it is meant for.
 | Several Peers, and other agents, on one heavy work | they offer, take, ask and deliver, and a mind may ask them; no goal uses it yet | three instances on one Linux, and the official library of A2A; no real model, no two machines | 34 |
 | One agent for any kind of project: an application, a launch, a film, a study, something nobody foresaw | designed | no | 35 |
 | Every Peer takes work and gives some, says how many sessions it can open now, and a heavy work spreads over those that have room | designed | no | 36 |
+| Each operation ends in a state that an industrial project accepts: a pull request joined with its base, without a conflict, green, answered, and kept so | the merge by itself asks for most of it; the rest is designed | no | 37 |
 
 `examples/sonde/` is the example product, on the tool of `tools/sonde/`: it reads how the machine
 it runs on is set, on Linux, macOS and Windows, by domain (devices and drivers, kernel, power and heat,

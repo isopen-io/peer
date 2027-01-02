@@ -1,4 +1,4 @@
-// Work given by hand or by the mind of one work, how far it goes, and a leader that dies at each moment.
+// Work given by hand or by the mind of one work, how far it goes, and a leader or a neighbour that dies at each moment.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { act, ASKS, CODE, dying, last, leads, led, merged, three, two, until } from './team-hands.mjs';
@@ -64,4 +64,14 @@ test('the leader dies while the mind of its goal decides, gives and answers: eac
   await dying(laptop, [...decided('give'), ['the award is written', 'team/given/.*"type":"awarded"'], played]); const asks = laptop.model.asked; await laptop.turn(); await until(async () => (await last(tower)).state === 'asks', [tower], { most: 3 }); assert.ok(asks >= 2, 'what was not written is asked again');
   await dying(laptop, [...decided('answer'), ['the other was told, and this is not written', 'team/given/.*"type":"answered"'], played]); await until(() => laptop.task(goal).stage === 'closed', [laptop, tower], { most: 10 });
   const all = laptop.journal(goal, 'decided').filter((f) => f.act !== 'next' && !f.reflex); assert.deepEqual(all.map((f) => [f.act, f.piece]), [['give', 'r3'], ['answer', 'r3']]); const t = await last(tower); assert.deepEqual([t.number, t.asked.map((q) => q.answer)], [1, ['It says one letter']]); assert.equal(merged(origin).length, 2); assert.equal(tower.seen('code').length, 1);
+});
+
+test('the neighbour dies at each moment of what it takes, makes and delivers: one work, one delivery, and its tests are written once', async () => {
+  const { laptop, tower, origin } = await two();
+  await dying(tower, [
+    ['its work has a branch', 'r1/task\\.json.*"branch"'], ['its tests are committed and its task does not say so', 'r1/task\\.json.*"provenAt"'], ['its code is judged', 'r1/task\\.json.*"stage": "hidden"'],
+    ['it is ready to deliver', 'r1/task\\.json.*"stage": "pr"'], ['its desk says what it delivers', 'team/taken/.*"type":"delivered"'], ['its task is closed', 'r1/task\\.json.*"stage": "closed"'],
+  ]);
+  await until(() => laptop.task('r1').stage === 'closed', [tower, laptop], { most: 8 }); assert.equal(tower.seen('test').length, 1); assert.equal(tower.seen('code').length, 1); assert.equal(laptop.seen('code').length, 1);
+  assert.equal((await tower.do('desk.allTaken')).length, 1); for (const type of ['given', 'delivered', 'adopted']) assert.equal(laptop.journal('r3', type).length, 1, type); assert.equal(merged(origin).length, 2);
 });

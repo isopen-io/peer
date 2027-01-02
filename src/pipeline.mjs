@@ -151,6 +151,12 @@ const changes = () => {
   return read.filter((p) => !p.endsWith('/'));
 };
 const since = (base) => gitList('diff', '--name-only', '-z', '--no-renames', `${base}...HEAD`);
+// The tests that the last commit of this work holds, when nothing in its task says so yet: Peer was cut between the two.
+const committedBy = (task) => {
+  const { number } = task.issue; const [subject, ...body] = git('log', '-1', '--format=%B').split('\n'); const head = git('rev-parse', 'HEAD');
+  if ([task.base, task.provenAt, task.testsAt].includes(head) || !/^test\(.*\): (failing )?tests for /.test(subject) || !body.includes(trailer(number))) return [];
+  return gitList('diff', '--name-only', '-z', '--no-renames', 'HEAD~1', 'HEAD').filter((f) => existsSync(join(P.work, f)));
+};
 // A folder of the path may have become a link: what it leads to is not ours to remove or to write.
 const sameFolder = (p) => {
   const folder = dirname(join(P.work, p));
@@ -1074,11 +1080,13 @@ export const kinds = {
   test: async (task, step) => {
     const { number } = task.issue;
     const redOf = (state, files) => { const weak = files.filter((f) => state[f] !== 'fails'); return weak.length === 0 ? 'proven' : `partly proven, to read: ${weak.map((f) => `${f} (${state[f] ?? 'not played: its zone has no quick test command'})`).join(', ')}`; };
-    // They came with the work that another Peer gives, and they fail here too: there is none to write.
-    const came = task.lesson ? [] : (P.contract?.tests ?? []).filter((f) => existsSync(join(P.work, f)));
+    const scopeOf = (tests) => `test(${zonesTouched(tests)[0] ?? 'repo'}): `; const unplayed = (tests) => ({ stage: next(task), tests, testsAt: git('rev-parse', 'HEAD'), red: 'not replayed: this zone has no quick test command here, the whole suite judges it' });
+    // Cut between the commit of its tests and here: they are written. Or they came with the work that another Peer gives. They are played again, and none is written.
+    const mine = committedBy(task); if (mine.length > 0 && testChecks(mine).length === 0) return unplayed(mine);
+    const came = mine.length > 0 ? mine : task.lesson ? [] : (P.contract?.tests ?? []).filter((f) => existsSync(join(P.work, f)));
     if (came.length > 0 && testChecks(came).length > 0) {
       const { state, moved } = await playEach(came, join(taskFolder(number), 'red.log')); restore(changes());
-      if (!moved && came.some((f) => state[f] === 'fails') && came.every((f) => ['fails', MISSING, undefined].includes(state[f]))) { say(`the tests that came with this work fail before the code: ${came.join(', ')}`); return { stage: next(task), tests: came, red: redOf(state, came), provenAt: git('rev-parse', 'HEAD') }; }
+      if (!moved && came.some((f) => state[f] === 'fails') && came.every((f) => ['fails', MISSING, undefined].includes(state[f]))) { say(`the tests that ${mine.length > 0 ? 'this work has already written' : 'came with this work'} fail before the code: ${came.join(', ')}`); return { stage: next(task), tests: came, red: redOf(state, came), provenAt: git('rev-parse', 'HEAD') }; }
     }
     let feedback = '';
     for (let attempt = 1; attempt <= (step.tries ?? 4); attempt += 1) {
@@ -1091,11 +1099,7 @@ export const kinds = {
       if (tests.length > 0) checkShape(task.base, tests);
       const outside = outOfTerms(tests, P.contract); if (outside.length > 0) { feedback = outsideText(outside, P.contract); continue; }
       const runs = testChecks(tests);
-      const scope = zonesTouched(tests)[0] ?? 'repo';
-      if (tests.length > 0 && runs.length === 0) {
-        commit(`test(${scope}): tests for ${nameOf(number)}\n\n${trailer(number)}`);
-        return { stage: next(task), tests, testsAt: git('rev-parse', 'HEAD'), red: 'not replayed: this zone has no quick test command here, the whole suite judges it' };
-      }
+      if (tests.length > 0 && runs.length === 0) { commit(`${scopeOf(tests)}tests for ${nameOf(number)}\n\n${trailer(number)}`); return unplayed(tests); }
       if (runs.length === 0) { feedback = 'Peer found no new or changed test file.'; continue; }
       // File by file: one that already passes proves nothing and leaves, without taking the good ones with it.
       const { state, moved } = await playEach(tests, join(taskFolder(number), 'red.log'));
@@ -1107,7 +1111,7 @@ export const kinds = {
       const passing = these('passes'); const kept = tests.filter((f) => !passing.includes(f));
       if (these('fails', MISSING).length === 0) { feedback = `These tests already pass without any code (${passing.join(', ')}): they prove nothing. Write the ones that fail today.`; continue; }
       if (passing.length > 0) { say(`put back, they already pass: ${passing.join(', ')}`); restore(passing); }
-      commit(`test(${scope}): failing tests for ${nameOf(number)}\n\n${trailer(number)}`);
+      commit(`${scopeOf(tests)}failing tests for ${nameOf(number)}\n\n${trailer(number)}`);
       if (!P.contract) ifOnline(() => { sendLarge(task.branch, since(task.base)); git('push', '-q', 'origin', `HEAD:refs/heads/${task.branch}`); });
       const red = redOf(state, kept);
       say(red === 'proven' ? 'the tests fail for the right reason: proven' : red);

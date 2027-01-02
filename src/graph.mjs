@@ -174,6 +174,28 @@ export const walkOf = (entries) => {
   return { steps, moves, seconds: total, again, returns: moves.filter((m) => !['next', 'skip', 'turn', 'ask', 'made'].includes(m.by)).reduce((n, m) => n + m.times, 0) };
 };
 
+// The same way, one leg after the other, for somebody who reads it: [{ from, to, by, who, act, foreseen, why }].
+//   who        'mind': a model chose it; 'person'; 'judge': its reader of the pull request; 'flow': it went on by itself
+//   act        what a mind did that is not a move: 'ask' or 'stop', and then `to` is null
+//   foreseen   where the flow was going, when it is not where it went
+const TOLD = { 'sent-back': 'person', amended: 'amend', again: 'round' };
+export const trailOf = (entries) => {
+  const legs = []; let due = null; const leg = (more) => { const l = { from: null, to: null, by: 'next', who: 'flow', act: null, foreseen: null, why: null, ...more }; legs.push(l); return l; };
+  for (const { type, facts: f = {} } of entries) {
+    if (type === 'step-done' && f.step) due = f.to ? leg({ from: f.step, to: f.to, by: f.by ?? 'next' }) : null;
+    if (['step-stopped', 'specialist', ...Object.keys(TOLD)].includes(type)) due = null;
+    if (TOLD[type] && f.to) leg({ from: f.from, to: f.to, by: TOLD[type], who: type === 'again' ? 'flow' : 'person' });
+    if (type === 'specialist' && f.to) leg({ from: 'open', to: f.to, by: 'back', who: 'judge' });
+    if (type === 'decided') {
+      const going = due?.from === f.after ? due : null; const before = going && (going.foreseen ?? going.to); const rests = ['ask', 'stop'].includes(f.act) && !f.reflex; if (!rests && !f.to && !before) continue;
+      // It asked first, and decides once it has its answer: that is another leg, from the same place.
+      const l = going && !going.act ? going : leg({ from: f.after }); const to = rests ? null : f.to ?? before;
+      Object.assign(l, { to, who: f.reflex ? 'flow' : 'mind', act: rests ? f.act : null, why: f.reflex ?? f.why ?? null, foreseen: before && before !== to ? before : null, by: rests || f.reflex || before === to ? going?.by ?? 'next' : f.act === 'back' ? 'mind' : 'turn' }); due = f.act === 'ask' ? l : null;
+    }
+  }
+  return legs;
+};
+
 // --- the graph of a product: its issues -------------------------------------------------------------
 // Only the open ones: a closed issue holds nobody. `behind`: how many wait for this one, directly or not; `chain`: the
 // longest row of issues that starts with it.

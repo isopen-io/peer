@@ -41,6 +41,8 @@ export const spend = ({ agent, role, used }) => {
 const rounded = (x) => (x === 0 ? '0' : x < 0.01 ? 'less than 0.01' : x.toFixed(2)); export const moneyText = (x, currency = machine().currency) => `${rounded(x)} ${currency}`;
 export const spentToday = () => read().days[dayOf()] ?? { ...added({}, {}), roles: {}, models: {} };
 export const spentDays = (most = 7) => Object.entries(read().days).sort(([a], [b]) => (a < b ? 1 : -1)).slice(0, most);
+// The works that were paid for, the last one first: [[key, what it used]].
+export const spentWorks = (most = 20) => Object.entries(read().works).sort(([, a], [, b]) => (b.last ?? 0) - (a.last ?? 0)).slice(0, most);
 export const spentOn = (key) => read().works[key] ?? null;
 // The names that the settings choose somewhere, whatever they choose.
 const names = (v) => (typeof v === 'string' ? [v] : v !== null && typeof v === 'object' ? Object.values(v).flatMap(names) : []);

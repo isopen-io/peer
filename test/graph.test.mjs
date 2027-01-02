@@ -1,7 +1,7 @@
 // The graph of a task and of a product: what is proved of them before anything runs.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ceilingOf, flowText, gathered, graphOf, graphProblems, issueGraph, joinProblems, moveOf, moveWords, returnsFor, walkOf, whoChose } from '../src/graph.mjs';
+import { ceilingOf, flowText, gathered, graphOf, graphProblems, issueGraph, joinProblems, moveOf, moveWords, returnsFor, trailOf, walkOf, whoChose } from '../src/graph.mjs';
 import { partFor, flowProblems, mediaOnly, rowOf, sequence, taskOrder, writerOf } from '../src/rules.mjs';
 import { withSecurity } from '../src/trust.mjs';
 
@@ -96,6 +96,11 @@ test('where its mind sent it is the way it went, and not where the flow was goin
   const all = [done('plan', 'code', 'next'), decided('plan', 'next', 'code'), done('code', 'review', 'next'), decided('code', 'steps', 'figures'), done('figures', 'review', 'next'), decided('figures', 'next', 'review', { reflex: 'silent', why: null }), done('review', 'code', 'back', { refused: true }), decided('review', 'back', 'plan'), { type: 'step-stopped', facts: { step: 'plan', seconds: 5 } }, decided('plan', 'ask', null), decided('plan', 'back', 'plan')];
   const w = walkOf(all); assert.deepEqual(w.moves.map((m) => [m.from, m.to, m.by, m.times]), [['plan', 'code', 'next', 1], ['code', 'figures', 'turn', 1], ['figures', 'review', 'next', 1], ['review', 'plan', 'mind', 1], ['plan', 'plan', 'mind', 1]]);
   assert.deepEqual([w.returns, w.seconds], [2, 57]); assert.deepEqual(whoChose(all), { mind: 5, other: 4, flow: 1 }); assert.match(moveWords(w.moves[3]), /^sent back by its mind to "plan"$/);
+  // One leg after the other, with who chose it, and where the flow was going when that is elsewhere.
+  const legs = trailOf([...all, { type: 'sent-back', facts: { from: 'plan', to: 'plan' } }, done('plan', 'code', 'next'), done('pr', 'open', 'next'), { type: 'specialist', facts: { to: 'code' } }]);
+  assert.deepEqual(legs.map((l) => [l.from, l.to, l.by, l.who, l.act, l.foreseen]), [['plan', 'code', 'next', 'mind', null, null], ['code', 'figures', 'turn', 'mind', null, 'review'], ['figures', 'review', 'next', 'flow', null, null], ['review', 'plan', 'mind', 'mind', null, 'code'], ['plan', null, 'next', 'mind', 'ask', null], ['plan', 'plan', 'mind', 'mind', null, null],
+    ['plan', 'plan', 'person', 'person', null, null], ['plan', 'code', 'next', 'flow', null, null], ['pr', 'open', 'next', 'flow', null, null], ['open', 'code', 'back', 'judge', null, null]]);
+  assert.deepEqual([legs[2].why, legs[3].why], ['silent', 'x']); assert.deepEqual(trailOf([done('code', 'review', 'next'), decided('code', 'ask', null), decided('code', 'next', 'review')]).map((l) => [l.to, l.act, l.foreseen]), [[null, 'ask', 'review'], ['review', null, null]], 'once answered, it goes where the flow was going');
 });
 const issue = (number, ...on) => ({ number, title: `i${number}`, body: on.length ? `Depends on: ${on.map((n) => `#${n}`).join(', ')}` : '', labels: [{ name: 'peer' }], state: 'OPEN', authorAssociation: 'OWNER' });
 test('the issues of a product: waves, the longest row, how many each one holds up', () => {

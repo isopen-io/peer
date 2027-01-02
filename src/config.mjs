@@ -66,6 +66,7 @@ const pattern = (v, at) => { if (typeof v !== 'string') return [`${at}: expected
 const patterns = list(pattern);
 const words = list(text);
 const hours = (v, at) => (typeof v === 'string' && /^([01]?\d|2[0-3])-([01]?\d|2[0-3])$/.test(v) && Number(v.split('-')[0]) !== Number(v.split('-')[1]) ? [] : [`${at}: expected two different hours, such as "22-7"`]);
+const whole = (least, most) => (v, at) => (Number.isInteger(v) && v >= least && v <= most ? [] : [`${at}: expected a whole number from ${least} to ${most}`]);
 export const schema = { shape, list };
 
 // Where the tasks and the pull requests of a project are kept: at GitHub, or by Peer itself (src/forge.mjs), whose git is then
@@ -119,13 +120,15 @@ const SEVERAL = ['mark', 'mind'];
 const use = shape({ ...Object.fromEntries([...MODEL_KINDS, 'mind'].map((k) => [k, SEVERAL.includes(k) ? (v, at) => (typeof v === 'string' ? [] : words(v, at)) : text])), document: text, vision: text });
 const parts = list(shape({ part: text, titles: patterns, labels: patterns, agents, use }, ['part']));
 const loops = shape({ most: number, limits: mapOf(number), large: shape({ from: number, limits: mapOf(number) }) });
-const POLICY = { agents, use, flow, loops, pick: one('auto', 'label'), merge: one('draft', 'auto', 'never'), native: one('ask', 'auto'), assets: one('ask', 'auto'), questions: one('ask', 'decide'), steps: one('auto', 'flow'), lead: one('ask', 'idle'), specialist: one('auto', 'ask'), effort: one(...EFFORTS), research: one('auto', 'never') };
+const POLICY = { agents, use, flow, loops, pick: one('auto', 'label'), merge: one('draft', 'auto', 'never'), native: one('ask', 'auto'), assets: one('ask', 'auto'), questions: one('ask', 'decide'), steps: one('auto', 'flow'), decide: one('model', 'flow'), lead: one('ask', 'idle'), specialist: one('auto', 'ask'), effort: one(...EFFORTS), research: one('auto', 'never') };
 // A command of the machine, run on the host around a flow step. A repository cannot grant itself one: it is not in POLICY.
 const hook = shape({ run: text, step: text, kind: text, agent: text, minutes: number }, ['run']);
 const hooks = shape({ before: list(hook), after: list(hook) });
 const machineShape = shape({
   ...POLICY,
   hooks,
+  // What the mind of one work may cost (src/mind/): its decisions, by effort, and how often it looks before one.
+  mind: shape({ acts: shape(Object.fromEntries(['low', 'medium', 'high'].map((k) => [k, whole(1, 10_000)]))), looks: whole(0, 50) }),
   mode: one('companion', 'backend'),
   tier: one('auto', ...TIERS),
   tools: mapOf(shape({ run: text, env: mapOf(text), read: words }, ['run'])),
@@ -206,6 +209,8 @@ export const MACHINE_DEFAULTS = {
   pick: 'label', merge: 'draft', native: 'ask', assets: 'ask', questions: 'ask', lead: 'ask',
   // Who chooses the steps of a work: its plan, by what the need asks for, or only the flow below. src/route.mjs.
   steps: 'auto',
+  // Who chooses what comes after each step: a model, held by the laws, or only the flow. src/mind/.
+  decide: 'model', mind: { acts: { low: 30, medium: 80, high: 200 }, looks: 12 },
   // Who reads a pull request once it is open, and how far they go: src/specialist.mjs.
   specialist: 'auto', effort: 'medium',
   // Whether the web is read before the work: src/research.mjs.

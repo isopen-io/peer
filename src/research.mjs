@@ -96,25 +96,37 @@ export const knownOf = (issue, of, step) => (topicOf(issue, step) || FRAMES.incl
 // The step gets its text here, and nothing when nobody looked.
 export const researchFor = (issue, of, step) => researchText(step, knownOf(issue, of, step));
 
+// Who may look here, and how far. Null: nobody reads the web for this project.
+const whoLooks = () => { const { flow, agents, research: wanted } = policy(); return wanted === 'never' || !webGranted() ? null : searcher({ flow, agents }); };
+export const mayLookUp = () => whoLooks() !== null;
+const readThere = (as, how, topic, more, session) => inOwnTree('web', async () => {
+  let failed;
+  try { await session({ ...as, step: 'research', kind: 'research', minutes: how.minutes, calls: 1 }, more, { __TOPIC__: topic, __SOURCES__: how.sources, __DEPTH__: how.steps ? 'deep' : 'quick' }); } catch (e) {
+    if (!(e instanceof Stop) || e.asked || (e instanceof HostFailure && !(e instanceof Offline))) throw e;
+    // Cut before its end, it may have written what it had found.
+    failed = e.message.split('\n')[0].slice(0, 200);
+  }
+  const read = readResearch(readFromAgent('research.json'), how.sources); return read.problem ? { failed: failed ?? read.problem } : read;
+});
+// One question, asked by the mind of a work between two steps (src/mind/work.mjs). It is answered to it alone: nothing of it is kept for the steps.
+// → { words } or { failed }.
+export const lookUp = async (question, session, note = () => {}) => {
+  const as = whoLooks(); if (!as) return { failed: 'nobody here may read the web' }; const began = Date.now(); now({ doing: 'reading the web on one question' });
+  const found = await readThere(as, { sources: 6, minutes: 15 }, `ONE QUESTION, from whoever leads this work. Answer it, and look for nothing else. ${question}`, '', session);
+  const n = found.findings?.length ?? 0; note({ step: 'mind', findings: n, sites: new Set((found.findings ?? []).map((f) => new URL(f.source).hostname)).size, seconds: Math.round((Date.now() - began) / 1000), ...(found.failed ? { failed: found.failed } : {}) });
+  return found.failed ? { failed: found.failed } : { words: n > 0 ? told(found, 'What the web says', LONG.step) : found.none };
+};
 // `session(as, more, holes)` plays one session with the prompt of the research: given, since src/pipeline.mjs holds it.
 // `note` writes what was found in the journal. → nothing: the steps read what is kept.
 export const research = async ({ issue, of, step, effort }, session, note = () => {}) => {
-  const { flow, agents, research: wanted } = policy(); const as = wanted === 'never' || !webGranted() ? null : searcher({ flow, agents }); const how = DEPTH[effort]; if (!as || !how) return;
+  const as = whoLooks(); const how = DEPTH[effort]; if (!as || !how) return;
   const owed = [...(step === 'plan' || (step === 'clarify' && how.steps) ? ['main'] : []), ...(how.steps && step !== 'main' && topicOf(issue, step) ? [step] : [])];
   for (const one of owed) {
     const before = keptAt(issue, of, one); if (before && (!before.failed || Date.now() - before.at < RETRY)) continue;
     const began = Date.now(); const main = one === 'main' ? null : keptAt(issue, of, 'main'); const about = heldBy(issue, one);
     say(`${nameOf(issue.number)}: looking on the web, ${one === 'main' ? 'on the subject' : `on how "${one}" is done today`}`); now({ doing: one === 'main' ? 'reading the web on the subject' : 'reading the web on this step' });
     const more = [about && `## What holds this work\n\nIt was tried, and it was not enough. ${about}\n\nLook first for how others have solved exactly this.`, main?.findings?.length > 0 && `## Already found on the subject, not to be looked up again\n\n${told(main, 'On the subject', LONG.step)}`].filter(Boolean).join('\n\n');
-    const found = await inOwnTree('web', async () => {
-      let failed;
-      try { await session({ ...as, step: 'research', kind: 'research', minutes: how.minutes, calls: 1 }, more, { __TOPIC__: topicOf(issue, one), __SOURCES__: how.sources, __DEPTH__: how.steps ? 'deep' : 'quick' }); } catch (e) {
-        if (!(e instanceof Stop) || e.asked || (e instanceof HostFailure && !(e instanceof Offline))) throw e;
-        // Cut before its end, it may have written what it had found.
-        failed = e.message.split('\n')[0].slice(0, 200);
-      }
-      const read = readResearch(readFromAgent('research.json'), how.sources); return read.problem ? { failed: failed ?? read.problem } : read;
-    });
+    const found = await readThere(as, how, topicOf(issue, one), more, session);
     keep(issue, of, one, found); const n = found.findings?.length ?? 0; const sites = new Set((found.findings ?? []).map((f) => new URL(f.source).hostname)).size;
     say(`${nameOf(issue.number)}: ${found.failed ? `nothing from the web (${found.failed}), the work goes on without` : n > 0 ? `${n} finding(s) from ${sites} site(s)` : found.none}`);
     note({ step: one, findings: n, sites, seconds: Math.round((Date.now() - began) / 1000), ...(found.failed ? { failed: found.failed } : {}) });

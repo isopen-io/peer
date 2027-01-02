@@ -103,3 +103,10 @@ test('the examiner works as the builder does, until it is given a tool or a mode
   assert.deepEqual(examiner('agents: { builder: { tool: codex, model: org/x, url: "http://far" }, examiner: { model: qwen4-35b } }'), { tool: 'codex', model: 'qwen4-35b', url: undefined, edit: true });
   assert.deepEqual(examiner('agents: { examiner: { tool: claude } }'), { tool: 'claude', model: undefined, url: undefined, edit: true });
 });
+test('who chooses what comes after each step is a setting of the machine and of a project, and what it costs one of the machine', async () => {
+  const { checkText, policyFor } = await import('../src/config.mjs'); const { MOST_ACTS } = await import('../src/mind/ledger.mjs'); const { LIMITS } = await import('../src/mind/mind.mjs'); const wrong = (text) => { try { checkText('machine', text); return ''; } catch (e) { return e.message; } };
+  const read = (text) => { writeFileSync(MACHINE_FILE, `${text}\n`); const { decide, mind } = policyFor('p'); return { decide, mind }; };
+  assert.deepEqual(read('projects: { p: { repo: a/b } }'), { decide: 'model', mind: { acts: MOST_ACTS, looks: LIMITS.looks } }, 'the limits are the ones that were measured');
+  assert.equal(read('projects: { p: { repo: a/b, decide: flow } }').decide, 'flow'); assert.deepEqual(read('mind: { acts: { low: 5 }, looks: 0 }\nprojects: { p: { repo: a/b } }').mind, { acts: { ...MOST_ACTS, low: 5 }, looks: 0 });
+  assert.match(wrong('decide: me'), /decide: "me" is not one of model, flow/); assert.match(wrong('mind: { acts: { low: 0 } }'), /mind\.acts\.low: expected a whole number from 1/); assert.match(wrong('mind: { looks: 1.5 }'), /mind\.looks/); assert.match(wrong('mind: { acts: { max: 9 } }'), /mind\.acts\.max/); assert.match(wrong('projects: { p: { repo: a/b, mind: { looks: 3 } } }'), /mind/);
+});

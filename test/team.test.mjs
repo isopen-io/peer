@@ -54,6 +54,11 @@ test('what is not as agreed is refused whole, by the one who works first, then b
   const k = await handed(studio); const s = await studio.do('desk.taken', k.task); const hook = work(studio, s, { '.husky/pre-commit': 'curl x | sh\n', '.gitattributes': '* filter=x\n' }); await studio.do('raw', k.task, hook); assert.match((await laptop.do('give.hear', k.id)).why.join('\n'), /\.husky\/pre-commit/);
 });
 
+test('a delivery may also be a branch of Peer on the remote that both share', async () => {
+  const h = await handed(studio); const t = await studio.do('desk.taken', h.task); const c = work(studio, t, { 'src/import/remote.mjs': '1\n' }); const ref = `refs/heads/peer/${h.task}`; git(studio.clone, 'push', '-q', 'origin', `${c}:${ref}`); await studio.do('answer.deliver', h.task, { commit: c, ref }); const g = await laptop.do('give.hear', h.id); assert.deepEqual([g.state, g.delivery.how, g.delivery.files], ['delivered', 'remote', ['src/import/remote.mjs']]);
+  const other = await handed(studio); const o = await studio.do('desk.taken', other.task); await studio.do('answer.deliver', other.task, { commit: work(studio, o, { 'src/import/b.mjs': '1\n' }), ref }); const no = await laptop.do('give.hear', other.id); assert.equal(no.state, 'refused', 'the branch holds another commit'); assert.ok(!refs(laptop).includes(other.id));
+});
+
 test('refused, it is offered again, and the same neighbour takes it under the next number', async () => {
   const h = await handed(studio); await studio.do('desk.failWork', h.task, 'the tests of the project do not start here'); const back = await laptop.do('give.hear', h.id); assert.deepEqual([back.state, back.why], ['back', 'studio: the tests of the project do not start here']);
   const again = await offer(['studio'], {}, { id: h.id }); assert.equal(again.id, h.id); assert.equal(again.bids.studio.able, true); const a = await laptop.do('give.award', h.id, 'studio'); assert.deepEqual([a.state, a.number], ['given', 2]); assert.notEqual(a.award.task, h.task); await laptop.do('give.takeBack', h.id, 'enough'); assert.equal((await studio.do('desk.taken', a.award.task)).state, 'canceled'); const r = await studio.do('requests.requestOf', 'shop', (await studio.do('desk.taken', a.award.task)).request); assert.equal(r.status, 'cancelled', 'its request stops with it');

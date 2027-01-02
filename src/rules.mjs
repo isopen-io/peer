@@ -512,8 +512,9 @@ export const resumeBrief = (all = [], task = {}) => {
 export const journalSection = (planText = '', brief = '') => {
   const section = `<!-- peer-journal -->\n## Journal (compacted)\n${brief}\n<!-- /peer-journal -->`;
   if (!planText.trim()) return `${section}\n`;
-  const marked = planText.replace(/<!-- peer-journal -->[\s\S]*?<!-- \/peer-journal -->/, section);
-  return marked === planText ? `${planText.trimEnd()}\n\n${section}\n` : marked;
+  // The same words again are the same section, and a note may hold what `replace` would read as its own.
+  const there = /<!-- peer-journal -->[\s\S]*?<!-- \/peer-journal -->/;
+  return there.test(planText) ? planText.replace(there, () => section) : `${planText.trimEnd()}\n\n${section}\n`;
 };
 // The machine-written section is not the agent's announcement: gates that read the plan see the plan alone.
 export const stripJournalSection = (planText = '') => planText.replace(/<!-- peer-journal -->[\s\S]*?<!-- \/peer-journal -->\n?/, '');

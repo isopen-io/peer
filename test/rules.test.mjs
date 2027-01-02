@@ -263,6 +263,7 @@ test('the journal section lives inside the plan, is rebuilt in place, and gates 
   const plan = '# Plan\n\nChange `src/a.ts` only.\n\n## Decided by default\nNone\n';
   const first = journalSection(plan, compactPlan({ number: 12, stage: 'test', branch: 'peer/12', entries: chain, diffStat: ' src/secret.ts | 1 +' }));
   assert.match(first, /# Plan/); assert.match(first, /src\/secret\.ts/);
+  assert.equal(journalSection(first, compactPlan({ number: 12, stage: 'test', branch: 'peer/12', entries: chain, diffStat: ' src/secret.ts | 1 +' })), first, 'written again in the same words, it is still one section'); assert.match(journalSection(first, 'it costs $& and $1'), /costs \$& and \$1/);
   const second = journalSection(first, compactPlan({ number: 12, stage: 'code', branch: 'peer/12', entries: chain, diffStat: ' src/a.ts | 2 +-' }));
   assert.equal(second.match(/peer-journal/g).length, 2); assert.match(second, /src\/a\.ts/); assert.doesNotMatch(second, /secret/);
   const alone = stripJournalSection(second);

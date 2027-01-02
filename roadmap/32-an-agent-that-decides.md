@@ -200,8 +200,8 @@ mind:
 - **`give` is not offered.** The act, its form and its law are there; nothing hands a part to a neighbour from a work yet
   ([34](34-peers-that-work-together.md#left)).
 - **A foreign agent that wants a key is asked without one**: `consult` reaches those that need none.
-- **The page shows the decisions among the moves of a task, and has no box of its own for `peer tell`**: its address is there
-  ([the console](../docs/interfaces/console.md)).
+- **Who only asks for work cannot answer the mind of their own**: `peer tell` takes `control`, on the page too
+  ([the console](../docs/interfaces/console.md#who-may-do-what)).
 - **One mind for each work, none for a goal.** With `sama`, the pieces are still cut and compared by `src/goal.mjs`.
 - **A plan may leave a change unread, and a mind may not.** When the owner has one judge with `when` and another without, a plan may keep the first alone
   (`readRoute` of `src/route.mjs`): a change that the `when` does not concern then goes from its maker to `merge` with no judge. Law 1 refuses that to a mind. The

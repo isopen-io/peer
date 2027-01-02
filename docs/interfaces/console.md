@@ -20,7 +20,7 @@ There are two kinds of people:
 | a person with `talk` | which repositories can be asked about, their own sessions, their own [documents](../work/documents.md), those of their sessions and those that are open to everyone | opens and answers their own sessions, writes and sends documents, without a code; accepts or gives them up with a fresh code |
 | … with `read` | the fleet, each instance, everybody's sessions and documents | nothing |
 | … with `read` and `talk` | | changes any document of this instance, without a code |
-| … with `control` | | pauses, resumes, retries, each with a fresh code |
+| … with `control` | | pauses, resumes, retries, says something to the [mind](../engine/mind.md#you-and-the-mind) of a work or answers its question, has it forget a fact, each with a fresh code |
 | … with `machine` | [Sonde](sonde.md) of each machine that shows itself; its page also takes `read` | with `control` too, the parts that `dashboard.change` names on that machine, each with a fresh code; the answer to "Keep it?" takes no other |
 | … with `terminal` | | opens terminals, each with a fresh code. A terminal belongs to who opened it and to the way they came in |
 | … with `admin` | links, people, the journal, everybody's documents | follows an instance, removes a link, each with a fresh code. Invites no hub: only the owner does, on the machine |
@@ -31,6 +31,8 @@ There are two kinds of people:
 - On a hub, the key of the machine opened only what went through this hub with it: the sessions of the followed instance's own page or terminal are somebody else's.
 - Who sees only their own sessions gets one answer for somebody else's and for one that does not exist.
 - A pause stops the whole machine. A hub lifts only a pause set through its own link; the page of the instance, or its terminal, lifts any.
+- **What the mind of a work decided** is there for who may see that work. Who has `talk` alone reads it for their own sessions: what it chose and why, what a rule refused. Which model answered, what it cost and the names of other Peers are taken out; that a step was given away is said, and not to whom. To answer its question takes `control`, as it may change what is made.
+- Its memory, the models and the neighbours take `read`. Whether a key is there and what was spent are for who sees the whole instance: a link for some repositories shows which model plays each role for these, and nothing of the rest. **The page never shows a key and has no field to type one**: it says the command.
 - Accepting a proposal that has Peer merge without one of its safeguards ([your orders](../work/specialist.md#your-orders)) takes `control`, as a change to a task under way does.
 - A large request with [the effort "sama"](../efforts/sama.md) shows its pieces in order, what each waits for, and what is still missing of its goal. "Stop for now" stops it with what it has under way, "Go on" takes it up again, and "Give up what is left" gives up the pieces that nobody has begun.
 - A code serves once: it is asked last, when everything else is known to be right.
@@ -69,8 +71,13 @@ GET  /instances/<name>/standing/<project>                  where it stands, phas
 GET  /instances/<name>/graphs/<project>/<number>           one task on the graph of its steps
 POST /instances/<name>/retry/<project>/<number>            {}
 POST /instances/<name>/hold/<project>/<number>             {"words":"…"}
-POST /instances/<name>/back/<project>/<number>             { to, words }
-POST /instances/<name>/tell/<project>/<number>             { words }
+POST /instances/<name>/back/<project>/<number>             {"to":"plan","words":"…"}
+GET  /instances/<name>/mind/<project>/<number>             what its mind decided, in order, and the words said to it and by it: the last 100
+POST /instances/<name>/tell/<project>/<number>             {"words":"…"}: read before its next decision, or the answer to its question
+GET  /instances/<name>/memory/<project>                    the facts that one work leaves to the next
+POST /instances/<name>/forget/<project>/<n>                {}: that fact is gone for good
+GET  /instances/<name>/models.json                         which model plays each role, for which project, where it is; its key, there or missing; what was spent
+GET  /instances/<name>/team.json                           the neighbours, free or not, and what was given, taken and asked
 ```
 
 Its machine, through [Sonde](sonde.md), and a terminal on it:

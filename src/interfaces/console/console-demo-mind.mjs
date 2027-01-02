@@ -38,7 +38,7 @@ export const LINKS = (at) => timed(at, [
 // One that waits for an answer.
 export const QUESTION = { words: 'Two lists of words exist, and they disagree on 14 of them. Which one counts?', options: ['The one of the style guide', 'The one of the translators', 'Both: a word of either is refused'] };
 export const WORDS = (at) => timed(at, [
-  [3.4 * H, done('ready', 'plan')], [3.2 * H, done('plan', 'test')], [3.2 * H, chose('plan', 'ask', null, 'The repository holds both, and neither says which is the last. A test written on the wrong one would prove nothing.', { seen: ['find words we never use', 'read docs/style.md', 'read i18n/banned.txt', 'look_up which list of a style guide prevails'], seconds: 17, tokens: { in: 19_800, out: 360 } })], [3.2 * H, said('mind', QUESTION.words, { asks: true, options: QUESTION.options })],
+  [3.4 * H, done('ready', 'plan')], [3.2 * H, done('plan', 'test')], [3.2 * H, chose('plan', 'ask', null, 'The repository holds both, and neither says which is the last. A test written on the wrong one would prove nothing.', { seen: ['find words we never use', 'read guide/style.md', 'read i18n/banned.txt', 'look_up which list of a style guide prevails'], seconds: 17, tokens: { in: 19_800, out: 360 } })], [3.2 * H, said('mind', QUESTION.words, { asks: true, options: QUESTION.options })],
 ]);
 
 // From where a journal stops to where the work stands now, as the flow foresaw it. `each`: how long a step takes.
@@ -54,7 +54,7 @@ export const memories = (at) => {
   const facts = (...all) => all.map(([fact, from, ago, used = null, outside = false], i) => ({ n: i + 1, fact, from, at: at - ago, used: used === null ? null : at - used, outside }));
   return {
     shop: facts(['Prices are kept in cents: a price with a comma in the database is a mistake.', 'src/price/store.ts', 9 * D, 46 * M], ['The tests of the payment need the variable BANK=fake, or they wait for a minute each.', 'npm test -- test/pay', 8 * D, 2 * D], ['A bank answers a payment that it refuses with 200, and says so in the body.', 'https://bank.example.com/errors', 5 * D, null, true], ['People who sell read the price list on a phone: a table of more than four columns is refused at the review.', 'the review of r4', 5 * D, 5 * D]),
-    handbook: facts(['The folder archive/ is never corrected: it says what was true then.', 'docs/readme.md', 6 * D, 23 * H]),
+    handbook: facts(['The folder archive/ is never corrected: it says what was true then.', 'guide/readme.md', 6 * D, 23 * H]),
   };
 };
 

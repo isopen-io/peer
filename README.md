@@ -1,6 +1,6 @@
 # Peer
 
-Peer turns GitHub issues, or what you ask it in a chat, into proven pull requests, day and night, with a model that runs on your own machine.
+Peer turns GitHub issues, or what you ask it in a chat, into proven pull requests, day and night, with a model that runs on your own machine, or with the ones you choose.
 
 You write an issue. Peer plans it, writes a test that fails, writes the code, runs your checks, has the work reviewed by a fresh session, uses the application on screen, and opens a pull request with the evidence. No code goes to a model vendor, and nothing is billed per token, unless you name a model of one: [models that are elsewhere](docs/settings/clouds.md).
 
@@ -24,6 +24,16 @@ The console shows its invented fleet: `peer dashboard --demo` opens the same on 
 **[Sonde](examples/sonde/)** is the example product, in this repository: an application, with an icon and a widget, that shows how a machine is set and changes it with a way back. [The tool under it](tools/sonde/) reads Linux, macOS, Windows and small devices from the command line. Peer has its own page on the same tool, where it shows and steers [each machine of your fleet](#see-and-control-your-machines).
 
 ![Sonde, on the Linux virtual machine where this picture was taken: its processor, memory, load and disk](examples/sonde/docs/images/this-machine.png)
+
+## An agent that decides
+
+![A session led by a model: what it chose after each step and why, a choice that a rule refused, what it said and was told, and the box to say something to it](docs/images/mind.png)
+
+- **A model chooses what comes next.** After each step it reads what was found, looks where it wants, and goes on, goes back to where the mistake is, adds a judge or asks you. You follow it as a conversation and say something to it while it works. It chooses the way and never the gate: a program refuses whatever would skip a judge or merge. [The mind](docs/engine/mind.md)
+- **The models are of your choice.** On this machine, on a server of yours or at a provider, and another one for each role if you want: who decides, who makes, who judges. The page says what leaves the machine, for which project, whether the key is there, and what was spent. [Models that are elsewhere](docs/settings/clouds.md)
+- **Peers share a work.** Two Peers of one machine, or of two that you linked, agree on a part of it in writing: one makes it, the other examines what comes back before it believes any of it. Agents that are not Peer are asked in the same open protocol. [Peers that work together](docs/work/team.md)
+
+**Proven**, with scripts in place of the models: a work led from its start to its pull request, each rule against each thing a model may try, the exchanges with a server that speaks the two languages of the providers, and a part offered, made and delivered between three Peers of one machine. **Not proven**: no real model has led a work yet, so nobody knows whether this delivers more than steps that follow each other; no real provider was asked; nothing was given between two machines, and no work hands out a part by itself yet. The picture is the invented fleet of `peer dashboard --demo`.
 
 ## Install
 

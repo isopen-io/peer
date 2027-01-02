@@ -136,8 +136,10 @@ test('two hundred facts at most: those that nobody asked for leave first, then t
 });
 test('a decision remembers and recalls, and a fact seen after a page is said to come from outside', async () => {
   const at = join(folder, 'two.jsonl'); const memory = memoryOf(at); const fact = (fact, from) => call('remember', { fact, from });
-  const { d, heard } = await one([fact('The tests need the variable TZ set to UTC', 'npm test'), call('look_up', { question: 'how does a csv quote a comma?' }), fact('A quoted column may hold a comma', 'the page that was read'), fact('The tests need the variable TZ set to UTC', 'npm test'), call('recall', { words: 'column' }), next()], { memory }); assert.equal(d.act, 'next');
+  const scene = sceneNow({ said: [{ by: 'person', text: 'do not touch the import' }] }); const { d, heard } = await one([fact('The tests need the variable TZ set to UTC', 'npm test'), call('look_up', { question: 'how does a csv quote a comma?' }), fact('A quoted column may hold a comma', 'the page that was read'), fact('The tests need the variable TZ set to UTC', 'npm test'), call('recall', { words: 'column' }), next()], { memory, scene }); assert.equal(d.act, 'next');
   assert.deepEqual(factsOf(at).map((f) => Boolean(f.outside)), [false, true]); assert.match(heard[1].messages.at(-1).text, /^Kept, as fact 1\./); assert.match(heard[4].messages.at(-1).text, /^Not kept: it is remembered already/); assert.match(heard[5].messages.at(-1).text, /\| A quoted column may hold a comma \(from outside, not checked: the page that was read\)/);
+  // A neighbour has spoken before this decision: whatever is kept after that may be its word.
+  await one([fact('The gate of the shop opens at six', 'what is known'), next()], { memory }); assert.equal(factsOf(at).at(-1).outside, true);
 });
 
 // --- thousands of minds -----------------------------------------------------------------------------

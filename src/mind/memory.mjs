@@ -1,6 +1,6 @@
 // THE MEMORY of a project: facts that one work leaves to the next, in one file, one fact a line. A person reads and forgets them.
 //
-//   memory.jsonl   {"n":12,"fact":"…","from":"docs/prices.md","at":"2027-01-02T…","used":"…"}, and "outside":true when it came from the
+//   memory.jsonl   {"n":12,"fact":"…","from":"src/prices.mjs","at":"2027-01-02T…","used":"…"}, and "outside":true when it came from the
 //                  web or from another agent. {"n":11,"gone":"<hash>"}: a person had it forgotten. Its words are no longer there, its
 //                  number is not given again, and the same fact does not come back
 //

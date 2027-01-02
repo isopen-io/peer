@@ -32,8 +32,8 @@ export const LIMITS = { looks: 12, wrong: 3, result: 6000, context: 32_000, answ
 const SCENE = 0.6; const FULL = 0.9;
 const GONE = '(left out to make room: ask for it again if you still need it)';
 const line = (v, most = 200) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, most);
-// What comes from others, whatever the model says of it.
-const FAR = ['look_up', 'consult'];
+// What comes from others, whatever the model says of it: a page, an answer, or what a neighbour had said before.
+const FAR = ['look_up', 'consult']; const told = (scene) => (scene.said ?? []).some((s) => s.by !== 'person');
 
 export const decide = async ({ scene, prompt = '', talk, play, memory, laws = own, limits = {}, left = {} }) => {
   const most = { ...LIMITS, ...limits }; const heard = [...(scene.heard ?? [])]; const here = { ...scene, heard, left: { ...scene.left, looks: most.looks, ...left } };
@@ -45,7 +45,7 @@ export const decide = async ({ scene, prompt = '', talk, play, memory, laws = ow
   const messages = [{ role: 'user', text: first.text }]; let looks = 0; let wrong = 0;
   const fit = () => { let size = messages.reduce((n, m) => n + tokensOf(m.text ?? '') + (m.calls?.length > 0 ? tokensOf(JSON.stringify(m.calls)) : 0), 0); for (const m of messages.slice(1, -1)) { if (size <= room) break; if (m.role === 'model' || m.text === GONE) continue; size -= tokensOf(m.text) - tokensOf(GONE); m.text = GONE; } };
   const look = async (act) => {
-    if (act.name === 'remember') { const r = memory.remember({ ...act.args, outside: seen.some((s) => FAR.includes(s.act) && !s.bad) || /^[a-z]+:\/\//i.test(act.args.from) }); return r.refused ? { text: `Not kept: ${r.refused}.`, bad: true } : { text: `Kept, as fact ${r.n}.` }; }
+    if (act.name === 'remember') { const r = memory.remember({ ...act.args, outside: told(here) || seen.some((s) => FAR.includes(s.act) && !s.bad) || /^[a-z]+:\/\//i.test(act.args.from) }); return r.refused ? { text: `Not kept: ${r.refused}.`, bad: true } : { text: `Kept, as fact ${r.n}.` }; }
     if (act.name === 'recall') { const facts = memory.recall(act.args.words); return facts.length === 0 ? { text: 'Nothing is remembered about that.' } : { heard: facts.map((f) => f.fact).join('\n'), text: fenced(facts.map((f) => `${f.fact} (${f.outside ? 'from outside, not checked: ' : ''}${f.from})`).join('\n'), 'What is remembered of this project.') }; }
     try {
       const { text, bad = false } = await play(act) ?? {}; const gave = shortened(text, most.result); if (act.name === 'tell') return { text: bad ? `Not said: ${line(gave)}` : 'The person will read it.', bad };

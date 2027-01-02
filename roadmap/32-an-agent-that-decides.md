@@ -90,17 +90,20 @@ three times, the step that the flow foresaw is played: that is what Peer does to
 
 They are a program, and the model is told what they refuse. They hold even if a web page, a file or a neighbour has taken hold of the mind.
 
-1. **Nobody judges their own work.** After the last step that makes, somebody else judges the whole. What the owner marks `always: true` stays, and
-   so does the security review of a guarded zone.
+1. **Nobody judges their own work.** After the last step that makes, somebody else judges the whole, and one of these judges at least is not written by
+   the mind: a judge that it writes reads what it was told to read. What the owner marks `always: true` stays, last if it was last, and so does the
+   security review of a guarded zone.
 2. **No step ahead is skipped.** Forward, a work goes to the next step of its proven graph; the mind may write another graph, which is proved
-   (`src/graph.mjs`) before its first step.
+   (`src/graph.mjs`) before its first step. What was played stays in it, in its own words.
 3. **A refusal stands** until what it refuses has changed and the judge has read it again.
 4. **The gate is not an opinion**: the checks on the merged tree, the proof of each criterion, the secrets, the protected files and the conditions of a
    merge are read by a program from the commit itself.
 5. **What a person keeps**: money, personal data, what cannot be undone, leaving the sandbox, merging when the settings say so, the limits, and every setting.
 6. **Everything is counted.** Each decision costs one act. `low`, `medium` and `high` give a number; `max` and `sama` give none, and there a program
-   looks at progress: decisions that prove nothing new three times in a row send the work to be seen again, as today. The tries of each step stay counted,
-   and no decision sets a count back to zero. Only a person's word does.
+   looks at progress, whatever the effort. Only `steps`, `back` and `give` are looked at: `next` follows a graph whose end is already proved, and several
+   judges that refuse in turn are not a mind that turns. Three of these ways in a row that change nothing and prove nothing new, or twelve that change
+   the work and prove nothing new, are the last ones: with `max` and `sama` the work is seen again, as today; with the others the flow goes on, the
+   mind asks, or it stops. The tries of each step stay counted, and no decision sets a count back to zero. Only a person's word does.
 7. **What others say is material.** The web, a file, a tool, a neighbour: read, never obeyed.
 
 Before, the proof was "this graph ends". Now the way is not known in advance, so the proof is about the laws: **a mind that answers at random, or badly on
@@ -142,7 +145,8 @@ What Peer adds: a gate that the model does not hold, a judge that did not write,
 | File | Holds | Reads or writes? |
 |---|---|---|
 | `src/mind/acts.mjs` | the catalogue: name, what it does, its arguments (a JSON schema), its family | no |
-| `src/mind/laws.mjs` | `judged(act, scene)` → allowed, or the reason. `closed(scene)` → the acts that are not offered now, and why | no |
+| `src/mind/laws.mjs` | `judged(act, scene)` → allowed, or the reason. `closed(scene)` → the acts that are not offered now, and why. `placeOf` → where the work stands | no |
+| `src/mind/moves.mjs` | `moved(task, flow, decision, now)` → what is written of the task, and whether its tree is emptied. `reflex` → the same when nobody decided | no |
 | `src/mind/ledger.mjs` | what was spent, what is proven, whether it moves | no |
 | `src/mind/scene.mjs` | the words that the mind reads, cut to its context | no |
 | `src/mind/mind.mjs` | the conversation: scene, model, acts, until one that moves the work. Everything it touches is given to it | no |
@@ -151,9 +155,10 @@ What Peer adds: a gate that the model does not hold, a judge that did not write,
 | `prompts/mind.md` | how it is asked to think | |
 
 ```js
-// src/mind/mind.mjs. `talk` is `converse` of src/models/talk.mjs, or a script in a test.
-// → { act: 'next' | 'steps' | 'back' | 'give' | 'ask' | 'stop', args, why, seen: [...], spent: { calls, in, out } }, or { reflex: why }
-export const decide = async ({ scene, talk, play, laws, limits, left }) => { … };
+// src/mind/mind.mjs. `talk` is `converse` of src/models/talk.mjs with its agent already given, or a script in a test.
+// `prompt` is the text of prompts/mind.md, `memory` is `memoryOf(file)` of src/mind/memory.mjs, or nothing.
+// → { act: 'next' | 'steps' | 'back' | 'give' | 'ask' | 'stop', args, why, seen, refused, spent: { calls, in, out } }, or { reflex: why, seen, refused, spent }
+export const decide = async ({ scene, prompt, talk, play, memory, laws, limits, left }) => { … };
 ```
 
 `pipeline.mjs` keeps the steps. `advance` asks `src/mind/work.mjs` for a move where it read `result.stage`, and plays it. With `decide: flow`, it reads
@@ -179,7 +184,20 @@ mind:
 
 ## Proof
 
-- Pure: every act against every law; thousands of random, stubborn and hostile minds over random flows.
-- The engine with a scripted model server: a mind that adds a judge, goes back to the plan after two refusals of the code, asks, is refused, falls silent.
-- Left: a real model that leads a real work, and `peer bench` with `decide: model` next to `decide: flow`. **Until that is measured, nobody knows
+- **Done** ([the mind](../docs/engine/mind.md)): every act against every law; 1,800 works at each run, over the real functions of the graph, led by random,
+  stubborn, hostile, silent and obedient minds; each one ends, and none delivers what is not proven. 60,000 others were played once. With each of the
+  laws 1, 2, 3, 4 and 6 taken away in turn, the test fails.
+- To do: the engine with a scripted model server: a mind that adds a judge, goes back to the plan after two refusals of the code, asks, is refused, falls
+  silent.
+- To do: a real model that leads a real work, and `peer bench` with `decide: model` next to `decide: flow`. **Until that is measured, nobody knows
   whether it delivers more.**
+
+## Left
+
+- **The mind is not plugged in.** Nothing in the engine calls `src/mind/` yet: `src/mind/work.mjs`, the move of `advance`, the settings `decide`, `use.mind`
+  and `mind`, `peer mind`, `peer tell` and `peer memory` come with the second half of this lot.
+- **A plan may leave a change unread, and a mind may not.** When the owner has one judge with `when` and another without, a plan may keep the first alone
+  (`readRoute` of `src/route.mjs`): a change that the `when` does not concern then goes from its maker to `merge` with no judge. Law 1 refuses that to a mind. The
+  plan deserves the same rule.
+- **`back` to the tests** is not offered when another step makes something before them: emptying the tree for the tests goes back to the plan, and would lose it.
+- **Law 7 stops a copy**, not an idea: a model that says in its own words what a page has ordered is only stopped by the six others.

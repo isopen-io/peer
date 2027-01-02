@@ -49,6 +49,7 @@ Start with the [README](../README.md): it installs Peer and has it do a first pi
 
 - [Interfaces and backend](engine/architecture.md): the parts, and what may call what.
 - [Any work is a graph](engine/graph.md): steps, counted loops, what is proved about them.
+- [The mind](engine/mind.md): a model that decides what comes next, and the laws that it cannot go around.
 - [The bench](engine/bench.md): what is better on your own project.
 - [Linux and Windows](engine/linux-and-windows.md): what differs.
 - [The platform Peer is becoming](engine/platform.md): models and generators.

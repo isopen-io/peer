@@ -7,5 +7,6 @@
   "bin": { "peer": "bin/peer" },
   "engines": { "node": ">=22" },
   "scripts": { "test": "node --test \"test/*.test.mjs\"" },
-  "dependencies": { "yaml": "2.9.1" }
+  "dependencies": { "yaml": "2.9.1" },
+  "devDependencies": { "@a2a-js/sdk": "1.3.0" }
 }

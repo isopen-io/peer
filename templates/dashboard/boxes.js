@@ -9,7 +9,7 @@ let count = 0;
 // `inside(box)` describes the content, `box.redraw()` describes it again. → what `box.close(value)` is given, null on Escape.
 export const open = (inside, { title, wide = false, bare = false, firm = false } = {}) => new Promise((done) => {
   const node = document.createElement('dialog'); const id = `box-${count += 1}`; let value = null;
-  node.className = bare ? 'box bare' : wide ? 'box wide' : 'box'; node.setAttribute('closedby', firm ? 'closerequest' : 'any'); node.setAttribute(bare ? 'aria-label' : 'aria-labelledby', bare ? title : id);
+  node.className = bare ? 'box bare' : wide ? `box wide ${wide === true ? '' : wide}`.trim() : 'box'; node.setAttribute('closedby', firm ? 'closerequest' : 'any'); node.setAttribute(bare ? 'aria-label' : 'aria-labelledby', bare ? title : id);
   const box = { node, close: (v = null) => { value = v; node.close(); }, redraw: () => patch(node, bare ? inside(box) : [
     h('header', { class: 'box-head' }, h('h1', { id }, title), h('button', { type: 'button', class: 'quiet round', 'aria-label': 'Close', onclick: () => box.close() }, icon('close'))), inside(box)]) };
   node.addEventListener('close', () => { node.remove(); done(value); });

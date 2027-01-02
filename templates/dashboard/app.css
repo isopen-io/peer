@@ -2,7 +2,7 @@
 :root {
   color-scheme: light dark;
   --s1: .25rem; --s2: .5rem; --s3: .75rem; --s4: 1rem; --s5: 1.25rem; --s6: 1.5rem; --s8: 2rem; --s10: 2.5rem; --s12: 3rem;
-  --t-small: .8125rem; --t-body: .9375rem; --t-lead: 1.0625rem; --t-title: 1.375rem; --t-big: clamp(1.5rem, 1.1rem + 1.6vw, 2.125rem);
+  --t-small: .875rem; --t-body: .9375rem; --t-lead: 1.0625rem; --t-title: 1.375rem; --t-big: clamp(1.5rem, 1.1rem + 1.6vw, 2.125rem);
   --r1: .5rem; --r2: .75rem; --r3: 1.125rem; --round: 99rem;
   --sans: system-ui, -apple-system, "Segoe UI Variable", "Segoe UI", Roboto, "Noto Sans", sans-serif; --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
   --page: light-dark(oklch(97.4% .005 175), oklch(17.5% .009 185));
@@ -41,7 +41,7 @@ h2 { font-size: var(--t-body); font-weight: 650; letter-spacing: -.005em; }
 h3 { font-size: var(--t-lead); font-weight: 600; letter-spacing: -.01em; line-height: 1.35; text-wrap: pretty; }
 h1:focus, main:focus { outline: none; }
 a { color: var(--main); text-underline-offset: .18em; text-decoration-thickness: 1px; }
-code { font: .92em/1.4 var(--mono); overflow-wrap: anywhere; background: var(--calm-tint); border-radius: .3em; padding: .1em .35em; }
+code { font: max(.875rem, .92em)/1.4 var(--mono); overflow-wrap: anywhere; background: var(--calm-tint); border-radius: .3em; padding: .1em .35em; }
 strong { font-weight: 620; }
 time { white-space: nowrap; }
 time, .count, .id, .badge, .figures, .fresh { font-variant-numeric: tabular-nums; }
@@ -76,16 +76,16 @@ summary { cursor: pointer; color: var(--soft); font-weight: 560; min-height: var
 .where { display: flex; align-items: baseline; gap: var(--s2); min-width: 0; flex: 1; white-space: nowrap; } .where strong { overflow: hidden; text-overflow: ellipsis; } .fresh { color: var(--soft); font-size: var(--t-small); }
 .live { flex: none; align-self: center; width: .5rem; height: .5rem; border-radius: 50%; background: var(--good); } .live[data-lost] { background: none; border: 2px solid var(--bad); }
 .find { color: var(--soft); font-weight: 450; background: var(--card); } .find kbd { margin-left: var(--s8); }
-kbd { display: inline-block; font: 500 .75rem/1 var(--sans); padding: .25rem .375rem; border: 1px solid var(--line); border-radius: .3rem; background: var(--sunk); color: var(--soft); }
+kbd { display: inline-block; font: 500 .875rem/1 var(--sans); padding: .25rem .375rem; border: 1px solid var(--line); border-radius: .3rem; background: var(--sunk); color: var(--soft); }
 .who { color: var(--ink) !important; padding-inline: var(--s1) var(--s3); } .face { display: grid; place-items: center; flex: none; width: 1.875rem; height: 1.875rem; border-radius: 50%; background: var(--work-tint); color: var(--work); font-weight: 650; font-size: var(--t-small); }
 .menu { position: fixed; inset: calc(3.5rem + env(safe-area-inset-top)) max(var(--s4), env(safe-area-inset-right)) auto auto; width: min(20rem, calc(100vw - 2rem)); margin: 0; padding: var(--s4); border: 1px solid var(--line); border-radius: var(--r2); background: var(--lift); color: var(--ink); box-shadow: var(--shade-high); } .menu:popover-open { display: grid; gap: var(--s3); } .rights { display: grid; gap: var(--s1); } .rights li { display: flex; gap: var(--s2); align-items: center; } .rights .icon { width: 1rem; color: var(--work); }
 .content { position: relative; grid-area: content; overflow: auto; overscroll-behavior: contain; padding: var(--s2) max(var(--s4), env(safe-area-inset-right)) var(--s8) max(var(--s4), env(safe-area-inset-left)); view-transition-name: content; }
 .place-body { max-width: 92rem; margin-inline: auto; display: grid; gap: var(--s5); align-content: start; }
 .rail { grid-area: rail; padding: var(--s1) max(var(--s2), env(safe-area-inset-right)) max(var(--s1), env(safe-area-inset-bottom)) max(var(--s2), env(safe-area-inset-left)); border-top: 1px solid var(--line); background: var(--card); }
 .rail ul { display: flex; justify-content: space-around; } .rail li { flex: 1; max-width: 9rem; } .brand { display: none; }
-.place { display: grid; justify-items: center; gap: .125rem; padding: var(--s1); min-height: 3.25rem; align-content: center; border-radius: var(--r2); color: var(--soft); text-decoration: none; font-size: .75rem; font-weight: 560; }
+.place { display: grid; justify-items: center; gap: .125rem; padding: var(--s1); min-height: 3.25rem; align-content: center; border-radius: var(--r2); color: var(--soft); text-decoration: none; font-size: .875rem; font-weight: 560; }
 .place-icon { position: relative; display: grid; place-items: center; width: 3.25rem; height: 1.75rem; border-radius: var(--round); } .place[aria-current] { color: var(--ink); } .place[aria-current] .place-icon { background: var(--work-tint); color: var(--work); }
-.badge { position: absolute; top: -.25rem; right: .375rem; min-width: 1.125rem; height: 1.125rem; padding: 0 .3rem; border-radius: var(--round); background: var(--you); color: light-dark(oklch(100% 0 0), oklch(22% .05 80)); font: 650 .6875rem/1.125rem var(--sans); text-align: center; }
+.badge { position: absolute; top: -.375rem; right: -.25rem; min-width: 1.25rem; height: 1.25rem; padding: 0 .3rem; border-radius: var(--round); background: var(--you); color: light-dark(oklch(100% 0 0), oklch(22% .05 80)); font: 650 .875rem/1.25rem var(--sans); text-align: center; }
 .banners:empty { display: none; } .banners { display: grid; gap: var(--s2); max-width: 92rem; margin: 0 auto var(--s3); } .banner { display: flex; gap: var(--s3); padding: var(--s3) var(--s4); border-radius: var(--r2); }
 @media (width < 45rem) {
   .find { border-color: transparent; background: none; padding: 0; width: var(--target); border-radius: 50%; } .find span, .find kbd, .who-name { display: none; } .who { padding: 0; width: var(--target); }
@@ -94,11 +94,13 @@ kbd { display: inline-block; font: 500 .75rem/1 var(--sans); padding: .25rem .37
 @media (width >= 45rem) {
   .shell { grid: "rail top" auto "rail content" minmax(0, 1fr) / auto minmax(0, 1fr); }
   .top { padding: var(--s3) var(--s6); } .content { padding: var(--s2) var(--s6) var(--s10); scrollbar-gutter: stable; }
-  .rail { width: 5.5rem; padding: var(--s4) var(--s2); border: 0; border-right: 1px solid var(--line); display: grid; gap: var(--s6); align-content: start; } .rail ul { display: grid; gap: var(--s1); justify-content: stretch; } .rail li { max-width: none; } .brand { display: grid; place-items: center; } .brand span { display: none; } .place:hover { background: var(--calm-tint); color: var(--ink); }
+  .rail { width: 6rem; padding: var(--s4) var(--s2); border: 0; border-right: 1px solid var(--line); display: grid; gap: var(--s6); align-content: start; } .rail ul { display: grid; gap: var(--s1); justify-content: stretch; } .rail li { max-width: none; } .brand { display: grid; place-items: center; } .brand span { display: none; } .place:hover { background: var(--calm-tint); color: var(--ink); }
 }
+/* Under its icon, a long name keeps its first letters: the whole of it is read aloud, and shown where there is room. */
+@media (width < 75rem) { .rest { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 @media (width >= 75rem) {
   .rail { width: 14.5rem; padding: var(--s4) var(--s3); } .brand { display: flex; gap: var(--s3); padding-inline: var(--s2); color: var(--ink); text-decoration: none; font-size: 1.1875rem; font-weight: 680; letter-spacing: -.02em; } .brand span { display: inline; }
-  .place { display: flex; align-items: center; justify-content: flex-start; gap: var(--s3); min-height: 2.5rem; padding: 0 var(--s3); font-size: var(--t-body); border-radius: var(--r1); } .place-icon { display: contents; } .place[aria-current] { background: var(--work-tint); color: var(--work); } .badge { position: static; order: 2; margin-left: auto; min-width: 1.375rem; height: 1.375rem; line-height: 1.375rem; font-size: .75rem; } .place { flex-wrap: nowrap; }
+  .place { display: flex; align-items: center; justify-content: flex-start; gap: var(--s3); min-height: 2.5rem; padding: 0 var(--s3); font-size: var(--t-body); border-radius: var(--r1); } .place-icon { display: contents; } .place[aria-current] { background: var(--work-tint); color: var(--work); } .badge { position: static; order: 2; margin-left: auto; min-width: 1.375rem; height: 1.375rem; line-height: 1.375rem; } .place { flex-wrap: nowrap; }
 }
 
 /* --- the door --- */

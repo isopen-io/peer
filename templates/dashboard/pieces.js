@@ -1,5 +1,6 @@
 // The small parts that every place uses: a state with its icon and its word, an age, the steps of a task, a figure, an
 // empty place, a place not read yet.
+import { toast } from './boxes.js';
 import { h } from './dom.js';
 import { icon } from './icons.js';
 import { now, wrong } from './store.js';
@@ -23,6 +24,8 @@ export const empty = (name, title, text, ...more) => h('div', { class: 'empty' }
 export const loading = (n = 3, word = 'Reading') => h('div', { class: 'loading', role: 'status' }, h('span', { class: 'unseen' }, word), Array.from({ length: n }, (_, i) => h('div', { class: 'bone', key: i })));
 export const trouble = (text, next) => h('div', { class: 'note', 'data-tone': 'bad' }, icon('alert'), h('div', {}, h('p', {}, h('strong', {}, sentence(text))), next && h('p', { class: 'soft' }, next)));
 export const note = (tone, name, ...inside) => h('div', { class: 'note', 'data-tone': tone }, icon(name), h('div', {}, inside));
+// A part of a place, with its heading and what stands beside it.
+export const panel = (id, heading, more, ...inside) => h('section', { class: 'panel', key: id, 'data-panel': id, 'aria-labelledby': `p-${id}` }, h('header', {}, h('h2', { id: `p-${id}` }, heading), more), inside);
 export const title = (text, ...more) => h('div', { class: 'title' }, h('h1', { tabindex: -1 }, text), more);
 
 // One press, one change: the button rests until the answer, and what went wrong is said beside it. A button at rest, or gone,
@@ -43,3 +46,5 @@ export const bytesIn = (file) => new Blob([Uint8Array.from(atob(file.data), (c) 
 export const keepFile = (file) => { const link = document.createElement('a'); link.href = URL.createObjectURL(bytesIn(file)); link.download = file.name; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 60_000); };
 // The ways into a machine that are open: Sonde, and a terminal (waysOf, in words.js).
 export const ways = (list, name) => list.some((w) => w.to) && h('p', { class: 'card-ways', key: 'ways' }, list.filter((w) => w.to).map((w) => h('a', { key: w.word, href: w.to, 'aria-label': w.word === 'Sonde' ? `Sonde, the machine of ${name}` : `Terminal of ${name}` }, icon(w.icon), w.word)));
+// A command to type at the machine, with what copies it.
+export const command = (text) => h('span', { class: 'command', key: text }, h('code', { tabindex: 0 }, text), h('button', { type: 'button', class: 'quiet round', 'aria-label': `Copy: ${text}`, title: 'Copy', onclick: async () => { try { await navigator.clipboard.writeText(text); toast('Copied'); } catch { toast('Select it and copy it'); } } }, icon('copy')));

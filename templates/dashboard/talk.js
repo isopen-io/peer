@@ -6,6 +6,7 @@ import { placed } from './compose.js';
 import { h, out } from './dom.js';
 import { icon } from './icons.js';
 import { Failed } from './key.js';
+import { drawMind, drawTell } from './mind.js';
 import { age, exact, loading, note, pill, presser, steps, title, trouble } from './pieces.js';
 import { at, call, change, GIVEN_UP, got, redraw, S, wrong } from './store.js';
 import { kindOfGiven, lookOf, shelfFound, shelfOf } from './shelf.js';
@@ -22,6 +23,8 @@ const settle = (first) => {
   const box = log(); if (!box) return; const last = box.querySelector('.proposal:not(.old)');
   if (first && T.read.status === 'proposed' && last) box.scrollTop = Math.max(0, last.offsetTop - 12); else if (first || T.low) box.scrollTop = box.scrollHeight;
 };
+// What a mind decides comes by itself, below what was said: in view for who was at the bottom.
+const stay = (mind) => { const n = mind ? mind.earlier + mind.moments.length + (mind.unread ? 0.5 : 0) : 0; if (T.told === n) return; T.told = n; const box = log(); const low = T.low || !box || box.scrollHeight - box.scrollTop - box.clientHeight < 80; if (low) requestAnimationFrame(() => { const b = log(); if (b) b.scrollTop = b.scrollHeight; }); };
 const show = (read) => { const first = T.read === null; const more = first || T.read.count !== read.count; const box = log(); T.low = box ? box.scrollHeight - box.scrollTop - box.clientHeight < 80 : true; T.read = read; T.error = null; redraw(); if (more) settle(first); };
 const follow = async (mine) => {
   while (T === mine) {
@@ -83,14 +86,14 @@ const whole = (s, { pieces, criteria, looks }) => [
   pieces.length > 0 ? h('ol', { class: 'cut', 'aria-label': 'Its pieces' }, pieces.map((p) => h('li', { key: p.id }, h('span', { class: 'soft small' }, p.id), toSession(s, p.id, p.title), pill(pieceStand(p))))) : h('p', { class: 'soft' }, `${placeName(s.instance, S.me)} opens its pieces as soon as it is free.`),
   looks > 0 && criteria.some((c) => c.reached === false) && [h('h4', {}, 'Still missing'), h('ul', { class: 'lacks' }, criteria.filter((c) => c.reached === false).map((c, i) => h('li', { key: i }, h('strong', {}, c.text), h('span', { class: 'soft' }, c.left ? `You left ${c.left} out. ${sentence(c.missing)}` : sentence(c.missing)))))],
 ];
-const work = (s) => {
-  if (!s || s.status !== 'accepted') return null; const { goal, piece } = T.read ?? {}; const { task: t, production: p } = s; const url = t?.url ?? null; const stopped = t?.stopped ?? p?.stopped;
+const work = (s, mind) => {
+  if (!s || s.status !== 'accepted') return null; const waits = Boolean(mind?.waits); const { goal, piece } = T.read ?? {}; const { task: t, production: p } = s; const url = t?.url ?? null; const stopped = t?.stopped ?? p?.stopped;
   return h('section', { class: 'work', 'aria-label': 'The work' },
-    h('header', {}, h('h3', {}, stopped ? 'The work stopped' : goal && !goal.over && goal.pieces.length > 0 ? merged(goal.pieces) : t?.stage === 'closed' ? 'Delivered' : url ? 'The pull request is ready' : t?.stage || p ? 'Under way' : 'Accepted, waiting for its turn'), url && h('span', { class: 'button main' }, icon('pull'), out(url, 'Pull request'))),
+    h('header', {}, h('h3', {}, waits ? 'It waits for your answer' : stopped ? 'The work stopped' : goal && !goal.over && goal.pieces.length > 0 ? merged(goal.pieces) : t?.stage === 'closed' ? 'Delivered' : url ? 'The pull request is ready' : t?.stage || p ? 'Under way' : 'Accepted, waiting for its turn'), url && h('span', { class: 'button main' }, icon('pull'), out(url, 'Pull request'))),
     url?.startsWith('peer:') && !runsIt(S.me) && t?.stage === 'open' && h('p', { class: 'soft', key: 'read' }, 'Whoever runs this platform reads it, then merges it.'),
     piece && h('p', { class: 'soft' }, 'One piece of ', toSession(s, piece.of, piece.of), piece.state === 'waits' && piece.waits.length > 0 ? [', it starts once ', piece.waits.flatMap((id, i) => [i > 0 && ' and ', toSession(s, id, id)]), ` ${piece.waits.length > 1 ? 'are' : 'is'} merged.`] : piece.state === 'blocked' ? '. It cannot start: what it needs will not come.' : '.'),
-    goal && whole(s, goal), t?.stage && !goal && steps(t, { named: true }),
-    stopped && [h('p', { class: 'lines' }, sentence(stopped)), S.me.write && S.me.may.includes('control') && t && h('button', { type: 'button', disabled: press.busy !== null, onclick: () => retry(s) }, icon('retry'), goal ? 'Go on' : 'Try again from this step'),
+    goal && whole(s, goal), t?.stage && !goal && steps(waits ? { ...t, stopped: null } : t, { named: true }),
+    stopped && [!waits && h('p', { class: 'lines' }, sentence(stopped)), S.me.write && S.me.may.includes('control') && t && h('button', { type: 'button', disabled: press.busy !== null, onclick: () => retry(s) }, icon('retry'), goal ? 'Go on' : waits ? 'Let it decide without an answer' : 'Try again from this step'),
       !goal && t?.further && S.me.write && S.me.may.includes('control') && h('button', { type: 'button', key: 'further', class: 'quiet', disabled: press.busy !== null, onclick: () => retry(s, 'max') }, icon('retry'), 'Go on until it is solved (effort max)')],
     !t?.stage && !p && !goal && !['blocked'].includes(piece?.state) && !(piece?.waits.length > 0) && h('p', { class: 'soft' }, s.ahead > 0 ? `${many(s.ahead, 'accepted session')} on ${placeName(s.instance, S.me)} ${s.ahead === 1 ? 'goes' : 'go'} first.` : `${placeName(s.instance, S.me)} takes it as soon as it is free.`),
     (p || t?.stage) && !goal && S.me.may.includes('read') && h('button', { type: 'button', key: 'way', onclick: () => openWay({ instance: s.instance, project: s.project, number: s.id, name: s.id, may: Boolean(t) && S.me.write && S.me.may.includes('control') }) }, 'See its steps and loops'),
@@ -122,7 +125,7 @@ const reply = (read) => { const b = isHere(T) ? bags[keyOf(T)] ??= bag() : null;
 export const drawTalk = (listed) => {
   if (!T) return loading(3); const { read, error } = T;
   // The conversation is waited for, the list is read now and then: what the first says is newer.
-  const s = listed && read && listed.status !== read.status ? upTo(listed, read) : listed; const about = s ?? T; const mayAnswer = mayGoOn({ ...read, instance: T.instance }, S.me); const going = read && !['accepted', 'cancelled'].includes(read.status); const went = placed.key === keyOf(T) ? placed : null;
+  const s = listed && read && listed.status !== read.status ? upTo(listed, read) : listed; const about = s ?? T; const mayAnswer = mayGoOn({ ...read, instance: T.instance }, S.me); const going = read && !['accepted', 'cancelled'].includes(read.status); const led = read?.status === 'accepted' && !read.goal && s?.task ? got(at.mind(s)) : null; const task = { instance: T.instance, project: T.project, number: T.id, name: T.id }; stay(led); const went = placed.key === keyOf(T) ? placed : null;
   const fleet = got('/fleet.json')?.instances; const waits = read && waitLine({ ...read, instance: T.instance, project: T.project }, fleet);
   return h('div', { class: 'talk', key: keyOf(T) },
     h('header', { class: 'talk-head' }, h('a', { class: 'back quiet round button', href: hashOf('sessions'), 'aria-label': 'Back to the sessions' }, icon('back')),
@@ -132,6 +135,6 @@ export const drawTalk = (listed) => {
       went && S.me.may.includes('read') && h('div', { class: 'note went', 'data-tone': 'work', key: 'went' }, icon('choose'), h('div', {}, h('p', {}, h('strong', {}, `${went.chosen ? 'The fleet chose' : 'Sent to'} ${went.instance}`)), whyLine(went) && h('p', { class: 'soft' }, whyLine(went)))),
       read ? h('ol', { class: 'events', role: 'list', key: 'events' }, read.events.map((e, i) => event(e, i, read)).filter(Boolean)) : error ? trouble(wrong(error), error.code === 404 ? 'It may have been removed on that machine.' : 'This page tries again by itself.') : loading(3),
       read?.status === 'thinking' && (waits ? h('p', { class: 'mark-line', key: 'waits' }, icon('clock'), h('span', {}, waits)) : h('p', { class: 'thinking', key: 'thinking' }, h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), 'Peer reads the repository. Under a task, it answers between two steps.')),
-      placeNote(about), read && error && h('p', { class: 'soft small', key: 'late' }, `${placeName(about.instance, S.me)} does not answer right now. This is what it said last.`), work(s))),
-    going && (mayAnswer ? reply(read) : h('p', { class: 'reply soft' }, icon('lock'), S.me.write ? ' You may read this session. Only who opened it, or the owner, goes on with it.' : ' This page is read-only: answer it on the machine, with "peer talk".')), !going && press.error && h('p', { class: 'reply wrong', role: 'alert' }, press.error));
+      placeNote(about), read && error && h('p', { class: 'soft small', key: 'late' }, `${placeName(about.instance, S.me)} does not answer right now. This is what it said last.`), drawMind(task, led, redraw), work(s, led))),
+    going && (mayAnswer ? reply(read) : h('p', { class: 'reply soft' }, icon('lock'), S.me.write ? ' You may read this session. Only who opened it, or the owner, goes on with it.' : ' This page is read-only: answer it on the machine, with "peer talk".')), !going && (drawTell(task, led, { may: S.me.write && S.me.may.includes('control'), press, again: redraw, stopped: Boolean(s?.task?.stopped), done: () => { T.low = true; } }) ?? (press.error && h('p', { class: 'reply wrong', role: 'alert' }, press.error))));
 };

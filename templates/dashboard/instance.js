@@ -3,16 +3,18 @@
 import { sure, toast } from './boxes.js';
 import { arrows, h, out } from './dom.js';
 import { icon } from './icons.js';
-import { age, empty, exact, loading, note, pill, presser, steps, title, trouble } from './pieces.js';
+import { openMemory } from './mind.js';
+import { drawModels } from './models.js';
+import { age, empty, exact, loading, note, panel, pill, presser, steps, title, trouble } from './pieces.js';
 import { at, change, GIVEN_UP, got, redraw, S, troubleWith } from './store.js';
 import { chooseMachine, drawSonde } from './sonde.js';
+import { drawTeam } from './team.js';
 import { drawTerminal } from './terminal.js';
 import { openPhases } from './phases.js';
 import { drawGraph, openMap, openWay } from './way.js';
 import { answers, atStep, hashOf, LINK_HELP, machineLine, many, said, sentence, sondeOf, spent, stateOf, VIEWS } from './words.js';
 
 const press = presser(() => redraw()); const enc = encodeURIComponent;
-const panel = (id, heading, more, ...inside) => h('section', { class: 'panel', key: id, 'data-panel': id, 'aria-labelledby': `p-${id}` }, h('header', {}, h('h2', { id: `p-${id}` }, heading), more), inside);
 const hold = async (name, paused) => {
   if (!paused && !await sure({ title: `Pause ${name}?`, text: 'The task under way ends first. Nothing new starts until somebody resumes it.', yes: 'Pause it' })) return;
   press.run('hold', async () => { if (await change(paused ? 'resume' : 'pause', `/instances/${enc(name)}/${paused ? 'resume' : 'pause'}`, { what: `${paused ? 'Resume' : 'Pause'} ${name}` }) !== GIVEN_UP) toast(`${name} is ${paused ? 'working again' : 'paused'}`); });
@@ -28,7 +30,7 @@ const heldPanel = (s) => {
   return all.length > 0 && panel('held', 'What holds it back', null, h('ul', { class: 'rows', role: 'list' }, all.map((x) => h('li', { key: x.text }, icon('hold'), h('div', {}, h('p', {}, h('strong', {}, x.text), x.since && h('span', { class: 'soft' }, ', for ', age(x.since))), h('p', { class: 'soft' }, x.remedy))))));
 };
 const waitingPanel = (name, s, may) => panel('waiting', 'Waiting for you', s.waiting.length > 0 && h('span', { class: 'count' }, s.waiting.length), s.waiting.length === 0 ? h('p', { class: 'soft' }, 'Nothing. Peer says it when it needs you.')
-  : h('ul', { class: 'rows', role: 'list', onkeydown: arrows }, s.waiting.map((w) => h('li', { key: `${w.project} ${w.number}` }, icon(/^stopped/.test(w.text) ? 'stopped' : w.url ? 'pull' : w.talk ? 'question' : 'stopped'), h('div', {}, h('p', { class: 'id' }, `${w.project} ${w.name}`), h('p', {}, sentence(said(w.text)))),
+  : h('ul', { class: 'rows', role: 'list', onkeydown: arrows }, s.waiting.map((w) => h('li', { key: `${w.project} ${w.number}` }, icon(/^stopped: it asks you/.test(w.text) ? 'question' : /^stopped/.test(w.text) ? 'stopped' : w.url ? 'pull' : w.talk ? 'question' : 'stopped'), h('div', {}, h('p', { class: 'id' }, `${w.project} ${w.name}`), h('p', {}, sentence(said(w.text)))),
     !w.talk && w.task && details(name, w.project, w, may), w.talk ? h('a', { class: 'button', 'data-entry': '', href: hashOf('sessions', name, w.project, w.number), 'aria-label': `Read ${w.project} ${w.name}` }, 'Read') : w.url ? h('span', { class: 'button' }, out(w.url, 'Pull request')) : may.includes('control') && h('button', { type: 'button', 'data-entry': '', disabled: press.busy !== null, onclick: () => retry(name, w.project, w.number), 'aria-label': `Retry ${w.project} ${w.name}` }, icon('retry'), 'Retry')))));
 const TASK = (t) => (t.stopped ? ['bad', 'stopped', `Stopped at ${t.stage}`] : t.refused ? ['calm', 'close', 'Refused'] : t.stage === 'closed' ? ['good', 'done', 'Delivered'] : t.stage === 'open' ? (t.later ? ['work', 'pull', 'Merges once its CI is green'] : ['you', 'pull', 'To be merged']) : ['work', 'bolt', atStep(t.stage)]);
 const task = (name, project, may) => (t) => { const [tone, sign, text] = TASK(t); return h('li', { key: t.number }, h('button', { type: 'button', class: 'id plain', onclick: () => openWay({ instance: name, project, number: t.number, name: t.name, may: may.includes('control') }), 'aria-label': `Details of ${project} ${t.name}` }, t.name), h('span', { class: 'grow soft' }, t.branch ?? ''), pill({ tone, icon: sign, text }), t.url && out(t.url, icon('out'), h('span', { class: 'unseen' }, `Pull request of ${t.name}`))); };
@@ -37,8 +39,9 @@ const project = (name, may) => (p) => {
   const live = p.tasks.filter((t) => t.stage !== 'closed' || t.stopped); const done = p.tasks.filter((t) => !live.includes(t)).reverse();
   return h('li', { key: p.name, class: 'project' }, h('header', {}, h('h3', {}, p.name), h('p', { class: 'soft small' }, `${p.repo}@${p.base}${p.enabled ? '' : ', disabled'}`)),
     live.length > 0 ? h('ul', { class: 'tasks', role: 'list' }, live.map(line)) : h('p', { class: 'soft small' }, 'No task under way.'),
-    h('button', { type: 'button', class: 'quiet', key: 'phases', 'aria-label': `Phases of ${p.name}`, onclick: () => openPhases(name, p.name, may.includes('talk')) }, 'Phases, and what comes next'),
-    p.issues > 0 && h('button', { type: 'button', class: 'quiet', key: 'map', onclick: () => openMap(name, p.name) }, `What holds what, among ${many(p.issues, 'open issue')}`),
+    h('div', { class: 'row project-does', key: 'does' }, h('button', { type: 'button', class: 'quiet', key: 'phases', 'aria-label': `Phases of ${p.name}`, onclick: () => openPhases(name, p.name, may.includes('talk')) }, 'Phases, and what comes next'),
+      h('button', { type: 'button', class: 'quiet', key: 'memory', 'aria-label': `What it remembers of ${p.name}`, onclick: () => openMemory(name, p.name, may.includes('control')) }, 'What it remembers'),
+      p.issues > 0 && h('button', { type: 'button', class: 'quiet', key: 'map', onclick: () => openMap(name, p.name) }, `What holds what, among ${many(p.issues, 'open issue')}`)),
     done.length > 0 && h('details', { key: 'done' }, h('summary', {}, `${done.length} delivered`), h('ul', { class: 'tasks', role: 'list' }, done.slice(0, 50).map(line))));
 };
 const lately = (s) => panel('lately', 'Lately', null, s.journal.length === 0 ? h('p', { class: 'soft' }, 'Nothing yet.') : h('ul', { class: 'lately', role: 'list' }, s.journal.map((j, i) => h('li', { key: `${j.at} ${i}` }, h('span', { class: 'id' }, `${j.project} ${j.name}`), h('span', { class: 'grow' }, j.text), h('span', { class: 'soft small', title: exact(j.at) }, age(j.at, { after: ' ago' }))))));
@@ -48,9 +51,9 @@ const checkup = (name) => {
   return panel('check', 'Check-up', read && h('span', { class: 'soft small' }, age(read.at, { after: ' ago' })), !read ? (error ? h('p', { class: 'soft' }, `No check-up: ${error.message}.`) : loading(1)) : [bad.length > 0 && h('ul', { class: 'checks', role: 'list' }, bad.map(line)), good.length > 0 && (bad.length === 0 ? h('ul', { class: 'checks', role: 'list' }, good.map(line)) : h('details', { key: 'good' }, h('summary', {}, `${many(good.length, 'thing')} in order`), h('ul', { class: 'checks', role: 'list' }, good.map(line))))]);
 };
 
-// An instance is its work; its machine, in Sonde; and a terminal on it: the same three wherever it runs.
-const TABS = [[undefined, 'Work', 'bolt'], ['sonde', 'Sonde', 'machine'], ['terminal', 'Terminal', 'terminal']];
-const tabs = (name, view, about) => { const mine = TABS.filter(([v]) => !v || v === view || (v === 'sonde' ? about?.may ?? S.me.may : S.me.may).includes(VIEWS[v])); return mine.length > 1 && h('div', { class: 'views' }, h('nav', { 'aria-label': `Views of ${name}` }, mine.map(([v, word, sign]) => h('a', { key: word, href: v === 'sonde' ? sondeOf(name) : hashOf('fleet', name, ...(v ? [v] : [])), 'aria-current': v === view ? 'page' : undefined }, icon(sign), word))), view === 'sonde' && chooseMachine(name)); };
+// An instance is its work; the models that do it; its neighbours; its machine, in Sonde; and a terminal on it: the same wherever it runs.
+const TABS = [[undefined, 'Work', 'bolt'], ['models', 'Models', 'choose'], ['team', 'Team', 'team'], ['sonde', 'Sonde', 'machine'], ['terminal', 'Terminal', 'terminal']];
+const tabs = (name, view, about) => { const mine = TABS.filter(([v]) => !v || v === view || (['sonde', 'models', 'team'].includes(v) ? about?.may ?? S.me.may : S.me.may).includes(VIEWS[v])); return mine.length > 1 && h('div', { class: 'views' }, h('nav', { 'aria-label': `Views of ${name}` }, mine.map(([v, word, sign]) => h('a', { key: word, href: v === 'sonde' ? sondeOf(name) : hashOf('fleet', name, ...(v ? [v] : [])), 'aria-current': v === view ? 'page' : undefined }, icon(sign), word))), view === 'sonde' && chooseMachine(name)); };
 
 export const drawInstance = () => {
   const { instance: name, view } = S.route; const path = at.state(name); const s = got(path); const error = troubleWith(path); const about = got('/fleet.json')?.instances.find((i) => i.name === name); const lost = about && !answers(about);
@@ -63,7 +66,9 @@ export const drawInstance = () => {
   if (view === 'terminal') return [head, drawTerminal(name, about)]; if (view === 'sonde') return [head, drawSonde(name, about)];
   if (about && !lost && !about.may.includes('read')) return [head, empty('lock', 'Its state is not shown here', `The link to ${name} gives its sessions, not its state. On that machine, invite this instance again with "--may ${['read', ...about.link.may].join(',')}".`)];
   if (!s) return [head, error ? trouble(error.message, 'This page tries again by itself.') : loading(4)];
-  return [head, lost && note('bad', 'silent', h('p', {}, h('strong', {}, stateOf(about).text), about.link.seen && [', last seen ', age(about.link.seen), ' ago'], '. What follows is from before.'), h('p', { class: 'soft' }, LINK_HELP[about.link.state])),
+  const old = lost && note('bad', 'silent', h('p', {}, h('strong', {}, stateOf(about).text), about.link.seen && [', last seen ', age(about.link.seen), ' ago'], '. What follows is from before.'), h('p', { class: 'soft' }, LINK_HELP[about.link.state]));
+  if (view === 'models' || view === 'team') return [head, old, (view === 'models' ? drawModels : drawTeam)(name, may)];
+  return [head, old,
     may.length === 0 && !s.write && S.me.write && note('calm', 'lock', h('p', {}, about?.link && about.link.may.every((r) => r === 'read') ? `The link to ${name} only reads. For more, invite this instance again on that machine, with "--may read,talk,control".` : `${name} may only be read. On that machine: peer config set dashboard.write true.`)),
-    h('div', { class: 'panels', 'data-old': lost ? '' : undefined }, h('div', { class: 'column', key: 'a' }, heldPanel({ ...s, elsewhere: about && !about.self }), nowPanel(name, s, may), waitingPanel(name, s, may), panel('projects', 'Projects', null, s.projects.length === 0 ? h('p', { class: 'soft' }, about && !about.self ? 'Its link names no repository. To see some, invite this instance again on that machine, with "--projects".' : 'No project yet. On the machine: peer init owner/name') : h('ul', { class: 'projects', role: 'list' }, s.projects.map(project(name, may))))), h('div', { class: 'column', key: 'b' }, checkup(name), lately(s)))];
+    h('div', { class: 'panels', 'data-old': lost ? '' : undefined }, h('div', { class: 'column first', key: 'now' }, heldPanel({ ...s, elsewhere: about && !about.self }), nowPanel(name, s, may)), h('div', { class: 'column', key: 'a' }, waitingPanel(name, s, may), panel('projects', 'Projects', null, s.projects.length === 0 ? h('p', { class: 'soft' }, about && !about.self ? 'Its link names no repository. To see some, invite this instance again on that machine, with "--projects".' : 'No project yet. On the machine: peer init owner/name') : h('ul', { class: 'projects', role: 'list' }, s.projects.map(project(name, may))))), h('div', { class: 'column', key: 'b' }, checkup(name), lately(s)))];
 };

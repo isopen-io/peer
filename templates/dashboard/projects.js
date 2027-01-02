@@ -3,7 +3,7 @@
 import { open, toast, wrongLine } from './boxes.js';
 import { arrows, h, out } from './dom.js';
 import { icon } from './icons.js';
-import { age, empty, loading, note, pill, presser, title, trouble } from './pieces.js';
+import { age, command, empty, loading, note, pill, presser, title, trouble } from './pieces.js';
 import { drawOne } from './pull.js';
 import { call, change, GIVEN_UP, go, got, redraw, refresh, S, troubleWith, wrong } from './store.js';
 import { hashOf, itemState, many, sentence, WHERE } from './words.js';
@@ -13,8 +13,6 @@ const LONG = () => AbortSignal.timeout(10 * 60_000); // a whole history may have
 const mayMake = (me) => me.write && me.may.includes('admin'); const mayWriteTask = (me) => me.write && me.may.includes('talk');
 const all = () => got('/projects.json')?.projects ?? []; const named = (name) => all().find((p) => p.name === name) ?? null;
 
-// A command to type at the machine, with what copies it.
-const command = (text) => h('span', { class: 'command', key: text }, h('code', { tabindex: 0 }, text), h('button', { type: 'button', class: 'quiet round', 'aria-label': `Copy: ${text}`, title: 'Copy', onclick: async () => { try { await navigator.clipboard.writeText(text); toast('Copied'); } catch { toast('Select it and copy it'); } } }, icon('copy')));
 
 // --- what this machine has ----------------------------------------------------------------------------
 const again = () => press.run('again', async () => { await call('/projects.json?again=1'); await refresh({ all: true }); });

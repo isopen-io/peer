@@ -2,6 +2,8 @@
 
 ## Goal
 
+> How many sessions each Peer can open, work of any kind, and machines that nobody can reach: [36](36-room-and-shared-work.md).
+
 A heavy work is shared. One Peer leads; others, on the same machine, in the fleet or elsewhere, take parts of it, ask questions, and deliver. Agents that
 are not Peer may be asked too, and may ask Peer.
 

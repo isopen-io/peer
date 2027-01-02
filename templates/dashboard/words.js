@@ -117,7 +117,7 @@ export const standing = (s, instances) => {
 };
 // Where a piece of a large request stands. → { tone, icon, text }
 export const pieceStand = ({ state, waits = [], held }) => { const [tone, icon, text] = {
-  delivered: ['good', 'done', 'Delivered'], open: ['you', 'pull', 'Pull request open'], 'at work': ['work', 'bolt', 'At work'], stopped: ['bad', 'stopped', 'Stopped'], refused: ['calm', 'close', 'Refused'], 'given up': ['calm', 'close', 'Given up'], blocked: ['calm', 'close', 'Cannot start'], failed: ['calm', 'close', 'Did not work'], 'left behind': ['calm', 'close', 'Left out'],
+  delivered: ['good', 'done', 'Delivered'], open: ['you', 'pull', 'Pull request open'], 'at work': ['work', 'bolt', 'At work'], given: ['work', 'bolt', 'Made by another Peer'], stopped: ['bad', 'stopped', 'Stopped'], refused: ['calm', 'close', 'Refused'], 'given up': ['calm', 'close', 'Given up'], blocked: ['calm', 'close', 'Cannot start'], failed: ['calm', 'close', 'Did not work'], 'left behind': ['calm', 'close', 'Left out'],
 }[state] ?? ['calm', 'clock', waits.length > 0 ? `After ${waits.join(', ')}` : held ? 'Waits with the rest' : 'Starts next']; return { tone, icon, text }; };
 export const merged = (pieces) => `${pieces.filter((p) => p.state === 'delivered').length} of ${many(pieces.length, 'piece')} delivered`;
 // What the last look at the goal found, in one line.

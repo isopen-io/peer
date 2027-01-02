@@ -2,6 +2,8 @@
 
 ## Goal
 
+> This lot leads work on code. Every other kind of work is led by the same mind in [35](35-any-kind-of-project.md).
+
 Peer stops being a program that plays steps in which a model fills the blanks. It becomes an agent: **at each moment of a work, a model
 reads where things stand and says what comes next**. It reads the code itself, tries things, asks, changes its mind, hands work to others.
 

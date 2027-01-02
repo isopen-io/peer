@@ -58,6 +58,9 @@ run for real, on the machine it is meant for.
 | A model decides each step of a work, under laws that a program keeps | yes, on by default; `decide: flow` does without it | thousands of simulated works, and the engine itself with a scripted model server; no real model | 32 |
 | Any model for any role, commercial or not, its key out of the reach of agents | yes, with imitated providers | OpenCode, Codex and Claude Code through the real sandbox on Linux; no real key at a real provider | 33 |
 | Several Peers, and other agents, on one heavy work | yes: the pieces of a goal go to those that are free, and what comes back is proven again here; a mind gives, takes back and answers | three instances on one Linux, whose sessions are scripts, with a leader killed before each of its writes, and the official library of A2A; no real model, no two machines, no measure of the time | 34 |
+| One agent for any kind of project: an application, a launch, a film, a study, something nobody foresaw | designed | no | 35 |
+| Every Peer takes work and gives some, says how many sessions it can open now, and a heavy work spreads over those that have room | designed | no | 36 |
+| Each operation ends in a state that an industrial project accepts: a pull request joined with its base, without a conflict, green, answered, and kept so | the merge by itself asks for most of it; the rest is designed | no | 37 |
 
 `examples/sonde/` is the example product, on the tool of `tools/sonde/`: it reads how the machine
 it runs on is set, on Linux, macOS and Windows, by domain (devices and drivers, kernel, power and heat,

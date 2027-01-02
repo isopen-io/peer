@@ -269,7 +269,7 @@ Hooks belong to the machine only: a repository cannot grant itself one, and `hoo
 |---|---|
 | `pick` | `label`: only labelled issues · `auto`: any ready issue it can check by itself |
 | `decide` | `model`: after each step, [the mind](../engine/mind.md) of the work chooses what comes next, within laws that it cannot change · `flow`: the steps follow each other |
-| `mind` | what a decision may cost, for the machine: `acts`, the decisions of one work (`{ low: 30, medium: 80, high: 200 }`, and no number with `max` and `sama`), and `looks`, how often the mind may look before each one (12) |
+| `mind` | what a decision may cost, for the machine: `acts`, the decisions of one work or of [a goal](../engine/mind.md#the-mind-of-a-goal) (`{ low: 30, medium: 80, high: 200 }`, and no number with `max` and `sama`), and `looks`, how often the mind may look before each one (12) |
 | `steps` | `auto`: the plan of each work chooses [the steps that it needs](../work/steps.md) · `flow`: always those of `flow` |
 | `questions` | `ask`: a product choice stops the task until you answer, for example with `peer talk <issue>` · `decide`: Peer takes the option that is easiest to undo, says so in the pull request, and leaves you the merge. It still stops for security, personal data, money, or what cannot be undone |
 | `lead` | `ask`: next steps when you say `peer lead` · `idle`: with nothing left to do, the loop reads the project and proposes its next step, one at a time. You accept, change or drop it: [following a project](../work/hub.md) |

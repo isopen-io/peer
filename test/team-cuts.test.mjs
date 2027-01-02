@@ -37,6 +37,13 @@ test('the mind of one work has a neighbour write its code; what nobody takes com
   assert.equal(laptop.seen('code').length, 1); assert.match(laptop.journal(second, 'taken-back')[0].why, /it does not take it: tower: /); assert.match(laptop.scenes.find((s) => s.includes('comes back')), /tower[\s\S]*The step "code" comes back: it does not take it: /);
 });
 
+test('the mind of one work asks a neighbour that is at its own loop, and reads its answer before it decides', async () => {
+  const { laptop, tower } = await three({ leader: { decide: 'model' } }); const one = laptop.request('a'); const heard = [];
+  leads(laptop, (text, messages) => { const last = messages.at(-1); if (last.role === 'tool') heard.push(last.content); return atCode(text) && last.role !== 'tool' ? { calls: [{ name: 'consult', args: { who: 'tower', question: 'Which file holds the price?' } }] } : null; });
+  let over = false; const turn = laptop.turn().finally(() => { over = true; }); while (!over) { const r = await tower.turn(); assert.ok([0, 10, 11, 13].includes(r.code), r.text); } assert.equal((await turn).code, 0);
+  assert.match(tower.seen('consult')[0], /Which file holds the price\?/); assert.match(heard[0], /src\/price\.mjs holds it/); assert.deepEqual(laptop.journal(one, 'decided')[0].seen.map((x) => x.split(' ')[0]), ['consult']); assert.equal(laptop.seen('code').length, 1);
+});
+
 test('peer hold takes a piece back from its neighbour, peer retry has it made here', async () => {
   const { laptop, tower, goal, origin } = await two(); await laptop.ok('hold', 'r3', 'It', 'changes', '-p', 'shop'); assert.match(await laptop.ok('status'), /r3/); await laptop.turn(); assert.ok(laptop.task('r3').stopped, laptop.log); assert.equal(laptop.task('r3').given, undefined); assert.match(laptop.journal('r3', 'taken-back')[0].why, /its owner stopped it/);
   const t = await last(tower); assert.ok(!['working', 'given'].includes(t.state), t.state); await tower.turn(); assert.equal(tower.seen('code').length, 0, 'the neighbour has nothing left to do'); await laptop.ok('retry', 'r3', '-p', 'shop'); await until(() => laptop.task(goal).stage === 'closed', [laptop, tower], { most: 10 }); assert.equal(merged(origin).length, 2);

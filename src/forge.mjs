@@ -34,14 +34,14 @@ const comment = (by, body) => (it) => ({ comments: [...it.comments, { id: it.com
 
 // --- the merge --------------------------------------------------------------------------------------
 // A merge commit, made without any work tree, then pushed: git refuses it if the base moved meanwhile. `git(...)` runs in the
-// clone; → its text, or throws. `sha`: the commit that was read, and no other.
-export const mergeInto = ({ git, base, pull, sha }) => {
+// clone; → its text, or throws. `sha`: the commit that was read, and no other. `before`: told the merge just before it leaves.
+export const mergeInto = ({ git, base, pull, sha, before = () => {} }) => {
   const ref = (b) => `refs/remotes/origin/${b}`; const fetch = (b) => git('fetch', '-q', '--no-tags', 'origin', `+refs/heads/${b}:${ref(b)}`);
   fetch(base); fetch(pull.head); const head = git('rev-parse', ref(pull.head)); const onto = git('rev-parse', ref(base));
   if (sha && head !== sha) hostFailure(`the branch moved: it holds ${head.slice(0, 10)}, not ${sha.slice(0, 10)}`);
   let tree; try { tree = git('merge-tree', '--write-tree', onto, head).split('\n')[0]; } catch { hostFailure(`${pull.head} and ${base} changed the same lines: join ${base} to it first`); }
   const commit = git('commit-tree', tree, '-p', onto, '-p', head, '-m', `Merge pull request #${pull.number}: ${pull.title}`);
-  git('push', '-q', 'origin', `${commit}:refs/heads/${base}`); fetch(base);
+  before({ commit, head }); git('push', '-q', 'origin', `${commit}:refs/heads/${base}`); fetch(base);
   return { commit, head };
 };
 
@@ -59,6 +59,12 @@ const PER = 100;
 export const forgeOf = ({ project, folder, base, git, who = 'owner' }) => {
   const store = storeIn(folder);
   const headNow = (pull) => { if (pull.state !== 'open') return pull.sha ?? null; try { return git('ls-remote', '--heads', 'origin', `refs/heads/${pull.head}`).split('\t')[0] || (pull.sha ?? null); } catch (e) { if (e instanceof Stop) throw e; return pull.sha ?? null; } };
+  // A merge that was cut: the base says whether it was done.
+  const merged = ({ commit, head }) => ({ state: 'merged', draft: false, commit, sha: head, merging: undefined, merged: new Date().toISOString() });
+  const settled = (n) => {
+    const p = store.read(n); if (p?.state !== 'open' || !p.merging) return p; const ref = `refs/remotes/origin/${p.base}`; git('fetch', '-q', '--no-tags', 'origin', `+refs/heads/${p.base}:${ref}`);
+    let done = true; try { git('merge-base', '--is-ancestor', p.merging.commit, ref); } catch { done = false; } return store.change(n, 'pull', () => (done ? merged(p.merging) : { merging: undefined }));
+  };
   const numberOf = (word) => { const m = IS_LOCAL.exec(word ?? '') ?? (/^[1-9]\d*$/.test(word ?? '') ? [null, project, null, word] : null); return m && m[1] === project ? Number(m[3]) : hostFailure(`"${word}" is not in this project, whose tasks and pull requests Peer keeps itself`); };
   const issue = (i) => ({ number: i.number, title: i.title, body: i.body, state: i.state === 'open' ? 'open' : 'closed', author_association: 'OWNER', user: { login: i.by ?? who, type: 'User' }, labels: (i.labels ?? []).map((name) => ({ name })), milestone: i.milestone ? { title: i.milestone, due_on: null } : null, html_url: issueUrl(project, i.number), ...(i.kind === 'pull' ? { pull_request: {} } : {}) });
   const pull = (p) => ({
@@ -95,10 +101,11 @@ export const forgeOf = ({ project, folder, base, git, who = 'owner' }) => {
     comment: (n, o) => { store.change(n, 'pull', comment(who, textOf(o))); return ''; },
     ready: (n, o) => { store.change(n, 'pull', (p) => { stillOpen(p); return { draft: Boolean(o['--undo']) }; }); return ''; },
     close: (n, o) => { store.change(n, 'pull', (p) => { stillOpen(p); return { ...(o['--comment'] ? comment(who, o['--comment'])(p) : {}), state: 'closed', sha: headNow(p) }; }); return ''; },
-    merge: (n, o) => { const p = stillOpen(store.read(n) ?? hostFailure(`no pull request #${n}`)); const { commit, head } = mergeInto({ git, base: p.base, pull: p, sha: o['--match-head-commit'] }); store.change(n, 'pull', () => ({ state: 'merged', draft: false, commit, sha: head, merged: new Date().toISOString() })); return ''; },
+    merge: (n, o) => { const p = stillOpen(store.read(n) ?? hostFailure(`no pull request #${n}`)); const done = mergeInto({ git, base: p.base, pull: p, sha: o['--match-head-commit'], before: (merging) => store.change(n, 'pull', () => ({ merging })) }); store.change(n, 'pull', () => merged(done)); return ''; },
   };
   return (args) => {
     const { plain: [what, verb, name], named: o } = wordsOf(args);
+    if (what === 'pr') (verb === 'list' ? store.all('pull').map((p) => p.number) : name ? [numberOf(name)] : []).forEach(settled);
     const said = what === 'api' ? api(verb, o) : what === 'run' ? (verb === 'list' ? [] : { jobs: [] }) : what === 'label' ? '' : what === 'issue' ? ISSUE[verb]?.(name && numberOf(name), o) : what === 'pr' ? (verb === 'list' ? list(o) : PULL[verb]?.(name && numberOf(name), o)) : undefined;
     if (said === undefined) hostFailure(`"gh ${args.slice(0, 2).join(' ')}" has no answer in a project whose tasks Peer keeps itself`);
     return typeof said === 'string' ? said : JSON.stringify(said);

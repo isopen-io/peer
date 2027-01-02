@@ -114,8 +114,9 @@ export const converse = async (agent, { system, messages, tools, minutes, most, 
 - The door, with a program in the real sandbox of Linux: it reads its environment, the processes and the files, and the key is nowhere. Another model is
   replaced, another path is refused, the limit ends the agent, and the door is closed after each call (`test/door-sandbox.test.mjs`).
 - By hand, on 2 January 2027, in the real sandbox of Linux and through the door to an imitated provider that answers with a tool call, then a text: OpenCode
-  2.7.0 in `openai` and in `anthropic`, Codex 0.180.0 in `responses`, Claude Code 2.1.358 in `anthropic`. Each ran the command and finished. The settings of
-  `templates/opencode.json` are those of OpenCode 2, `@opencode/cli` at npm: `opencode-ai`, still at 1.19.6, refuses the command line of Peer.
+  2.7.0 in `openai` and in `anthropic`, Codex 0.180.0 in `responses`, Claude Code 2.1.358 in `anthropic`. The first two wrote the file they were told to write. Claude
+  Code refuses to work without its permissions as root, which this machine is: with one command allowed (`grants.shell`), it ran that one and finished. The
+  settings of `templates/opencode.json` are those of OpenCode 2, `@opencode/cli` at npm: `opencode-ai`, still at 1.19.6, does not know the command line of Peer.
 
 ## Left
 

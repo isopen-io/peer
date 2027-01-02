@@ -58,7 +58,8 @@ export const readRoute = (text, flow, { web = false } = {}) => {
   if (bad.length > 0) return { problem: bad.join('\n') };
   const route = { why: v.why.trim(), steps }; const whole = routed(flow, route);
   // The rules of any flow, then the proof: every loop ends, and whatever is made is judged by somebody who did not make it.
-  const wrong = [...flowProblems(whole, whole.map((s) => s.agent).filter(Boolean))]; if (wrong.length === 0) wrong.push(...graphProblems(graphOf(whole)));
+  // The folders that a security review guards come from the project (`withSecurity`), and not from whoever wrote these steps.
+  const wrong = [...flowProblems(whole.map(({ when, ...s }) => (kindOf(s) === 'security' || when === undefined ? s : { ...s, when })), whole.map((s) => s.agent).filter(Boolean))]; if (wrong.length === 0) wrong.push(...graphProblems(graphOf(whole)));
   return wrong.length > 0 ? { problem: wrong.join('\n') } : { route };
 };
 // A step that is under way finds that what should follow is something else: `text` holds those that come after it from now on, those it

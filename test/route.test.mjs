@@ -9,7 +9,7 @@ const { CHANGES, placeText, readRoute, rerouted, ROUTE, routed, usualOf } = awai
 const { ceilingOf, graphOf, graphProblems, returnsFor } = await import('../src/graph.mjs');
 const { flowProblems, holdsNoProgram, isProse, isTable, lastJudges, missingReview, nextStep, sequence, writerOf } = await import('../src/rules.mjs');
 const { MACHINE_DEFAULTS, MACHINE_FILE } = await import('../src/config.mjs');
-const { mergeHolds } = await import('../src/trust.mjs');
+const { mergeHolds, withSecurity } = await import('../src/trust.mjs');
 const { factsOf, flowFor } = await import('../src/proven.mjs');
 const { shapedFlow } = await import('../src/shape.mjs');
 const { turn } = await import('../src/loop.mjs');
@@ -52,6 +52,10 @@ test('whatever steps are chosen, a program proves that they end and that somebod
     }
   }
   assert.ok(played > 200 && refused > 2000, `${played} played, ${refused} refused`);
+});
+test('a project with guarded folders chooses its steps too, and keeps its security review', () => {
+  const flow = withSecurity(FLOW, { api: { paths: ['api/**'], security: true } }); const { route, problem } = read([make('contract'), 'test', 'code', 'review'], { flow }); assert.equal(problem, undefined); const whole = routed(flow, route);
+  assert.deepEqual(sequence(whole), ['ready', 'plan', 'contract', 'test', 'code', 'review', 'security', 'merge', 'acceptance', 'pr']); assert.deepEqual(whole.find((s) => s.step === 'security').when, ['api/**']); assert.deepEqual(graphProblems(graphOf(whole)), []);
 });
 test('steps that cannot be played are sent back with what is wrong', () => {
   assert.match(readRoute('no', FLOW).problem, /not JSON/); assert.match(readRoute('{"steps":"x"}', FLOW).problem, /in this form/); assert.match(readRoute(JSON.stringify({ steps: STUDY }), FLOW, { web: true }).problem, /"why"/);

@@ -173,6 +173,18 @@ const TOPICS = {
     peer config set projects.shop.use.text qwen4-35b
     peer make image "a lighthouse at dawn" -p shop --part web
 
+  From a provider, commercial or not. Nothing leaves this machine until you name such a model in "use" or for an agent, and
+  "peer models" says for each project what leaves, and for what. Prices and addresses: docs/settings/clouds.md
+
+    peer keys add mistral                            you type the key, which is not shown; it never enters the sandbox
+    peer models add large --provider mistral <model> written in the catalogue, and used by nothing yet
+    peer models test large                           five questions: does it call a tool right
+    peer config set use.mind large                   it decides, and the model of this machine writes
+    peer config set use.mind '[large, default]'      the next one is asked only when the one before does not answer
+    peer config set models.large.price '{ in: 3, out: 15 }'   for a million tokens, in "currency": then limits.spend holds it
+    peer config set limits.spend '{ day: 10, work: 4 }'       then Peer waits for the next day, or stops that work
+    peer config set projects.shop.grants '{ cloud: false }'   nothing of that project leaves, whatever "use" says
+
   peer make runs a program you installed, with your rights. No agent can start it: a task asks with a list you approve.
   Each file comes with a .json beside it: model, licence, words and seed.`,
   project: `Peer follows a digital project from the idea to its life in production, not one task after the other.
@@ -330,6 +342,8 @@ const TOPICS = {
     engine     the model, its port, and the command that serves it
     tools      programs that drive a model; opencode, claude and codex are built in, add yours by its command
     models     the models you may choose, by name, and "use", which one serves each kind of work
+    providers  who gives a model that is elsewhere: the usual ones are built in, add yours by its address (docs/settings/clouds.md)
+    currency   the one of your prices (USD)
     agents     who works: tool, model, right to edit, web, forbidden commands, MCP servers, own instructions
     flow       the steps, their order, the agent and the prompt of each, how many tries
     hooks      your own commands on this machine, run in the working tree before or after a step, narrowed by step, kind or agent
@@ -353,14 +367,17 @@ const TOPICS = {
     notify     remind_after: hours before a second and last notice (12, 0 for none) · done: also told of what is delivered (false)
     fleet      the other machines on the same projects: writer, bench or model (docs/settings/peer-yaml.md)
     remote     who may command Peer by SMS or WhatsApp (nobody by default): peer help remote
-    limits     writers (tasks at the same minute, 1), open pull requests, free disk, battery, time given to the model, time and hours of the studio
+    limits     writers (tasks at the same minute, 1), open pull requests, free disk, battery, time given to the model, time and hours of the studio,
+               spend: money for the models of a provider, { day, work } (0, the default: no limit)
     projects   the repositories; each may override agents, use, flow, pick, merge, native and assets, and have parts
-    mcp        MCP servers by name, lent to a project by projects.<name>.grants: { shell: [commands], web, mcp: [names] }
+    mcp        MCP servers by name, lent to a project by projects.<name>.grants: { shell: [commands], web, mcp: [names], cloud }
+    grants     cloud: false, here or for a project: no model that is elsewhere, whatever "use" says (true)
 
   <repository>/.peer/project.yaml
     how to prepare, test and try that project: zones, checks, acceptance, what is sensitive or protected
     on, needs, ci: where a check or a screen is judged (peer help places)
-    tools: { shell: [commands], web, mcp: [names] }: what its agents may use, never more than this machine lends
+    tools: { shell: [commands], web, mcp: [names], cloud }: what its agents may use, never more than this machine lends.
+      cloud: false keeps this repository away from any model that is elsewhere
     ${HOME}/projects/<name>/project.yaml replaces it on this machine, to try before committing
 
   Examples
@@ -507,6 +524,8 @@ const TOPICS = {
   Sandbox     everything it writes runs inside: no GitHub token, SSH key, keychain or other folder of yours.
               The agent and the task's code each have their own. The network stays open, to install dependencies.
               nono on a Mac, bubblewrap on Linux. Without one that works, Peer runs nothing: "peer doctor" says why.
+  Models      no code goes to a model vendor unless you name a model of a provider. Its key stays outside the sandbox: an
+              agent speaks to a door of Peer on this machine, open for one call, to one model, and closed with it.
   Repository  read-only for it. Peer commits and pushes, only on branches named peer/<issue>-…
   Protected   build files, CI, scripts, lockfiles, tool settings and .peer/ stop the task. A human changes them.
   Sensitive   access, cryptography, payments and migrations never merge by themselves.
@@ -522,6 +541,8 @@ const TOPICS = {
   ${HOME}/peer.yaml                 your settings
   ${HOME}/app                       Peer itself
   ${HOME}/logs                      engine.log, loop.log
+  ${HOME}/keys.json                 the keys of the providers that you typed: "peer keys"; readable by you alone
+  ${HOME}/spend.json                what the models of the providers used and cost, by day and by work: "peer models"
   ${HOME}/api-token                 what a program must show to use the API; delete it to change it
   ${HOME}/console/people.json       who has an address of the page (never the address itself), and their wrong codes
   ${HOME}/console/tunnel.json       the wrong codes sent through a tunnel with this machine's key; "peer dashboard" clears it

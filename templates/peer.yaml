@@ -24,6 +24,15 @@ use: { text: default, image: flux2-klein, video: ltx-2.5, music: ace-step, sound
 models: {}
 #  mine:  { kind: text, model: owner/name-GGUF:quantization, memory: 32G }
 #  other: { kind: text, model: name, url: "http://192.168.1.20:8000" }      # a server on another machine
+#  large: { kind: text, provider: mistral, model: vendor/large-model, context: 400000, price: { in: 3, out: 15 } }   # elsewhere; price: for a million tokens
+
+# Who gives a model that is elsewhere. The usual ones are built in: docs/settings/clouds.md names them. "peer keys add <provider>"
+# keeps a key, which is never written here. Nothing leaves this machine until "use" or an agent names such a model.
+providers: {}
+#  work: { speaks: openai, url: "https://models.example.com/v1", key: { env: WORK_KEY } }    # yours; openai, responses or anthropic
+currency: USD                 # of the prices, and of limits.spend
+grants:
+  cloud: true                 # false: no model that is elsewhere, whatever is named
 
 # Programs that drive a model. opencode, claude and codex are built in. Another one is described by its command:
 # {prompt} {title} {model} {url} {context} {rules} {box}
@@ -117,6 +126,7 @@ limits:
   check_minutes: 150
   make_minutes: 240           # one call of "peer make"
   build_lock: /tmp/peer-build.lock
+  spend: { day: 0, work: 0 }  # money for the models that have a price; 0: no limit. Then Peer waits for the next day, or stops that work
 
 # Several machines on the same projects. Each machine has its own file: "name" says which one this is.
 # fleet:

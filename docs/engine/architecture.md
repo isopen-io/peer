@@ -29,6 +29,7 @@ flowchart LR
 | `src/interfaces/links/` | the right of one instance to read and instruct another |
 | `src/interfaces/api.mjs` | the local API for your own programs |
 | `src/` | the backend: the loop, the graph, the steps, the checks, the sandbox, the models, the studio, the documents |
+| `src/models/` | [the models that are elsewhere](../settings/clouds.md): who answers in which language, the keys, one exchange with tools, the door of an agent, what is spent |
 | `tools/sonde/` | what reads and changes a machine, for that page and for the [application](../../examples/sonde/) of its own: [three parts](../interfaces/sonde.md#three-parts-that-evolve-apart) |
 | `src/node.mjs` | what the services start on a node: the model server, the loop, a turn of work, the checks played for others |
 
@@ -43,7 +44,7 @@ Nothing central is needed. Each machine runs the same backend with its own `peer
 - **A model on another machine** is one more name of the catalogue: `role: model`.
 - **Several tasks on one machine** each have their slot, folder and ports.
 
-A node opens no port by itself, except to its own machine for its model. The page, the API and the phone are closed until `peer.yaml` opens them, so a node may work without any of them.
+A node opens no port by itself, except to its own machine: for its model, and for [the door of an agent](../settings/clouds.md#the-key) to a model that is elsewhere, while that call lasts. The page, the API and the phone are closed until `peer.yaml` opens them, so a node may work without any of them.
 
 ## Who decides
 

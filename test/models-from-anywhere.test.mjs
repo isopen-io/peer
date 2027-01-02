@@ -127,6 +127,7 @@ test('what a person must settle is said with what to do, and no key is in the wo
 test('a server without a provider is asked as it always was', async () => {
   const s = await imitate((q, r) => { r.setHeader('content-type', 'application/json'); r.end(JSON.stringify({ choices: [{ message: { content: 'yes' } }] })); }); const r = await converse({ model: 'm', url: s.url }, { messages: [{ role: 'user', text: 'go' }] });
   assert.deepEqual([r.text, r.stop, s.seen[0].headers.authorization, s.seen[0].body], ['yes', 'end', 'Bearer local', { model: 'm', messages: [{ role: 'user', content: 'go' }] }]); const no = await imitate(refused(500, 'broken')); await assert.rejects(converse({ model: 'm', url: no.url }, { messages: [{ role: 'user', text: 'go' }] }), /the model answered 500: broken/); assert.equal(no.seen.length, 1);
+  s.say(refused(200, { choices: [] })); assert.equal((await converse({ model: 'm', url: s.url }, { messages: [{ role: 'user', text: 'go' }] })).text, '', 'nothing said is an answer, as it was'); assert.equal(s.seen.length, 2);
 });
 test('what was used is heard in a stream cut anywhere, and guessed when nobody says it', () => {
   const body = Buffer.from(openaiStream({ text: 'héllo wörld', calls: [CALLS[0]] })); const c = counter('openai', '{}'); for (const b of body) c.hear(Buffer.from([b])); assert.deepEqual(c.used(), { in: 100, out: 20, cached: 40, written: 0 });

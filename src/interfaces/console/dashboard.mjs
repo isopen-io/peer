@@ -40,6 +40,7 @@ const FACTS = {
   again: (f) => (f.to ? `what holds it was seen again (round ${f.round}): ${f.difficulty}. ${moveWords({ ...f, by: 'round' })}` : `what holds it was seen again (round ${f.round}), and it stops: ${ENDS[f.course] ?? f.course}`), cut: (f) => `was cut at "${f.step}" and goes on from there`,
   'stage-notes': (f) => `noted ${f.notes?.length ?? 0} fact(s) at "${f.step}"`, 'auto-merge': () => 'merged by itself',
   ran: (f) => `"${f.step}" ran ${f.tool}${f.where === 'computer' ? ' on this computer' : ''}: ${f.code === 0 ? 'done' : f.code === 'refused' ? 'you refused it' : 'it failed'}`,
+  used: (f) => `"${f.step}" used ${f.in} tokens read and ${f.out} written by ${f.model}${f.money > 0 ? `: ${f.money < 0.01 ? 'less than 0.01' : f.money.toFixed(2)} ${f.currency}` : ''}`,
   kept: (f) => `"${f.step}" left ${f.tools?.length ?? 0} tool(s) for the next sessions: ${(f.tools ?? []).join('; ')}`,
   observed: (f) => `had ${f.what?.length ?? 0} thing(s) observed for "${f.step}"`,
   looked: (f) => `had ${f.files?.length ?? 0} file(s) looked at for "${f.step}", by ${f.by}`,

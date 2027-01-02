@@ -151,7 +151,8 @@ const sayingOf = (text) => { let j; try { j = JSON.parse(text); } catch { /* wor
 const NAMED = { overloaded_error: 529, rate_limit_error: 429, api_error: 500, authentication_error: 401, permission_error: 403, billing_error: 402, not_found_error: 404, request_too_large: 413, invalid_request_error: 400 };
 export const inside = (error) => ({ status: Number.isInteger(error.code) && error.code >= 400 ? error.code : NAMED[error.type] ?? 500, text: JSON.stringify({ error }) });
 
-const TRIES = 6;
+// A server of this machine that goes away is started again by Peer, which then asks once more by itself.
+const TRIES = 6; const TRIES_HERE = 3;
 const nap = (ms, signal) => new Promise((done) => { const t = setTimeout(done, ms); signal?.addEventListener('abort', () => { clearTimeout(t); done(); }, { once: true }); });
 const once = async (agent, to, body, { speaks, signal, silence, forget, by }) => {
   let r; try { r = await send(to, pathOf(speaks), { speaks, body, signal, silence, forget }); } catch (e) { if (e instanceof BadSettings) throw e; return { lost: e }; }
@@ -165,7 +166,7 @@ const once = async (agent, to, body, { speaks, signal, silence, forget, by }) =>
       hear(Buffer.from('\n')); json = join(events); if (json === null) return { lost: new Error('the answer was cut before its end'), used };
     } else { used = undefined; json = JSON.parse(await whole(r)); c.event(json); used = () => c.used(); }
     if (isMap(json?.error) && !json.choices && !json.content) return { ...inside(json.error), headers: r.headers, key: r.key };
-    const said = isMap(json) ? from(json, by) : null; return said ? { said, used } : { odd: true, used };
+    const said = isMap(json) ? from(json, by) : null; return said ? { said, used } : { odd: true, empty: isMap(json), used };
   } catch (e) { if (e instanceof SyntaxError) return { odd: true }; if (e.code === 'TOO_LARGE') return { large: e.message, used }; return { lost: e, used }; }
 };
 // `minutes` holds every try, and the waits between them. `most`, in tokens, is the longest answer.
@@ -183,6 +184,8 @@ export const converse = async (agent, { system, messages, tools, minutes = 10, m
     const r = await once(agent, to, body, { speaks, signal, silence: far ? 10 * 60_000 : undefined, forget, by });
     // A half answer is paid like a whole one.
     if (far && r.used) spend({ agent, role, used: r.used() }); if (r.said) return r.said;
+    // A server of this machine that says nothing has always been one that has nothing to say.
+    if (!far && r.empty) return { text: '', calls: [], usage: { in: 0, out: 0, cached: 0, written: 0 }, stop: 'end' };
     if (wanted?.aborted) stop('the question to the model was left'); if (Date.now() >= until) return hostFailure(`${who} did not answer within ${minutes} minutes${why && ` (${why})`}`);
     if (r.large) stop(`${who} gave ${r.large}`);
     const text = r.text === undefined ? '' : without(sayingOf(r.text), r.key); why = r.status ? `it answered ${r.status}: ${text}` : r.odd ? 'its answer cannot be read' : without(r.lost?.message ?? 'the connection was lost', null);
@@ -196,7 +199,7 @@ export const converse = async (agent, { system, messages, tools, minutes = 10, m
     // A server of this machine is not tired: what it refuses once, it refuses again, unless it is still loading its model.
     if (then !== 'again' || (!far && r.status && ![429, 503].includes(r.status))) stop(`${who} answered ${r.status}: ${text}`);
     const wait = asked(r.headers) ?? Math.min(60_000, (r.status === 429 ? 5000 : 1000) * 2 ** (n - 1)) * (0.75 + Math.random() / 2);
-    if (n >= TRIES) return hostFailure(`${who} does not answer after ${n} tries: ${why}`);
+    if (n >= (far ? TRIES : TRIES_HERE)) return hostFailure(`${who} does not answer after ${n} tries: ${why}`);
     if (Date.now() + wait >= until) return hostFailure(`${who} asks to wait ${Math.ceil(wait / 1000)} seconds, more than this question may: ${why}`);
     await nap(wait, wanted);
   }

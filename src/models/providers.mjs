@@ -1,7 +1,7 @@
 // THE PROVIDERS: who answers for a model that is not on this machine, in which language and at which address. Pure.
 //
 // A provider may speak several languages, its own first. Each address was read in a package that the provider, or a tool of the
-// trade, publishes at npm (docs/settings/clouds.md says when and which). What could not be read there is not here.
+// trade, publishes at npm, or asked of the provider itself (docs/settings/clouds.md says when and which). The others are not here.
 
 // What each language adds to the address of its provider.
 export const LANGUAGES = { openai: '/chat/completions', responses: '/responses', anthropic: '/messages' };

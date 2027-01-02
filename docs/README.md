@@ -36,6 +36,7 @@ Start with the [README](../README.md): it installs Peer and has it do a first pi
 ## settings
 
 - [peer.yaml](settings/peer-yaml.md): this machine, its models, its agents, its flow.
+- [Models that are elsewhere](settings/clouds.md): the providers, the keys, what leaves, and what it costs.
 - [.peer/project.yaml](settings/project.md): one product, committed with it.
 
 ## interfaces

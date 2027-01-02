@@ -54,6 +54,8 @@ A catalogue, by name. `peer models` prints it, with what each project uses. Your
 | `model` | its identifier |
 | `context`, `memory`, `serve` | text: replaces the same key of `engine` while this model is served |
 | `url` | text: it already runs elsewhere, for example on another machine; Peer then starts nothing |
+| `provider`, `price` | text: [who gives it](clouds.md#the-providers), instead of `url`; and what [a million tokens](clouds.md#money) cost there |
+| `vision` | text, with a `url` or a `provider`: `true` when it reads pictures |
 | `run` | other kinds: the command that writes the file |
 | `with_image` | the command used instead of `run` when the work starts from pictures: `{image}` holds their paths |
 | `with_voice` | voice: the command used instead of `run` to lend [the recorded voice of a person](../work/studio.md#the-voices-of-people): `{voice_sample}` holds the recording, `{voice_words}` what is said in it |
@@ -94,11 +96,15 @@ A model of kind `mark` puts a [mark](../work/studio.md#the-mark) in a file and f
 
 `peer models add <name> <url> [<model>]` asks that server which model it holds, measures its speed, and writes the entry. Under 1 token a second nothing is written. The server must count its tokens (`stream_options.include_usage`). The address is used as you give it: over `http`, what the model reads crosses your network unencrypted.
 
+### A model of a provider
+
+`peer models add <name> --provider <provider> <model>` writes the entry, and nothing leaves this machine until "use" or an agent names it. `providers` adds one that is not built in, or changes its address. `currency` is that of the prices, `USD` by default. [Models that are elsewhere](clouds.md) says the rest: the languages, the keys, what leaves, and the money.
+
 ### Measures
 
 `peer models test <name>` runs one small job, always the same, with a text model or an image, video, music, sound or voice generator. `all` takes every model in use. The result, a failure included, stays in `~/.peer/measures.jsonl`, and the file made in `~/.peer/measures/`. `peer models` shows the last one made on this machine with today's description of the model, or "never run here".
 
-- A text model must answer five tool calls exactly; its speed comes from the server's own count of tokens.
+- A text model must answer five tool calls exactly; its speed comes from the server's own count of tokens. At a provider, only the five calls are played, and what they cost is said.
 - A file passes the checks of the [studio](../work/studio.md): readable, not black, not still, not silent. Nobody judges whether it is beautiful: look at it.
 - For a generator, memory is what the whole machine used more than before, other programs included. The first run also counts the download in its time: run it twice.
 
@@ -110,7 +116,7 @@ Which model serves each kind of work. It may be written for the machine, for a p
 use: { text: default, image: flux2-klein, video: ltx-2.5, music: ace-step, sound: stable-audio, voice: qwen3-tts, diagram: default }
 ```
 
-The choice closest to the work wins: machine, project, part, then the `model` of a step in the flow. `use.text` applies to every agent; an agent that names its own `model` at the same level keeps it. `diagram` accepts a text model, which then writes Mermaid or UML. `document` is the text model that writes documents, presentations, workbooks and designs for `peer make`; without it, that of `text`. `vision` is the model that [sees for those that do not](../work/pictures.md#seeing); without it, that of `text` when it sees, then the one Peer comes with. `transcript` is the one that [hears what you give](../work/pictures.md#hearing), and checks the words of the studio. `stems` and `transcript` have no default: `peer config set use.transcript whisper`, `peer config set use.stems demucs`. `mark` has none either, and accepts a list, so that several programs each add their layer: `peer config set use.mark '[audioseal, c2patool]'`.
+The choice closest to the work wins: machine, project, part, then the `model` of a step in the flow. `use.text` applies to every agent; an agent that names its own `model` at the same level keeps it. `diagram` accepts a text model, which then writes Mermaid or UML. `document` is the text model that writes documents, presentations, workbooks and designs for `peer make`; without it, that of `text`. `vision` is the model that [sees for those that do not](../work/pictures.md#seeing); without it, that of `text` when it sees, then the one Peer comes with. `mind` is the model that decides, or several of them: the next one is asked [only when the one before does not answer](clouds.md#when-it-does-not-answer); without it, that of `text`. `transcript` is the one that [hears what you give](../work/pictures.md#hearing), and checks the words of the studio. `stems` and `transcript` have no default: `peer config set use.transcript whisper`, `peer config set use.stems demucs`. `mark` has none either, and accepts a list, so that several programs each add their layer: `peer config set use.mark '[audioseal, c2patool]'`.
 
 ### peer make
 
@@ -292,6 +298,8 @@ The names are those of the graph; a wrong one is refused with the list. A task u
 
 `open_prs`, `free_disk_gb`, `battery_percent`, `agent_minutes`, `agent_silence_minutes`, `check_minutes`, `make_minutes` (one call of a generator), `studio_minutes` (the longest turn of the [studio](../work/studio.md#in-the-loop), 60), `studio_hours` (its hours, such as `"22-7"`; none by default), and `build_lock`, a file that other builds on this Mac can share through `lockf` (`flock` on Linux). It is `/tmp/peer-build.lock` on a Mac, and has your account's number in its name on Linux, where one account cannot open the lock of another in `/tmp`: a lock that cannot be opened stops the work and blames no task.
 
+`spend: { day, work }`: the money for the models that have a `price`, in `currency`; `0`, the default, sets no limit. [Over the day's Peer waits, over a work's that work stops](clouds.md#money).
+
 `writers`: how many tasks may be under way at the same minute, 1 to 3. The default is 1, on every machine: whether two finish sooner than one after the other has not been measured. Above 1, and never more than the memory of this machine allows:
 
 - Two tasks go together only when their plans touch different zones, name their files, and use the same local model. The others wait, and `peer status` says for what.
@@ -421,6 +429,7 @@ projects:
 
 - `shell`: the only commands an agent may run. Each is written in plain words, and ` *` at its end allows what follows. When both files have a list, a command must be allowed by both.
 - `web: false`: no agent of this project has the web. `true` gives it to nobody: that is said agent by agent.
+- `cloud: false`: no model that [is elsewhere](clouds.md#what-leaves-and-for-what), whatever `use` or an agent names. `grants: { cloud: false }` at the top of `peer.yaml` says it for every project.
 - `mcp`: the servers of `mcp` lent to this project. The project file may keep some of them; it can never describe one, nor name one that is not lent.
 
 OpenCode and Claude Code are held to the list. Codex and a tool of your own cannot be: `peer.yaml` refuses such an agent in the flow of a project with `grants.shell`, and a list that comes from the project file stops the task with the same reason. Claude Code always runs a few commands that only read, such as `ls`. The sandbox is what protects; the list spares the model useless attempts and says what it had. The journal of a task keeps the grants of each call, not the commands that ran, which are in the log of the step. `peer doctor` shows them for each project.

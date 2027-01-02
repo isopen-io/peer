@@ -99,6 +99,7 @@ test('the words are a fixed grammar, and the code never stays in the text', () =
   assert.deepEqual(parse('Talk Shop export 200300 carts\nas CSV 123456'), { verb: 'talk', project: 'shop', text: 'export 200300 carts\nas CSV', code: '123456' });
   assert.deepEqual(parse('answer r3 42 is fine 123 456'), { verb: 'answer', id: 'r3', text: '42 is fine', code: '123456' });
   assert.deepEqual(parse('answer shop r3 yes 123456'), { verb: 'answer', project: 'shop', id: 'r3', text: 'yes', code: '123456' });
+  assert.deepEqual(parse('tell shop #42 the rate is the local one 123456'), { verb: 'tell', project: 'shop', id: '42', text: 'the rate is the local one', code: '123456' }); assert.ok(parse('tell 42 123456').problem);
   assert.deepEqual(parse('yes #42 k7qd 123456'), { verb: 'yes', id: '42', text: 'k7qd', word: 'K7QD', code: '123456' });
   for (const bad of ['', 'run rm -rf / 123456', '__proto__ 1', 'constructor', 'merge 42 123456', 'resume now 123456', 'go ../r3 123456', 'talk ../x hi 123456', 'read r3 0', 'answer r3 123456', 'approve 123456']) assert.ok(parse(bad).problem, bad);
 });

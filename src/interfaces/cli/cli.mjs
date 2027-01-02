@@ -23,11 +23,14 @@ import { closeTask, designProject, draftIssue, openIssue, readIssue } from '../.
 import { fleetText } from '../../fleet.mjs';
 import { runHere } from '../../lanes.mjs';
 import { reviewTask } from '../../pulls.mjs';
-import { flowText, moveWords, workText } from '../../graph.mjs';
+import { flowText, moveWords, whoChose, workText } from '../../graph.mjs';
+import { tell } from '../../mind/said.mjs';
+import { memoryFile } from '../../mind/work.mjs';
 import { flowFor, flowNow } from '../../proven.mjs';
 import { shapeText } from '../../shape.mjs';
-import { holdTask, issuesHere, sendBack, walkHere, waysBack } from '../../steer.mjs';
+import { holdTask, issuesHere, journalHere, sendBack, walkHere, waysBack } from '../../steer.mjs';
 import { spent } from '../../status.mjs';
+import { memoryCommand, mindCommand } from './mind.mjs';
 import { status } from './status.mjs';
 import { baseSha } from '../../standing.mjs';
 import { lastLead, lead } from '../../lead.mjs';
@@ -86,13 +89,14 @@ const graphOfProject = () => {
 const walkLine = (w) => `${spent(w.seconds * 1000)} of work, ${w.returns} time(s) back${w.seconds > 0 ? `, ${Math.round((100 * w.again) / w.seconds)} % of it in steps played again` : ''}`;
 // A film or a piece of music, by its folder or its request.
 const graphOfProduction = (name, folder) => { const { graph, walk, stage, title } = wayOfProduction(folder); console.log([`${name}, "${title}", at ${stage}: ${walkLine(walk)}`, workText(graph, walk), ...walk.moves.map((m) => `  ${m.from}: ${moveWords(m)}, ${m.times} time(s)`)].join('\n')); };
+const choseLine = ({ mind, other, flow }) => (mind + flow === 0 ? [] : [`chosen by  its mind ${mind} time(s), ${other} of them not simply the next step of the flow${flow > 0 ? `; the flow alone ${flow} time(s), when nobody answered` : ''}: peer mind says why`]);
 const graphOfTask = (n) => {
   const whole = isRequest(n) && requests(P.name).find((r) => r.number === n && r.proposal?.goal && r.status === 'accepted'); if (whole) return console.log(showGoal(whole));
   const made = isRequest(n) && readTask(n).work !== 'production' && requests(P.name).find((r) => r.number === n && r.kind && r.status === 'accepted'); if (made) { usePart(made.part); return graphOfProduction(n, productionOf(P.name, made).folder); }
   const t = readTask(n); const { stage, shape } = t; const w = walkHere(n); const ways = waysBack(n); const own = shapeText(shape);
   console.log([flowText(flowFor(t), { media: stage === 'assets', shape }), ...(own ? [`limits     ${own}${shape.revision > 1 ? `, revision ${shape.revision}` : ''}`] : []), '', `${nameOf(n)} at ${stage}: ${walkLine(w)}`,
     ...Object.entries(w.steps).map(([name, s]) => `  ${name.padEnd(14)}${s.times} time(s), ${spent(s.seconds * 1000)}${s.refused ? `, refused ${s.refused}` : ''}`),
-    ...w.moves.filter((m) => !['next', 'skip', 'made'].includes(m.by)).map((m) => `  ${m.from}: ${moveWords(m)}, ${m.times} time(s)`), ...(ways.length > 0 ? [`peer back ${n} ${ways.join('|')} "<what is wrong>" sends it back with your words`] : [])].join('\n'));
+    ...w.moves.filter((m) => !['next', 'skip', 'made'].includes(m.by)).map((m) => `  ${m.from}: ${moveWords(m)}, ${m.times} time(s)`), ...choseLine(whoChose(journalHere(n))), ...(ways.length > 0 ? [`peer back ${n} ${ways.join('|')} "<what is wrong>" sends it back with your words`] : [])].join('\n'));
 };
 const taskNamed = (n) => (n === undefined || isRequest(n) ? n : /^#?[1-9]\d*$/.test(n) ? Number(n.replace('#', '')) : stop(`--about: the number of an issue, or a request such as r3, not "${n}"`));
 export const main = async () => {
@@ -165,6 +169,7 @@ export const main = async () => {
     check: inProject(() => { const n = software(); const reasons = notReady(readIssue(n), project().issues); if (reasons.length > 0) stop(`${nameOf(n)} is not ready:\n- ${reasons.join('\n- ')}`); say(`${nameOf(n)} is ready`); }),
     run: inProject(() => alone(() => runHere(software(), approved, { between: answerAll, assets: listed, script }))),
     graph: () => { if (args[0] && existsSync(join(args[0], 'production.yaml'))) { chooseModels(); return graphOfProduction(args[0], args[0]); } return inProject(() => (args[0] ? graphOfTask(task()) : graphOfProject()))(); }, back: inProject(() => sendBack(task(), args[1], args.slice(2).join(' '))),
+    mind: inProject(() => mindCommand(task())), tell: inProject(() => tell(task(), args.slice(1).join(' '))), memory: inProject(() => memoryCommand(args, memoryFile())),
     hold: inProject(() => holdTask(task(), args.slice(1).join(' '))),
     retry: inProject(() => retry(task(), { effort })), remind: inProject(() => remind(task(), args[1])), close: inProject(async () => { await others; return closeTask(software()); }),
     draft: inProject(() => investigate(() => draftIssue(args.join(' ')))), open: inProject(() => openIssue(args[0], args[1])),

@@ -12,6 +12,7 @@ import { tell, waitingFor } from '../../notify.mjs';
 import { OUTBOX } from '../../outbox.mjs';
 import { conversationPage, cut, EMPTY, hasRead, isPaired, judge, mediumOf, offerFor, outgoing, pairingFor, routeTo, statusLine, unpaired, unread } from './remote-rules.mjs';
 import { givesIn } from '../../orders.mjs';
+import { tell as tellMind } from '../../mind/said.mjs';
 import { accept, answer, cancel, openRequest, requestOf, standIn, wake } from '../../requests.mjs';
 import { isRequest, listed } from '../../rules.mjs';
 import { standWords } from '../../pieces.mjs';
@@ -82,6 +83,8 @@ const VERBS = {
   pause: async ({ text }, { loop }) => { loop.pause(text); return { reply: 'Paused: the current task ends first.' }; },
   resume: async (_, { loop }) => { loop.resume(); return { reply: 'The loop goes on.' }; },
   remind: async (act, { loop }) => { const project = placed(act); useProject(project); loop.remind(isRequest(act.id) ? act.id : Number(act.id), act.hours); return { reply: `${project} ${act.id}: told again later if it still waits.` }; },
+  // They change no rule of the work: the model that leads it reads them before its next decision (src/mind/said.mjs).
+  tell: async (act, { name, loop }) => { const project = placed(act); useProject(project); tellMind(isRequest(act.id) ? act.id : Number(act.id), act.text, name); return { reply: `${project} ${act.id}: received.${loop.isPaused() ? ' Peer is paused: it is read after "resume".' : ' It is read before the next decision.'}` }; },
   // The words are data for the usual conversation: the model asks or proposes, and nothing is developed before `go`.
   talk: async ({ project, text }, { name, channel, loop }) => { const { number } = openRequest(known(project), text, undefined, { apart: !maySteer(name) }); return { reply: `${project} ${number}: received.${later(loop.isPaused())}`, after: follows(project, number, name, channel) }; },
   answer: async (act, { name, channel, loop }) => { const { project, id } = request(act); answer(project, id, act.text); return { reply: `${project} ${id}: received.${later(loop.isPaused())}`, after: follows(project, id, name, channel) }; },

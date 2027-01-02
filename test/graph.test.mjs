@@ -1,7 +1,7 @@
 // The graph of a task and of a product: what is proved of them before anything runs.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ceilingOf, flowText, gathered, graphOf, graphProblems, issueGraph, joinProblems, moveOf, returnsFor, walkOf } from '../src/graph.mjs';
+import { ceilingOf, flowText, gathered, graphOf, graphProblems, issueGraph, joinProblems, moveOf, moveWords, returnsFor, walkOf, whoChose } from '../src/graph.mjs';
 import { partFor, flowProblems, mediaOnly, rowOf, sequence, taskOrder, writerOf } from '../src/rules.mjs';
 import { withSecurity } from '../src/trust.mjs';
 
@@ -91,6 +91,12 @@ test('the walk says what the loops cost', () => {
   assert.deepEqual(walkOf([{ type: 'step-done', facts: { step: 'plan', kind: 'plan' } }]).moves, [], 'a journal written before says less, and is still read');
 });
 
+test('where its mind sent it is the way it went, and not where the flow was going', () => {
+  const done = (step, to, by, more) => ({ type: 'step-done', facts: { step, to, by, seconds: 10, ...more } }); const decided = (after, act, to, more) => ({ type: 'decided', facts: { after, act, to, why: 'x', reflex: null, seconds: 2, ...more } });
+  const all = [done('plan', 'code', 'next'), decided('plan', 'next', 'code'), done('code', 'review', 'next'), decided('code', 'steps', 'figures'), done('figures', 'review', 'next'), decided('figures', 'next', 'review', { reflex: 'silent', why: null }), done('review', 'code', 'back', { refused: true }), decided('review', 'back', 'plan'), { type: 'step-stopped', facts: { step: 'plan', seconds: 5 } }, decided('plan', 'ask', null), decided('plan', 'back', 'plan')];
+  const w = walkOf(all); assert.deepEqual(w.moves.map((m) => [m.from, m.to, m.by, m.times]), [['plan', 'code', 'next', 1], ['code', 'figures', 'turn', 1], ['figures', 'review', 'next', 1], ['review', 'plan', 'mind', 1], ['plan', 'plan', 'mind', 1]]);
+  assert.deepEqual([w.returns, w.seconds], [2, 57]); assert.deepEqual(whoChose(all), { mind: 5, other: 4, flow: 1 }); assert.match(moveWords(w.moves[3]), /^sent back by its mind to "plan"$/);
+});
 const issue = (number, ...on) => ({ number, title: `i${number}`, body: on.length ? `Depends on: ${on.map((n) => `#${n}`).join(', ')}` : '', labels: [{ name: 'peer' }], state: 'OPEN', authorAssociation: 'OWNER' });
 test('the issues of a product: waves, the longest row, how many each one holds up', () => {
   const g = issueGraph([issue(1), issue(2), issue(3, 2), issue(4, 3), issue(5, 1, 3, 99), issue(6, 6)]); const at = (n) => g.nodes.find((x) => x.number === n);

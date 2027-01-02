@@ -75,6 +75,7 @@ test('a person signs in with a code from their own address, after the server has
 test('a task is seen on its graph and sent back to a step behind it, and the issues say what holds what', () => serving(async (as) => {
   const call = as('demo=owner'); const at = '/instances/desk/graphs/handbook/r2'; const way = await call(at); fit('way', way); assert.deepEqual([way.walk.returns, way.retry, way.ways], [2, true, ['plan', 'test', 'code']]);
   const back = (body) => call('/instances/desk/back/handbook/r2', { body }); await assert.rejects(back({ to: 'merge', words: 'x' }), refused(409)); await assert.rejects(back({ to: 'code', words: ' ' }), refused(409)); await back({ to: 'code', words: 'Leave the archive out' });
+  const tell = (words) => call('/instances/desk/tell/handbook/r2', { body: { words } }); await assert.rejects(tell(' '), refused(409)); await tell('The archive stays'); assert.match((await call('/journal.json')).lines[0].what, /told the mind of r2 in handbook/);
   const now = await call(at); assert.deepEqual([now.stage, now.stopped], ['code', null]); await assert.rejects(as('demo=user')(at), refused(403));
   const map = await call('/instances/desk/graphs/shop'); fit('map', map); assert.deepEqual([map.longest, map.circles], [[220, 221, 224], [230, 231]]); const state = await call('/instances/desk/state.json'); assert.equal(state.projects[0].issues, 7); assert.ok(state.now[0].graph.nodes.length > 5);
 }));

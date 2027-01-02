@@ -8,7 +8,9 @@ import { exact, nameOf } from '../../rules.mjs';
 import { going, mergesLater, plain, productionText, readNextLine, redSince, specialistLine, spent, yours } from '../../status.mjs';
 
 const pull = (t) => (t.merged ? redSince(t) : [`pull request to read: ${t.url}`, ...(specialistLine(t) ? [`    ${specialistLine(t)}`] : []), ...(t.merging?.holds ?? []).map((h) => `    not merged by itself: ${plain(h)}`), ...(t.elsewhere?.says ?? []).map((l) => `    not judged here: ${plain(l)}`)].join('\n'));
-const working = (now, at) => {
+// Who chose where it goes: the model that leads the work, or the flow when nobody answered (src/mind/).
+const chose = ({ chosen, undecided, last }) => (undecided ? [`its mind decides what comes after "${plain(last?.step ?? '')}"`] : chosen?.to ? [chosen.by === 'mind' ? `"${plain(chosen.to)}" was chosen by its mind: ${plain(chosen.why)}` : `"${plain(chosen.to)}" follows by the flow: ${plain(chosen.why)}`] : []);
+const working = (now, at, task) => {
   if (!now) return ['NOW', '  nothing is running'];
   if (!now.number) return ['NOW', '  a command is using the model'];
   const attempt = now.attempt ? `, attempt ${now.attempt} of ${now.tries}` : '';
@@ -17,6 +19,7 @@ const working = (now, at) => {
     `  ${now.project} ${nameOf(now.number)}  ${plain(now.title ?? '')}`,
     `  ${now.stage}${attempt}, for ${spent(at - now.stageSince)}`,
     `  ▸ ${now.doing}, for ${spent(at - now.since)}${usual}`,
+    ...(task?.chosen && !task.undecided ? chose(task).map((l) => `    ${l}`) : []),
     ...(now.last ? [`    ${now.last}`] : [])];
 };
 // The approval comes from what the native gate recorded, never from words found in a reason, and it says what is known.
@@ -24,6 +27,7 @@ const why = (task) => {
   const { reason = '', native, assets, script } = task.stopped;
   if (script) return ['your approval, to run a program on this computer, outside the sandbox:', `    $ ${exact(script.run)}`, `    to: ${exact(script.why)}`, `    read it: ${script.folder}  (${script.files.slice(0, 8).map(exact).join(', ')})`, '    if you accept that run:', `    peer run ${task.number} -p ${task.project} --script ${script.hash}`, '    if you do not, the work goes on without it:', `    peer run ${task.number} -p ${task.project} --script no`].join('\n');
   if (assets) return [`your approval, to make ${assets.list.length} file(s) with the generators you installed:`, ...assets.list.map((l) => `    + ${exact(l)}`), '    if you accept:', `    peer run ${task.number} -p ${task.project} --assets ${assets.hash}`, `    to change the list: ${assets.file}`].join('\n');
+  if (task.stopped.question) return ['it asks you:', `    ${exact(task.stopped.question)}`, ...task.stopped.options.map((o, i) => `    ${i + 1}. ${exact(o)}`), `    peer tell ${task.number} -p ${task.project} "<your answer>"`].join('\n');
   if (!native) return `stopped at ${task.stage}: ${plain(reason.split('\n')[0])}`;
   return [
     native.suspect.length > 0 ? 'your approval, WITH CARE: these lines reach outside an app' : 'your approval, to run its native suite outside the sandbox',
@@ -71,11 +75,11 @@ export const statusText = ({ engine, loop, paused, hindrances = [], now, project
   ];
   return [
     `engine ${engine} · loop ${loop}${paused ? ' (paused)' : ''}`, ...held, '',
-    ...working(now, at),
+    ...working(now, at, all.find((t) => t.number === now?.number && t.project === now?.project)),
     ...group('AT THE SAME TIME', slots.map(slotLine)),
     ...group('WAITING FOR YOU', [...those(answers), ...productions(yours), ...waiting.map((t) => line(t, t.stopped ? why(t) : pull(t)))]),
     ...group('ALREADY DELIVERED, TO CLOSE', there.map((t) => line(t, already(t)))),
-    ...group('UNDER WAY, WAITING FOR ITS TURN', [...those(later), ...productions((p, r) => !yours(p) && (p.step === 'studio' || coming(r))), ...all.filter(mergesLater).map((t) => line(t, t.merged ? `merged by itself, closes once the CI is green on ${t.merged.base}: ${t.url}` : `${readNextLine(t) ?? `merges by itself once its CI is green: ${t.url}`}\n    waits: ${plain(t.merging.waits)}`)), ...queue.map((t) => line(t, `at ${t.stage}  ${t.branch ?? ''}${t.waits ? `\n    ${plain(t.waits)}` : ''}${t.hard ? `\n    all its tries are used: what holds it is seen again${t.again?.length > 0 ? `, round ${t.again.length + 1}` : ''}` : t.again?.length > 0 ? `\n    round ${t.again.length}, held by: ${plain(t.again.at(-1).difficulty).slice(0, 200)}` : ''}`))]),
+    ...group('UNDER WAY, WAITING FOR ITS TURN', [...those(later), ...productions((p, r) => !yours(p) && (p.step === 'studio' || coming(r))), ...all.filter(mergesLater).map((t) => line(t, t.merged ? `merged by itself, closes once the CI is green on ${t.merged.base}: ${t.url}` : `${readNextLine(t) ?? `merges by itself once its CI is green: ${t.url}`}\n    waits: ${plain(t.merging.waits)}`)), ...queue.map((t) => line(t, `at ${t.stage}  ${t.branch ?? ''}${t.waits ? `\n    ${plain(t.waits)}` : ''}${chose(t).map((l) => `\n    ${l}`).join('')}${t.hard ? `\n    all its tries are used: what holds it is seen again${t.again?.length > 0 ? `, round ${t.again.length + 1}` : ''}` : t.again?.length > 0 ? `\n    round ${t.again.length}, held by: ${plain(t.again.at(-1).difficulty).slice(0, 200)}` : ''}`))]),
     ...group('DONE', [...productions((p, r) => p.step === 'approved' && !coming(r)), ...said.filter((r) => r.goal?.over && r.status === 'accepted').map((r) => line(r, `${plain(r.proposal.title)}  ${standWords(r.goal.pieces)}`)), ...closed.map((t) => line(t, t.url ?? ''))]),
     ...projects.flatMap((p) => ['', `${p.name}  ${p.repo}@${p.base}${p.enabled ? '' : '  (disabled)'}`, `  ${p.settings}`]),
     '', 'peer logs <issue> shows a task in detail; peer status --watch stays up to date.',

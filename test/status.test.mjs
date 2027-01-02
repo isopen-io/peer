@@ -23,6 +23,12 @@ test('what waits for you comes with the whole command that answers it', () => {
   assert.match(text, /#5 {2}stopped at plan: BLOCKED: a decision\n/);
   assert.match(text, /nothing is running/);
 });
+test('what its mind asks comes whole, with the way to answer, and each task says who chose where it goes', () => {
+  const chosen = { by: 'mind', act: 'back', to: 'plan', why: 'the plan forgets the cents' };
+  const tasks = [{ number: 3, stage: 'code', stopped: { reason: 'it asks you: Which rate?', question: 'Which rate?', options: ['the local one', 'none'] } }, { number: 4, stage: 'plan', branch: 'b', chosen }, { number: 5, stage: 'review', branch: 'c', chosen: { by: 'flow', act: 'next', to: 'review', why: 'its model did not answer' } }, { number: 6, stage: 'review', branch: 'd', chosen, undecided: { at }, last: { step: 'code' } }, { number: 7, stage: 'plan', branch: 'e', chosen }];
+  const text = statusText({ ...base, now: { project: 'shop', number: 7, title: 't', stage: 'plan', stageSince: at, doing: 'x', since: at }, projects: [project(tasks)] }, { at });
+  assert.match(text, /#3 {2}it asks you:\n {4}Which rate\?\n {4}1\. the local one\n {4}2\. none\n {4}peer tell 3 -p shop "<your answer>"/); assert.equal(text.match(/"plan" was chosen by its mind: the plan forgets the cents/g).length, 2); assert.match(text, /"review" follows by the flow: its model did not answer/); assert.match(text, /its mind decides what comes after "code"/);
+});
 test('a log cannot drive the terminal', () => assert.equal(plain('\u001b[31mred\u001b[0m\u001b]0;title\u0007 \u001b[2Jend\r\u009b1m\u202e'), 'red end 1m'));
 test('durations', () => assert.deepEqual([5_000, 61_000, 3_660_000].map(spent), ['5 s', '1 min', '1 h 01']));
 test('words in a reason never become an approval, and suspicious lines are shown', () => {

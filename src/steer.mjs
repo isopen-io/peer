@@ -54,10 +54,11 @@ export const holdTask = (number, words) => {
 const holdOne = (number, words) => { leaveHold(P.state, number, words); wake(); say(`${nameOf(number)} stops within seconds, or once the check under way has ended. Its work is kept: "peer retry ${number}" goes on`); };
 
 // --- what is read ------------------------------------------------------------------------------------
-export const walkHere = (number) => {
+export const journalHere = (number) => {
   const f = join(P.state, String(number), 'journal.jsonl');
-  return walkOf(existsSync(f) ? readFileSync(f, 'utf8').split('\n').flatMap((l) => { try { return l ? [JSON.parse(l)] : []; } catch { return []; } }) : []);
+  return existsSync(f) ? readFileSync(f, 'utf8').split('\n').flatMap((l) => { try { return l ? [JSON.parse(l)] : []; } catch { return []; } }) : [];
 };
+export const walkHere = (number) => walkOf(journalHere(number));
 // The open issues as the loop last read them: the page never asks GitHub.
 const ISSUES = () => join(P.root, 'issues.json');
 export const keepIssues = (issues) => { try { writeFileSync(`${ISSUES()}.new`, JSON.stringify(issues.map(({ number, title, body }) => ({ number, title, body: (body.match(/^.*depends on.*$/gim) ?? []).join('\n') })))); renameSync(`${ISSUES()}.new`, ISSUES()); } catch { /* it only informs */ } };

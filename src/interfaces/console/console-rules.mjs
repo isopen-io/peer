@@ -21,12 +21,14 @@ const and = (list) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).jo
 // The addresses of one instance, whether it answers itself or passes them on.
 // → { what, project?, id?, number? }, { method } when only the method is wrong, null for any other address.
 const READS = { 'state.json': 'state', 'doctor.json': 'doctor', 'summary.json': 'summary', 'sessions.json': 'sessions', 'repos.json': 'repos' };
+// What is said to one task that is there.
+export const TO_TASK = ['retry', 'back', 'hold', 'tell'];
 export const asked = (method, [head, project, id, action, ...more]) => {
   const by = (wanted, found) => (method === wanted ? found : { method: wanted });
   if (more.length > 0 || head === undefined) return null;
   if (Object.hasOwn(READS, head)) return project === undefined ? by('GET', { what: READS[head] }) : null;
   if (['pause', 'resume'].includes(head)) return project === undefined ? by('POST', { what: head }) : null;
-  if (['retry', 'back', 'hold'].includes(head)) return id !== undefined && action === undefined ? by('POST', { what: head, project, number: id }) : null;
+  if (TO_TASK.includes(head)) return id !== undefined && action === undefined ? by('POST', { what: head, project, number: id }) : null;
   if (head === 'graphs') return !project || action !== undefined ? null : by('GET', id === undefined ? { what: 'map', project } : { what: 'way', project, number: id });
   if (head === 'standing') return !project || id !== undefined ? null : by('GET', { what: 'standing', project });
   if (head !== 'requests' || !project) return null;
@@ -38,14 +40,14 @@ export const asked = (method, [head, project, id, action, ...more]) => {
 };
 
 // --- who may ----------------------------------------------------------------------------------------
-const RIGHT = { project: 'admin', task: 'talk', decide: 'control', open: 'talk', answer: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', back: 'control', hold: 'control', terminal: 'terminal', change: 'control', settle: 'control', compose: 'talk', send: 'talk', save: 'talk', rewind: 'talk', remove: 'talk', recover: 'talk', share: 'talk', unshare: 'talk', ask: 'talk' };
+const RIGHT = { project: 'admin', task: 'talk', decide: 'control', open: 'talk', answer: 'talk', accept: 'talk', cancel: 'talk', pause: 'control', resume: 'control', retry: 'control', back: 'control', hold: 'control', tell: 'control', terminal: 'terminal', change: 'control', settle: 'control', compose: 'talk', send: 'talk', save: 'talk', rewind: 'talk', remove: 'talk', recover: 'talk', share: 'talk', unshare: 'talk', ask: 'talk' };
 // Two kinds of people. Who uses Peer to create has "talk": their own sessions and documents, and what is open to everyone. Who
 // runs the platform has "read" or "admin": all of the instance and its fleet, documents of others included. A link is neither.
 export const runsIt = (caller) => caller.kind !== 'link' && (caller.may.includes('read') || caller.may.includes('admin'));
 // A document is private: whoever made it sees and changes it, and so does who runs the platform and may write. Opened, everybody
 // of this instance reads it, and nobody else changes it.
 const DOCUMENT = ['compose', 'send', 'save', 'rewind', 'remove', 'recover', 'share', 'unshare'];
-const FRESH = ['project', 'decide', 'accept', 'cancel', 'pause', 'resume', 'retry', 'back', 'hold', 'terminal', 'change'];
+const FRESH = ['project', 'decide', 'accept', 'cancel', 'pause', 'resume', 'retry', 'back', 'hold', 'tell', 'terminal', 'change'];
 export const isChange = (what) => Object.hasOwn(RIGHT, what);
 export const rightFor = (what) => RIGHT[what] ?? (what === 'machine' ? 'machine' : 'read');
 // Through a tunnel the owner's key only reads: each change takes a code. A person gave one to sign in, and gives another to

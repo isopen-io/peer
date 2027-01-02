@@ -23,6 +23,9 @@ export const COMMANDS = {
     run: ['<issue> [--native <commit>] [--assets <list>] [--script <run> | --script no]', 'Carry one task now, or resume it. --native approves running that exact commit outside the sandbox, --assets making that exact list of media, --script one run of that exact program on this computer; no refuses it, and the work goes on without'],
     graph: ['[<issue>|r3|<folder>]', 'The steps, their loops and how many times each may be taken, then the open issues and what holds what. With an issue, a request or the folder of a production: the way it went, and what its loops cost'],
     back: ['<issue> <plan|test|code> "<what is wrong>"', 'Send a task back to a step behind it, with your words: while it works, once it stopped, or when its pull request is open. No step ahead is ever skipped'],
+    mind: ['<issue | request id>', 'What the model that leads this work decided after each step: when, what it looked at, what it chose and why, what was refused to it, and what that cost. Also what you told it, and what it asks you'],
+    tell: ['<issue | request id> "<words>"', 'Say something to the model that leads this work, or answer what it asks. It reads your words before its next decision. They change no rule: what must be done whatever it thinks is peer back or peer hold'],
+    memory: ['[forget <n>]', 'The facts of this project that one work left to the next, with where each comes from. forget removes one for good'],
     hold: ['<issue | request id> ["<why>"]', 'Stop this task alone, even in the middle of a session: the loop takes the next one. Its work is kept, and peer retry goes on from it'],
     retry: ['<issue | request id> [--effort low|medium|high|max|sama]', 'Forget why a task stopped: the loop takes it again at the same stage, and its hours start again. --effort max: it goes on until it is solved (peer help effort)'],
     remind: ['<issue | request id> [hours]', 'Be told once more, later, if that task or request still waits for you'],
@@ -432,11 +435,28 @@ const TOPICS = {
   A program refuses steps that might never end, that nobody judges after the last one, or that leave out what you always want.
   A step may change those after it, three times at most. Code whose plan leaves the tests out is never merged by Peer itself.
 
+    decide: model | flow      who chooses what comes after each step (peer help mind)
     steps: auto | flow        in peer.yaml, for the machine or one project. flow: always the steps of "flow"
     always: true              on a step of "flow": no plan may leave it out
     kind: make, what: "…"     a step of your own in "flow", that makes anything; kind: review, what: "…" judges it
     peer graph 42             the steps of a work, and where it stands
   docs/work/steps.md says more.`,
+  mind: `After each step, a model reads where the work stands and chooses what comes next: go on, go back with its words, write other
+  steps, ask a neighbour, ask you, or stop. Before that it may read, search, try a command, look on the web.
+
+  The laws keep the gate, whatever it answers. Nobody judges their own work. No step ahead is skipped. A refusal stands until its judge
+  has read again. It never approves, never merges, and changes no check and no setting. Each way of its own is counted.
+  Without an answer, or after three that hold nothing, the flow goes on, and the journal says so.
+
+    decide: model | flow      for the machine or one project. flow: the steps follow each other as the flow says
+    use: { mind: <model> }    which model decides, or several, each asked when the one before does not answer. Without it, the one
+                              that writes. One that is elsewhere leaves the memory to the others
+    mind: { acts: { low: 30, medium: 80, high: 200 }, looks: 12 }    its decisions for one work, by effort, and its looks before
+                              each one. "max" and "sama" have no number of decisions: what turns in a circle is seen again
+    peer mind 42              each decision, and why
+    peer tell 42 "…"          say something to it, or answer its question
+    peer memory               what it remembers of the project
+  docs/engine/mind.md says more.`,
   flow: `An issue becomes a proven pull request in these steps, when its plan asks for no others (peer help steps). Your flow orders
   the middle ones.
 

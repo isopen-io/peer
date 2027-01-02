@@ -19,11 +19,11 @@ export const LONGEST = 600; const INBOUND = 1600;
 export const cleaned = (text) => String(text).replace(/\t/g, ' ').replace(/(?!\n)[\p{Cc}\p{Cf}\p{Cs}\p{Co}\u2028\u2029\u{fe00}-\u{fe0f}\u{e0100}-\u{e01ef}]/gu, '').trim();
 
 const MAY = {
-  status: 'read', waiting: 'read', read: 'read', help: 'read', pause: 'control', resume: 'control', remind: 'control',
+  status: 'read', waiting: 'read', read: 'read', help: 'read', pause: 'control', resume: 'control', remind: 'control', tell: 'control',
   talk: 'talk', answer: 'talk', go: 'talk', drop: 'talk', approve: 'approve', yes: 'approve',
 };
 const USAGE = {
-  status: 'status', waiting: 'waiting', read: 'read <id> [page]', pause: 'pause [why]', resume: 'resume', remind: 'remind <id> [hours]',
+  status: 'status', waiting: 'waiting', read: 'read <id> [page]', pause: 'pause [why]', resume: 'resume', remind: 'remind <id> [hours]', tell: 'tell <id> <text>',
   talk: 'talk <project> <text>', answer: 'answer <id> <text>', go: 'go <id>', drop: 'drop <id>', approve: 'approve <id>',
 };
 const coded = (verb) => MAY[verb] !== 'read';
@@ -43,7 +43,7 @@ const READ = {
   status: none, waiting: none, help: none, resume: none, go: only, drop: only, approve: only,
   pause: (rest) => ({ text: rest.replace(/\s+/g, ' ').slice(0, 200) }),
   talk: (rest) => { const m = /^([a-z0-9][a-z0-9-]*)\s+([\s\S]+)$/i.exec(rest); return m && { project: m[1].toLowerCase(), text: m[2] }; },
-  answer: (rest) => { const a = aimed(rest); return a && a.text !== '' ? a : null; },
+  answer: (rest) => { const a = aimed(rest); return a && a.text !== '' ? a : null; }, tell: (rest) => READ.answer(rest),
   read: (rest) => { const a = aimed(rest); return a && /^([1-9]\d?)?$/.test(a.text) ? { ...a, page: Number(a.text || 1) } : null; },
   remind: (rest) => { const a = aimed(rest); return a && /^([1-9]\d{0,2})?$/.test(a.text) ? { ...a, hours: a.text ? Number(a.text) : undefined } : null; },
   yes: (rest) => { const a = aimed(rest); return a && /^[a-z0-9]{4}$/i.test(a.text) ? { ...a, word: a.text.toUpperCase() } : null; },

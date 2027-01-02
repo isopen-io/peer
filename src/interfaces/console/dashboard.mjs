@@ -40,6 +40,8 @@ const FACTS = {
   'step-stopped': (f) => `stopped at "${f.step}"`, 'sent-back': (f) => moveWords({ ...f, by: 'person' }), amended: (f) => moveWords({ ...f, by: 'amend' }),
   again: (f) => (f.to ? `what holds it was seen again (round ${f.round}): ${f.difficulty}. ${moveWords({ ...f, by: 'round' })}` : `what holds it was seen again (round ${f.round}), and it stops: ${ENDS[f.course] ?? f.course}`), cut: (f) => `was cut at "${f.step}" and goes on from there`,
   'stage-notes': (f) => `noted ${f.notes?.length ?? 0} fact(s) at "${f.step}"`, 'auto-merge': () => 'merged by itself',
+  decided: (f) => (f.reflex ? `nobody decided what comes after "${f.after}", and the flow went on: ${f.reflex}` : f.to ? `its mind chose "${f.to}" after "${f.after}": ${f.why}` : f.act === 'next' ? `its mind saw no other way after "${f.after}": ${f.why}` : `its mind ${f.act === 'ask' ? 'asks you' : 'stops'} after "${f.after}": ${f.why}`),
+  said: (f) => `${{ person: 'you said', mind: f.asks ? 'its mind asks you' : 'its mind says', peer: 'its mind was told' }[f.by] ?? f.by}: ${f.words}`,
   ran: (f) => `"${f.step}" ran ${f.tool}${f.where === 'computer' ? ' on this computer' : ''}: ${f.code === 0 ? 'done' : f.code === 'refused' ? 'you refused it' : 'it failed'}`,
   used: (f) => `"${f.step}" used ${f.in} tokens read and ${f.out} written by ${f.model}${f.money > 0 ? `: ${f.money < 0.01 ? 'less than 0.01' : f.money.toFixed(2)} ${f.currency}` : ''}`,
   kept: (f) => `"${f.step}" left ${f.tools?.length ?? 0} tool(s) for the next sessions: ${(f.tools ?? []).join('; ')}`,

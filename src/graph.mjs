@@ -148,24 +148,30 @@ export const returnsFor = (flow, stage) => {
 // Read from the journal: how many times each step was played, for how long, and each move with its count. A step that was
 // played again is what loops cost.
 export const walkOf = (entries) => {
-  const steps = {}; const moves = []; let again = 0; let total = 0;
+  const steps = {}; const moves = []; let again = 0; let total = 0; let due = null;
+  const move = (from, to, by) => { const m = moves.find((x) => x.from === from && x.to === to && x.by === by); if (m) m.times += 1; else moves.push({ from, to, by, times: 1 }); };
+  const unmove = ({ from, to, by }) => { const i = moves.findIndex((x) => x.from === from && x.to === to && x.by === by); if (i < 0) return; moves[i].times -= 1; if (moves[i].times === 0) moves.splice(i, 1); };
   for (const { type, facts: f = {} } of entries) {
     // What held it was seen again (src/again.mjs): time spent, then a move by another way.
     if (type === 'again') { total += f.seconds ?? 0; again += f.seconds ?? 0; if (!f.to) continue; }
     // A person moved it: with a word to the task, or by writing its issue again.
     const person = { 'sent-back': 'person', amended: 'amend', again: 'round' }[type];
-    if (person) { const m = moves.find((x) => x.from === f.from && x.to === f.to && x.by === person); if (m) m.times += 1; else moves.push({ from: f.from, to: f.to, by: person, times: 1 }); continue; }
+    if (person) { move(f.from, f.to, person); due = null; continue; }
+    // Where the flow was going is not where it went: the mind of the work chose another way.
+    if (type === 'decided') {
+      total += f.seconds ?? 0; if (!f.to || f.to === due?.to) continue; if (due?.to) unmove(due);
+      due = { from: f.after, to: f.to, by: steps[f.to] ? 'mind' : 'turn' }; move(due.from, due.to, due.by); continue;
+    }
     // Its specialist read the pull request: the task stands at "open", and goes back from there when it refuses.
-    if (type === 'specialist') { const s = steps.open ??= { times: 0, seconds: 0, refused: 0 }; if (s.times > 0) again += f.seconds ?? 0; total += f.seconds ?? 0; s.times += 1; s.seconds += f.seconds ?? 0; if (!f.accepted) s.refused += 1; if (f.to) { const m = moves.find((x) => x.from === 'open' && x.to === f.to && x.by === 'back'); if (m) m.times += 1; else moves.push({ from: 'open', to: f.to, by: 'back', times: 1 }); } continue; }
+    if (type === 'specialist') { const s = steps.open ??= { times: 0, seconds: 0, refused: 0 }; if (s.times > 0) again += f.seconds ?? 0; total += f.seconds ?? 0; s.times += 1; s.seconds += f.seconds ?? 0; if (!f.accepted) s.refused += 1; if (f.to) move('open', f.to, 'back'); continue; }
     if (!['step-done', 'step-stopped'].includes(type) || !f.step) continue;
     const s = steps[f.step] ??= { times: 0, seconds: 0, refused: 0 }; const seconds = f.seconds ?? 0;
     if (s.times > 0) again += seconds;
     total += seconds; s.times += 1; s.seconds += seconds; if (f.refused) s.refused += 1;
-    if (type === 'step-stopped' || !f.to) continue;
-    const by = f.by ?? 'next'; const m = moves.find((x) => x.from === f.step && x.to === f.to && x.by === by);
-    if (m) m.times += 1; else moves.push({ from: f.step, to: f.to, by, times: 1 });
+    due = null; if (type === 'step-stopped' || !f.to) continue;
+    due = { from: f.step, to: f.to, by: f.by ?? 'next' }; move(due.from, due.to, due.by);
   }
-  return { steps, moves, seconds: total, again, returns: moves.filter((m) => !['next', 'skip', 'ask', 'made'].includes(m.by)).reduce((n, m) => n + m.times, 0) };
+  return { steps, moves, seconds: total, again, returns: moves.filter((m) => !['next', 'skip', 'turn', 'ask', 'made'].includes(m.by)).reduce((n, m) => n + m.times, 0) };
 };
 
 // --- the graph of a product: its issues -------------------------------------------------------------
@@ -189,7 +195,9 @@ export const issueGraph = (issues) => {
 };
 
 // --- what it says -----------------------------------------------------------------------------------
-const MOVES = { next: 'goes on to', skip: 'goes on to', back: 'sent back to', restart: 'started again from', replan: 'planned again from', again: 'judged again from', ask: 'asks for files, at', made: 'the files are there, back to', person: 'sent back by you to', amend: 'the issue was rewritten, back to', round: 'by another way, back to' };
+// Who chose what came after each step: a mind, and how often another way than the flow would have; or the flow, when nobody did.
+export const whoChose = (entries) => entries.filter((e) => e.type === 'decided').reduce((n, { facts: f }) => ({ mind: n.mind + (f.reflex ? 0 : 1), other: n.other + (!f.reflex && f.act !== 'next' ? 1 : 0), flow: n.flow + (f.reflex ? 1 : 0) }), { mind: 0, other: 0, flow: 0 });
+const MOVES = { next: 'goes on to', skip: 'goes on to', back: 'sent back to', restart: 'started again from', replan: 'planned again from', again: 'judged again from', ask: 'asks for files, at', made: 'the files are there, back to', person: 'sent back by you to', mind: 'sent back by its mind to', turn: 'its mind chose what comes next,', amend: 'the issue was rewritten, back to', round: 'by another way, back to' };
 export const moveWords = ({ by, to }) => by === 'try' ? 'made again' : `${MOVES[by] ?? 'went to'} "${to}"`;
 export const flowText = (flow, more) => {
   const { nodes, edges } = graphOf(flow, more); const { starts, visits, attempts } = ceilingOf(flow, more) ?? {}; const plan = ofKind(flow, 'plan'); const code = ofKind(flow, 'code'); const joins = [...new Set(flow.map((s) => s.join).filter(Boolean))];

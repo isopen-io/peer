@@ -39,7 +39,7 @@ export const drawGraph = ({ graph, walk, stage, stopped, attempt, tries }, id, a
 
 // --- one task ---------------------------------------------------------------------------------------
 const WAYS = { plan: 'The plan, the tests and the code are written again from the issue. What was written stays in the history of the branch.', test: 'The plan stays. The tests and the code are written again.', code: 'The tests stay. The code is corrected, and every check and review judges it again.' };
-const BY = { back: 'sent back to', restart: 'started again from', replan: 'planned again from', again: 'judged again from', person: 'sent back by you to', amend: 'its text was rewritten, back to', round: 'seen again, and another way from', try: 'made again' };
+const BY = { back: 'sent back to', restart: 'started again from', replan: 'planned again from', again: 'judged again from', person: 'sent back by you to', mind: 'sent back by its mind to', turn: 'its mind chose what comes next,', amend: 'its text was rewritten, back to', round: 'seen again, and another way from', try: 'made again' };
 const facts = ({ graph, walk, url }) => [
   limitsOf(graph).length > 0 && h('p', { key: 'limits', class: 'soft' }, `Loops: ${limitsOf(graph).join('; ')}.`),
   h('p', { key: 'time' }, h('strong', {}, spent(walk.seconds * 1000)), ' of work', walk.returns > 0 ? `, ${times(walk.returns)} back` : ', without going back', walk.seconds > 0 && walk.returns > 0 && `: ${Math.round((100 * walk.again) / walk.seconds)} % of the time went into steps played again`, url && [' · ', out(url, 'Pull request')]),

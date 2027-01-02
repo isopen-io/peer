@@ -1,7 +1,7 @@
 // THE MIND: one decision, from the scene to the act that moves the work. It touches nothing by itself: whatever it reads, runs or
 // says goes through what it is given, and the laws answer before anything is played.
 //
-//   decide({ scene, prompt, talk, play, memory, laws, limits, left }) → one of
+//   decide({ scene, prompt, talk, play, memory, acts, laws, write, limits, left }) → one of
 //        { act, args, why, seen, refused, spent }   `act`: one of ENDS of src/mind/acts.mjs, allowed by the laws. src/mind/moves.mjs makes a move of it
 //        { reflex: why, seen, refused, spent }      nobody decided: the step that the flow foresees is played (`reflex` of src/mind/moves.mjs)
 //
@@ -13,7 +13,9 @@
 //   play     what an act really does: ({ name, args }) → { text, bad }, for the families `see` and `say`. An error that it throws is told to the
 //            model; a Stop of src/config.mjs, a person who speaks or a machine that fails, goes through to whoever called
 //   memory   `memoryOf` of src/mind/memory.mjs, or nothing: then it can neither remember nor recall
-//   laws     { closed, judged }, those of src/mind/laws.mjs unless a test gives others
+//   acts     what it may do, a `catalogue` of src/mind/acts.mjs: the acts of one work unless another mind gives its own
+//   laws     { closed, judged, lawsText }, those of src/mind/laws.mjs unless another mind gives its own
+//   write    how its scene becomes a text, as `sceneText` does
 //   limits   looks: acts before a decision · wrong: answers in a row that give nothing · result: characters of one result · context and answer:
 //            tokens of the model · minutes: of one answer
 //   left     { acts, hours, spend }, over what the scene says
@@ -23,7 +25,7 @@
 // So a decision asks its model `wrong` × (`looks` + 1) times at most.
 
 import { Stop } from '../config.mjs';
-import { endsIt, FORM, readAnswer, toolsOf } from './acts.mjs';
+import { FORM, OWN } from './acts.mjs';
 import * as own from './laws.mjs';
 import { fenced, sceneText, shortened, tokensOf } from './scene.mjs';
 
@@ -33,15 +35,16 @@ const SCENE = 0.6; const FULL = 0.9;
 const GONE = '(left out to make room: ask for it again if you still need it)';
 const line = (v, most = 200) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, most);
 // What comes from others, whatever the model says of it: a page, an answer, or what a neighbour had said before.
-const FAR = ['look_up', 'consult']; const told = (scene) => (scene.said ?? []).some((s) => s.by !== 'person');
+const FAR = ['look_up', 'consult']; const told = (scene) => (scene.said ?? []).some((s) => s.by !== 'person') || (scene.events ?? []).some((e) => e.by);
 
-export const decide = async ({ scene, prompt = '', talk, play, memory, laws = own, limits = {}, left = {} }) => {
+export const decide = async ({ scene, prompt = '', talk, play, memory, acts: known = OWN, laws = own, write = sceneText, limits = {}, left = {} }) => {
+  const { endsIt, readAnswer, toolsOf } = known;
   const most = { ...LIMITS, ...limits }; const heard = [...(scene.heard ?? [])]; const here = { ...scene, heard, left: { ...scene.left, looks: most.looks, ...left } };
   const seen = []; const refused = []; const spent = { calls: 0, in: 0, out: 0 }; const reflex = (why) => ({ reflex: line(why, 400), seen, refused, spent });
   if (typeof here.left.acts === 'number' && here.left.acts <= 0) return reflex('every decision of this work is spent');
   const shut = [...laws.closed(here), ...(memory ? [] : ['remember', 'recall'].map((act) => ({ act, why: 'this project has no memory' })))]; const tools = toolsOf(shut); const ending = tools.filter((t) => endsIt(t.name)); const named = (all) => all.map((t) => `\`${t.name}\``).join(', ');
-  const system = prompt.replaceAll('__LAWS__', own.lawsText()).replaceAll('__FORM__', FORM); const room = most.context - most.answer - tokensOf(system) - tokensOf(JSON.stringify(tools));
-  const first = sceneText(here, { tokens: Math.floor(room * SCENE) }); if (first.tokens > room * FULL) return reflex(`what it must read has ${first.tokens} tokens, and its model has room for ${Math.max(0, Math.floor(room * FULL))}`);
+  const system = prompt.replaceAll('__LAWS__', (laws.lawsText ?? own.lawsText)()).replaceAll('__FORM__', FORM); const room = most.context - most.answer - tokensOf(system) - tokensOf(JSON.stringify(tools));
+  const first = write(here, { tokens: Math.floor(room * SCENE) }); if (first.tokens > room * FULL) return reflex(`what it must read has ${first.tokens} tokens, and its model has room for ${Math.max(0, Math.floor(room * FULL))}`);
   const messages = [{ role: 'user', text: first.text }]; let looks = 0; let wrong = 0;
   const fit = () => { let size = messages.reduce((n, m) => n + tokensOf(m.text ?? '') + (m.calls?.length > 0 ? tokensOf(JSON.stringify(m.calls)) : 0), 0); for (const m of messages.slice(1, -1)) { if (size <= room) break; if (m.role === 'model' || m.text === GONE) continue; size -= tokensOf(m.text) - tokensOf(GONE); m.text = GONE; } };
   const look = async (act) => {

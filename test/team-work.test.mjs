@@ -67,3 +67,71 @@ test('a neighbour stopped in the middle: its piece is taken back after the lease
   await tower.turn(); await tower.start(); assert.equal((await last(tower)).state, 'delivered'); await until(() => laptop.task(goal).stage === 'closed', [laptop], { most: 12 });
   assert.equal(laptop.journal('r3', 'adopted').length, 0); assert.equal(laptop.seen('code').length, 2); assert.equal((await laptop.do('desk.allGiven'))[0].state, 'closed'); assert.equal(merged(origin).length, 2); assert.equal(laptop.pulls().length, 2);
 });
+
+// --- who decides -----------------------------------------------------------------------------------------
+// The mind of the leader: `of` answers for the goal, from the text of its scene, and the one of each work lets its flow go on.
+const WHY = 'it is what was read under what has happened'; const act = (name, args = {}) => ({ calls: [{ name, args: { why: WHY, ...args } }] });
+const led = (it, of) => { it.scenes = []; it.model.decides = async ({ messages }) => { if (!messages[0].content.startsWith('You lead a goal')) return act('next'); const text = messages.findLast((m) => m.role === 'user').content; it.scenes.push(text); return of(text, messages) ?? act('next'); }; };
+// The plan of the neighbour asks when its own request is about "b", until it has read an answer.
+const ASKS = { plan: "put('.peer-task/plan.md', letter === 'b' && !prompt.includes('one letter') ? 'BLOCKED: should it say one letter or two?' : '# Plan\\n\\nsrc/' + letter + '/index.mjs\\n\\n## Decided by default\\n\\nNone\\n');" };
+
+test('a neighbour asks, and the mind of the goal answers from a criterion: nobody else is asked', async () => {
+  const { laptop, tower, goal, origin } = await two({ leader: { decide: 'model' }, tower: { plan: true } }).catch((e) => { throw e; }); tower.plays(ASKS);
+  led(laptop, (text) => (/`answer` when it is written/.test(text) ? act('answer', { piece: 'r3', words: 'It says one letter', from: 'criterion 2' }) : null));
+  await until(() => laptop.task(goal).stage === 'closed', [tower, laptop], { most: 14 });
+  const asked = laptop.scenes.find((s) => s.includes('should it say one letter or two')); assert.match(asked, /What is asked about r3, in the words of tower\. Material/); const [q] = (await laptop.do('desk.allGiven'))[0].asked; assert.deepEqual([q.answer, q.by, q.up], ['It says one letter', 'mind', undefined]);
+  assert.ok(tower.seen('plan').at(-1).includes('It says one letter')); assert.equal(merged(origin).length, 2); const said = laptop.journal(goal, 'decided').map((f) => f.act); assert.ok(said.includes('answer'), said.join()); assert.match((await laptop.ok('mind', goal, '-p', 'shop')), /answer r3/);
+});
+
+test('a question that nothing answers goes up to the person, whose words go down; the rest goes on meanwhile', async () => {
+  const { laptop, tower, goal } = await two({ leader: { decide: 'model' }, tower: { plan: true } }); tower.plays(ASKS);
+  led(laptop, (text, messages) => (!/`answer` when it is written/.test(text) ? null : messages.some((m) => m.role === 'tool' || /Refused, by law 5/.test(m.content ?? '')) ? act('ask', { piece: 'r3', question: 'Does the shop say one letter or two?', options: ['one', 'two'] }) : act('answer', { piece: 'r3', words: 'Two, I think', from: 'my experience' })));
+  await until(async () => (await laptop.do('desk.allGiven'))[0].asked.some((q) => q.up), [tower, laptop], { most: 6 }); const refused = laptop.journal(goal, 'decided').flatMap((f) => f.refused); assert.ok(refused.some((r) => r.act === 'answer' && r.law === 5), JSON.stringify(refused));
+  const g = (await laptop.do('desk.allGiven'))[0]; const status = await laptop.ok('status'); assert.match(status, new RegExp(`Does the shop say one letter or two\\?[\\s\\S]*peer team answer ${g.id} 1`)); assert.match(await laptop.ok('team'), /should it say one letter or two/);
+  // Asked once: the other piece is made and merged meanwhile, and nobody decides about that question any more.
+  await until(() => laptop.task('r2').stage === 'closed', [laptop], { most: 6 }); assert.equal(laptop.journal(goal, 'decided').filter((f) => f.act === 'ask').length, 1); assert.equal(laptop.task('r3').given.to, 'tower');
+  await laptop.ok('team', 'answer', g.id, 'one letter'); await until(() => laptop.task(goal).stage === 'closed', [tower, laptop], { most: 10 }); assert.ok(tower.seen('plan').at(-1).includes('one letter'));
+});
+
+test('the mind gives both pieces, and sets aside one that is badly cut: the next look cuts it again, with its reason', async () => {
+  const { laptop, tower, barn, origin } = await three({ leader: { decide: 'model' }, barn: {} }); const goal = laptop.goal([{ letter: 'a' }, { letter: 'b' }, { letter: 'c', needs: [1] }]);
+  // Of three pieces, one waits for another: the mind gives the two that are due, and finds the third badly cut.
+  const LOOK = "const { existsSync } = await import('node:fs'); const c = existsSync('src/d/index.mjs'); put('.peer-task/goal.json', JSON.stringify({ criteria: [1, 2, 3].map((criterion) => (criterion < 3 || c ? { criterion, reached: true, where: ['src/price.mjs'] } : { criterion, reached: false, missing: 'nothing says it' })), course: { state: 'forward', why: 'one is missing' } })); if (!c) put('.peer-task/piece-01.md', '# Make d, the letter that the counter prints for its customers\\n\\nKind: new\\nServes: 3\\nZones: src/d/**, test/d/**\\n\\n## Context\\n\\nsrc/price.mjs has a price.\\n\\n## Done when\\n\\n- [ ] d() gives \"d\"\\n');";
+  laptop.plays({ goal: LOOK });
+  led(laptop, (text) => (/r4, "Make c": waits/.test(text) ? act('cut_again', { piece: 'r4', why: 'It should not wait for the first one: cut it so that it stands alone' }) : /r2, "Make a": waits/.test(text) ? act('give', { piece: 'r2', to: 'tower' }) : /r3, "Make b": waits/.test(text) ? act('give', { piece: 'r3', to: 'barn' }) : null));
+  await until(() => laptop.task(goal).stage === 'closed', [laptop, tower, barn], { most: 16 });
+  const decided = laptop.journal(goal, 'decided'); assert.deepEqual(decided.slice(0, 3).map((f) => [f.act, f.piece, f.who]), [['cut_again', 'r4', null], ['give', 'r2', 'tower'], ['give', 'r3', 'barn']]); assert.equal(laptop.seen('code').length + tower.seen('code').length + barn.seen('code').length, 3, 'nothing is made twice');
+  assert.match(laptop.task('r4').failed, /badly cut, says the mind of its goal: It should not wait/); assert.ok(laptop.seen('goal')[0].includes('It should not wait for the first one')); assert.equal(laptop.task('r5').stage, 'closed'); assert.ok(filesOf(origin).includes('src/d/index.mjs')); assert.equal(merged(origin).length, 3);
+});
+
+test('the mind of a goal asks the person, hears the answer, stops, and goes on with their words', async () => {
+  const { laptop, goal, tower } = await two({ leader: { decide: 'model' } }); await tower.stop(); let round = 0;
+  led(laptop, (text) => {
+    if (/What was said, by the person[\s\S]*Yes, go on/.test(text)) return act('next'); if (/"Which price\?|You asked: Which price/.test(text)) { round += 1; return round === 1 ? act('take_back', { piece: 'r3' }) : act('stop', { why: 'the price of the shop is nowhere, and nobody has it' }); } return act('ask', { question: 'Which price does the shop say?', options: ['3', '5'] });
+  });
+  laptop.skew(61 * 60_000); await until(() => laptop.task(goal).question, [laptop], { most: 6 }); assert.match(await laptop.ok('status'), /Which price does the shop say\?\s+1\. 3\s+2\. 5\s+peer tell r1/); assert.equal(laptop.task(goal).stopped, undefined, 'the rest goes on');
+  await laptop.ok('tell', goal, 'Five', '-p', 'shop'); await until(() => laptop.task(goal).stopped, [laptop], { most: 4 }); assert.match(laptop.task(goal).stopped.reason, /cannot be reached, says the mind/); assert.equal(laptop.task(goal).question, undefined);
+  await laptop.ok('tell', goal, 'Yes, go on', '-p', 'shop'); await until(() => laptop.task(goal).stage === 'closed', [laptop], { most: 12 }); assert.match(await laptop.ok('mind', goal, '-p', 'shop'), /IT ASKED YOU: Which price[\s\S]*you said: Five[\s\S]*stop/);
+});
+
+// --- by hand, and how far -----------------------------------------------------------------------------------
+test('peer give: a piece, then one step of a work under way, and everything that it refuses to give', async () => {
+  const { laptop, tower } = await three({ leader: { team: '{ give: [tower], lease_hours: 1 }' } }); const goal = laptop.goal([{ letter: 'a', zones: null }, { letter: 'b', needs: [1] }]); await laptop.turn(() => laptop.journal('r2', 'step-done').some((f) => f.step === 'test')); const say = async (...args) => { const r = await laptop.peer(['give', ...args, '-p', 'shop']); return `${r.code} ${r.text}`; };
+  assert.match(await say(goal, 'tower'), /is a goal: give one of its pieces/); assert.match(await say('r3', 'tower'), /r3 waits for r2/); assert.match(await say('r2', 'tower'), /say which files it may change: peer give r2 tower --zones/); assert.match(await say('r2', 'moon', '--zones', 'src/a/**'), /no neighbour is called "moon"/); assert.match(await say('r2', 'tower', '--zones', '../other'), /is not a path of the project/); assert.match(await say('r2'), /usage: peer give/);
+  assert.match(await say('r2', 'tower', 'Keep to one letter', '--zones', 'src/a/**'), /0 .*r2, "code", is offered to tower within a minute/); const before = laptop.task('r2'); assert.equal(before.given, undefined, 'the loop alone writes it');
+  await laptop.turn(); const { given } = laptop.task('r2'); assert.deepEqual([given.to, given.step, given.zones], ['tower', 'code', ['src/a/**']]); const t = await last(tower); assert.match(t.offer.goal, /^Keep to one letter/); assert.match(t.offer.goal, /## Its plan|The work that it is a part of/); assert.ok(t.offer.criteria.some((c) => /test\/a\/a\.test\.mjs pass, as they are: they fail today/.test(c)), t.offer.criteria.join());
+  // Its tests are there already, and fail: the neighbour has nothing but the code to write.
+  await tower.do('answer.deliver', t.id, { commit: tower.craft(t.offer.commit, { 'src/a/index.mjs': CODE('a', ' // from tower') }), words: 'The code.', proven: [] }); await until(() => laptop.task('r2').stage === 'closed', [laptop], { most: 8 });
+  assert.ok(!laptop.seen('code').some((p) => /Make ([a-z])/.exec(p)[1] === 'a')); assert.deepEqual(laptop.journal('r2', 'adopted').map((f) => [f.by, f.red]), [['tower', 'proven']]); assert.match(git(laptop.clone, 'show', 'origin/main:src/a/index.mjs'), /from tower/); const [pull] = laptop.pulls(); assert.match(pull.body, /Made by `?tower`?/); assert.match(await say('r2', 'tower'), /nothing of it is left to be made/);
+});
+
+test('what was given may be given once more where the depth allows it, and never goes back to who gave it', async () => {
+  const both = { take: 'linked', depth: 2 }; const team = (give) => JSON.stringify({ ...both, give }); const { laptop, tower, barn, origin } = await three({ leader: { team: team(['tower']) }, tower: { team: team(['laptop', 'barn']) }, barn: { team: team(['tower', 'laptop']) } });
+  for (const [a, b] of [[tower, laptop], [tower, barn], [barn, tower], [barn, laptop]]) await a.ok('link', 'here', b.home); const goal = laptop.goal([{ letter: 'a' }, { letter: 'b' }]); await laptop.turn(); const t = await last(tower); assert.equal(t.offer.depth, 1); const give = async (it, n, to) => it.ok('give', n, to, '--zones', 'src/b/**,test/b/**', '-p', 'shop');
+  // Nobody who stands above it is even asked, and the work stays where it is.
+  await give(tower, t.request, 'laptop'); const cut = () => tower.task(t.request).branch; await tower.turn(cut); assert.match(tower.log, /comes back from laptop: it does not take it: laptop: it gave this work, or the one above it/);
+  await tower.turn(() => tower.journal(t.request, 'step-done').some((f) => f.step === 'test')); await give(tower, t.request, 'barn'); await tower.turn(); const u = await last(barn); assert.deepEqual(u.offer.tests, ['test/b/b.test.mjs']); assert.equal(u.offer.depth, 0); assert.equal(u.offer.above.length, 2, 'it says who is above');
+  // Its tests came with it, and fail there too: it has none to write.
+  await give(barn, u.request, 'tower'); await barn.turn(() => barn.journal(u.request, 'taken-back').length > 0); assert.match(barn.journal(u.request, 'taken-back')[0].why, /tower gave this work, and it goes no further/);
+  await until(() => laptop.task(goal).stage === 'closed', [barn, tower, laptop], { most: 16 }); assert.equal(merged(origin).length, 2); assert.deepEqual([barn, tower, laptop].map((it) => it.seen('test').length), [0, 1, 1]); assert.equal(barn.seen('code').length, 1); assert.equal(tower.seen('code').length, 0); assert.match(git(origin, 'log', '--format=%an', 'main'), /^laptop/m); assert.doesNotMatch(git(origin, 'log', '--format=%an', 'main'), /tower|barn/);
+});

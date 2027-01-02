@@ -23,7 +23,7 @@ const minor = (cause, h, at) => cause === 'thermal' || (cause === 'network' && a
 export const waitingFor = ({ projects, hindrances, paused }, at = Date.now()) => [
   ...(typeof paused === 'string' ? [{ key: 'paused', what: paused, text: `Peer is paused: ${plain(paused)}, then "peer resume"` }] : []),
   ...Object.entries(hindrances).filter(([cause, h]) => !minor(cause, h, at)).map(([cause, h]) => ({ key: cause, what: h.since, text: plain(`${h.text}: ${h.remedy}`) })),
-  ...projects.flatMap(({ name: project, tasks, requests }) => {
+  ...projects.flatMap(({ name: project, tasks, requests, asked = [] }) => {
     const said = (number, what, text, more) => ({ key: `${project} ${nameOf(number)}`, project, number, what, text: `${project} ${nameOf(number)} ${text}`, ...more });
     const asks = {
       asks: (r) => `asks you ${r.questions.length} question(s): peer talk ${r.number}`,
@@ -34,6 +34,9 @@ export const waitingFor = ({ projects, hindrances, paused }, at = Date.now()) =>
       ...tasks.filter((t) => t.stopped).map((t) => said(t.number, t.stopped.when ?? t.stopped.reason, t.stopped.delivered ? `is already delivered, to close: peer close ${t.number}` : t.stopped.native || t.stopped.assets || t.stopped.script ? 'needs your approval: peer status' : `stopped: ${first(t.stopped.reason)}`)),
       ...tasks.filter((t) => !t.stopped && t.stage === 'open').map((t) => (t.merged?.red ? said(t.number, t.url, `was ${redSince(t)}`) : t.specialist && !t.specialist.accepted && !t.merging?.reading ? said(t.number, `${t.url} ${t.specialist.at}`, `needs you, ${first(specialistHolds(t)[0])}: ${t.url}`)
         : said(t.number, t.url, `has a pull request to read: ${t.url}`, { silent: true }))),
+      ...requests.filter((r) => r.goal?.asks).map((r) => said(r.number, r.goal.asks.at, `asks you: ${first(r.goal.asks.question)} peer tell ${r.number} "…"`)),
+      // What a neighbour at work asks, and no mind here has answered (src/team/share.mjs).
+      ...asked.filter((q) => q.up).map((q) => ({ key: `${project} ${q.offer} ${q.number}`, project, what: q.number, text: `${project} ${nameOf(q.piece)}, at ${plain(q.to)}, asks you: ${first(q.as ?? q.words)} peer team answer ${q.offer} ${q.number} "…"` })),
       ...requests.filter((r) => !r.production && asks[r.status]).map((r) => said(r.number, r.events.length, asks[r.status](r))),
       ...requests.filter((r) => r.production && yours(r.production)).map((r) => said(r.number, r.production.stopped ?? r.production.sha256 ?? r.production.why, productionText(r, r.production, project))),
     ];

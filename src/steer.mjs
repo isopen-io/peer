@@ -48,7 +48,7 @@ export const isGoal = (number) => { if (!isRequest(number)) return false; const 
 export const canHold = (number) => { if (!isGoal(number)) mayHold(P.state, number); else if (readTask(number).stopped) stop(`${number} is already stopped`); };
 export const holdTask = (number, words) => {
   if (!isGoal(number)) return holdOne(number, words);
-  holdWhole(P.state, number, piecesOf(P.name, number).filter((p) => p.state === 'at work').map((p) => p.id), words); wake();
+  holdWhole(P.state, number, piecesOf(P.name, number).filter((p) => ['at work', 'given'].includes(p.state)).map((p) => p.id), words); wake();
   return say(`${number} stops, with what it has under way. Nothing is lost: "peer retry ${number}" goes on`);
 };
 const holdOne = (number, words) => { leaveHold(P.state, number, words); wake(); say(`${nameOf(number)} stops within seconds, or once the check under way has ended. Its work is kept: "peer retry ${number}" goes on`); };

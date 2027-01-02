@@ -29,6 +29,7 @@ import { changeOf, flowFor, flowNow } from '../proven.mjs';
 import { lookUp, mayLookUp } from '../research.mjs';
 import { routeText } from '../route.mjs';
 import { isRequest, kindOf, lastJudges, MAKERS, nameOf, stripJournalSection } from '../rules.mjs';
+import { helpers } from '../team/give.mjs';
 import { askNeighbour, neighbours } from '../team/neighbours.mjs';
 import { leftOf, noted, obligationsOf, provenIn } from './ledger.mjs';
 import { factsOf, memoryOf, near } from './memory.mjs';
@@ -104,13 +105,13 @@ export const afterStep = (task, issue, what, engine) => {
 
 // --- what it can do ---------------------------------------------------------------------------------
 // It reads the last commit, where the steps leave their work: no link is followed there, `.git` is not in it, nor anything that is not of the
-// repository.
+// repository. `at`: another commit, for who leads no step (src/mind/goal.mjs).
 const inRepo = (path) => { const p = path.trim().replace(/^(?:\.\/)+/, '').replace(/\/+$/, ''); return p === '' || p === '.' ? '' : /^[/~:]|^[A-Za-z]:|(^|[\\/])\.\.([\\/]|$)|\0/.test(p) ? null : p; };
 const bad = (text) => ({ text, bad: true }); const OUT = 'this is not a place of the repository: give a path from its root';
-const entries = (at) => gitList('ls-tree', '-z', '-l', 'HEAD', ...at).map((l) => { const [, mode, , sha, size, name] = /^(\d+) (\w+) (\w+)\s+(\d+|-)\t([\s\S]*)$/.exec(l); return { mode, sha, size: Number(size) || 0, name }; });
-const read = ({ path, from = 1, to }, most) => {
-  const p = inRepo(path); if (p === null) return bad(OUT); const e = p === '' ? null : entries(['--', p]).find((x) => x.name === p);
-  if (p === '' || e?.mode === '040000') { const all = entries(p === '' ? [] : ['--', `${p}/`]); return { text: `The folder ${p || 'at the root'} holds:\n${all.slice(0, 300).map((x) => `${x.name}${x.mode === '040000' ? '/' : ''}`).join('\n')}${all.length > 300 ? `\n(and ${all.length - 300} more)` : ''}` }; }
+const entries = (where, at = 'HEAD') => gitList('ls-tree', '-z', '-l', at, ...where).map((l) => { const [, mode, , sha, size, name] = /^(\d+) (\w+) (\w+)\s+(\d+|-)\t([\s\S]*)$/.exec(l); return { mode, sha, size: Number(size) || 0, name }; });
+export const read = ({ path, from = 1, to }, most, at = 'HEAD') => {
+  const p = inRepo(path); if (p === null) return bad(OUT); const e = p === '' ? null : entries(['--', p], at).find((x) => x.name === p);
+  if (p === '' || e?.mode === '040000') { const all = entries(p === '' ? [] : ['--', `${p}/`], at); return { text: `The folder ${p || 'at the root'} holds:\n${all.slice(0, 300).map((x) => `${x.name}${x.mode === '040000' ? '/' : ''}`).join('\n')}${all.length > 300 ? `\n(and ${all.length - 300} more)` : ''}` }; }
   if (!e) return bad(`no file "${p}" in the repository as this work has left it: \`find\` looks for words, and \`read\` of a folder lists it`);
   if (e.mode === '120000') return { text: `${p} is a link, to: ${git('cat-file', 'blob', e.sha)}` }; if (e.mode === '160000') return bad(`${p} is another repository`); if (e.size > 2 * 1024 ** 2) return bad(`${p} has ${e.size} bytes: \`find\` looks for words in it`);
   const text = tryGit('cat-file', 'blob', e.sha).raw; if (text.includes('\0')) return bad(`${p} is not a text, and has ${e.size} bytes`);
@@ -119,9 +120,9 @@ const read = ({ path, from = 1, to }, most) => {
   return { text: `${p}, lines ${from} to ${end} of ${lines.length}${end < last ? ': ask for the rest with `from`' : ''}\n${lines.slice(from - 1, end).join('\n')}` };
 };
 const FOUND = 80;
-const find = ({ words, in: where }) => {
-  const place = where === undefined ? '' : inRepo(where); if (place === null) return bad(OUT); const r = tryGit('grep', '-n', '-I', '-i', '-F', '-e', words, 'HEAD', '--', ...(place === '' ? [] : [place])); if (r.code > 1) return bad(`git cannot look for that: ${first(r.output)}`);
-  const lines = r.raw.split('\n').filter(Boolean).map((l) => l.slice('HEAD:'.length, 300)); return { text: lines.length === 0 ? 'These words are nowhere there.' : `${lines.slice(0, FOUND).join('\n')}${lines.length > FOUND ? `\n(and ${lines.length - FOUND} more lines: look for something narrower)` : ''}` };
+export const find = ({ words, in: where }, at = 'HEAD') => {
+  const place = where === undefined ? '' : inRepo(where); if (place === null) return bad(OUT); const r = tryGit('grep', '-n', '-I', '-i', '-F', '-e', words, at, '--', ...(place === '' ? [] : [place])); if (r.code > 1) return bad(`git cannot look for that: ${first(r.output)}`);
+  const lines = r.raw.split('\n').filter(Boolean).map((l) => l.slice(at.length + 1, 300 + at.length)); return { text: lines.length === 0 ? 'These words are nowhere there.' : `${lines.slice(0, FOUND).join('\n')}${lines.length > FOUND ? `\n(and ${lines.length - FOUND} more lines: look for something narrower)` : ''}` };
 };
 const change = (task, { path }) => {
   const p = path === undefined ? '' : inRepo(path); if (p === null) return bad(OUT); if (!task.base) return { text: 'Nothing was changed yet.' }; const at = [`${task.base}...HEAD`, '--', ...(p === '' ? [] : [`:(literal)${p}`])];
@@ -151,15 +152,15 @@ const consulted = async ({ who, question }, asks) => {
   return { text: `${state === 'input-required' ? 'It answers with a question of its own:\n' : ''}${words}` };
 };
 const IS = { here: 'another Peer of this machine', fleet: 'a Peer of this fleet', outside: 'an agent of somebody else' };
-// Nobody is given work from here yet (roadmap/34-peers-that-work-together.md): `give` stays closed.
-const whoIsThere = async () => { try { return (await neighbours()).filter((n) => n.may.includes('consult')).map((n) => ({ name: n.name, does: ['ask'], is: IS[n.circle] })); } catch (e) { if (!(e instanceof Stop)) throw e; say(`nobody can be asked: ${first(e.message)}`); return []; } };
+// Who may be asked, and who takes work now: the program that gives it asks each again, under a contract (src/team/share.mjs).
+const whoIsThere = async () => { try { const able = (await helpers(policy().repo)).filter((h) => h.team).map((h) => h.name); return (await neighbours()).map((n) => ({ name: n.name, does: [...(n.may.includes('consult') ? ['ask'] : []), ...(able.includes(n.name) ? ['give'] : [])], is: IS[n.circle] })).filter((n) => n.does.length > 0); } catch (e) { if (!(e instanceof Stop)) throw e; say(`nobody can be asked: ${first(e.message)}`); return []; } };
 
 // --- who thinks -------------------------------------------------------------------------------------
 // The one that `use.mind` names, or several, each asked when the one before does not answer. Without it, the one that writes: and when
 // another model of this machine has just worked, that one, since the memory holds one at a time.
-const thinkers = (step) => { const all = settings(); const mine = minds(all); if (all.use.mind !== undefined || localEntry(mine[0]) === null || !step) return mine; const there = localEntry(agentNamed(step.agent, step.model)); return there === null ? mine : [textAgent(all, there)]; };
+export const thinkers = (step) => { const all = settings(); const mine = minds(all); if (all.use.mind !== undefined || localEntry(mine[0]) === null || !step) return mine; const there = localEntry(agentNamed(step.agent, step.model)); return there === null ? mine : [textAgent(all, there)]; };
 // A person who speaks is heard before each answer, and while it thinks: the question is then left.
-const talkTo = (agents, number, asks) => {
+export const talkTo = (agents, number, asks) => {
   const at = { by: null };
   const put = async (request) => {
     if (!at.by) { const r = await converseWith(agents, request); at.by = r.by; return r; }
@@ -176,7 +177,7 @@ const talkTo = (agents, number, asks) => {
   return at;
 };
 // The one with the least room says how much is read, whichever answers.
-const limitsFor = (agents, looks) => { const context = Math.min(...agents.map((a) => a.context ?? LIMITS.context)); return { looks, context, answer: Math.max(LIMITS.answer, Math.min(16_000, Math.floor(context / 8))), result: Math.max(LIMITS.result, Math.min(24_000, Math.floor(context / 5))) }; };
+export const limitsFor = (agents, looks) => { const context = Math.min(...agents.map((a) => a.context ?? LIMITS.context)); return { looks, context, answer: Math.max(LIMITS.answer, Math.min(16_000, Math.floor(context / 8))), result: Math.max(LIMITS.result, Math.min(24_000, Math.floor(context / 5))) }; };
 
 // --- what it reads ----------------------------------------------------------------------------------
 // Since the text that the work is made for now: what was done for a former one is over.
@@ -220,7 +221,7 @@ export const thought = async (task, issue, engine) => {
   const named = (a) => a.entry ?? a.model; const thinker = talkTo(agents, number, asks); const limits = limitsFor(agents, policy().mind.looks); const now = placeNow(task, engine, await whoIsThere()); const scene = sceneFor(task, issue, now, engine);
   const session = (as, more, holes) => engine.session(as, more, holes); const note = (facts) => engine.note('research', facts);
   const acts = {
-    read: (a) => read(a, limits.result), find, change: (a) => change(task, a), report: (a) => report(task, issue, a, engine, limits.result), try: (a) => tried(a, number, engine), consult: (a) => consulted(a, asks),
+    read: (a) => read(a, limits.result), find: (a) => find(a), change: (a) => change(task, a), report: (a) => report(task, issue, a, engine, limits.result), try: (a) => tried(a, number, engine), consult: (a) => consulted(a, asks),
     look_up: async ({ question }) => { const r = await lookUp(question, session, note); return r.failed ? bad(r.failed) : { text: r.words }; },
     tell: ({ words }) => { engine.note('said', { by: 'mind', words }); say(`${nameOf(number)}: ${words}`); return { text: '' }; },
   };

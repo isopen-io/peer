@@ -38,6 +38,9 @@ const why = (task) => {
   ].join('\n');
 };
 
+// What the mind of a goal asks, and what a neighbour at work asks: the rest goes on meanwhile.
+const goalAsks = ({ number, project, goal: { asks: { question, options } } }) => ['its mind asks you:', `    ${exact(question)}`, ...options.map((o, i) => `    ${i + 1}. ${exact(o)}`), `    peer tell ${number}${project ? ` -p ${project}` : ''} "<your answer>"`].join('\n');
+const neighbourAsks = (q) => [`${plain(q.to)}, which makes it, asks you:`, ...exact(q.as ?? q.words).split('\n').slice(0, 12).map((l) => `    ${l}`), ...(q.as ? [`    its own words: peer team`] : []), `    peer team answer ${q.offer} ${q.number} "<your answer>"`].join('\n');
 const already = ({ number, project, stopped: { delivered: d } }) => [
   plain(d.reason),
   `    ${[d.commits.map((c) => c.slice(0, 10)).join(', '), `${d.witnesses.length} test file(s) pass`, ...(d.named ? [] : ['no commit names this issue'])].join(' · ')}`,
@@ -77,7 +80,7 @@ export const statusText = ({ engine, loop, paused, hindrances = [], now, project
     `engine ${engine} · loop ${loop}${paused ? ' (paused)' : ''}`, ...held, '',
     ...working(now, at, all.find((t) => t.number === now?.number && t.project === now?.project)),
     ...group('AT THE SAME TIME', slots.map(slotLine)),
-    ...group('WAITING FOR YOU', [...those(answers), ...productions(yours), ...waiting.map((t) => line(t, t.stopped ? why(t) : pull(t)))]),
+    ...group('WAITING FOR YOU', [...projects.flatMap((p) => [...(p.requests ?? []).filter((r) => r.goal?.asks).map((r) => line({ ...r, project: p.name }, goalAsks(r))), ...(p.asked ?? []).filter((q) => q.up).map((q) => line({ number: q.piece, project: p.name }, neighbourAsks(q)))]), ...those(answers), ...productions(yours), ...waiting.map((t) => line(t, t.stopped ? why(t) : pull(t)))]),
     ...group('ALREADY DELIVERED, TO CLOSE', there.map((t) => line(t, already(t)))),
     ...group('UNDER WAY, WAITING FOR ITS TURN', [...those(later), ...productions((p, r) => !yours(p) && (p.step === 'studio' || coming(r))), ...all.filter(mergesLater).map((t) => line(t, t.merged ? `merged by itself, closes once the CI is green on ${t.merged.base}: ${t.url}` : `${readNextLine(t) ?? `merges by itself once its CI is green: ${t.url}`}\n    waits: ${plain(t.merging.waits)}`)), ...queue.map((t) => line(t, `at ${t.stage}  ${t.branch ?? ''}${t.waits ? `\n    ${plain(t.waits)}` : ''}${chose(t).map((l) => `\n    ${l}`).join('')}${t.hard ? `\n    all its tries are used: what holds it is seen again${t.again?.length > 0 ? `, round ${t.again.length + 1}` : ''}` : t.again?.length > 0 ? `\n    round ${t.again.length}, held by: ${plain(t.again.at(-1).difficulty).slice(0, 200)}` : ''}`))]),
     ...group('DONE', [...productions((p, r) => p.step === 'approved' && !coming(r)), ...said.filter((r) => r.goal?.over && r.status === 'accepted').map((r) => line(r, `${plain(r.proposal.title)}  ${standWords(r.goal.pieces)}`)), ...closed.map((t) => line(t, t.url ?? ''))]),

@@ -15,6 +15,7 @@ import { fromBase, reader } from './beside.mjs';
 import { dropNote, noteLeft, withoutAbout } from './change.mjs';
 import { HostFailure, machine, Stop, stop } from './config.mjs';
 import { knownWork } from './lead.mjs';
+import { renewed } from './mind/ledger.mjs';
 import { allSettled, answersText, BOUNDS, COURSES, criteriaOf, goalText, hasFailed, historyText, inStudio, isLost, KINDS, pieceFile, readGoal, readPieces, roundIn, standWords, stillDue } from './pieces.mjs';
 import { ask } from './pipeline.mjs';
 import { productionOf } from './productions.mjs';
@@ -35,7 +36,7 @@ const LISTED = 60;
 export const takenText = (taken) => (taken.length === 0 ? '' : `## Already known\n\nNo piece does this again:\n${taken.slice(0, LISTED).map((t) => `- ${t.name} "${String(t.title).replace(/\s+/g, ' ').slice(0, 160)}", ${t.why}`).join('\n')}`);
 
 const goals = () => requests(P.name).filter((r) => r.proposal?.goal);
-const halted = (number, stopped) => { writeTask(number, { ...readTask(number), stopped: { ...stopped, when: new Date().toISOString() } }); say(`${number} stopped: ${stopped.reason}`); };
+export const halted = (number, stopped) => { writeTask(number, { ...readTask(number), stopped: { ...stopped, when: new Date().toISOString() } }); say(`${number} stopped: ${stopped.reason}`); };
 // What the studio finished counts as delivered: a person still watches it, or listens to it, whenever they like.
 const madeIn = (piece, all) => {
   if (!inStudio(piece.kind) || piece.status !== 'accepted' || piece.task?.made || piece.task?.stopped) return;
@@ -59,10 +60,16 @@ export const tendGoals = () => goals().forEach((r) => {
 // The goal whose pieces are all settled, oldest first.
 export const goalToRead = () => goals().find((r) => { if (r.status !== 'accepted') return false; const { stage, stopped } = readTask(r.number); return stage === 'goal' && !stopped && allSettled(piecesOf(P.name, r.number)); })?.number;
 
+// A piece that is badly cut, says the mind of its goal: it ends here without a result, and what it was for is cut again at the next look.
+export const cutAgain = (number, why) => {
+  const { stopped, ...task } = readTask(number); if (task.stage === 'closed') return; if (stopped) dropNote(P.state, number, 'hold');
+  writeTask(number, { ...task, stage: 'closed', failed: `badly cut, says the mind of its goal: ${why}` }); say(`${number} is set aside, and cut again at the next look: ${why.split('\n')[0].slice(0, 300)}`);
+};
+
 // A person lets it go on: what stopped it is answered, and the looks before this one no longer count against it.
 export const goOn = (number) => {
   const { stopped, ...task } = readTask(number); dropNote(P.state, number, 'hold');
-  writeTask(number, { ...task, ...(stopped && !stopped.held ? { from: (requestOf(P.name, number).looks ?? []).length } : {}) });
+  writeTask(number, { ...task, ...(task.mind && { mind: renewed(task.mind, { person: true }) }), ...(stopped && !stopped.held ? { from: (requestOf(P.name, number).looks ?? []).length } : {}) });
   piecesOf(P.name, number).filter((p) => p.task?.stopped?.with === number || noteLeft(P.state, p.id, 'hold')?.with === number).forEach((p) => { dropNote(P.state, p.id, 'hold'); const { stopped: _, ...rest } = readTask(p.id); writeTask(p.id, { ...rest, retries: 0 }); });
   say(stopped ? `${number} goes on` : `${number} was not stopped`);
 };

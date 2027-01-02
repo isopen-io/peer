@@ -68,7 +68,7 @@ export const givenFrom = (id, events) => events.reduce((g, e) => {
   if (e.number !== g.number || !g.award) return g;
   if (e.type === 'heard') return { ...g, heard: e.at, news: e.words || g.news }; if (e.type === 'back') return LIVE.includes(g.state) ? { ...g, state: 'back', why: e.why, tried: lost(g, e.why), award: { ...g.award, told: e.told === true } } : g;
   if (e.type === 'asked') return !LIVE.includes(g.state) || g.asked.some((q) => q.number === e.question) ? g : { ...g, heard: e.at, state: 'asks', asked: [...g.asked, { number: e.question, words: e.words, answer: null }] };
-  if (e.type === 'raised') return { ...g, asked: g.asked.map((q) => (q.number === e.question ? { ...q, up: true } : q)) };
+  if (e.type === 'raised') return { ...g, asked: g.asked.map((q) => (q.number === e.question ? { ...q, up: true, ...(e.as && { as: e.as }) } : q)) };
   if (e.type === 'answered') { const asked = g.asked.map((q) => (q.number === e.question && q.answer === null ? { ...q, answer: e.words, by: e.by ?? null } : q)); return { ...g, asked, state: g.state === 'asks' && asked.every((q) => q.answer !== null) ? 'given' : g.state }; }
   if (e.type === 'delivered') return LIVE.includes(g.state) ? { ...g, heard: e.at, state: e.ok ? 'delivered' : 'refused', delivery: { ...e.delivery, ok: e.ok, ref: e.ref ?? null, files: e.files ?? [], touched: e.touched ?? [] }, why: e.why ?? null, ...(!e.ok && g.award.refused && { tried: lost(g, e.why) }) } : g;
   if (e.type === 'judged') return g.state !== 'delivered' ? g : e.accepted ? { ...g, state: 'accepted', why: null } : { ...g, state: 'refused', why: e.why ?? null, tests: e.tests === true, ...(g.award.refused && { tried: lost(g, e.why) }) };
@@ -115,7 +115,7 @@ export const takeWork = (id, number, { start = null, refused = null, now = Date.
   // Given again before this side heard that it had been taken back: the work goes on, under the new number.
   if (says === 'new') add('taken', id, { type: 'awarded', number, start, ...(refused && { refused }) }, now); if (t.request) return { work: taken(id) };
   const before = refused && sameOffer(t.key, t.offer.id).findLast((x) => x.id !== id && x.state === 'delivered' && x.request); if (before) { add('taken', id, { type: 'opened', request: before.request }, now); wake(); return { work: taken(id) }; }
-  const { offer } = t; const request = openGiven(t.project, { ...requestText(offer), from: { work: id, offer: offer.id, number, by: t.by, zones: offer.zones, build: offer.build, commit: offer.commit, start: start ?? t.start, until: offer.until, above: offer.above, depth: offer.depth } });
+  const { offer } = t; const request = openGiven(t.project, { ...requestText(offer), from: { work: id, offer: offer.id, number, by: t.by, zones: offer.zones, ...(offer.tests && { tests: offer.tests }), build: offer.build, commit: offer.commit, start: start ?? t.start, until: offer.until, above: offer.above, depth: offer.depth } });
   add('taken', id, { type: 'opened', request }, now); return { work: taken(id) };
 });
 // The work that a request of this machine came from, under its last award, or null: nobody gave it.

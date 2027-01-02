@@ -1,4 +1,4 @@
-// WHAT A PERSON SAYS to the mind of a work under way: "peer tell", from the terminal or the page.
+// WHAT A PERSON SAYS to the mind of a work under way, or of a goal: "peer tell", from the terminal or the page.
 //
 // It is a line in a file beside the task, which the loop takes up before the next decision: a session at work is not cut for it. It
 // is heard as the words of the person, and it goes round no law: the same may be done afterwards as before. What must be done whatever the mind
@@ -32,10 +32,9 @@ export const goesOnWith = (number, task) => leads(task) && Boolean(task.last) &&
 export const canTell = (number, words) => {
   const task = readTask(number); const name = nameOf(number); const back = `peer back ${number} <step> "<what is wrong>"`;
   if (!leads(task)) stop(task.work === 'production' ? `${name} only delivers what you approved` : `"decide" is "flow" in peer.yaml: no model leads this work, so nobody would read it. To send it back: ${back}`);
-  if (task.stage === 'goal') stop(`${number} is a goal: say it to the piece that is under way, "peer status" names them`);
   if (['open', 'closed'].includes(standsAt(task)) || task.stopped?.delivered) stop(`${name} is ${task.stage === 'open' ? `done, its pull request is open: say it there, or send it back: ${back}` : 'over'}`);
-  if (!task.branch) stop(`${name} has not started: there is no work to speak about yet`);
-  if (task.stopped && !task.last) stop(`${name} stopped before anything was made, and nobody has read its work yet: ${back.replace('<step>', task.stage)}`);
+  if (task.stage !== 'goal' && !task.branch) stop(`${name} has not started: there is no work to speak about yet`);
+  if (task.stage !== 'goal' && task.stopped && !task.last) stop(`${name} stopped before anything was made, and nobody has read its work yet: ${back.replace('<step>', task.stage)}`);
   if (typeof words !== 'string' || words.trim() === '') stop('say something: peer tell <issue> "<words>"'); if (words.length > MOST) stop(`${MOST} characters at most`);
   const secret = secretIn(words); if (secret) stop(`this holds what looks like ${secret}: a model would read it, and so would its journal. Nothing was kept`);
 };
@@ -45,5 +44,6 @@ export const heardFrom = (number, peer, words) => { if (!saidTo(number).slice(re
 export const tell = (number, words, by) => {
   canTell(number, words); const task = readTask(number); add(number, { words: words.trim(), ...(by && { by }) });
   const where = `"peer mind ${number}" shows its answer`;
+  if (task.stage === 'goal') return say(`${number}: ${!task.stopped ? `the mind of this goal reads it at the next turn of the loop, or between two steps. ${where}` : task.stopped.mind ? `it goes on with these words. ${where}` : `kept. It reads them when it goes on: peer retry ${number}`}`);
   return say(`${nameOf(number)}: ${!task.stopped ? `the mind reads it before its next decision, once "${task.stage}" has ended. ${where}` : answerable(task) ? `it goes on with these words. ${where}` : `kept. It reads them when it starts again: peer retry ${number}`}`);
 };

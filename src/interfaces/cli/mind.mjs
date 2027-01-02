@@ -12,8 +12,8 @@ const at = (when) => new Date(when).toLocaleString(undefined, { month: 'short', 
 const whole = (text, indent) => String(text ?? '').split('\n').map(plain).filter(Boolean).map((l, i) => `${i === 0 ? '' : indent}${l}`).join('\n');
 const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 const decision = ({ at: when, facts: f }, n) => [
-  `${String(n).padStart(3)}. ${at(when)}  after "${plain(f.after)}": ${f.reflex ? 'nobody decided' : f.act}${f.to ? `, to "${plain(f.to)}"` : f.reflex || f.act === 'next' ? ', and the work ends there' : ''}`,
-  `     ${f.reflex ? `why: ${whole(f.reflex, '          ')}. The flow went on by itself` : `why: ${whole(f.why, '          ')}`}`,
+  `${String(n).padStart(3)}. ${at(when)}  after "${plain(f.after)}": ${f.reflex ? 'nobody decided' : [f.act, f.piece, f.who && `to ${f.who}`].filter(Boolean).map(plain).join(' ')}${f.goal ? '' : f.to ? `, to "${plain(f.to)}"` : f.reflex || f.act === 'next' ? ', and the work ends there' : ''}`,
+  `     ${f.reflex ? `why: ${whole(f.reflex, '          ')}. The ${f.goal ? 'program' : 'flow'} went on by itself` : `why: ${whole(f.why, '          ')}`}`,
   ...(f.steps?.length > 0 ? [`     its steps: ${f.steps.map(plain).join(' → ')}`] : []), ...(f.seen?.length > 0 ? [`     looked at: ${f.seen.map(plain).join('; ')}`] : []),
   ...(f.refused ?? []).map((r) => `     refused: ${r.act}${r.law ? `, by law ${r.law}` : ''}: ${plain(r.why)}`),
   `     ${[f.model ? plain(f.model) : 'no model', `${f.tokens.in} tokens read, ${f.tokens.out} written`, spent(f.seconds * 1000)].join(' · ')}`,
@@ -22,16 +22,16 @@ const WHO = { person: 'you said', mind: 'it said', peer: 'Peer told it' };
 const words = ({ at: when, facts: f }) => [`     ${at(when)}  ${f.asks ? 'IT ASKED YOU' : WHO[f.by] ?? f.by}: ${whole(f.words, '       ')}`, ...(f.options ?? []).map((o, i) => `       ${i + 1}. ${plain(o)}`)].join('\n');
 // Pure: what `entries` of a journal hold of it, in the order in which it happened.
 export const mindText = (number, task, entries, { led = true, waiting = 0 } = {}) => {
-  const all = entries.filter((e) => ['decided', 'said'].includes(e.type)); const decided = all.filter((e) => e.type === 'decided').map((e) => e.facts); const sum = (f) => decided.reduce((n, d) => n + f(d), 0); let n = 0; const { question, options = [] } = task.stopped ?? {};
+  const all = entries.filter((e) => ['decided', 'said'].includes(e.type)); const decided = all.filter((e) => e.type === 'decided').map((e) => e.facts); const sum = (f) => decided.reduce((n, d) => n + f(d), 0); let n = 0; const { question, options = [] } = (task.stage === 'goal' ? task.question : task.stopped) ?? {};
   return [
     `${nameOf(number)} at ${task.stage}${led ? '' : ', by the flow alone (decide: flow)'}: ${count(decided.length, 'decision')}, ${sum((d) => (d.reflex ? 1 : 0))} that nobody took, ${sum((d) => d.refused.length)} act(s) refused, ${sum((d) => d.tokens.in)} tokens read, ${sum((d) => d.tokens.out)} written, ${spent(1000 * sum((d) => d.seconds))}`,
-    ...(all.length > 0 ? ['', ...all.map((e) => (e.type === 'said' ? words(e) : decision(e, n += 1)))] : ['', 'Nothing was decided yet: it is asked after each step.']),
+    ...(all.length > 0 ? ['', ...all.map((e) => (e.type === 'said' ? words(e) : decision(e, n += 1)))] : ['', task.stage === 'goal' ? 'Nothing was decided yet: it is asked when a piece ends, when a neighbour asks or is gone, and when you speak.' : 'Nothing was decided yet: it is asked after each step.']),
     ...(question ? ['', `IT WAITS FOR YOU: ${plain(question)}`, ...options.map((o, i) => `  ${i + 1}. ${plain(o)}`), `  peer tell ${number} "<your answer>"`] : task.undecided && !task.stopped ? ['', `It decides now what comes after "${plain(task.last?.step ?? task.stage)}".`] : []),
     ...(waiting > 0 ? ['', `${count(waiting, 'word')} of yours not read yet: before its next decision`] : []),
   ].join('\n');
 };
 export const mindCommand = (number) => {
-  const task = readTask(number); if (!task.branch) stop(`${nameOf(number)} has not started: nothing was decided`); if (task.stage === 'goal') stop(`${number} is a goal: each of its pieces has a mind of its own, "peer status" names them`);
+  const task = readTask(number); if (!task.branch && !task.goal) stop(`${nameOf(number)} has not started: nothing was decided`);
   const waiting = unheard(number, task); console.log(mindText(number, task, journalHere(number), { led: leads(task), waiting: waiting ? 1 : 0 }));
 };
 

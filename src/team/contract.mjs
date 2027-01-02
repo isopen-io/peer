@@ -20,7 +20,7 @@ const some = (list, most = 5) => `${list.slice(0, most).join(', ')}${list.length
 
 // --- the offer -------------------------------------------------------------------------------------------
 // A zone is a plain pattern of files. A regular expression from elsewhere could hold this machine for hours, and is not read.
-const zoneProblem = (z) => (typeof z !== 'string' || z === '' || z.length > MOST.zone ? 'a zone is a pattern of files, such as "src/import/**"' : z.startsWith('/') || z.split('/').includes('..') || /[\p{C}\p{Zl}\p{Zp}"\\`]/u.test(z) ? `the zone ${JSON.stringify(exact(z)).slice(0, 80)} is not a path of the project` : (z.match(/\*+/g) ?? []).length > 4 || (z.match(/[?{]/g) ?? []).length > 8 || (z.match(/{/g) ?? []).length !== (z.match(/}/g) ?? []).length ? `the zone "${z}" cannot be read` : null);
+const zoneProblem = (z) => (typeof z !== 'string' || z === '' || z.length > MOST.zone ? 'a zone is a pattern of files, such as "src/import/**"' : /^(?:\/|~\/|[A-Za-z]:)/.test(z) || z.split('/').includes('..') || /[\p{C}\p{Zl}\p{Zp}"\\`]/u.test(z) ? `the zone ${JSON.stringify(exact(z)).slice(0, 80)} is not a path of the project` : (z.match(/\*+/g) ?? []).length > 4 || (z.match(/[?{]/g) ?? []).length > 8 || (z.match(/{/g) ?? []).length !== (z.match(/}/g) ?? []).length ? `the zone "${z}" cannot be read` : null);
 const OS = ['macos', 'linux', 'windows'];
 const needsOf = (v) => {
   const why = []; if (v === undefined) return { needs: { os: null, memory_gb: 0, programs: [] }, why }; if (!isMap(v)) return { needs: null, why: ['what it needs cannot be read'] };
@@ -36,12 +36,14 @@ export const readOffer = (v, { now = Date.now() } = {}) => {
   const criteria = lines(v.criteria); need(criteria.length > 0, 'it has no criterion: nobody could say when it is done'); need(!Array.isArray(v.criteria) || v.criteria.length <= MOST.lines, `it has more than ${MOST.lines} criteria: cut it in parts`);
   need(typeof v.commit === 'string' && COMMIT.test(v.commit), 'it does not say which commit it starts from');
   const zones = Array.isArray(v.zones) ? v.zones : []; need(zones.length > 0, 'it does not say which files may change'); need(zones.length <= MOST.zones, `it has more than ${MOST.zones} zones`); zones.slice(0, MOST.zones).forEach((z) => { const p = zoneProblem(z); if (p) why.push(p); });
+  // Files that are there already, and that the work must make pass: whoever makes it has no other test to write.
+  const tests = v.tests === undefined ? [] : Array.isArray(v.tests) ? [...new Set(v.tests)] : [null]; need(tests.length <= MOST.lines && tests.every((t) => !zoneProblem(t) && !/[*?{}]/.test(t)), 'its tests are not a list of files');
   const needs = needsOf(v.needs); why.push(...needs.why); need(v.build === undefined || typeof v.build === 'boolean', '"build" is true or false');
   need(Number.isFinite(v.until), 'it does not say until when'); if (Number.isFinite(v.until)) { need(v.until > now, 'its time is already over'); need(v.until <= now + 90 * 24 * HOUR, 'it lasts longer than 90 days'); }
   need(Number.isFinite(v.lease_hours) && v.lease_hours >= 0.01 && v.lease_hours <= 720, 'its lease is not a number of hours');
   const above = Array.isArray(v.above) ? v.above : []; need(above.length > 0 && above.length <= MOST.above && above.every((a) => isMap(a) && isPeerId(a.id)), 'it does not say who gives it'); need(new Set(above.map((a) => a?.id)).size === above.length, 'the same Peer gives it twice');
   need(isCount(v.depth, MOST.depth), 'it does not say how far it may be given again');
-  return why.length > 0 ? { offer: null, why } : { why, offer: { id: v.id, repo: v.repo, title: line(v.title, MOST.title), goal: words(v.goal, MOST.goal), criteria, without: lines(v.without), commit: v.commit, zones: [...new Set(zones)], build: v.build === true, needs: needs.needs, until: v.until, lease_hours: v.lease_hours, above: above.map((a) => ({ id: a.id, name: line(a.name, 64) || a.id })), depth: v.depth } };
+  return why.length > 0 ? { offer: null, why } : { why, offer: { id: v.id, repo: v.repo, title: line(v.title, MOST.title), goal: words(v.goal, MOST.goal), criteria, without: lines(v.without), commit: v.commit, zones: [...new Set(zones)], ...(tests.length > 0 && { tests }), build: v.build === true, needs: needs.needs, until: v.until, lease_hours: v.lease_hours, above: above.map((a) => ({ id: a.id, name: line(a.name, 64) || a.id })), depth: v.depth } };
 };
 // How many levels are still below: of this machine's own work, what its person set; of a work that was given, never more than that giver let.
 export const levelsLeft = (setting, from = null) => (from ? Math.min(from.depth, setting) : setting);

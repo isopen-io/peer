@@ -23,6 +23,7 @@ import { twins } from '../pieces.mjs';
 import { readRoute, routed, usualOf } from '../route.mjs';
 import { kindOf, lastJudges, MAKERS, nextStep, partFor, sequence, standsAt } from '../rules.mjs';
 import { shapedFlow } from '../shape.mjs';
+import { readZones } from '../team/contract.mjs';
 import { secretIn } from '../trust.mjs';
 import { ACTS, endsIt, readAct } from './acts.mjs';
 import { ledgerOf, turning } from './ledger.mjs';
@@ -147,7 +148,7 @@ export const judged = (given, scene) => {
   const shut = closed(scene).find((c) => c.act === act.name); if (shut) return { refused: `"${act.name}" is not open now: ${shut.why}` };
   if (['consult', 'give'].includes(act.name)) {
     const [need, to] = act.name === 'give' ? ['give', act.args.to] : ['ask', act.args.who]; const able = (scene.who ?? place.who).filter((w) => w.does?.includes(need)).map((w) => w.name); if (!able.includes(to)) return { refused: `nobody is called "${to}" here. You may ${need === 'give' ? 'give work to' : 'ask'} ${names(able)}` };
-    const far = act.args.zones?.find((z) => /^[/~]|^[A-Za-z]:|(^|[\\/])\.\.([\\/]|$)/.test(z)); if (far) return { refused: `"${far}" is not a place of this repository` };
+    const wrong = act.args.zones && readZones(act.args.zones).problem; if (wrong) return { refused: `these files cannot be given: ${wrong}` };
   }
   const route = act.name === 'steps' ? drawn(place, act.args) : undefined; if (route?.problem) return { refused: route.problem, law: route.law };
   for (const [i, law] of LAWS.entries()) { const why = law.refuses({ act, scene, place, route }); if (why) return { refused: why, law: i + 1 }; }

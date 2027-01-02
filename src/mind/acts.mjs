@@ -16,10 +16,13 @@
 //   readAnswer({ text, calls }) → { acts, wrong }
 //        acts    those to play, in order, the one that ends the decision last: [{ id?, name, args, raw? }]
 //        wrong   what could not be read: [{ id?, name, why }]. Both empty: it said nothing that is an act
+//
+// These are the acts of the mind of one work. Another mind has others, read in the same way: `catalogue(acts)` gives the same names for
+// them, and `SCHEMA` the words that its arguments are written in (src/mind/goal-rules.mjs).
 
 const text = (least, most, says) => ({ type: 'string', minLength: least, maxLength: most, description: says });
 const args = (properties, required = Object.keys(properties)) => ({ type: 'object', properties, required, additionalProperties: false });
-export const WHY = [10, 400];
+export const WHY = [10, 400]; export const SCHEMA = { text, args };
 const why = text(...WHY, 'In one sentence, what you read that makes this the right choice now');
 
 export const ACTS = {
@@ -40,9 +43,8 @@ export const ACTS = {
   give: { family: 'go', does: 'Have the step that comes now made by a neighbour instead of here. Its work is judged here like any other.', args: args({ to: text(1, 60, 'Its name, among those you may give work to'), part: text(20, 4000, 'What it has to make, with all it needs to know'), zones: { type: 'array', items: text(1, 200), minItems: 1, maxItems: 20, description: 'The files or folders it may change' }, why }) },
   stop: { family: 'go', does: 'Stop this work, because it cannot be done. The person reads why.', args: args({ why: text(20, 2000, 'What makes it impossible, and what you tried') }) },
 };
-export const ENDS = Object.keys(ACTS).filter((n) => ACTS[n].family === 'go' || n === 'ask');
-export const endsIt = (name) => ENDS.includes(name);
-export const toolsOf = (closed = []) => Object.entries(ACTS).filter(([name]) => !closed.some((c) => c.act === name)).map(([name, { does, args: schema }]) => ({ name, does, args: schema }));
+const endsOf = (acts) => Object.keys(acts).filter((n) => acts[n].family === 'go' || n === 'ask');
+const offered = (acts, closed = []) => Object.entries(acts).filter(([name]) => !closed.some((c) => c.act === name)).map(([name, { does, args: schema }]) => ({ name, does, args: schema }));
 // How to write one without calling it, for a model whose server does not know tools.
 export const FORM = '{"act": "next", "args": {"why": "…"}}';
 
@@ -73,12 +75,12 @@ const wrongIn = (v, s, at) => {
   return v.length < s.minLength || v.length > s.maxLength ? [`"${at}" has ${v.length} characters, and ${s.minLength} to ${s.maxLength} are wanted`] : [];
 };
 // `Read`, `look-up`, `functions.read`: one act each, written otherwise. Nothing else is guessed.
-const nameIn = (said) => { const n = String(said ?? '').trim().replace(/^(?:functions?|tools?|acts?)[.:/]/i, '').toLowerCase().replace(/[\s-]+/g, '_'); return Object.hasOwn(ACTS, n) ? n : null; };
-export const readAct = (said, given) => {
-  const name = nameIn(said); if (!name) return { problem: `there is no act "${String(said ?? '').slice(0, 40)}". Those that exist: ${Object.keys(ACTS).join(', ')}` };
+const nameIn = (said, acts) => { const n = String(said ?? '').trim().replace(/^(?:functions?|tools?|acts?)[.:/]/i, '').toLowerCase().replace(/[\s-]+/g, '_'); return Object.hasOwn(acts, n) ? n : null; };
+const read = (said, given, acts) => {
+  const name = nameIn(said, acts); if (!name) return { problem: `there is no act "${String(said ?? '').slice(0, 40)}". Those that exist: ${Object.keys(acts).join(', ')}` };
   let raw = given ?? {}; if (typeof raw === 'string') { try { raw = raw.trim() === '' ? {} : JSON.parse(raw); } catch { return { problem: `the arguments of "${name}" are not JSON` }; } }
   if (!isMap(raw)) return { problem: `the arguments of "${name}" are names and values` };
-  const schema = ACTS[name].args; const v = eased(raw, schema);
+  const schema = acts[name].args; const v = eased(raw, schema);
   // A reason that runs on is cut: to have it written again would cost a call for nothing.
   if (typeof v.why === 'string' && v.why.length > schema.properties.why?.maxLength) v.why = `${v.why.slice(0, schema.properties.why.maxLength - 1)}…`;
   const wrong = wrongIn(v, schema, ''); return wrong.length > 0 ? { problem: `"${name}" cannot be read: ${wrong.slice(0, 6).join('; ')}` } : { act: { name, args: v } };
@@ -103,27 +105,33 @@ const objectsIn = (said) => {
 };
 const NAMES = ['act', 'name', 'tool', 'tool_name', 'function']; const GIVEN = ['args', 'arguments', 'parameters', 'input'];
 // {"act": "read", "args": {…}}, {"name": "read", "arguments": {…}}, {"read": {…}}, {"act": "read", "path": "…"}
-const written = (value) => {
-  const keys = Object.keys(value); if (keys.length === 1 && nameIn(keys[0]) && isMap(value[keys[0]])) return { name: keys[0], given: value[keys[0]] };
-  const key = NAMES.find((k) => typeof value[k] === 'string' && nameIn(value[k])); if (!key) return isMap(value.function) ? written(value.function) : null;
+const written = (value, acts) => {
+  const keys = Object.keys(value); if (keys.length === 1 && nameIn(keys[0], acts) && isMap(value[keys[0]])) return { name: keys[0], given: value[keys[0]] };
+  const key = NAMES.find((k) => typeof value[k] === 'string' && nameIn(value[k], acts)); if (!key) return isMap(value.function) ? written(value.function, acts) : null;
   const held = GIVEN.find((k) => Object.hasOwn(value, k) && (isMap(value[k]) || typeof value[k] === 'string'));
   return { name: value[key], given: held ? value[held] : Object.fromEntries(Object.entries(value).filter(([k]) => k !== key)) };
 };
 const LONGEST = 40_000;
-export const readAnswer = ({ text: said = '', calls = [] } = {}) => {
-  const words = String(said ?? '').slice(0, LONGEST); const inText = calls.length > 0 ? [] : objectsIn(words).flatMap(({ raw, value }) => { const w = written(value); return w ? [{ ...w, raw }] : []; });
+const answered = ({ text: said = '', calls = [] } = {}, acts) => {
+  const ends = endsOf(acts);
+  const words = String(said ?? '').slice(0, LONGEST); const inText = calls.length > 0 ? [] : objectsIn(words).flatMap(({ raw, value }) => { const w = written(value, acts); return w ? [{ ...w, raw }] : []; });
   // Written twice in the same words, it is one act.
   const all = calls.length > 0 ? calls.map((c) => ({ id: c.id, name: c.name, given: c.args })) : inText.filter((a, i) => inText.findIndex((b) => b.raw === a.raw) === i);
-  const acts = []; const wrong = []; const about = ({ id }) => (id === undefined ? {} : { id });
+  const found = []; const wrong = []; const about = ({ id }) => (id === undefined ? {} : { id });
   for (const one of all) {
-    const name = nameIn(one.name); let { given } = one;
+    const name = nameIn(one.name, acts); let { given } = one;
     // The sentence beside the call is its reason, when the call gives none.
-    if (name && endsIt(name) && isMap(given) && !given.why && calls.length > 0) { const beside = words.replace(/\s+/g, ' ').trim(); if (beside.length >= ACTS[name].args.properties.why.minLength) given = { ...given, why: beside }; }
-    const read = readAct(one.name, given);
-    if (read.problem) wrong.push({ ...about(one), name: String(one.name ?? '').slice(0, 40), why: read.problem }); else acts.push({ ...about(one), ...read.act, ...(one.raw && { raw: one.raw }) });
+    if (name && ends.includes(name) && isMap(given) && !given.why && calls.length > 0) { const beside = words.replace(/\s+/g, ' ').trim(); if (beside.length >= acts[name].args.properties.why.minLength) given = { ...given, why: beside }; }
+    const r = read(one.name, given, acts);
+    if (r.problem) wrong.push({ ...about(one), name: String(one.name ?? '').slice(0, 40), why: r.problem }); else found.push({ ...about(one), ...r.act, ...(one.raw && { raw: one.raw }) });
   }
-  const ends = acts.filter((a) => endsIt(a.name));
+  const last = found.filter((a) => ends.includes(a.name)); const looks = found.filter((a) => !ends.includes(a.name));
   // Two decisions are none: nothing says which one it means.
-  if (ends.length > 1) return { acts: acts.filter((a) => !endsIt(a.name)), wrong: [...wrong, ...ends.map((a) => ({ ...about(a), name: a.name, why: `you decided ${ends.length} things at once (${ends.map((e) => e.name).join(', ')}), and none was played: choose one` }))] };
-  return { acts: [...acts.filter((a) => !endsIt(a.name)), ...ends], wrong };
+  if (last.length > 1) return { acts: looks, wrong: [...wrong, ...last.map((a) => ({ ...about(a), name: a.name, why: `you decided ${last.length} things at once (${last.map((e) => e.name).join(', ')}), and none was played: choose one` }))] };
+  return { acts: [...looks, ...last], wrong };
 };
+
+// --- a catalogue ------------------------------------------------------------------------------------
+export const catalogue = (acts) => { const ends = endsOf(acts); return { ACTS: acts, ENDS: ends, endsIt: (name) => ends.includes(name), toolsOf: (closed) => offered(acts, closed), readAct: (said, given) => read(said, given, acts), readAnswer: (said) => answered(said, acts) }; };
+export const OWN = catalogue(ACTS);
+export const { ENDS, endsIt, toolsOf, readAct, readAnswer } = OWN;

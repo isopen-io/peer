@@ -12,11 +12,22 @@ import { filePart, message } from './a2a.mjs';
 import { Away } from './away.mjs';
 import { chosen, circle, offerOf, readAsked, readBid, readDelivery, readNews, readOffer, takenBack, told } from './contract.mjs';
 import { allGiven, given, machineId, myId, newOfferId, noteGiven } from './desk.mjs';
-import { myName, reach } from './neighbours.mjs';
+import { myName, neighbours, reach } from './neighbours.mjs';
 import { cloneOf, isBefore, knows, placeOf, receive, wrap } from './parcel.mjs';
 
 const LIVE = ['given', 'asks']; export const covers = (projects, repo) => projects.some((p) => p === 'all' || p.toLowerCase() === repo.toLowerCase());
 const saying = (g, said, more = {}) => message({ role: 'user', said, task: g?.award?.task ?? null, ...more });
+
+// --- who may be given work ----------------------------------------------------------------------------------
+// The neighbours that the settings name and whose link opens this repository. → [{ name, team, why }]: `team`, what its card says of it, or why not.
+export const helpers = async (repo, options = {}) => {
+  if (machine().team.give.length === 0) return []; const all = (await neighbours(options)).filter((n) => n.give && n.may.includes('work') && covers(n.projects, repo));
+  return Promise.all(all.map(async ({ name }) => {
+    try { const { team } = await (await reach(name, options)).card(); const why = !team?.id ? 'it is not a Peer' : team.take === 'never' ? 'it takes no work' : team.paused ? 'it is paused' : null; return { name, team: why ? null : team, ...(why && { why }) }; } catch (e) { if (!(e instanceof Stop)) throw e; return { name, team: null, why: e.message.split('\n')[0] }; }
+  }));
+};
+// Those that would begin at once. One work at a time each: a second one would only wait there behind the first.
+export const idle = async (repo, options) => (await helpers(repo, options)).filter((h) => h.team !== null && Number(h.team.ahead) === 0 && !allGiven().some((g) => LIVE.includes(g.state) && g.award.to === h.name));
 
 // --- offered ------------------------------------------------------------------------------------------------
 // One neighbour asked: what it bids, in words when it does not. Whoever is above this work is not even asked.
@@ -99,6 +110,6 @@ const tell = async (g, options) => { try { await (await reach(g.award.to, option
 export const takeBack = async (id, why, { now = Date.now, ...options } = {}) => { const g = noteGiven(id, { type: 'back', number: given(id).number, why }, { at: now(), only: (x) => LIVE.includes(x.state) }); return g.state === 'back' && !g.award.told ? tell(g, options) : g; };
 // What this Peer's own checks and judges said of a delivery that was examined. `tests`: its tests are at fault, and not its code.
 export const judge = (id, accepted, why = null, { tests = false } = {}) => noteGiven(id, { type: 'judged', number: given(id).number, accepted, why: why === null ? null : [why].flat(), ...(tests && { tests }) }, { only: (g) => g.state === 'delivered' });
-// A question that no mind of this Peer answers is for its person.
-export const raise = (id, question) => noteGiven(id, { type: 'raised', number: given(id).number, question }, { only: (g) => g.asked.some((q) => q.number === question && !q.up) });
+// A question that no mind of this Peer answers is for its person. `as`: in which words, when the mind has found better ones.
+export const raise = (id, question, as = null) => noteGiven(id, { type: 'raised', number: given(id).number, question, ...(as && { as }) }, { only: (g) => g.asked.some((q) => q.number === question && !q.up) });
 export const close = (id, why = null) => { if (LIVE.includes(given(id).state)) stop(`${id} is with ${given(id).award.to}: take it back first`); return noteGiven(id, { type: 'closed', why }); };

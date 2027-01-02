@@ -37,7 +37,8 @@ import { isRequest, nameOf, taskOrder, taskToResume } from './rules.mjs';
 import { crowded, nameIn, SLOT, WRITERS } from './slots.mjs';
 import { plain } from './status.mjs';
 import { isAway } from './team/contract.mjs';
-import { share as shareOut } from './team/share.mjs';
+import { tendMinds } from './mind/goal.mjs';
+import { asked as questionsOf, share as shareOut } from './team/share.mjs';
 import { tendTaken } from './team/taken.mjs';
 
 const WORKED = 0; const IDLE = 10; const RETRY = 11; const NO_MODEL = 12; const AWAY = 13;
@@ -179,10 +180,11 @@ const modelAnswers = async () => {
 const NEEDS_GITHUB = ['merge', 'pr'];
 // What this machine carries itself, and not what waits for a person or for a neighbour.
 const underWay = (known) => known.filter((t) => !['open', 'closed'].includes(t.stage) && !t.stopped && !isAway(t));
-// Neighbours: what they say, what they deliver, and what they may make while this machine goes on with something else.
-const neighbourhood = () => shareOut({ busy: underWay(tasks()).length > 0 || askedFor(tasks()).some((r) => !r.of) });
+// Neighbours: what they say and deliver, what the mind of each goal makes of it, and what they may make while this machine goes on with
+// something else.
+const neighbourhood = (busy = () => underWay(tasks()).length > 0 || askedFor(tasks()).some((r) => !r.of)) => shareOut({ busy, lead: (options) => tendMinds({ busy, ...options }) });
 // Between two steps the model is free: whoever waits for an answer gets it, here or at a neighbour's.
-const between = async () => { await answerAll(); await shareOut({ offers: false }); };
+const between = async () => { await answerAll(); await neighbourhood(() => true); };
 const online = () => { if (networkDown()) return false; try { syncClone(); return true; } catch (e) { if (e instanceof Offline && networkDown()) return false; throw e; } };
 // A pull request that GitHub refuses to read does not stop the others.
 const followPulls = (known) => known.filter((t) => t.stage === 'open').forEach((t) => { try { closeTask(t.number, { quiet: true }); finished(t.number); } catch (e) { say(`${nameOf(t.number)}: not followed, ${e.message.slice(0, 200)}`); } });
@@ -411,7 +413,7 @@ export const allProjects = () => Object.keys(machine().projects).map(projectNow)
 const projectNow = (name) => {
   useProject(name); const asked = requests(name); const stand = standIn(name, asked);
   const p = policy();
-  return { name, clone: P.clone, repo: p.repo, base: p.base, enabled: p.enabled, settings: `pick ${p.pick} · merge ${p.merge} · native ${p.native} · flow ${p.flow.map((s) => { const a = agentNamed(s.agent, s.model); return `${s.step}(${a.tool}${a.entry ? `, ${a.entry}` : ''})`; }).join(' → ')}${p.parts.length > 0 ? ` · parts ${p.parts.map((x) => x.part).join(', ')}` : ''}`, tasks: tasks(), requests: asked.map((r) => ({ ...r, ...stand(r), production: productionOf(name, r) })) };
+  return { name, clone: P.clone, repo: p.repo, base: p.base, enabled: p.enabled, settings: `pick ${p.pick} · merge ${p.merge} · native ${p.native} · flow ${p.flow.map((s) => { const a = agentNamed(s.agent, s.model); return `${s.step}(${a.tool}${a.entry ? `, ${a.entry}` : ''})`; }).join(' → ')}${p.parts.length > 0 ? ` · parts ${p.parts.map((x) => x.part).join(', ')}` : ''}`, tasks: tasks(), asked: questionsOf(), requests: asked.map((r) => ({ ...r, ...stand(r), production: productionOf(name, r) })) };
 };
 
 // Whoever is needed is told, once. What waits is read again each time: an answer given anywhere ends it.

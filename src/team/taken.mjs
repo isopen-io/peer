@@ -18,7 +18,7 @@ import { allTaken, askGiver, failWork, tellGiver, workOf } from './desk.mjs';
 
 const HOUR = 3_600_000; const OVER = ['delivered', 'failed', 'canceled']; const first = (text) => String(text ?? '').split('\n').find((l) => l.trim() !== '')?.slice(0, 600) ?? 'it did not say why';
 // What a work of this machine keeps to when another Peer gave it, or null. `underContract` of src/host.mjs puts it in force.
-export const termsOf = (number) => { if (!isRequest(number)) return null; const { from } = requestOf(P.name, number); return from ? { start: from.commit, zones: from.zones, build: from.build === true, by: from.by } : null; };
+export const termsOf = (number) => { if (!isRequest(number)) return null; const { from } = requestOf(P.name, number); return from ? { start: from.commit, zones: from.zones, tests: from.tests ?? [], build: from.build === true, by: from.by } : null; };
 
 // Where it is, in one line: read by the other side at the next time it asks.
 export const news = (number, words) => { if (!P.contract) return; const t = workOf(P.name, number); if (t && t.number > 0 && !OVER.includes(t.state)) tellGiver(t.id, words); };

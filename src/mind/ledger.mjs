@@ -2,7 +2,8 @@
 //
 // Nobody knows in advance the way that a mind will take, so what ends a work is counted here. Two things bound it. Its decisions, for
 // the efforts that give a number. And, whatever the effort, the ways of its own: `steps`, `back` and `give` leave the way that the flow
-// foresees, whose end is already proved (src/graph.mjs); each one is paid by something proven, or there are no more of them.
+// foresees, whose end is already proved (src/graph.mjs); each one is paid by something proven, or there are no more of them. Those of the
+// mind of a goal are `give`, `take_back` and `cut_again` (src/mind/goal-rules.mjs).
 //
 // `task.mind` holds it. Every function takes it as it was, or nothing, and gives a new one:
 //   acts      decisions taken, each one costs one          reflexes  times in a row that the mind gave no answer that holds
@@ -27,7 +28,7 @@ export const MOST_ACTS = { low: 30, medium: 80, high: 200 };
 export const mostActs = (effort, own) => (persists(effort) ? null : own?.[effort] ?? MOST_ACTS[effort] ?? MOST_ACTS.medium);
 // Ways of its own in a row: that change nothing, and that change the work without proving anything more.
 export const IDLE = 3; export const DETOURS = 12;
-const DETOUR = ['steps', 'back', 'give'];
+const DETOUR = ['steps', 'back', 'give', 'take_back', 'cut_again'];
 const KEPT = { versions: 30, sent: 12 };
 
 export const ledgerOf = (mind) => ({ acts: 0, calls: 0, in: 0, out: 0, reflexes: 0, detours: 0, since: 0, idle: 0, proven: [], versions: [], played: [], wrote: [], refused: {}, owed: {}, sent: [], ...mind });

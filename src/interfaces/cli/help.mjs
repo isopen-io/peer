@@ -23,10 +23,11 @@ export const COMMANDS = {
     run: ['<issue> [--native <commit>] [--assets <list>] [--script <run> | --script no]', 'Carry one task now, or resume it. --native approves running that exact commit outside the sandbox, --assets making that exact list of media, --script one run of that exact program on this computer; no refuses it, and the work goes on without'],
     graph: ['[<issue>|r3|<folder>]', 'The steps, their loops and how many times each may be taken, then the open issues and what holds what. With an issue, a request or the folder of a production: the way it went, and what its loops cost'],
     back: ['<issue> <plan|test|code> "<what is wrong>"', 'Send a task back to a step behind it, with your words: while it works, once it stopped, or when its pull request is open. No step ahead is ever skipped'],
-    mind: ['<issue | request id>', 'What the model that leads this work decided after each step: when, what it looked at, what it chose and why, what was refused to it, and what that cost. Also what you told it, and what it asks you'],
-    tell: ['<issue | request id> "<words>"', 'Say something to the model that leads this work, or answer what it asks. It reads your words before its next decision. They change no rule: what must be done whatever it thinks is peer back or peer hold'],
+    mind: ['<issue | request id>', 'What the model that leads this work, or this goal, decided each time: when, what it looked at, what it chose and why, what was refused to it, and what that cost. Also what you told it, and what it asks you'],
+    tell: ['<issue | request id> "<words>"', 'Say something to the model that leads this work or this goal, or answer what it asks. It reads your words before its next decision. They change no rule: what must be done whatever it thinks is peer back or peer hold'],
     memory: ['[forget <n>]', 'The facts of this project that one work left to the next, with where each comes from. forget removes one for good'],
-    hold: ['<issue | request id> ["<why>"]', 'Stop this task alone, even in the middle of a session: the loop takes the next one. Its work is kept, and peer retry goes on from it'],
+    hold: ['<issue | request id> ["<why>"]', 'Stop this task alone, even in the middle of a session: the loop takes the next one. Its work is kept, and peer retry goes on from it. What a neighbour has of it is taken back'],
+    give: ['<issue | request id> <neighbour> ["<what to make>"] [--zones <files>,…]', 'Have another Peer make this work: whole when it has not begun, or the next of its steps that makes something, with your words for that step. --zones says which files it may change; a piece of a goal often names them itself. What it delivers is proven again here: peer help team'],
     retry: ['<issue | request id> [--effort low|medium|high|max|sama]', 'Forget why a task stopped: the loop takes it again at the same stage, and its hours start again. --effort max: it goes on until it is solved (peer help effort)'],
     remind: ['<issue | request id> [hours]', 'Be told once more, later, if that task or request still waits for you'],
     close: ['<issue>', 'Close an issue whose pull request is merged and green, or that the base already delivered, with the evidence. With "merge: auto", look now whether it can merge'],
@@ -312,8 +313,15 @@ const TOPICS = {
 
   peer team                      who is there, free or not, with what; what was given, taken, asked and delivered
   peer team answer <offer> <w>   answer the question of a neighbour at work
+  peer give r3 peer-b            by hand: a request that has not begun, or the next step of a work that makes something
+  peer hold r3                   takes back what a neighbour has of it
+  By itself   the pieces of a goal that wait for nobody, and name files that nobody else touches, go to the neighbours that are free.
+              This machine keeps one and makes it meanwhile. The mind of the goal chooses otherwise when it has a reason: peer help mind
   Offer       a goal, its criteria, a commit and the files that may change. A program bids: able or not, free, with which model
-  Delivery    fetched aside and examined: one file outside what was agreed, a secret, a link, and the whole of it is refused
+  Delivery    fetched aside and examined: one file outside what was agreed, a secret, a link, and the whole of it is refused.
+              Then it is proven again here: its tests must fail without its code, and your checks and judges read it. Refused, it goes
+              back once, then the work is made here. What only the neighbour says is in the pull request, which waits for you
+  Question    the mind of the goal answers when the goal, a criterion or a file says it; otherwise it is yours
   Time        no news for team.lease_hours, and the work is taken back. What comes later changes nothing
   Depth       team.depth, 1: work is never given back to who gave it, and 0 gives nothing
   Never       a neighbour approves, merges, changes a setting or makes Peer run a command
@@ -442,7 +450,8 @@ const TOPICS = {
     peer graph 42             the steps of a work, and where it stands
   docs/work/steps.md says more.`,
   mind: `After each step, a model reads where the work stands and chooses what comes next: go on, go back with its words, write other
-  steps, ask a neighbour, ask you, or stop. Before that it may read, search, try a command, look on the web.
+  steps, ask a neighbour or give it the step, ask you, or stop. Before that it may read, search, try a command, look on the web.
+  A goal has one too: it says which neighbour makes which piece, answers what they ask, and has a piece cut again.
 
   The laws keep the gate, whatever it answers. Nobody judges their own work. No step ahead is skipped. A refusal stands until its judge
   has read again. It never approves, never merges, and changes no check and no setting. Each way of its own is counted.
@@ -454,7 +463,7 @@ const TOPICS = {
     mind: { acts: { low: 30, medium: 80, high: 200 }, looks: 12 }    its decisions for one work, by effort, and its looks before
                               each one. "max" and "sama" have no number of decisions: what turns in a circle is seen again
     peer mind 42              each decision, and why
-    peer tell 42 "…"          say something to it, or answer its question
+    peer tell 42 "…"          say something to it, or answer its question; peer tell r1 "…" speaks to the one of a goal
     peer memory               what it remembers of the project
   docs/engine/mind.md says more.`,
   flow: `An issue becomes a proven pull request in these steps, when its plan asks for no others (peer help steps). Your flow orders
@@ -530,7 +539,8 @@ const TOPICS = {
   "sama" works by itself, about any subject: a product, a study, an offer, a course, a film (docs/efforts/sama.md):
     cut        peer talk "<request>" --effort sama writes your goal and its pieces, sorted by a program: the same work twice is
                joined, what others need comes first. It asks only if your words can be read in two ways, then starts
-    in order   each piece is a request of its own, started once those it needs are delivered
+    in order   each piece is a request of its own, started once those it needs are delivered. Neighbours that are free make some of
+               them meanwhile: peer help team
     ways       up to 3 ways to write the code of a plan, and 3 plans. The same failure twice goes to the next way at once
     merge      by itself, even with "merge: draft", under the conditions of "merge: auto". "merge: never", or "do not merge" in
                your request, leaves it to you

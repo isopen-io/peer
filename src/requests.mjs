@@ -179,7 +179,7 @@ export const standIn = (project, all) => {
   return (r) => {
     if (r.of) { const { state, waits } = states(r.of.goal).find((p) => p.id === r.number) ?? { state: 'waits', waits: [] }; return { piece: { of: r.of.goal, state, waits, ...(['waits', 'stopped'].includes(state) && isHeld(project, r.of.goal) ? { held: true } : {}) } }; }
     if (!r.proposal?.goal || !['accepted', 'cancelled'].includes(r.status)) return {};
-    return { goal: goalStand(r.proposal.goal.body, r.looks ?? [], states(r.number), taskIn(project, r.number)?.stage === 'closed') };
+    const t = taskIn(project, r.number); return { goal: { ...goalStand(r.proposal.goal.body, r.looks ?? [], states(r.number), t?.stage === 'closed'), ...(t?.question && !t.stopped && r.status === 'accepted' ? { asks: t.question } : {}) } };
   };
 };
 // One request for each piece, in order. The person accepted them with the goal, so each is born accepted. Written in one go, and

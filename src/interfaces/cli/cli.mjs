@@ -128,6 +128,7 @@ export const main = async () => {
   const to = argv[0] === 'approve' ? flag('--to') : undefined;
   const starting = argv[0] === 'init' ? { kind: flag('--kind'), from: flag('--from'), about: flag('--about') } : {};
   const provider = argv[0] === 'models' && argv[1] === 'add' ? flag('--provider') : undefined;
+  const zones = argv[0] === 'give' ? flag('--zones') : undefined;
   const open = ['connect'].includes(argv[0]) && argv.includes('--public'); if (open) argv.splice(argv.indexOf('--public'), 1);
   const [command, ...args] = argv;
   const inProject = (work) => () => { choose(named); if (part) usePart(part); return work(); };
@@ -170,7 +171,7 @@ export const main = async () => {
     run: inProject(() => alone(() => runHere(software(), approved, { between: answerAll, assets: listed, script }))),
     graph: () => { if (args[0] && existsSync(join(args[0], 'production.yaml'))) { chooseModels(); return graphOfProduction(args[0], args[0]); } return inProject(() => (args[0] ? graphOfTask(task()) : graphOfProject()))(); }, back: inProject(() => sendBack(task(), args[1], args.slice(2).join(' '))),
     mind: inProject(() => mindCommand(task())), tell: inProject(() => tell(task(), args.slice(1).join(' '))), memory: inProject(() => memoryCommand(args, memoryFile())),
-    hold: inProject(() => holdTask(task(), args.slice(1).join(' '))),
+    hold: inProject(() => holdTask(task(), args.slice(1).join(' '))), give: inProject(async () => { const n = task(); if (!args[1]) stop(`usage: ${help('give').split('\n')[0]}`); await (await import('../../team/share.mjs')).giveByHand(n, args[1], { zones: zones === undefined ? null : zones.split(','), words: args.slice(2).join(' ') }); }),
     retry: inProject(() => retry(task(), { effort })), remind: inProject(() => remind(task(), args[1])), close: inProject(async () => { await others; return closeTask(software()); }),
     draft: inProject(() => investigate(() => draftIssue(args.join(' ')))), open: inProject(() => openIssue(args[0], args[1])),
     design: inProject(() => investigate((again) => designProject(args.join(' '), { again }))),

@@ -1068,6 +1068,13 @@ export const kinds = {
 
   test: async (task, step) => {
     const { number } = task.issue;
+    const redOf = (state, files) => { const weak = files.filter((f) => state[f] !== 'fails'); return weak.length === 0 ? 'proven' : `partly proven, to read: ${weak.map((f) => `${f} (${state[f] ?? 'not played: its zone has no quick test command'})`).join(', ')}`; };
+    // They came with the work that another Peer gives, and they fail here too: there is none to write.
+    const came = task.lesson ? [] : (P.contract?.tests ?? []).filter((f) => existsSync(join(P.work, f)));
+    if (came.length > 0 && testChecks(came).length > 0) {
+      const { state, moved } = await playEach(came, join(taskFolder(number), 'red.log')); restore(changes());
+      if (!moved && came.some((f) => state[f] === 'fails') && came.every((f) => ['fails', MISSING, undefined].includes(state[f]))) { say(`the tests that came with this work fail before the code: ${came.join(', ')}`); return { stage: next(task), tests: came, red: redOf(state, came), provenAt: git('rev-parse', 'HEAD') }; }
+    }
     let feedback = '';
     for (let attempt = 1; attempt <= (step.tries ?? 4); attempt += 1) {
       now({ attempt, tries: step.tries ?? 4 });
@@ -1097,9 +1104,8 @@ export const kinds = {
       if (passing.length > 0) { say(`put back, they already pass: ${passing.join(', ')}`); restore(passing); }
       commit(`test(${scope}): failing tests for ${nameOf(number)}\n\n${trailer(number)}`);
       if (!P.contract) ifOnline(() => { sendLarge(task.branch, since(task.base)); git('push', '-q', 'origin', `HEAD:refs/heads/${task.branch}`); });
-      const weak = kept.filter((f) => state[f] !== 'fails');
-      const red = weak.length === 0 ? 'proven' : `partly proven, to read: ${weak.map((f) => `${f} (${state[f] ?? 'not played: its zone has no quick test command'})`).join(', ')}`;
-      say(weak.length === 0 ? 'the tests fail for the right reason: proven' : red);
+      const red = redOf(state, kept);
+      say(red === 'proven' ? 'the tests fail for the right reason: proven' : red);
       return { stage: next(task), tests: kept, red, provenAt: git('rev-parse', 'HEAD') };
     }
     return stop('no failing test: the behaviour may already exist, or the issue cannot be verified');
@@ -1368,7 +1374,8 @@ const adopted = async (task, step) => {
     const lay = (paths) => paths.forEach((p) => { sameFolder(p); if (tryGit('cat-file', '-e', `${deal.delivery.commit}:${p}`).code === 0) git('checkout', '-q', delivery.commit, '--', p); else rmSync(join(P.work, p), { force: true }); });
     say(`${nameOf(number)}: what ${by} made is proven again here, ${files.length} file(s)`); const { tests, sources } = separate(files); const known = task.provenAt ? task.tests ?? [] : []; lay(files);
     const weaker = known.filter((p) => files.includes(p) && (!existsSync(join(P.work, p)) || removes(p))); if (weaker.length > 0) return refuse(`It changes tests that were proven to fail before the code, and they stay as they are: ${weaker.join(', ')}`, true);
-    restore(sources); const there = tests.filter((p) => existsSync(join(P.work, p))); const due = mark.whole && flowFor(task).some((s) => kindOf(s) === 'test') && !files.every(isWords); const runs = testChecks(there); let red = task.red; let own = [];
+    // Out of the index too: what is not there yet is not half committed.
+    restore(sources); if (sources.length > 0) git('reset', '-q', '--', ...sources.map((p) => `:(literal)${p}`)); const there = tests.filter((p) => existsSync(join(P.work, p))); const due = mark.whole && flowFor(task).some((s) => kindOf(s) === 'test') && !files.every(isWords); const runs = testChecks(there); let red = task.red; let own = [];
     if (due && there.length === 0) return refuse('It holds no test. Write those that fail without this change, and pass with it.', true);
     if (there.length > 0 && runs.length === 0) { red = 'not replayed: this zone has no quick test command here, the whole suite judges it'; own = there; } else if (there.length > 0) {
       const { state, moved } = await playEach(there, join(taskFolder(number), 'red.log'), files); const those = (...s) => there.filter((f) => s.includes(state[f])); const silent = there.filter((f) => state[f]?.startsWith('gives'));

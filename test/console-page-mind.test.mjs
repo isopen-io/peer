@@ -8,7 +8,7 @@ import { SHAPES } from '../src/interfaces/console/console-shapes.mjs';
 import { LAWS } from '../src/mind/laws.mjs';
 import { arcsOf } from '../templates/dashboard/graph.js';
 import { NAMES } from '../templates/dashboard/icons.js';
-import { alike, amount, awayLine, choiceOf, CIRCLE, costLine, deafLine, hears, legOf, mateLine, mateState, minded, money, placeOfModel, refusalOf, roleDoes, roleName, saidBy, sawOf, share, spentLine, sumLine, turnLine, usedLine, workState } from '../templates/dashboard/mind-words.js';
+import { alike, amount, awaits, awayLine, choiceOf, CIRCLE, costLine, deafLine, hears, legOf, mateLine, mateState, minded, money, noKey, placeOfModel, refusalOf, roleDoes, roleName, saidBy, sawOf, share, spentLine, sumLine, turnLine, usedLine, workState } from '../templates/dashboard/mind-words.js';
 import { hashFor, routeOf, said, standing } from '../templates/dashboard/words.js';
 
 const read = (name) => pageFile(name).bytes.toString('utf8');
@@ -30,7 +30,7 @@ test('every law that refuses is said in words that need no program, with its own
 });
 test('what it looked at is said once for each act, and nothing found is said too', () => {
   assert.deepEqual(sawOf(['read a.ts', 'find x y', 'read b.ts (gave nothing)', 'tell the words that are in the conversation', 'try npm test']), [{ did: 'Read', what: [{ text: 'a.ts', none: false }, { text: 'b.ts', none: true }] }, { did: 'Searched for', what: [{ text: 'x y', none: false }] }, { did: 'Ran', what: [{ text: 'npm test', none: false }] }]);
-  assert.deepEqual(sawOf([]), []); assert.deepEqual(sawOf(['odd_one 3']), [{ did: 'Odd_one', what: [{ text: '3', none: false }] }]);
+  assert.deepEqual(sawOf([]), []); assert.deepEqual(sawOf(['remember The rate lives alone, in one file., src/rates.mjs'])[0].what, [{ text: 'The rate lives alone, in one file.', none: false }]); assert.deepEqual(sawOf(['odd_one 3']), [{ did: 'Odd_one', what: [{ text: '3', none: false }] }]);
 });
 test('what it cost is said in short numbers, and only what is known', () => {
   assert.deepEqual([0, 999, 1000, 9440, 21_400, 812_400, 999_600, 1_250_000].map(amount), ['0', '999', '1k', '9.4k', '21k', '812k', '1M', '1.3M']); assert.deepEqual([money(0.004, 'USD'), money(0, 'EUR'), money(1.837, 'USD')], ['less than 0.01 USD', '0.00 EUR', '1.84 USD']);
@@ -44,7 +44,7 @@ test('the mind is asked about for a work that one leads, and for no goal, no fil
 });
 test('whoever cannot be heard is told why, and what words do is said before they are sent', () => {
   for (const deaf of all(SHAPES.mind.deaf.replace(/\?$/, ''))) assert.ok(deaf === 'over' ? deafLine({ deaf }) === null : /\.$/.test(deafLine({ deaf })), deaf); assert.equal(deafLine({ deaf: null }), null);
-  assert.match(hears({ waits: null }), /before its next decision/); assert.match(hears({ waits: { words: 'x', options: [] } }), /as soon as it has your answer/); assert.match(hears({ waits: null }, true), /start it again/);
+  assert.match(hears({ waits: null }), /before its next decision/); assert.match(hears({ waits: { words: 'x', options: [] } }), /as soon as it has your answer/); assert.match(hears({ waits: null }, true), /start it again/); assert.match(hears({ waits: { words: 'x', options: [] }, unread: true }, true), /^It has your answer/); assert.deepEqual([{ waits: {}, unread: false }, { waits: {}, unread: true }, { waits: null, unread: false }, null].map(awaits), [true, false, false, false]);
   assert.equal(standing(session({ task: { stage: 'test', stages: ['test'], url: null, stopped: 'it asks you: which one?', further: false, asks: true } })).text, 'Asks you'); assert.equal(said('stopped: it asks you: which one?'), 'asks you: which one?'); assert.equal(said('stopped: the review refused'), 'stopped: the review refused');
 });
 test('each move says who chose it, and what the flow was going to do in its place', () => {
@@ -68,6 +68,8 @@ test('every model says whether what it reads leaves the machine, and each projec
   assert.equal(spentLine({ money: 1.32, guessed: true, answers: 1, in: 604_000, out: 9100 }, 'USD'), 'about 1.32 USD · 1 answer · 604k tokens read, 9.1k written'); assert.deepEqual([share(1, 4), share(9, 4), share(1, null)], [25, 100, null]);
 });
 test('a key that is missing is said with the command that gives it, and the page has no place to type one', () => {
+  const model = (name, place, at = null) => ({ name, place, at }); const models = [model('default', 'here'), model('cloud', 'provider', 'acme'), model('quick', 'provider', 'nimbus')]; const key = (provider, here) => ({ provider, here, needed: true, used: true }); const uses = (...roles) => [{ roles: roles.map((m) => ({ models: m })) }];
+  assert.deepEqual(noKey({ uses: uses(['cloud', 'default'], ['default']), models, keys: [key('acme', false), key('nimbus', true)] }), { names: ['acme'], waits: false }, 'another one decides in its place'); assert.equal(noKey({ uses: uses(['cloud', 'default'], ['quick']), models, keys: [key('acme', true), key('nimbus', false)] }).waits, true); assert.equal(noKey({ uses: uses(['cloud']), models, keys: [key('acme', true)] }), null);
   for (const name of ['/models.js', '/team.js']) assert.doesNotMatch(read(name), /'(input|textarea|form)'/, name); assert.match(read('/models.js'), /command\(k\.run\)/); assert.doesNotMatch(read('/models.js'), /change\(/, 'nothing is changed from there');
 });
 test('every state of a neighbour and of a work that goes between two has its words and its icon', () => {

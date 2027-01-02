@@ -26,11 +26,13 @@ export const drawGraph = ({ graph, walk, stage, stopped, attempt, tries, foresee
     // What a production makes is counted by thing, not by time.
     if (n.count > 0) return i === at && stopped ? 'stopped' : `${s?.ready ?? 0} of ${n.count}`;
     if (i === at && stopped) return n.w < 60 ? 'halted' : 'stopped'; if (i === at && attempt) return `${g.tight ? '' : 'try '}${attempt} of ${tries}`; if (n.does === 'approve' || n.name === 'open') return i === at && !g.tight ? 'your turn' : 'you';
-    if (most) return s ? `${s.times}${most}` : most; if (g.tight && s?.times > 1) return `${s.times}×`; return s ? `${s.times > 1 ? `${s.times}× · ` : ''}${spent(s.seconds * 1000)}` : n.sometimes ? (g.tight ? 'maybe' : 'if needed') : '';
+    if (most) return s ? `${s.times}${most}` : most; if (g.tight && s?.times > 1) return `${s.times}×`; return s ? `${s.times > 1 ? `${s.times}× · ` : ''}${spent(s.seconds * 1000)}` : !n.sometimes ? '' : i < at ? (g.tight ? 'unused' : 'not needed') : g.tight ? 'maybe' : 'if needed';
   };
+  // A sign before every name, or before none: some of them would look as if they had not been done. One that was not needed was not done.
+  const signs = g.nodes.every((n) => n.w >= (n.name.length + 2) * 8 + 8); const passed = (n, i) => n.done ?? (i < at && !(n.sometimes && walk && !walk.steps[n.name]));
   const node = (n, i) => {
-    const low = under(n, i); const x = n.x + n.w / 2; const done = n.done ?? i < at; const sign = i === at ? (stopped ? '■ ' : '') : done ? '✓ ' : ''; const fits = n.w >= (n.name.length + 2) * 8 + 8; const own = foreseen.length > 0 && !foreseen.includes(n.name);
-    return h('g', { key: n.name, class: `${i === at ? (stopped ? 'halt' : 'now') : done ? 'done' : 'ahead'}${own ? ' own' : ''}` }, h('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: 10 }), h('text', { key: 'name', x, y: n.y + (low ? 21 : 30) }, `${fits ? sign : ''}${n.name}`), low && h('text', { key: 'under', class: 'sub', x, y: n.y + 40 }, low));
+    const low = under(n, i); const x = n.x + n.w / 2; const done = passed(n, i); const sign = i === at ? (stopped ? '■ ' : '') : done ? '✓ ' : ''; const own = foreseen.length > 0 && !foreseen.includes(n.name);
+    return h('g', { key: n.name, class: `${i === at ? (stopped ? 'halt' : 'now') : done ? 'done' : 'ahead'}${own ? ' own' : ''}` }, h('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: 10 }), h('text', { key: 'name', x, y: n.y + (low ? 21 : 30) }, `${signs ? sign : ''}${n.name}`), low && h('text', { key: 'under', class: 'sub', x, y: n.y + 40 }, low));
   };
   // What was never taken is drawn first, under the rest.
   const arcs = [...g.arcs].sort((a, b) => a.times - b.times); const name = (a) => `${a.from} ${a.to}`;

@@ -26,8 +26,10 @@ const decided = ({ at, facts: f }) => ({
   refused: (f.refused ?? []).slice(0, 40).map((r) => ({ act: oneLine(r.act, 40), why: oneLine(r.why, 400), law: Number.isInteger(r.law) ? r.law : null })), seconds: whole(f.seconds), used: f.model ? { model: oneLine(f.model, 100), in: whole(f.tokens?.in), out: whole(f.tokens?.out) } : null,
 });
 const spoken = ({ at, facts: f }) => ({ at: number(at), by: ['person', 'mind', 'peer'].includes(f.by) ? f.by : 'peer', words: said(f.words), asks: Boolean(f.asks), options: lines(f.options) });
-// Pure: the lines of a journal that the page shows, in the order in which they happened.
-export const momentsOf = (entries) => entries.filter((e) => ['decided', 'said'].includes(e.type)).map((e) => (e.type === 'said' ? spoken(e) : decided(e)));
+// Pure: the lines of a journal that the page shows, in the order in which they happened. A question is written just before the decision
+// that asks it: it is read just after.
+export const momentsOf = (entries) => entries.filter((e) => ['decided', 'said'].includes(e.type)).map((e) => (e.type === 'said' ? spoken(e) : decided(e)))
+  .reduce((all, m) => { const last = all.at(-1); if (m.act === 'ask' && last?.by === 'mind' && last.asks) all.splice(-1, 0, m); else all.push(m); return all; }, []);
 
 // Whether words may be told now, and why not, in one word for the page: the sentence of `peer tell` names commands.
 const deaf = (id, task) => {

@@ -5,7 +5,7 @@ import { h } from './dom.js';
 import { icon } from './icons.js';
 import { age, empty, loading, presser } from './pieces.js';
 import { call, change, GIVEN_UP, wrong } from './store.js';
-import { choiceOf, costLine, deafLine, hears, refusalOf, saidBy, sawOf, stepName, sumLine, usedLine } from './mind-words.js';
+import { awaits, choiceOf, costLine, deafLine, hears, refusalOf, saidBy, sawOf, stepName, sumLine, usedLine } from './mind-words.js';
 import { many, sentence } from './words.js';
 
 const enc = encodeURIComponent; const LAST = 5;
@@ -30,7 +30,7 @@ export const drawMind = (w, mind, again) => {
     h('header', {}, icon('choose'), h('div', {}, h('h3', {}, 'What it decided'), h('p', { class: 'soft small' }, sumLine(mind.sum), mind.cost?.in > 0 && `. ${sentence(costLine(mind.cost))}.`))),
     before > 0 && h('button', { type: 'button', class: 'quiet', key: 'more', onclick: () => { k.all = true; again(); } }, icon('up'), `Show the ${before} before`),
     k.all && mind.earlier > 0 && h('p', { class: 'soft small' }, `${many(mind.earlier, 'earlier one')}: "peer mind ${mind.number}" shows them, on the machine.`),
-    shown.length > 0 && h('ol', { class: 'moments', role: 'list' }, shown.map((m, i) => h('li', { key: first + i }, m.after === undefined ? said(m, mind.waits && m.asks && m === shown.at(-1)) : decided(m)))),
+    shown.length > 0 && h('ol', { class: 'moments', role: 'list' }, shown.map((m, i) => h('li', { key: first + i }, m.after === undefined ? said(m, awaits(mind) && m.asks && m === shown.at(-1)) : decided(m)))),
     mind.unread && (k.sent ? h('div', { class: 'said told mine', key: 'sent' }, h('p', { class: 'said-who soft small' }, h('strong', {}, 'Said to it'), ', not read yet'), h('p', { class: 'words lines' }, k.sent)) : h('p', { class: 'mark-line', key: 'sent' }, icon('clock'), h('span', {}, 'What was said to it is not read yet'))),
     mind.deciding && h('p', { class: 'thinking', key: 'deciding' }, h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), `It decides what comes after ${stepName(mind.deciding)}`));
 };
@@ -40,19 +40,19 @@ export const drawMind = (w, mind, again) => {
 // `look`: the class of the form, where it stands.
 export const drawTell = (w, mind, { may, press, again, stopped = false, done = () => {}, look = 'reply' }) => {
   if (!mind) return null; const deaf = deafLine(mind); if (mind.deaf) return deaf && h('p', { class: `soft ${look === 'reply' ? 'reply' : ''}`, key: 'tell' }, deaf);
-  if (!may) return mind.waits && h('p', { class: `soft ${look === 'reply' ? 'reply' : ''}`, key: 'tell' }, icon('lock'), ' Whoever runs this platform gives it the answer.');
-  const k = keepOf(w); const options = mind.waits?.options ?? []; const busy = press.busy !== null;
+  if (!may) return awaits(mind) && h('p', { class: `soft ${look === 'reply' ? 'reply' : ''}`, key: 'tell' }, icon('lock'), ' Whoever runs this platform gives it the answer.');
+  const k = keepOf(w); const waits = awaits(mind); const options = waits ? mind.waits.options : []; const busy = press.busy !== null;
   const send = (e) => {
     e.preventDefault(); const box = e.target.querySelector('textarea'); const words = [options[k.pick], box.value.trim()].filter(Boolean).join('\n');
     if (words === '') { press.error = options.length > 0 ? 'Pick an answer, or write yours first.' : 'Say something first.'; again(); box.focus(); return; }
     press.run('tell', async () => {
       if (await change('tell', `/instances/${enc(w.instance)}/tell/${enc(w.project)}/${enc(w.number)}`, { body: { words }, what: `Tell ${w.project} ${w.name}` }) === GIVEN_UP) return;
-      Object.assign(k, { words: '', pick: null, sent: words }); box.value = ''; toast(mind.waits ? 'It goes on with your answer' : 'It reads this before its next decision'); done();
+      Object.assign(k, { words: '', pick: null, sent: words }); box.value = ''; toast(waits ? 'It goes on with your answer' : 'It reads this before its next decision'); done();
     }, ['#tell']);
   };
   return h('form', { class: look, key: 'tell', onsubmit: send }, press.error && wrongLine(press.error, 'tell-wrong'),
     options.length > 0 && h('fieldset', { class: 'tell-picks' }, h('legend', {}, mind.waits.words), h('div', { class: 'options' }, options.map((o, i) => h('label', { class: 'option', key: i }, h('input', { type: 'radio', name: 'tell-pick', checked: k.pick === i, onchange: () => { k.pick = i; again(); } }), h('span', {}, o, i === 0 && options.length > 1 && h('span', { class: 'soft' }, ', the one it would take')))))),
-    h('label', { for: 'tell', class: options.length > 0 ? 'small soft' : '' }, options.length > 0 ? 'Or in your own words' : mind.waits ? 'Your answer' : 'Say something to it'),
+    h('label', { for: 'tell', class: options.length > 0 ? 'small soft' : '' }, options.length > 0 ? 'Or in your own words' : waits ? 'Your answer' : 'Say something to it'),
     h('div', { class: 'reply-in' }, h('textarea', { id: 'tell', key: 'tell', rows: 1, maxlength: 4000, value: k.words, 'aria-describedby': 'tell-what', oninput: (e) => { k.words = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.target.form.requestSubmit(); } } }), h('button', { class: 'main round', 'aria-label': 'Say it', disabled: busy }, icon('send'))),
     h('p', { class: 'soft small', id: 'tell-what' }, hears(mind, stopped)));
 };

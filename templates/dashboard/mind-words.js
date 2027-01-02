@@ -3,7 +3,7 @@
 import { keyOf, many, sentence, spent, STEP } from './words.js';
 
 // --- its decisions ------------------------------------------------------------------------------------
-const STEPS = { ...STEP, ready: 'the reading of the request', merge: 'the joining with what others delivered', acceptance: 'the last look at what was asked', open: 'the pull request' };
+const STEPS = { ...STEP, ready: 'the reading of the request', merge: 'the merge', acceptance: 'the last look at what was asked', open: 'your reading' };
 export const stepName = (step) => STEPS[step] ?? `“${step}”`;
 // A decision, as a title. → { icon, tone, text }
 export const choiceOf = (m) => {
@@ -19,12 +19,12 @@ const LAWS = ['nobody judges their own work', 'no step ahead is skipped', 'what 
 const WANTED = { next: 'go on', steps: 'take another way', back: 'go back', give: 'give this to another Peer', ask: 'ask you', stop: 'stop here', tell: 'tell you something', consult: 'ask another Peer', remember: 'keep a fact', recall: 'look in its memory', try: 'run a command', read: 'read a file', look_up: 'look on the web' };
 export const refusalOf = ({ act, why, law }) => ({ title: law ? `It wanted to ${WANTED[act] ?? `do “${act}”`}. The rule: ${LAWS[law - 1] ?? `law ${law}`}.` : `It wanted to ${WANTED[act] ?? `do “${act}”`}, and that could not be done.`, why: sentence(why) });
 // What it looked at: each act once, with what it was done to. What it told is in the conversation already.
-const SAW = { read: 'Read', find: 'Searched for', change: 'Looked at the change of', report: 'Read the report of', try: 'Ran', look_up: 'Searched the web for', consult: 'Asked', remember: 'Kept', recall: 'Searched its memory for' };
+const SAW = { read: 'Read', find: 'Searched for', change: 'Looked at the change of', report: 'Read the report of', try: 'Ran', look_up: 'Searched the web for', consult: 'Asked', remember: 'Keeps in mind', recall: 'Searched its memory for' };
 export const sawOf = (seen) => {
   const all = [];
   for (const line of seen) {
     const [, act, rest] = /^(\S+) ?([^]*)$/.exec(line) ?? []; if (!act || act === 'tell') continue;
-    const none = / \(gave nothing\)$/.test(rest); const did = SAW[act] ?? sentence(act); const what = rest.replace(/ \(gave nothing\)$/, ''); let one = all.find((x) => x.did === did); if (!one) all.push(one = { did, what: [] }); if (what) one.what.push({ text: what, none });
+    const none = / \(gave nothing\)$/.test(rest); const did = SAW[act] ?? sentence(act); const bare = rest.replace(/ \(gave nothing\)$/, ''); const what = act === 'remember' ? bare.replace(/([.!?]), [^,]+$/, '$1') : bare; let one = all.find((x) => x.did === did); if (!one) all.push(one = { did, what: [] }); if (what) one.what.push({ text: what, none });
   }
   return all;
 };
@@ -37,11 +37,20 @@ export const costLine = (c) => (!c ? '' : [`${amount(c.in)} tokens read and ${am
 const SAID = { person: 'Said to it', mind: 'It tells you', peer: 'Peer told it' };
 export const saidBy = (m) => (m.by === 'mind' && m.asks ? 'It asks you' : SAID[m.by]);
 
+// The providers that this instance uses and that have no key here. → { names, waits }, or null. `waits`: whether something has no other
+// model to go to; only a mind may have several.
+export const noKey = ({ uses, models, keys }) => {
+  const names = keys.filter((k) => k.used && k.needed && !k.here).map((k) => k.provider); const mute = new Set(models.filter((m) => m.place === 'provider' && names.includes(m.at)).map((m) => m.name));
+  return names.length === 0 ? null : { names, waits: uses.some((u) => u.roles.some((r) => r.models.every((m) => mute.has(m)))) };
+};
+
 // A work of the list that a mind may lead: a large request has none of its own, and a film is made in the studio.
 export const minded = (sessions, route) => { const s = sessions?.find((x) => keyOf(x) === keyOf(route)); return s?.status === 'accepted' && Boolean(s.task?.stage) && s.task.stage !== 'goal' && !s.production ? s : null; };
 // Why nothing can be said to it now, in a sentence. Null when it can, or when there is nothing to say of it.
 export const deafLine = (m) => ({ flow: 'No model leads this work: its steps follow each other, and nobody would read you. Send it back to a step instead.', new: 'It has not started: there is nothing to speak about yet.', unread: 'It stopped before anything was made: send it back to a step, with what is wrong.', made: 'It only delivers what was approved.' })[m.deaf] ?? null;
-export const hears = (m, stopped = false) => (m.waits ? 'It goes on as soon as it has your answer.' : stopped ? 'Your words start it again, unless a person stopped it: it then reads them once somebody tries again.' : 'It reads this before its next decision. What is under way is not cut short.');
+// Whether its question still has no answer: one that was given is read when its loop looks at this work again.
+export const awaits = (m) => Boolean(m?.waits && !m.unread);
+export const hears = (m, stopped = false) => (awaits(m) ? 'It goes on as soon as it has your answer.' : m.waits ? 'It has your answer, and goes on when its loop looks at this work again. What you add goes with it.' : stopped ? 'Your words start it again, unless a person stopped it: it then reads them once somebody tries again.' : 'It reads this before its next decision. What is under way is not cut short.');
 
 // --- the way that was walked ------------------------------------------------------------------------------
 const WHO = { mind: 'its mind', flow: 'the flow', person: 'a person', judge: 'a judge' };

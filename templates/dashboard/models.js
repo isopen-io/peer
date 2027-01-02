@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 import { openWay } from './way.js';
 import { age, command, empty, loading, note, panel, pill, trouble } from './pieces.js';
 import { at, got, S, troubleWith } from './store.js';
-import { alike, amount, awayLine, money, placeOfModel, roleDoes, roleName, share, spentLine } from './mind-words.js';
+import { alike, amount, awayLine, money, noKey, placeOfModel, roleDoes, roleName, share, spentLine } from './mind-words.js';
 import { many, sentence } from './words.js';
 
 const chip = (m) => h('span', { class: 'model-name', key: m.name, 'data-away': m.away ? '' : undefined }, icon(m.away ? 'out' : 'lock'), h('span', { class: 'unseen' }, m.away ? 'Leaves this machine: ' : 'Stays with you: '), m.name);
@@ -13,7 +13,7 @@ const roles = (models) => (r) => h('li', { key: `${r.role} ${r.steps.join(' ')}`
   h('p', { class: 'role-models' }, r.models.map((n, i) => [i > 0 && h('span', { class: 'soft small' }, 'or, if it does not answer, '), chip(models.find((m) => m.name === n) ?? { name: n })])));
 const use = (read) => (u) => h('section', { key: u.names.join(' '), class: 'use' }, h('h3', {}, u.names.join(', ')),
   u.trouble ? h('p', { class: 'wrong' }, icon('alert'), h('span', {}, sentence(u.trouble))) : [h('p', { class: 'soft' }, u.leads ? 'A model decides each step. ' : 'Its steps follow each other: no model chooses among them. ', awayLine(u, read.models)), h('ul', { class: 'roles', role: 'list' }, u.roles.map(roles(read.models)))]);
-const model = (currency) => (m) => h('li', { key: m.name }, h('div', { class: 'row apart' }, h('strong', {}, m.name), pill(placeOfModel(m))), h('p', { class: 'path' }, m.model),
+const model = (currency) => (m) => h('li', { key: m.name }, h('div', { class: 'row apart' }, h('strong', {}, m.name), pill(placeOfModel(m))), m.model !== m.name && h('p', m.model ? { class: 'path' } : { class: 'soft small' }, m.model || 'A program that this machine runs'),
   h('p', { class: 'soft small' }, m.price ? `${money(m.price.in, currency)} for a million tokens read, ${money(m.price.out, currency)} written` : m.away ? 'No price was given: its tokens are counted, and no money' : 'It costs nothing by use'));
 const key = (k) => h('li', { key: k.provider }, h('div', { class: 'row apart' }, h('strong', {}, k.provider), pill(k.here ? { tone: 'good', icon: 'check', text: 'Its key is there' } : k.needed ? { tone: k.used ? 'bad' : 'calm', icon: 'alert', text: 'Its key is missing' } : { tone: 'calm', icon: 'check', text: 'Asks for no key' })),
   k.here && h('p', { class: 'soft small' }, sentence(k.where)), !k.used && h('p', { class: 'soft small' }, 'No model that is used asks it.'),
@@ -30,8 +30,8 @@ const spent = (name, s, may) => [
 
 export const drawModels = (name, may) => {
   const read = got(at.models(name)); const error = troubleWith(at.models(name)); if (!read) return error ? trouble(error.code === 404 ? 'This machine does not say which models it uses' : error.message, error.code === 404 ? 'Its Peer may be older than this page.' : 'This page tries again by itself.') : loading(3);
-  const { spent: s } = read; const missing = read.keys.filter((k) => k.used && k.needed && !k.here);
-  return [missing.length > 0 && note('bad', 'alert', h('p', {}, h('strong', {}, `No key for ${missing.map((k) => k.provider).join(', ')}. `), 'What its models do here waits until there is one.')),
+  const { spent: s } = read; const missing = noKey(read);
+  return [missing && note(missing.waits ? 'bad' : 'you', 'alert', h('p', {}, h('strong', {}, `No key for ${missing.names.join(', ')}. `), missing.waits ? 'What its models do here waits until there is one.' : 'The other model that you named decides in its place.')),
     read.uses.length === 0 ? empty('choose', 'No project yet', 'Its models are shown for each project.') : h('div', { class: 'panels' },
       h('div', { class: 'column', key: 'a' }, panel('roles', 'Who does what', null, alike(read.uses).map(use(read))), panel('models', 'The models', null, h('ul', { class: 'models', role: 'list' }, read.models.map(model(s?.currency ?? ''))), S.me.may.includes('admin') && [h('p', { class: 'soft small' }, 'Another one, of this machine or of a provider, is named in peer.yaml. To see what answers:'), command('peer models')])),
       h('div', { class: 'column', key: 'b' }, s ? panel('spent', 'Spent', null, spent(name, s, may)) : panel('spent', 'Spent', null, h('p', { class: 'soft' }, 'A link that names its repositories does not say what the whole machine spends.')), read.keys.length > 0 && panel('keys', 'Keys', null, h('ul', { class: 'models', role: 'list' }, read.keys.map(key)))))];

@@ -20,10 +20,10 @@ const ofAgent = (a) => ({ name: oneLine(calledBy(a), 100), kind: 'text', model: 
 
 // Which model of these settings does what, the same one for several steps being said once: [{ role, steps, models }].
 const rolesOf = (all, seen) => {
-  const add = (a) => { const m = ofAgent(a); const before = seen.get(m.name); seen.set(m.name, before ? { ...before, away: before.away || m.away } : m); return m.name; };
+  const own = textAgent(all, 'default'); const add = (a) => { const m = ofAgent(!a.entry && a.model === own.model && a.url === own.url ? { ...a, entry: 'default' } : a); const before = seen.get(m.name); seen.set(m.name, before ? { ...before, away: before.away || m.away } : m); return m.name; };
   const steps = new Map(); for (const { agent, step } of usesOf(all).filter((u) => u.step)) { const kind = kindOf(all.flow.find((s) => s.step === step)); const role = [...JUDGES, 'spec'].includes(kind) ? 'judge' : 'make'; const key = JSON.stringify([role, add(agent)]); steps.set(key, [...new Set([...steps.get(key) ?? [], step])]); }
   const named = (role) => [all.use[role] ?? []].flat().filter((n) => n !== 'none');
-  const drawn = (name) => { const m = all.models[name]; if (!m) return null; if (!seen.has(name)) seen.set(name, { name, kind: m.kind, model: oneLine(m.model ?? m.run?.split('\n')[0] ?? '', 160), place: 'here', at: null, away: false, price: null }); return name; };
+  const drawn = (name) => { const m = all.models[name]; if (!m) return null; if (!seen.has(name)) seen.set(name, { name, kind: m.kind, model: oneLine(m.model ?? '', 160), place: 'here', at: null, away: false, price: null }); return name; };
   const text = (name) => (name === 'default' || all.models[name]?.kind === 'text' ? add(textAgent(all, name)) : drawn(name));
   const row = (role, models) => (models.length > 0 ? [{ role, steps: [], models }] : []);
   return [

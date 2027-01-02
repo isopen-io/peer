@@ -51,6 +51,7 @@ const scene = (decide = 'model') => {
 test('what its mind decided, in the order in which it happened: what it saw, chose, was refused, and was told', () => {
   const [chose, asks, told, nobody, ...more] = momentsOf(ENTRIES); assert.deepEqual(more, []);
   assert.deepEqual([chose.after, chose.to, chose.act, chose.nobody, chose.seen, chose.refused, chose.used], ['test', 'rates', 'steps', false, ['read src/rates.mjs', 'try node --test (gave nothing)'], [{ act: 'next', why: 'a file was not read', law: 4 }], { model: 'cloud', in: 900, out: 40 }]);
+  const question = [line(1, 'said', { by: 'mind', words: 'Which one?', asks: true, options: [] }), line(1, 'decided', { after: 'test', act: 'ask', why: 'Two are there.' })]; assert.deepEqual(momentsOf(question).map((m) => m.act ?? m.by), ['ask', 'mind'], 'a question is read after the decision that asks it');
   assert.deepEqual([asks.by, asks.asks, asks.options.length], ['mind', true, 2]); assert.equal(told.words, '(hidden: it looks like a secret)'); assert.deepEqual([nobody.nobody, nobody.why, nobody.used], [true, 'the model does not answer', null]);
 });
 test('the decisions of a work: all of it for who sees the machine, their own without its cost for who only talks, and nothing for the others', async () => {
